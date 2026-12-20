@@ -599,16 +599,22 @@ function localizedPlugin(hostLanguage) {
     plugin,
     api: PluginClass._internals,
     local: vm.runInContext(
-      "({ conversationTitle, maybeAppendCliQuestionProtocol, stripCliInjectedFooter, cleanSessionTitle, permissionForUi, RUN_FAILED, AGY_ERROR, MultiAISidebarView })",
+      "({ tr, TRANSLATIONS, conversationTitle, maybeAppendCliQuestionProtocol, stripCliInjectedFooter, cleanSessionTitle, permissionForUi, RUN_FAILED, AGY_ERROR, UNTITLED_SESSION, MultiAISidebarView, MultiAISettingTab })",
       runtime,
     ),
   };
 }
 
 test("language follows the host, supports overrides and keeps existing preferences", async () => {
-  for (const locale of ["zh", "zh-CN", "zh_TW", "zh-Hant", "en", "fr", undefined]) {
+  const hosts = [
+    ["zh", "zh"], ["zh-CN", "zh"], ["zh-Hans-HK", "zh"], ["zh-SG", "zh"],
+    ["zh_TW", "zh-Hant"], ["zh-Hant", "zh-Hant"], ["zh-HK", "zh-Hant"], ["zh-MO", "zh-Hant"],
+    ["en", "en"], ["fr", "fr"], ["fr-CA", "fr"], ["KO_kr", "ko"], ["ja-JP", "ja"],
+    ["de-AT", "de"], ["es-419", "es"], ["it", "en"], [undefined, "en"],
+  ];
+  for (const [locale, expected] of hosts) {
     const { api } = localizedPlugin(locale);
-    assert.equal(api.resolveLanguage(), locale?.startsWith("zh") ? "zh" : "en");
+    assert.equal(api.resolveLanguage(), expected, locale);
     assert.equal(api.resolveLanguage("en"), "en");
     assert.equal(api.resolveLanguage("zh"), "zh");
     assert.equal(api.mergeSettings({ language: "invalid" }).language, "auto");
@@ -698,4 +704,78 @@ test("English workspace errors stop the turn before any request", async () => {
     view.prepareTurn("ollama", { workspacePath: "X:\\Offline", useObsidianVault: false }, {}, ""),
     /workspace selected when sending is unavailable/,
   );
+});
+
+const languageSamples = {
+  en: ["New chat", "Ask per turn", "Ask to write", "Interface language"],
+  zh: ["新对话", "本轮确认", "写前确认", "界面语言"],
+  "zh-Hant": ["新對話", "每輪確認", "寫前確認", "介面語言"],
+  ja: ["新しいチャット", "ターンごとに確認", "書き込み確認", "表示言語"],
+  ko: ["새 채팅", "매 턴 확인", "쓰기 확인", "인터페이스 언어"],
+  es: ["Nuevo chat", "Por turno", "Confirmar escritura", "Idioma de la interfaz"],
+  fr: ["Nouvelle discussion", "Par tour", "Confirmer l’écriture", "Langue de l’interface"],
+  de: ["Neuer Chat", "Pro Runde", "Schreiben bestätigen", "Sprache der Oberfläche"],
+};
+
+test("all languages can override the host without changing workspace permissions", async () => {
+  const { api, local, plugin } = localizedPlugin("fr-CA");
+  assert.deepEqual(Object.keys(api.UI_LANGUAGES), Object.keys(languageSamples));
+  for (const [language, [title, turn, write, setting]] of Object.entries(languageSamples)) {
+    plugin.loadData = async () => ({ language, permissionMode: "workspace-ask" });
+    await plugin.loadSettings();
+    assert.equal(plugin.settings.language, language);
+    assert.equal(api.resolveLanguage(language), language);
+    assert.equal(local.tr("Interface language", "界面语言"), setting);
+    assert.equal(local.conversationTitle({}), title);
+    const mode = api.PERMISSION_MODES.find((p) => p.value === plugin.settings.permissionMode);
+    assert.equal(local.permissionForUi(mode, "codex", {}).shortLabel, turn);
+    assert.equal(local.permissionForUi(mode, "ollama", {}).shortLabel, write);
+    assert.equal(api.getToolsForPermissionMode("chat-only").length, 0);
+    const readOnly = api.getAgentToolsForPermissionMode("read-only");
+    assert(!readOnly.some((t) => t.function.name === "write_file"));
+    assert(readOnly.some((t) => t.function.name === "ask_user_question"));
+  }
+  plugin.loadData = async () => ({ language: "auto" });
+  await plugin.loadSettings();
+  assert.equal(local.conversationTitle({}), languageSamples.fr[0]);
+});
+
+test("all literal tr calls have complete translations with the same numbered slots", () => {
+  const { local } = localizedPlugin("en");
+  const slots = (s) => (s.match(/\{\d+\}/g) || []).sort();
+  const literal = /(?<!\w)tr\(\s*("(?:[^"\\]|\\.)*"),\s*("(?:[^"\\]|\\.)*")/g;
+  const pairs = [...src.matchAll(literal)].map(([, en, zh]) => [JSON.parse(en), JSON.parse(zh)]);
+  assert(pairs.length > 600);
+  for (const [lang, table] of Object.entries(local.TRANSLATIONS)) {
+    const source = new Set();
+    for (const [en, zh] of pairs) {
+      const key = lang === "zh-Hant" ? zh : en;
+      source.add(key);
+      assert(Object.hasOwn(table, key) && table[key].trim(), lang + " missing " + key);
+      assert.deepEqual(slots(table[key]), slots(en), lang + " slots for " + en);
+    }
+    assert.deepEqual(Object.keys(table).sort(), [...source].sort(), lang + " unused entries");
+  }
+});
+
+test("generated titles, failure markers and CLI guidance survive every language switch", () => {
+  const locales = Object.keys(languageSamples).map((code) => localizedPlugin(code).local);
+  for (const sender of locales) {
+    const title = sender.tr("New chat {0}", "新对话 {0}", 27);
+    const error = sender.tr("**Run failed**: {0}", "**执行失败**：{0}", "Test");
+    const status = sender.tr("Antigravity status: {0}{1}{2}", "Antigravity 执行状态: {0}{1}{2}", "ERROR", "", "");
+    const untitled = sender.tr("Untitled session ({0})", "未命名会话 ({0})", "04/01");
+    const prompt = "Quoted $& {0} {1} 原文";
+    const wire = sender.maybeAppendCliQuestionProtocol(prompt);
+    assert.match(wire, /mais-question/);
+    for (const reader of locales) {
+      assert.equal(reader.conversationTitle({ title, messages: [] }), reader.conversationTitle({}) + " 27");
+      assert.equal(reader.conversationTitle({ title, messages: [{}] }), title);
+      assert(reader.RUN_FAILED.test(error));
+      assert(reader.AGY_ERROR.test(status));
+      assert(reader.UNTITLED_SESSION.test(untitled));
+      assert.equal(reader.stripCliInjectedFooter(wire), prompt);
+      assert.equal(reader.maybeAppendCliQuestionProtocol(wire), wire);
+    }
+  }
 });

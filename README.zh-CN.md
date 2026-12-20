@@ -1,6 +1,6 @@
 # Astral for Obsidian
 
-简体中文 · [English](README.md)　｜　[下载 3.2.0](https://github.com/Haota-Chou/astral/releases/download/3.2.0/Astral-3.2.0.zip) · [更新说明](https://github.com/Haota-Chou/astral/releases/tag/3.2.0)
+简体中文 · [English](README.md)　｜　[下载 3.3.0](https://github.com/Haota-Chou/astral/releases/download/3.3.0/Astral-3.3.0.zip) · [更新说明](https://github.com/Haota-Chou/astral/releases/tag/3.3.0)
 
 Astral 是运行在 **Obsidian 桌面端的轻量级 Agent Harness**。读到一句没看懂的话，选中它，点 **询问 AI**。如果答案散落在其他笔记里，可以让模型搜索工作区、对照原文，再由你确认要写入哪些修改。
 
@@ -26,7 +26,7 @@ Astral 是运行在 **Obsidian 桌面端的轻量级 Agent Harness**。读到一
 
 适用于 **Obsidian 桌面版**。插件清单声明最低版本为 1.5.0，已在 Windows 11、Obsidian 1.15.1 上验证加载。macOS 和 Linux 尚未实机验证。
 
-1. 下载 [Astral-3.2.0.zip](https://github.com/Haota-Chou/astral/releases/download/3.2.0/Astral-3.2.0.zip)，解压后把整个 `multi-ai-sidebar` 文件夹放入知识库的 `.obsidian/plugins/`。
+1. 下载 [Astral-3.3.0.zip](https://github.com/Haota-Chou/astral/releases/download/3.3.0/Astral-3.3.0.zip)，解压后把整个 `multi-ai-sidebar` 文件夹放入知识库的 `.obsidian/plugins/`。
 2. 在「设置 → 第三方插件」刷新已安装列表并启用 **Astral**。如果列表里没有它，重启 Obsidian，再检查下面的目录层级。
 3. 打开命令面板，搜索 **打开 Astral 指挥台**。点击侧栏左上角选择服务，右上角齿轮进入设置。
 
@@ -40,7 +40,13 @@ Astral 是运行在 **Obsidian 桌面端的轻量级 Agent Harness**。读到一
             └── styles.css
 ```
 
-**界面语言**　默认跟随 Obsidian。中文环境使用简体中文，其他语言环境使用英文。也可以在「设置 → Astral → 界面语言」选择「简体中文」或「English」。等任务结束后，停用并重新启用 Astral，或重启 Obsidian。已有消息和笔记保留原文。
+### 界面语言
+
+一个安装包支持 **简体中文 · 繁體中文 · English · 日本語 · 한국어 · Español · Français · Deutsch**。
+
+默认跟随 Obsidian。台湾、香港、澳门地区及明确指定繁体的中文环境使用繁體中文，其余中文环境使用简体中文。未支持的语言会回退到英文。
+
+如需单独为当前知识库指定语言，请打开「设置 → Astral → 界面语言」。等当前任务结束，保存未发送的草稿，再停用并重新启用 Astral，或重启 Obsidian。已有笔记和会话保留原文。模型和 CLI 自身的输出语言由相应服务决定。
 
 **从旧版升级**　先等当前任务结束并备份 `data.json`。停用插件，只覆盖上面三个文件，再启用。沿用 `multi-ai-sidebar` 这个目录名即可保留旧设置。请勿用 GitHub 自动生成的 Source code 压缩包覆盖插件目录。
 

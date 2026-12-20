@@ -1,6 +1,6 @@
 # Astral for Obsidian
 
-English · [简体中文](README.zh-CN.md)　|　[Download ZIP](https://github.com/Haota-Chou/astral/releases/download/3.2.0/Astral-3.2.0.zip) · [v3.2.0](https://github.com/Haota-Chou/astral/releases/tag/3.2.0)
+English · [简体中文](README.zh-CN.md)　|　[Download ZIP](https://github.com/Haota-Chou/astral/releases/download/3.3.0/Astral-3.3.0.zip) · [v3.3.0](https://github.com/Haota-Chou/astral/releases/tag/3.3.0)
 
 Astral is a lightweight **agent harness for Obsidian desktop**. Select a passage, ask a question, and keep the source in view. When the answer depends on other notes, let a model search your workspace, compare the evidence, and propose edits for your review.
 
@@ -26,7 +26,7 @@ Astral is a lightweight **agent harness for Obsidian desktop**. Select a passage
 
 Astral runs on **Obsidian desktop**. The manifest declares 1.5.0 as the minimum version. Tested on Windows 11 with Obsidian 1.15.1. macOS and Linux have not been tested on hardware.
 
-1. Download [Astral-3.2.0.zip](https://github.com/Haota-Chou/astral/releases/download/3.2.0/Astral-3.2.0.zip). Extract the entire `multi-ai-sidebar` folder into your vault’s `.obsidian/plugins/` directory.
+1. Download [Astral-3.3.0.zip](https://github.com/Haota-Chou/astral/releases/download/3.3.0/Astral-3.3.0.zip). Extract the entire `multi-ai-sidebar` folder into your vault’s `.obsidian/plugins/` directory.
 2. Refresh **Settings → Community plugins** and enable **Astral**. If it doesn't appear, restart Obsidian and check the directory structure below.
 3. Search the command palette for **Open Astral sidebar**. The top-left menu switches providers. The gear opens settings.
 
@@ -40,7 +40,13 @@ Your vault/
             └── styles.css
 ```
 
-**Interface language** Astral follows Obsidian by default. Chinese locales use Simplified Chinese. Other locales use English. To override this, go to **Settings → Astral → Interface language** and select **English** or **简体中文**. Finish active tasks, then disable and re-enable Astral or restart Obsidian. Existing messages and notes stay in their original language.
+### Interface language
+
+Astral supports **English · 简体中文 · 繁體中文 · 日本語 · 한국어 · Español · Français · Deutsch** in one download.
+
+By default, Astral follows Obsidian. Traditional Chinese is selected for Taiwan, Hong Kong, Macao, and explicit Hant locales. Other Chinese locales use Simplified Chinese. Unsupported languages fall back to English.
+
+To choose a language for this vault, open **Settings → Astral → Interface language**. Finish active tasks and save any drafts, then disable and re-enable Astral or restart Obsidian. Your notes and conversation history keep their original text. The selected model or CLI controls the language of its own output.
 
 **Upgrading?** Let active tasks finish and back up `data.json`. Disable the plugin, replace only the three files above, and enable it again. Keep the directory name `multi-ai-sidebar`. Use the release ZIP for installation. GitHub’s automatic source archive has a different directory layout.
 

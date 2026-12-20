@@ -1,7 +1,7 @@
 {
   "id": "multi-ai-sidebar",
   "name": "Astral",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "minAppVersion": "1.5.0",
   "description": "An agent harness for your notes. Resume CLI sessions or use model APIs and Ollama to search and edit files with configurable permissions.",
   "author": "",
