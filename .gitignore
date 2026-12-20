@@ -1,0 +1,24 @@
+# Obsidian runtime state and local vaults
+data.json
+.obsidian/
+.trash/
+*.canvas
+workspace*.json
+
+# Developer machines
+.env
+.env.*
+*.pem
+*.key
+*.log
+*.jsonl
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+node_modules/
+coverage/
+playwright-report/
+test-results/
+*.zip
+*.bak
