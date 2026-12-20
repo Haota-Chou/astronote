@@ -25,6 +25,7 @@ const mockFs = {
   writeFileSync: (p, content) => mockWrites.push(p),
 };
 const mockObs = {
+  getLanguage: () => "zh-CN",
   Plugin: class {},
   ItemView: class {},
   Modal: class {},
@@ -581,4 +582,120 @@ test("cached write permission never authorizes a queued CLI after downgrade", as
   await v.resumeQueueForConv(v.getCurrentConversation().id);
   assert.equal(asked, 0);
   assert(args.includes("read-only"));
+});
+
+// Each locale gets its own plugin module, as it would in a separate Obsidian window.
+function localizedPlugin(hostLanguage) {
+  const runtime = vm.createContext({
+    ...ctx,
+    module: { exports: {} },
+    require: (name) =>
+      name === "obsidian" ? { ...mockObs, getLanguage: () => hostLanguage } : mocks[name],
+  });
+  vm.runInContext(src, runtime, { timeout: 1500, filename: "main.js" });
+  const PluginClass = runtime.module.exports;
+  const plugin = new PluginClass();
+  return {
+    plugin,
+    api: PluginClass._internals,
+    local: vm.runInContext(
+      "({ conversationTitle, maybeAppendCliQuestionProtocol, stripCliInjectedFooter, cleanSessionTitle, permissionForUi, RUN_FAILED, AGY_ERROR, MultiAISidebarView })",
+      runtime,
+    ),
+  };
+}
+
+test("language follows the host, supports overrides and keeps existing preferences", async () => {
+  for (const locale of ["zh", "zh-CN", "zh_TW", "zh-Hant", "en", "fr", undefined]) {
+    const { api } = localizedPlugin(locale);
+    assert.equal(api.resolveLanguage(), locale?.startsWith("zh") ? "zh" : "en");
+    assert.equal(api.resolveLanguage("en"), "en");
+    assert.equal(api.resolveLanguage("zh"), "zh");
+    assert.equal(api.mergeSettings({ language: "invalid" }).language, "auto");
+    assert.equal(api.mergeSettings({}).language, "auto");
+  }
+  const { plugin, api } = localizedPlugin("zh");
+  const old = {
+    language: "en",
+    activeVendor: "ollama",
+    activeWorkspace: "X:\\First",
+    vendors: { ollama: { model: "user-model" } },
+    permissionMode: "workspace-ask",
+    conversationsByVendor: { ollama: [{ id: "z", title: "研究记录", messages: [] }] },
+  };
+  plugin.loadData = async () => old;
+  await plugin.loadSettings();
+  assert.equal(plugin.settings.language, "en");
+  assert.equal(plugin.settings.activeWorkspace, old.activeWorkspace);
+  assert.equal(plugin.settings.vendors.ollama.model, "user-model");
+  assert.equal(plugin.settings.permissionMode, "workspace-ask");
+  assert.equal(plugin.settings.conversationsByVendor.ollama[0].title, "研究记录");
+  assert.equal(api.VENDORS.find((v) => v.id === "doubao").shortLabel, "Doubao");
+  assert.equal(api.MODEL_PRESETS.ollama[0].label, "Qwen3 32B (local)");
+  plugin.loadData = async () => ({ language: "zh" });
+  await plugin.loadSettings();
+  assert.equal(api.VENDORS.find((v) => v.id === "doubao").shortLabel, "豆包");
+});
+
+test("switching languages preserves saved titles and recognizes both kinds of placeholders", () => {
+  const { local, api } = localizedPlugin("en");
+  const saved = { title: "新对话 7", messages: [] };
+  assert.equal(local.conversationTitle(saved), "New chat 7");
+  assert.equal(saved.title, "新对话 7");
+  assert.equal(local.conversationTitle({ title: "新对话技巧", messages: [] }), "新对话技巧");
+  assert.equal(local.conversationTitle({ ...saved, messages: [{}] }), "新对话 7");
+  assert.equal(localizedPlugin("zh").local.conversationTitle({ title: "New chat 2" }), "新对话 2");
+  const chats = api.deduplicateLocalConversations([
+    { ...saved, id: "a" },
+    { title: "New chat", id: "b", messages: [] },
+    { title: "New chat design", id: "c", messages: [] },
+  ]);
+  assert.equal(chats.length, 2);
+  assert.equal(chats[1].title, "New chat design");
+});
+
+test("both CLI footers round-trip and user strings are never interpolated twice", () => {
+  const english = localizedPlugin("en").local;
+  const chinese = localizedPlugin("zh").local;
+  const prompt = "First {0} $& {1} 研究引用";
+  for (const [sender, reader] of [[english, chinese], [chinese, english]]) {
+    const withFooter = sender.maybeAppendCliQuestionProtocol(prompt);
+    assert.match(withFooter, /mais-question/);
+    assert.equal(reader.maybeAppendCliQuestionProtocol(withFooter), withFooter);
+    assert.equal(reader.stripCliInjectedFooter(withFooter), prompt);
+    assert.equal(reader.cleanSessionTitle(withFooter), prompt);
+  }
+  assert(english.RUN_FAILED.test("**执行失败**：x"));
+  assert(chinese.RUN_FAILED.test("**Run failed**: x"));
+  assert(english.AGY_ERROR.test("Antigravity 执行状态: ERROR"));
+  assert(chinese.AGY_ERROR.test("Antigravity status: ERROR"));
+});
+
+test("localized catalogs keep model origins and tool permissions independent of labels", () => {
+  for (const language of ["en", "zh"]) {
+    const { api, local } = localizedPlugin(language);
+    const catalog = api.getVendorCatalog("ollama", [], ["private-test"], ["synced-test"]);
+    assert.equal(catalog.find((m) => m.value === "private-test").isCustom, true);
+    assert.equal(catalog.find((m) => m.value === "synced-test").isSynced, true);
+    const mode = api.PERMISSION_MODES.find((p) => p.value === "workspace-ask");
+    const cli = local.permissionForUi(mode, "codex", {});
+    assert.equal(cli.shortLabel, language === "en" ? "Ask per turn" : "本轮确认");
+    assert.equal(mode.shortLabel, language === "en" ? "Ask to write" : "写前确认");
+    assert.equal(api.getToolsForPermissionMode("chat-only").length, 0);
+    const tools = api.getAgentToolsForPermissionMode("read-only");
+    assert(!tools.some((t) => t.function.name === "write_file"));
+    assert(tools.some((t) => t.function.name === "ask_user_question"));
+    assert.equal(/[\u4e00-\u9fff]/.test(JSON.stringify(tools)), language === "zh");
+  }
+});
+
+test("English workspace errors stop the turn before any request", async () => {
+  const { plugin, local, api } = localizedPlugin("en");
+  plugin.settings = api.mergeSettings({ activeVendor: "ollama", activeWorkspace: "X:\\Offline" });
+  const view = new local.MultiAISidebarView({}, plugin);
+  view.app = { vault: { adapter: { basePath: "X:\\Vault" } } };
+  await assert.rejects(
+    view.prepareTurn("ollama", { workspacePath: "X:\\Offline", useObsidianVault: false }, {}, ""),
+    /workspace selected when sending is unavailable/,
+  );
 });

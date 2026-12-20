@@ -2,6 +2,7 @@
 
 const {
   ItemView,
+  getLanguage,
   loadMathJax,
   renderMath,
   finishRenderMath,
@@ -28,19 +29,49 @@ const MAX_TOOL_ROUNDS = 6;
 const MAX_CODEX_SESSIONS = 40;
 const CHAT_PAGE_SIZE = 28;
 
+// Resolve once per plugin load so a language change cannot interrupt a running
+// tool approval, replace an unsent draft, or change a queued prompt halfway through.
+function resolveLanguage(preference = "auto") {
+  if (preference === "zh" || preference === "en") return preference;
+  const host = (typeof getLanguage === "function" && getLanguage()) ||
+    (typeof document !== "undefined" && document.documentElement?.lang) ||
+    (typeof navigator !== "undefined" && navigator.language) || "en";
+  return /^zh(?:[-_]|$)/i.test(host) ? "zh" : "en";
+}
+
+let uiLanguage = resolveLanguage();
+
+// Keep both translations beside each other in the distributable main.js.
+// Substitution is single-pass: never translate or re-parse note text, paths or model output.
+function tr(en, zh, ...values) {
+  const text = uiLanguage === "zh" ? zh : en;
+  return values.length ? text.replace(/\{(\d+)\}/g, (_, index) => String(values[index])) : text;
+}
+
+const NEW_CHAT = /^(?:新对话|New chat)(?:\s*(\d+))?$/i;
+const RUN_FAILED = /^\*\*(?:执行失败|Run failed)\*\*/i;
+const AGY_ERROR = /^Antigravity (?:执行状态|status):\s*ERROR/i;
+
+function conversationTitle(conv) {
+  const title = conv?.title || "";
+  const placeholder = !conv?.messages?.length && NEW_CHAT.exec(title);
+  if (placeholder?.[1]) return tr("New chat {0}", "新对话 {0}", placeholder[1]);
+  return !title || placeholder ? tr("New chat", "新对话") : title;
+}
+
 const VENDORS = [
   { id: "codex", label: "Codex (OpenAI)", shortLabel: "Codex", badge: "CLI", modeType: "cli" },
   { id: "claude", label: "Claude (Anthropic)", shortLabel: "Claude", badge: "API", modeType: "hybrid" },
   { id: "antigravity", label: "Gemini (Google)", shortLabel: "Gemini", badge: "CLI/API", modeType: "hybrid" },
   { id: "kimi", label: "Kimi (Moonshot)", shortLabel: "Kimi", badge: "CLI/API", modeType: "hybrid" },
-  { id: "deepseek", label: "DeepSeek (深度求索)", shortLabel: "DeepSeek", badge: "API", modeType: "api" },
-  { id: "glm", label: "GLM (智谱 AI)", shortLabel: "GLM", badge: "API", modeType: "api" },
-  { id: "minimax", label: "MiniMax (稀宇科技)", shortLabel: "MiniMax", badge: "API", modeType: "api" },
-  { id: "qwen", label: "Qwen (阿里云)", shortLabel: "Qwen", badge: "API", modeType: "api" },
-  { id: "doubao", label: "豆包 (字节跳动)", shortLabel: "豆包", badge: "API", modeType: "api" },
+  { id: "deepseek", get label() { return tr("DeepSeek", "DeepSeek (深度求索)"); }, shortLabel: "DeepSeek", badge: "API", modeType: "api" },
+  { id: "glm", get label() { return tr("GLM (Z.ai)", "GLM (智谱 AI)"); }, shortLabel: "GLM", badge: "API", modeType: "api" },
+  { id: "minimax", get label() { return tr("MiniMax", "MiniMax (稀宇科技)"); }, shortLabel: "MiniMax", badge: "API", modeType: "api" },
+  { id: "qwen", get label() { return tr("Qwen (Alibaba Cloud)", "Qwen (阿里云)"); }, shortLabel: "Qwen", badge: "API", modeType: "api" },
+  { id: "doubao", get label() { return tr("Doubao (ByteDance)", "豆包 (字节跳动)"); }, get shortLabel() { return tr("Doubao", "豆包"); }, badge: "API", modeType: "api" },
   { id: "grok", label: "Grok (xAI)", shortLabel: "Grok", badge: "API", modeType: "api" },
-  { id: "openrouter", label: "OpenRouter (聚合网关)", shortLabel: "OpenRouter", badge: "API", modeType: "api" },
-  { id: "ollama", label: "Ollama (本机离线)", shortLabel: "Ollama", badge: "本地", modeType: "api", noKeyRequired: true }
+  { id: "openrouter", get label() { return tr("OpenRouter", "OpenRouter (聚合网关)"); }, shortLabel: "OpenRouter", badge: "API", modeType: "api" },
+  { id: "ollama", get label() { return tr("Ollama (local)", "Ollama (本机离线)"); }, shortLabel: "Ollama", get badge() { return tr("Local", "本地"); }, modeType: "api", noKeyRequired: true }
 ];
 
 const EFFORT_META = {
@@ -148,7 +179,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["low", "medium", "high", "xhigh", "max"],
       supportsFastMode: false,
-      desc: "旗舰编程与长程 Agent · 1M"
+      get desc() { return tr("Coding and long-running agents · 1M", "旗舰编程与长程 Agent · 1M"); }
     },
     {
       value: "claude-sonnet-5-5",
@@ -157,7 +188,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["low", "medium", "high", "xhigh", "max"],
       supportsFastMode: false,
-      desc: "速度与智能最佳均衡 · 1M"
+      get desc() { return tr("Balanced speed and reasoning · 1M", "速度与智能最佳均衡 · 1M"); }
     },
     {
       value: "claude-fable-5-2",
@@ -166,7 +197,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["low", "medium", "high", "xhigh", "max"],
       supportsFastMode: false,
-      desc: "深度科研与数学推理 · 1M"
+      get desc() { return tr("Research and mathematics · 1M", "深度科研与数学推理 · 1M"); }
     },
     {
       value: "claude-haiku-5-5",
@@ -175,7 +206,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["low", "medium", "high"],
       supportsFastMode: false,
-      desc: "超快低延迟 · 1M"
+      get desc() { return tr("Low latency · 1M", "超快低延迟 · 1M"); }
     }
   ],
   antigravity: [
@@ -186,7 +217,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["low", "medium", "high", "xhigh"],
       supportsFastMode: false,
-      desc: "旗舰 1M · Low–XHigh"
+      get desc() { return tr("Flagship · 1M · Low–XHigh", "旗舰 1M · Low–XHigh"); }
     },
     {
       value: "gemini-4-neon",
@@ -195,7 +226,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["low", "medium", "high", "xhigh"],
       supportsFastMode: false,
-      desc: "高智能高效 · Low–XHigh"
+      get desc() { return tr("Efficient reasoning · Low–XHigh", "高智能高效 · Low–XHigh"); }
     },
     {
       value: "gemini-4-hydrogen",
@@ -204,7 +235,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["low", "medium", "high", "xhigh"],
       supportsFastMode: false,
-      desc: "高速轻量 · Low–XHigh"
+      get desc() { return tr("Fast and lightweight · Low–XHigh", "高速轻量 · Low–XHigh"); }
     },
     {
       value: "gemini-3.8-flash",
@@ -213,7 +244,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["minimal", "low", "medium", "high"],
       supportsFastMode: false,
-      desc: "长程 Flash · Minimal–High"
+      get desc() { return tr("Long-context Flash · Minimal–High", "长程 Flash · Minimal–High"); }
     },
     {
       value: "gemini-3.6-flash",
@@ -222,7 +253,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["minimal", "low", "medium", "high"],
       supportsFastMode: false,
-      desc: "稳定多模态 · Minimal–High"
+      get desc() { return tr("Multimodal · Minimal–High", "稳定多模态 · Minimal–High"); }
     },
     {
       value: "gemini-3.5-flash-lite",
@@ -231,7 +262,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["minimal", "low", "medium", "high"],
       supportsFastMode: false,
-      desc: "超快低成本 · Minimal–High"
+      get desc() { return tr("Fast, low cost · Minimal–High", "超快低成本 · Minimal–High"); }
     },
     {
       value: "gemini-3.1-pro-preview",
@@ -240,7 +271,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["low", "medium", "high"],
       supportsFastMode: false,
-      desc: "Pro 推理预览 · Low–High"
+      get desc() { return tr("Pro reasoning preview · Low–High", "Pro 推理预览 · Low–High"); }
     }
   ],
   kimi: [
@@ -251,22 +282,22 @@ const STATIC_VENDOR_MODELS = {
       defaultThinking: true,
       supportsFastMode: true,
       fastModelId: "kimi-k3.1-pro-highspeed",
-      fastDesc: "2–3× 极速版 (highspeed)",
-      desc: "3T 旗舰 · 1M 上下文 · 思考开关"
+      get fastDesc() { return tr("2–3× speed (highspeed)", "2–3× 极速版 (highspeed)"); },
+      get desc() { return tr("3T flagship · 1M context · Reasoning toggle", "3T 旗舰 · 1M 上下文 · 思考开关"); }
     },
     {
       value: "kimi-k3.1-pro-highspeed",
       label: "Kimi K3.1 Pro Highspeed",
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "K3.1 Pro 2–3× 极速版"
+      get desc() { return tr("K3.1 Pro · 2–3× speed", "K3.1 Pro 2–3× 极速版"); }
     },
     {
       value: "kimi-k3",
       label: "Kimi K3",
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "2.8T 旗舰 · 1M 上下文"
+      get desc() { return tr("2.8T flagship · 1M context", "2.8T 旗舰 · 1M 上下文"); }
     }
   ],
   deepseek: [
@@ -277,7 +308,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["none", "low", "high", "max"],
       supportsFastMode: false,
-      desc: "V4 旗舰 1M · Off/Low/High/Max"
+      get desc() { return tr("V4 flagship · 1M · Off/Low/High/Max", "V4 旗舰 1M · Off/Low/High/Max"); }
     },
     {
       value: "deepseek-flash",
@@ -286,7 +317,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["none", "low", "high", "max"],
       supportsFastMode: false,
-      desc: "V4.1 Flash 1M · 多模态高速"
+      get desc() { return tr("V4.1 Flash · 1M · Fast multimodal", "V4.1 Flash 1M · 多模态高速"); }
     }
   ],
   glm: [
@@ -297,7 +328,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["low", "high", "max"],
       supportsFastMode: false,
-      desc: "旗舰推理 · Low/High/Max"
+      get desc() { return tr("Flagship reasoning · Low/High/Max", "旗舰推理 · Low/High/Max"); }
     },
     {
       value: "glm-5.3",
@@ -306,7 +337,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["high", "max"],
       supportsFastMode: false,
-      desc: "深度推理 · High/Max"
+      get desc() { return tr("Deep reasoning · High/Max", "深度推理 · High/Max"); }
     },
     {
       value: "glm-5.3-flash",
@@ -315,21 +346,21 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["low", "high", "max"],
       supportsFastMode: false,
-      desc: "极速推理 · Low/High/Max"
+      get desc() { return tr("Fast reasoning · Low/High/Max", "极速推理 · Low/High/Max"); }
     },
     {
       value: "glm-5",
       label: "GLM-5",
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "通用旗舰 · 可开关思考"
+      get desc() { return tr("General purpose · Reasoning toggle", "通用旗舰 · 可开关思考"); }
     },
     {
       value: "glm-4.7",
       label: "GLM-4.7",
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "经典编程 · 可开关思考"
+      get desc() { return tr("Coding · Reasoning toggle", "经典编程 · 可开关思考"); }
     }
   ],
   minimax: [
@@ -340,7 +371,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["none", "low", "medium", "high", "max"],
       supportsFastMode: false,
-      desc: "2.74T 旗舰 · Off–Max"
+      get desc() { return tr("2.74T flagship · Off–Max", "2.74T 旗舰 · Off–Max"); }
     },
     {
       value: "MiniMax-M3.1-Flash",
@@ -349,7 +380,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["none", "low", "medium", "high", "max"],
       supportsFastMode: false,
-      desc: "极速版 · Off–Max"
+      get desc() { return tr("High speed · Off–Max", "极速版 · Off–Max"); }
     },
     {
       value: "MiniMax-M3",
@@ -358,21 +389,21 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["none", "adaptive", "enabled"],
       supportsFastMode: false,
-      desc: "1M 多模态 · 关闭/自适应/开启"
+      get desc() { return tr("1M multimodal · Off/Adaptive/On", "1M 多模态 · 关闭/自适应/开启"); }
     },
     {
       value: "MiniMax-M2.7",
       label: "MiniMax M2.7",
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "工程与 Agent · 思考开关"
+      get desc() { return tr("Engineering and agents · Reasoning toggle", "工程与 Agent · 思考开关"); }
     },
     {
       value: "MiniMax-M2.5",
       label: "MiniMax M2.5",
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "经典兼容 · 思考开关"
+      get desc() { return tr("Legacy compatibility · Reasoning toggle", "经典兼容 · 思考开关"); }
     }
   ],
   qwen: [
@@ -381,35 +412,35 @@ const STATIC_VENDOR_MODELS = {
       label: "Qwen4 Max",
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "阿里旗舰通用大模型 · 思考开关"
+      get desc() { return tr("Alibaba flagship · Reasoning toggle", "阿里旗舰通用大模型 · 思考开关"); }
     },
     {
       value: "qwen3.8-max",
       label: "Qwen3.8 Max",
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "复杂推理与工程编码 · 思考开关"
+      get desc() { return tr("Reasoning and coding · Reasoning toggle", "复杂推理与工程编码 · 思考开关"); }
     },
     {
       value: "qwen3.7-plus",
       label: "Qwen3.7 Plus",
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "高性价比长文本 · 思考开关"
+      get desc() { return tr("Long documents · Reasoning toggle", "高性价比长文本 · 思考开关"); }
     },
     {
       value: "qwen-plus",
       label: "Qwen Plus",
       reasoningMode: "toggle",
       defaultThinking: false,
-      desc: "平衡日常任务 · 思考开关"
+      get desc() { return tr("Everyday tasks · Reasoning toggle", "平衡日常任务 · 思考开关"); }
     },
     {
       value: "qwen3.8-flash",
       label: "Qwen3.8 Flash",
       reasoningMode: "toggle",
       defaultThinking: false,
-      desc: "极速轻量响应 · 思考开关"
+      get desc() { return tr("Fast responses · Reasoning toggle", "极速轻量响应 · 思考开关"); }
     }
   ],
   doubao: [
@@ -418,28 +449,28 @@ const STATIC_VENDOR_MODELS = {
       label: "Doubao Seed Evolving",
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "1024K 多模态与代码 Agent · 思考开关"
+      get desc() { return tr("1024K multimodal and coding · Reasoning toggle", "1024K 多模态与代码 Agent · 思考开关"); }
     },
     {
       value: "doubao-seed-2-1-pro-260915",
       label: "Doubao Seed 2.1 Pro",
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "字节旗舰多模态推理 · 思考开关"
+      get desc() { return tr("ByteDance multimodal · Reasoning toggle", "字节旗舰多模态推理 · 思考开关"); }
     },
     {
       value: "doubao-seed-2-1-lite-260915",
       label: "Doubao Seed 2.1 Lite",
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "高并发轻量化推理 · 思考开关"
+      get desc() { return tr("High throughput · Reasoning toggle", "高并发轻量化推理 · 思考开关"); }
     },
     {
       value: "doubao-seed-2-1-turbo-260628",
       label: "Doubao Seed 2.1 Turbo",
       reasoningMode: "toggle",
       defaultThinking: false,
-      desc: "高速低成本主力 · 思考开关"
+      get desc() { return tr("Fast, low cost · Reasoning toggle", "高速低成本主力 · 思考开关"); }
     }
   ],
   grok: [
@@ -450,7 +481,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["low", "medium", "high", "xhigh"],
       supportsFastMode: false,
-      desc: "xAI 旗舰多模态推理 · Low–Extra High"
+      get desc() { return tr("xAI multimodal · Low–Extra High", "xAI 旗舰多模态推理 · Low–Extra High"); }
     },
     {
       value: "grok-4.6",
@@ -459,7 +490,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["low", "medium", "high", "xhigh"],
       supportsFastMode: false,
-      desc: "均衡工程与检索 · Low–Extra High"
+      get desc() { return tr("Engineering and search · Low–Extra High", "均衡工程与检索 · Low–Extra High"); }
     },
     {
       value: "grok-4-fast",
@@ -468,7 +499,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["none", "low", "medium", "high"],
       supportsFastMode: false,
-      desc: "2M 超长上下文 · Off–High"
+      get desc() { return tr("2M context · Off–High", "2M 超长上下文 · Off–High"); }
     }
   ],
   openrouter: [
@@ -479,7 +510,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["none", "low", "medium", "high"],
       supportsFastMode: false,
-      desc: "智能聚合路由 · Off–High"
+      get desc() { return tr("Automatic routing · Off–High", "智能聚合路由 · Off–High"); }
     },
     {
       value: "anthropic/claude-sonnet-5.5",
@@ -488,7 +519,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["none", "low", "medium", "high"],
       supportsFastMode: false,
-      desc: "聚合直连 Anthropic"
+      get desc() { return tr("Anthropic via OpenRouter", "聚合直连 Anthropic"); }
     },
     {
       value: "openai/gpt-6-astra",
@@ -497,7 +528,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["none", "low", "medium", "high"],
       supportsFastMode: false,
-      desc: "聚合直连 OpenAI"
+      get desc() { return tr("OpenAI via OpenRouter", "聚合直连 OpenAI"); }
     },
     {
       value: "google/gemini-3.5-pro",
@@ -506,7 +537,7 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["none", "low", "medium", "high"],
       supportsFastMode: false,
-      desc: "聚合直连 Google"
+      get desc() { return tr("Google via OpenRouter", "聚合直连 Google"); }
     },
     {
       value: "x-ai/grok-4.7",
@@ -515,34 +546,34 @@ const STATIC_VENDOR_MODELS = {
       reasoningMode: "slider",
       levels: ["none", "low", "medium", "high"],
       supportsFastMode: false,
-      desc: "聚合直连 xAI"
+      get desc() { return tr("xAI via OpenRouter", "聚合直连 xAI"); }
     }
   ],
   ollama: [
     {
       value: "qwen3:32b",
-      label: "Qwen3 32B (本地)",
+      get label() { return tr("Qwen3 32B (local)", "Qwen3 32B (本地)"); },
       reasoningMode: "toggle",
       defaultThinking: true,
-      desc: "本地隐私推理 · 思考开关"
+      get desc() { return tr("Local inference · Reasoning toggle", "本地隐私推理 · 思考开关"); }
     },
     {
       value: "deepseek-r1:14b",
-      label: "DeepSeek R1 14B (本地)",
+      get label() { return tr("DeepSeek R1 14B (local)", "DeepSeek R1 14B (本地)"); },
       reasoningMode: "fixed-on",
-      desc: "本地常开深度推理"
+      get desc() { return tr("Local inference · Reasoning always on", "本地常开深度推理"); }
     },
     {
       value: "llama4:scout",
-      label: "Llama 4 Scout (本地)",
+      get label() { return tr("Llama 4 Scout (local)", "Llama 4 Scout (本地)"); },
       reasoningMode: "none",
-      desc: "本地长上下文主力"
+      get desc() { return tr("Local inference · Long context", "本地长上下文主力"); }
     },
     {
       value: "gemma3:27b",
-      label: "Gemma 3 27B (本地)",
+      get label() { return tr("Gemma 3 27B (local)", "Gemma 3 27B (本地)"); },
       reasoningMode: "none",
-      desc: "本地轻量化通用模型"
+      get desc() { return tr("Lightweight local model", "本地轻量化通用模型"); }
     }
   ]
 };
@@ -559,11 +590,11 @@ const MODEL_PRESETS = {
   doubao: STATIC_VENDOR_MODELS.doubao.map(({ value, label }) => ({ value, label })),
   grok: STATIC_VENDOR_MODELS.grok.map(({ value, label }) => ({ value, label })),
   openrouter: STATIC_VENDOR_MODELS.openrouter.map(({ value, label }) => ({ value, label })),
-  ollama: STATIC_VENDOR_MODELS.ollama.map(({ value, label }) => ({ value, label }))
+  get ollama() { return STATIC_VENDOR_MODELS.ollama.map(({ value, label }) => ({ value, label })); }
 };
 
 const REASONING_EFFORTS = [
-  { value: "default", label: "默认 (config.toml)", shortLabel: "默认" },
+  { value: "default", get label() { return tr("Default (config.toml)", "默认 (config.toml)"); }, get shortLabel() { return tr("Default", "默认"); } },
   { value: "none", label: "Off (none)", shortLabel: "Off" },
   { value: "minimal", label: "Minimal", shortLabel: "Minimal" },
   { value: "low", label: "Low", shortLabel: "Low" },
@@ -577,42 +608,43 @@ const REASONING_EFFORTS = [
 const PERMISSION_MODES = [
   {
     value: "chat-only",
-    label: "纯聊天 (无文件)",
-    shortLabel: "纯聊天",
+    get label() { return tr("Chat only", "纯聊天 (无文件)"); },
+    get shortLabel() { return tr("Chat only", "纯聊天"); },
     icon: "message-square",
-    desc: "不读写工作空间文件"
+    get desc() { return tr("Disable workspace file tools", "不读写工作空间文件"); }
   },
   {
     value: "read-only",
-    label: "只读模式",
-    shortLabel: "只读",
+    get label() { return tr("Read only", "只读模式"); },
+    get shortLabel() { return tr("Read only", "只读"); },
     icon: "eye",
-    desc: "允许读取与检索，禁止修改"
+    get desc() { return tr("Allow reading and searching. Block changes.", "允许读取与检索，禁止修改"); }
   },
   {
     value: "workspace-ask",
-    label: "读写 · 写前确认",
-    shortLabel: "写前确认",
+    get label() { return tr("Confirm before writing", "读写 · 写前确认"); },
+    get shortLabel() { return tr("Ask to write", "写前确认"); },
     icon: "file-pen",
-    desc: "写入文件或改笔记前弹窗确认"
+    get desc() { return tr("Review each file write before it runs", "写入文件或改笔记前弹窗确认"); }
   },
   {
     value: "workspace-write",
-    label: "工作区读写",
-    shortLabel: "工作区读写",
+    get label() { return tr("Workspace write", "工作区读写"); },
+    get shortLabel() { return tr("Workspace write", "工作区读写"); },
     icon: "shield-check",
-    desc: "可在当前工作空间自动读写"
+    get desc() { return tr("Allow automatic reads and writes in the workspace", "可在当前工作空间自动读写"); }
   },
   {
     value: "full-access",
-    label: "完全访问",
-    shortLabel: "完全访问",
+    get label() { return tr("Full access", "完全访问"); },
+    get shortLabel() { return tr("Full access", "完全访问"); },
     icon: "shield-alert",
-    desc: "高权限模式，允许完整命令与写入"
+    get desc() { return tr("Allow file writes and, with a CLI, potentially unrestricted commands", "高权限模式，允许完整命令与写入"); }
   }
 ];
 
 const DEFAULT_SETTINGS = {
+  language: "auto",
   activeVendor: "codex",
   activeWorkspace: "",
   savedWorkspaces: [],
@@ -778,6 +810,7 @@ const RETIRED_MODEL_MIGRATIONS = {
 function mergeSettings(saved) {
   const base = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
   if (!saved || typeof saved !== "object") return base;
+  if (["auto", "en", "zh"].includes(saved.language)) base.language = saved.language;
   if (typeof saved.activeVendor === "string") base.activeVendor = saved.activeVendor;
   if (typeof saved.activeWorkspace === "string") base.activeWorkspace = saved.activeWorkspace;
   if (Array.isArray(saved.savedWorkspaces)) {
@@ -856,30 +889,30 @@ function normalizePathForCompare(p) {
 
 function resolvePathInsideRoot(rootDir, rawRelPath) {
   if (!rootDir || typeof rootDir !== "string") {
-    return { ok: false, error: "工作空间目录未配置" };
+    return { ok: false, error: tr("No workspace selected", "工作空间目录未配置") };
   }
   if (!rawRelPath || typeof rawRelPath !== "string") {
-    return { ok: false, error: "路径不能为空" };
+    return { ok: false, error: tr("Enter a path", "路径不能为空") };
   }
   const cleaned = rawRelPath.replace(/\\/g, "/").trim().replace(/^\/+/, "");
-  if (!cleaned) return { ok: false, error: "路径不能为空" };
+  if (!cleaned) return { ok: false, error: tr("Enter a path", "路径不能为空") };
   if (/^[a-zA-Z]:/.test(cleaned) || cleaned.startsWith("//")) {
-    return { ok: false, error: "只允许当前工作空间内的相对路径，禁止绝对路径" };
+    return { ok: false, error: tr("Use a relative path inside the selected workspace", "只允许当前工作空间内的相对路径，禁止绝对路径") };
   }
   const parts = cleaned.split("/").filter(Boolean);
   if (parts.length === 0 || parts.some((p) => p === ".." || p === ".")) {
-    return { ok: false, error: "禁止使用 .. 或 . 越界路径" };
+    return { ok: false, error: tr("Path segments \".\" and \"..\" are not allowed", "禁止使用 .. 或 . 越界路径") };
   }
   const first = parts[0].toLowerCase();
   if (first === ".obsidian" || first === ".git") {
-    return { ok: false, error: "禁止直接读写 .obsidian 或 .git 目录" };
+    return { ok: false, error: tr("Direct access to .obsidian or .git is blocked", "禁止直接读写 .obsidian 或 .git 目录") };
   }
 
   const rootAbs = path.resolve(rootDir);
   const targetAbs = path.resolve(rootAbs, ...parts);
   const relFromRoot = path.relative(rootAbs, targetAbs);
   if (!relFromRoot || relFromRoot.startsWith("..") || path.isAbsolute(relFromRoot)) {
-    return { ok: false, error: "目标路径超出当前工作空间边界" };
+    return { ok: false, error: tr("The target is outside the selected workspace", "目标路径超出当前工作空间边界") };
   }
 
   return {
@@ -972,7 +1005,10 @@ function readCodexModelsCatalog() {
   }));
 }
 
-function buildDynamicModelSpec(vendorId, id, badgeLabel) {
+function buildDynamicModelSpec(vendorId, id, source) {
+  const isCustom = source === "custom";
+  const isSynced = source === "synced";
+  const badgeLabel = isCustom ? tr("Custom", "自定义") : tr("Synced", "同步");
   if (vendorId === "codex") {
     return {
       value: id,
@@ -983,9 +1019,9 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
       supportsFastMode: true,
       fastTierId: "priority",
       fastDesc: "Fast mode",
-      isCustom: badgeLabel === "自定义",
-      isSynced: badgeLabel === "同步",
-      desc: `${badgeLabel} Codex 模型`
+      isCustom,
+      isSynced,
+      desc: tr("{0} Codex model", "{0} Codex 模型", badgeLabel)
     };
   }
   if (vendorId === "claude") {
@@ -997,9 +1033,9 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
       reasoningMode: "slider",
       levels: isHaiku ? ["low", "medium", "high"] : ["low", "medium", "high", "xhigh", "max"],
       supportsFastMode: false,
-      isCustom: badgeLabel === "自定义",
-      isSynced: badgeLabel === "同步",
-      desc: `${badgeLabel} Claude 模型`
+      isCustom,
+      isSynced,
+      desc: tr("{0} Claude model", "{0} Claude 模型", badgeLabel)
     };
   }
   if (vendorId === "antigravity") {
@@ -1011,14 +1047,14 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
       reasoningMode: "slider",
       levels: isFlash3 ? ["minimal", "low", "medium", "high"] : ["low", "medium", "high", "xhigh"],
       supportsFastMode: false,
-      isCustom: badgeLabel === "自定义",
-      isSynced: badgeLabel === "同步",
-      desc: `${badgeLabel} Gemini 模型`
+      isCustom,
+      isSynced,
+      desc: tr("{0} Gemini model", "{0} Gemini 模型", badgeLabel)
     };
   }
   if (vendorId === "deepseek") {
     if (/reasoner/i.test(id)) {
-      return { value: id, label: id, reasoningMode: "fixed-on", isCustom: badgeLabel === "自定义", isSynced: badgeLabel === "同步", desc: `${badgeLabel} 推理模型` };
+      return { value: id, label: id, reasoningMode: "fixed-on", isCustom, isSynced, desc: tr("{0} reasoning model", "{0} 推理模型", badgeLabel) };
     }
     return {
       value: id,
@@ -1027,9 +1063,9 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
       reasoningMode: "slider",
       levels: ["none", "low", "high", "max"],
       supportsFastMode: false,
-      isCustom: badgeLabel === "自定义",
-      isSynced: badgeLabel === "同步",
-      desc: `${badgeLabel} DeepSeek 模型`
+      isCustom,
+      isSynced,
+      desc: tr("{0} DeepSeek model", "{0} DeepSeek 模型", badgeLabel)
     };
   }
   if (vendorId === "glm") {
@@ -1041,9 +1077,9 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
         reasoningMode: "slider",
         levels: ["low", "high", "max"],
         supportsFastMode: false,
-        isCustom: badgeLabel === "自定义",
-        isSynced: badgeLabel === "同步",
-        desc: `${badgeLabel} 智谱推理模型`
+        isCustom,
+        isSynced,
+        desc: tr("{0} GLM reasoning model", "{0} 智谱推理模型", badgeLabel)
       };
     }
     return {
@@ -1051,9 +1087,9 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
       label: id,
       reasoningMode: "toggle",
       defaultThinking: true,
-      isCustom: badgeLabel === "自定义",
-      isSynced: badgeLabel === "同步",
-      desc: `${badgeLabel} GLM 模型 · 思考开关`
+      isCustom,
+      isSynced,
+      desc: tr("{0} GLM model · Reasoning toggle", "{0} GLM 模型 · 思考开关", badgeLabel)
     };
   }
   if (vendorId === "minimax") {
@@ -1065,9 +1101,9 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
         reasoningMode: "slider",
         levels: ["none", "low", "medium", "high", "max"],
         supportsFastMode: false,
-        isCustom: badgeLabel === "自定义",
-        isSynced: badgeLabel === "同步",
-        desc: `${badgeLabel} MiniMax 模型`
+        isCustom,
+        isSynced,
+        desc: tr("{0} MiniMax model", "{0} MiniMax 模型", badgeLabel)
       };
     }
     if (/m3/i.test(id)) {
@@ -1078,9 +1114,9 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
         reasoningMode: "slider",
         levels: ["none", "adaptive", "enabled"],
         supportsFastMode: false,
-        isCustom: badgeLabel === "自定义",
-        isSynced: badgeLabel === "同步",
-        desc: `${badgeLabel} MiniMax 模型`
+        isCustom,
+        isSynced,
+        desc: tr("{0} MiniMax model", "{0} MiniMax 模型", badgeLabel)
       };
     }
     return {
@@ -1088,9 +1124,9 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
       label: id,
       reasoningMode: "toggle",
       defaultThinking: true,
-      isCustom: badgeLabel === "自定义",
-      isSynced: badgeLabel === "同步",
-      desc: `${badgeLabel} MiniMax 模型`
+      isCustom,
+      isSynced,
+      desc: tr("{0} MiniMax model", "{0} MiniMax 模型", badgeLabel)
     };
   }
   if (vendorId === "qwen") {
@@ -1099,9 +1135,9 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
       label: id,
       reasoningMode: "toggle",
       defaultThinking: !/flash/i.test(id),
-      isCustom: badgeLabel === "自定义",
-      isSynced: badgeLabel === "同步",
-      desc: `${badgeLabel} Qwen 模型 · 思考开关`
+      isCustom,
+      isSynced,
+      desc: tr("{0} Qwen model · Reasoning toggle", "{0} Qwen 模型 · 思考开关", badgeLabel)
     };
   }
   if (vendorId === "doubao") {
@@ -1110,9 +1146,9 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
       label: id,
       reasoningMode: "toggle",
       defaultThinking: !/turbo/i.test(id),
-      isCustom: badgeLabel === "自定义",
-      isSynced: badgeLabel === "同步",
-      desc: `${badgeLabel} 豆包模型 · 思考开关`
+      isCustom,
+      isSynced,
+      desc: tr("{0} Doubao model · Reasoning toggle", "{0} 豆包模型 · 思考开关", badgeLabel)
     };
   }
   if (vendorId === "grok") {
@@ -1124,9 +1160,9 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
       reasoningMode: "slider",
       levels: isFast ? ["none", "low", "medium", "high"] : ["low", "medium", "high", "xhigh"],
       supportsFastMode: false,
-      isCustom: badgeLabel === "自定义",
-      isSynced: badgeLabel === "同步",
-      desc: `${badgeLabel} xAI 模型`
+      isCustom,
+      isSynced,
+      desc: tr("{0} xAI model", "{0} xAI 模型", badgeLabel)
     };
   }
   if (vendorId === "openrouter") {
@@ -1137,28 +1173,28 @@ function buildDynamicModelSpec(vendorId, id, badgeLabel) {
       reasoningMode: "slider",
       levels: ["none", "low", "medium", "high"],
       supportsFastMode: false,
-      isCustom: badgeLabel === "自定义",
-      isSynced: badgeLabel === "同步",
-      desc: `${badgeLabel} OpenRouter 模型`
+      isCustom,
+      isSynced,
+      desc: tr("{0} OpenRouter model", "{0} OpenRouter 模型", badgeLabel)
     };
   }
   if (vendorId === "ollama") {
     if (/r1|qwq|thinking/i.test(id)) {
-      return { value: id, label: id, reasoningMode: "fixed-on", isCustom: badgeLabel === "自定义", isSynced: badgeLabel === "同步", desc: `${badgeLabel} 本地推理模型` };
+      return { value: id, label: id, reasoningMode: "fixed-on", isCustom, isSynced, desc: tr("{0} local reasoning model", "{0} 本地推理模型", badgeLabel) };
     }
     if (/qwen3/i.test(id)) {
-      return { value: id, label: id, reasoningMode: "toggle", defaultThinking: true, isCustom: badgeLabel === "自定义", isSynced: badgeLabel === "同步", desc: `${badgeLabel} 本地模型 · 思考开关` };
+      return { value: id, label: id, reasoningMode: "toggle", defaultThinking: true, isCustom, isSynced, desc: tr("{0} local model · Reasoning toggle", "{0} 本地模型 · 思考开关", badgeLabel) };
     }
-    return { value: id, label: id, reasoningMode: "none", isCustom: badgeLabel === "自定义", isSynced: badgeLabel === "同步", desc: `${badgeLabel} 本地 Ollama 模型` };
+    return { value: id, label: id, reasoningMode: "none", isCustom, isSynced, desc: tr("{0} local Ollama model", "{0} 本地 Ollama 模型", badgeLabel) };
   }
   return {
     value: id,
     label: id,
     reasoningMode: "toggle",
     defaultThinking: true,
-    isCustom: badgeLabel === "自定义",
-    isSynced: badgeLabel === "同步",
-    desc: `${badgeLabel}模型 · 支持思考开关`
+    isCustom,
+    isSynced,
+    desc: tr("{0} model · Reasoning toggle", "{0}模型 · 支持思考开关", badgeLabel)
   };
 }
 
@@ -1285,14 +1321,14 @@ function getVendorCatalog(vendorId, codexCatalog, customModels, syncedModels) {
     const id = String(rawId || "").trim();
     if (!id || seen.has(id)) continue;
     seen.add(id);
-    list.push(buildDynamicModelSpec(vendorId, id, "同步"));
+    list.push(buildDynamicModelSpec(vendorId, id, "synced"));
   }
 
   for (const rawId of customModels || []) {
     const id = String(rawId || "").trim();
     if (!id || seen.has(id)) continue;
     seen.add(id);
-    list.push(buildDynamicModelSpec(vendorId, id, "自定义"));
+    list.push(buildDynamicModelSpec(vendorId, id, "custom"));
   }
   return list;
 }
@@ -1323,9 +1359,9 @@ function resolveActiveModelProfile(vendorId, settings, codexCatalog, codexDefaul
 
   let modelSpec = catalog.find((m) => m.value === modelId);
   if (!modelSpec) {
-    modelSpec = modelId ? buildDynamicModelSpec(vendorId, modelId, "自定义") : {
+    modelSpec = modelId ? buildDynamicModelSpec(vendorId, modelId, "custom") : {
       value: "",
-      label: "默认模型",
+      label: tr("Default model", "默认模型"),
       reasoningMode: "none",
       levels: [],
       supportsFastMode: false
@@ -1360,11 +1396,11 @@ function resolveActiveModelProfile(vendorId, settings, codexCatalog, codexDefaul
   } else if (reasoningMode === "toggle") {
     thinkingEnabled =
       typeof cfg.thinkingEnabled === "boolean" ? cfg.thinkingEnabled : Boolean(modelSpec.defaultThinking);
-    stateText = thinkingEnabled ? "深度思考" : "标准";
+    stateText = thinkingEnabled ? tr("Deep reasoning", "深度思考") : tr("Standard", "标准");
     stateTone = thinkingEnabled ? "high" : "muted";
   } else if (reasoningMode === "fixed-on") {
     thinkingEnabled = true;
-    stateText = "推理";
+    stateText = tr("Reasoning", "推理");
     stateTone = "high";
   }
 
@@ -1656,11 +1692,11 @@ const WORKSPACE_TOOLS_DEF = [
     type: "function",
     function: {
       name: "list_files",
-      description: "列出当前工作空间指定目录下的文件与子目录（默认列出根目录）",
+      get description() { return tr("List files and subdirectories in a workspace folder. Defaults to the workspace root.", "列出当前工作空间指定目录下的文件与子目录（默认列出根目录）"); },
       parameters: {
         type: "object",
         properties: {
-          folder: { type: "string", description: "工作空间内相对目录路径，空字符串表示根目录" }
+          folder: { type: "string", get description() { return tr("Relative directory path. Use an empty string for the workspace root.", "工作空间内相对目录路径，空字符串表示根目录"); } }
         }
       }
     }
@@ -1669,11 +1705,11 @@ const WORKSPACE_TOOLS_DEF = [
     type: "function",
     function: {
       name: "read_file",
-      description: "读取当前工作空间中指定 Markdown 或文本文件的内容",
+      get description() { return tr("Read the contents of a Markdown or text file in the workspace.", "读取当前工作空间中指定 Markdown 或文本文件的内容"); },
       parameters: {
         type: "object",
         properties: {
-          path: { type: "string", description: "工作空间内相对文件路径，如 主页.md" }
+          path: { type: "string", get description() { return tr("Relative file path, e.g. Home.md", "工作空间内相对文件路径，如 主页.md"); } }
         },
         required: ["path"]
       }
@@ -1683,11 +1719,11 @@ const WORKSPACE_TOOLS_DEF = [
     type: "function",
     function: {
       name: "search_files",
-      description: "按关键词搜索当前工作空间中的所有文本/Markdown 文件路径与内容",
+      get description() { return tr("Search paths and contents of Markdown and text files in this workspace.", "按关键词搜索当前工作空间中的所有文本/Markdown 文件路径与内容"); },
       parameters: {
         type: "object",
         properties: {
-          query: { type: "string", description: "搜索关键词" }
+          query: { type: "string", get description() { return tr("Search term", "搜索关键词"); } }
         },
         required: ["query"]
       }
@@ -1697,12 +1733,12 @@ const WORKSPACE_TOOLS_DEF = [
     type: "function",
     function: {
       name: "write_file",
-      description: "在当前工作空间中创建或更新文件（禁止写入 .obsidian 或 .git）",
+      get description() { return tr("Create or update a file in this workspace. Writes to .obsidian and .git are blocked.", "在当前工作空间中创建或更新文件（禁止写入 .obsidian 或 .git）"); },
       parameters: {
         type: "object",
         properties: {
-          path: { type: "string", description: "目标相对路径，如 30-知识库/新笔记.md" },
-          content: { type: "string", description: "完整文件内容" }
+          path: { type: "string", get description() { return tr("Relative path, e.g. Projects/New note.md", "目标相对路径，如 30-知识库/新笔记.md"); } },
+          content: { type: "string", get description() { return tr("Complete file contents", "完整文件内容"); } }
         },
         required: ["path", "content"]
       }
@@ -1714,20 +1750,20 @@ const ASK_USER_QUESTION_TOOL = {
   type: "function",
   function: {
     name: "ask_user_question",
-    description: "当存在方案分支、偏好取舍或信息不足时，向用户展示可点击的交互式选项卡片获取回答。",
+    get description() { return tr("Ask the user to choose between options when a decision, preference, or more information is needed.", "当存在方案分支、偏好取舍或信息不足时，向用户展示可点击的交互式选项卡片获取回答。"); },
     parameters: {
       type: "object",
       properties: {
-        question: { type: "string", description: "要向用户确认的问题" },
-        multi_select: { type: "boolean", description: "是否允许多选，默认 false" },
+        question: { type: "string", get description() { return tr("Question for the user", "要向用户确认的问题"); } },
+        multi_select: { type: "boolean", get description() { return tr("Allow multiple selections. Defaults to false.", "是否允许多选，默认 false"); } },
         options: {
           type: "array",
-          description: "2 到 6 个可点击候选项",
+          get description() { return tr("Two to six selectable options", "2 到 6 个可点击候选项"); },
           items: {
             type: "object",
             properties: {
-              label: { type: "string", description: "选项短标题" },
-              description: { type: "string", description: "补充说明（可选）" }
+              label: { type: "string", get description() { return tr("Short option label", "选项短标题"); } },
+              description: { type: "string", get description() { return tr("Optional details", "补充说明（可选）"); } }
             },
             required: ["label"]
           }
@@ -1879,18 +1915,19 @@ function extractQuestionFromToolCall(name, rawArgs) {
 }
 
 const CLI_QUESTION_PROTOCOL_TAG = "[Obsidian 侧栏交互协议：";
+const CLI_QUESTION_PROTOCOL_TAG_EN = "[Obsidian sidebar protocol: ";
 
 function maybeAppendCliQuestionProtocol(promptText) {
   const txt = String(promptText || "");
-  if (!txt.trim() || txt.includes(CLI_QUESTION_PROTOCOL_TAG)) {
+  if (!txt.trim() || txt.includes(CLI_QUESTION_PROTOCOL_TAG) || txt.includes(CLI_QUESTION_PROTOCOL_TAG_EN)) {
     return txt;
   }
-  return `${txt}\n\n${CLI_QUESTION_PROTOCOL_TAG}当前为非交互 CLI 通道，原生 ask_question / request_user_input 会立即返回空白而非等待用户。存在方案选型或需确认时，严禁假设默认推荐项自行修改文件——请简述分析后输出 \`\`\`mais-question JSON 块（单题 {"question":"...","options":["..."],"multi_select":false} 或多题 {"questions":[...]}）并立即结束本轮回复，等待用户点选后再续跑。]`;
+  return tr("{0}\n\n{1}This CLI is non-interactive. Native ask_question and request_user_input return an empty response immediately. When a decision or confirmation is needed, never assume a default and edit files. Briefly explain the choice, output a ```mais-question JSON block (one question {\"question\":\"...\",\"options\":[\"...\"],\"multi_select\":false} or multiple {\"questions\":[...]}), then end this turn and wait for the user's selection.]", "{0}\n\n{1}当前为非交互 CLI 通道，原生 ask_question / request_user_input 会立即返回空白而非等待用户。存在方案选型或需确认时，严禁假设默认推荐项自行修改文件——请简述分析后输出 ```mais-question JSON 块（单题 {\"question\":\"...\",\"options\":[\"...\"],\"multi_select\":false} 或多题 {\"questions\":[...]}）并立即结束本轮回复，等待用户点选后再续跑。]", txt, tr(CLI_QUESTION_PROTOCOL_TAG_EN, CLI_QUESTION_PROTOCOL_TAG));
 }
 
 function stripCliInjectedFooter(text) {
   return String(text || "")
-    .replace(/\n*\[Obsidian 侧栏交互协议：[\s\S]*$/m, "")
+    .replace(/\n*\[Obsidian (?:侧栏交互协议：|sidebar protocol:)[\s\S]*$/m, "")
     .replace(/\n*\[Obsidian 侧栏交互提示：[\s\S]*$/m, "")
     .trim();
 }
@@ -1905,14 +1942,14 @@ function isSystemInjectedText(txt) {
     s.startsWith("<INSTRUCTIONS>") ||
     s.startsWith("<permissions instructions>") ||
     s.startsWith("<copilot-context>") ||
-    s.startsWith("[当前正在浏览的笔记]")
+    s.startsWith("[当前正在浏览的笔记]") || s.startsWith("[Current note]")
   );
 }
 
 function cleanSessionTitle(raw) {
   const cleaned = stripCliInjectedFooter(String(raw || ""))
     .replace(/<copilot-context>[\s\S]*?<\/copilot-context>/gi, " ")
-    .replace(/\[当前正在浏览的笔记\][\s\S]*$/m, " ")
+    .replace(/\[(?:当前正在浏览的笔记|Current note)\][\s\S]*$/m, " ")
     .replace(/\s+/g, " ")
     .trim();
   return cleaned.slice(0, 46);
@@ -2095,7 +2132,7 @@ async function scanCodexSessions(limit = MAX_CODEX_SESSIONS) {
     seenIds.add(sessionId);
     rememberRollout(sessionId, f.full);
 
-    const dateLabel = new Date(f.mtimeMs).toLocaleString("zh-CN", {
+    const dateLabel = new Date(f.mtimeMs).toLocaleString(tr("en-US", "zh-CN"), {
       month: "2-digit",
       day: "2-digit",
       hour: "2-digit",
@@ -2107,7 +2144,7 @@ async function scanCodexSessions(limit = MAX_CODEX_SESSIONS) {
       timestamp,
       mtimeMs: f.mtimeMs,
       dateLabel,
-      title: title || `未命名会话 (${dateLabel})`,
+      title: title || tr("Untitled session ({0})", "未命名会话 ({0})", dateLabel),
       filePath: f.full
     });
   }
@@ -2155,28 +2192,28 @@ function findAgyTranscriptPathBySessionId(sessionId) {
 
 function formatAgyToolLabel(toolName) {
   const map = {
-    read_file: "读取文件",
-    edit_file: "修改文件",
-    write_file: "写入文件",
-    run_command: "执行命令",
-    search_web: "网页检索",
-    ask_question: "交互选项卡片",
-    update_steps: "更新步骤",
-    update_focus: "更新状态",
-    invoke_subagent: "调用子智能体",
-    call_mcp_tool: "调用 MCP 工具"
+    read_file: tr("Read file", "读取文件"),
+    edit_file: tr("Edit file", "修改文件"),
+    write_file: tr("Write file", "写入文件"),
+    run_command: tr("Run command", "执行命令"),
+    search_web: tr("Search the web", "网页检索"),
+    ask_question: tr("Ask a question", "交互选项卡片"),
+    update_steps: tr("Update plan", "更新步骤"),
+    update_focus: tr("Update status", "更新状态"),
+    invoke_subagent: tr("Call subagent", "调用子智能体"),
+    call_mcp_tool: tr("Call MCP tool", "调用 MCP 工具")
   };
-  return map[toolName] || String(toolName || "工具");
+  return map[toolName] || String(toolName || tr("Tool", "工具"));
 }
 
 function formatWorkspaceToolLabel(name) {
   const map = {
-    list_files: "浏览目录",
-    read_file: "读取文件",
-    write_file: "写入文件",
-    search_notes: "检索工作空间",
-    search_files: "检索工作空间",
-    ask_user_question: "向用户确认"
+    list_files: tr("List folder", "浏览目录"),
+    read_file: tr("Read file", "读取文件"),
+    write_file: tr("Write file", "写入文件"),
+    search_notes: tr("Search workspace", "检索工作空间"),
+    search_files: tr("Search workspace", "检索工作空间"),
+    ask_user_question: tr("Ask user", "向用户确认")
   };
   return map[name] || formatAgyToolLabel(name);
 }
@@ -2238,16 +2275,16 @@ function formatToolResultPreview(result) {
   if (typeof result !== "object") return String(result);
   if (result.error) {
     const clean = String(result.error).replace(/\s+/g, " ").trim();
-    return `错误: ${clean.length > 90 ? `${clean.slice(0, 87)}...` : clean}`;
+    return tr("Error: {0}", "错误: {0}", clean.length > 90 ? `${clean.slice(0, 87)}...` : clean);
   }
   if (Array.isArray(result.entries)) {
-    return `共 ${result.entries.length} 项`;
+    return tr("Items: {0}", "共 {0} 项", result.entries.length);
   }
   if (result.status && result.path) {
     return `${result.status}: ${result.path}`;
   }
   if (typeof result.content === "string") {
-    return `读取 ${result.content.length} 字符`;
+    return tr("Characters read: {0}", "读取 {0} 字符", result.content.length);
   }
   try {
     const raw = JSON.stringify(result).replace(/\s+/g, " ").trim();
@@ -2259,7 +2296,7 @@ function formatToolResultPreview(result) {
 }
 
 function extractCodexFileChangeSummary(item) {
-  if (!item || typeof item !== "object") return "更新工作区文件";
+  if (!item || typeof item !== "object") return tr("Update workspace files", "更新工作区文件");
   const paths = [];
   if (Array.isArray(item.changes)) {
     for (const c of item.changes) {
@@ -2275,9 +2312,9 @@ function extractCodexFileChangeSummary(item) {
     const direct = item.path || item.file_path;
     if (direct) paths.push(String(direct));
   }
-  if (paths.length === 0) return "更新工作区文件";
+  if (paths.length === 0) return tr("Update workspace files", "更新工作区文件");
   if (paths.length <= 2) return paths.join(", ");
-  return `${paths.slice(0, 2).join(", ")} 等 ${paths.length} 个文件`;
+  return tr("{0} and others ({1} files)", "{0} 等 {1} 个文件", paths.slice(0, 2).join(", "), paths.length);
 }
 
 function readAgySessionSnapshot(filePath, maxMessages = 28, codexCatalog = []) {
@@ -2315,7 +2352,7 @@ function readAgySessionSnapshot(filePath, maxMessages = 28, codexCatalog = []) {
     if (curTurn.content || curTurn.questionSpec) {
       msgs.push({
         role: "assistant",
-        content: curTurn.content || "请在下方选项卡片中确认：",
+        content: curTurn.content || tr("Choose an option below.", "请在下方选项卡片中确认："),
         ...(curTurn.reasoning ? { reasoning: curTurn.reasoning } : {}),
         ...(curTurn.toolTrace.length > 0 ? { toolTrace: curTurn.toolTrace } : {}),
         ...(curTurn.questionSpec ? { questionSpec: curTurn.questionSpec } : {}),
@@ -2387,7 +2424,7 @@ function readAgySessionSnapshot(filePath, maxMessages = 28, codexCatalog = []) {
           continue;
         }
         callNames.push(tName);
-        curTurn.toolTrace.push(`调用工具: ${tName}`);
+        curTurn.toolTrace.push(tr("Using tool: {0}", "调用工具: {0}", tName));
       }
       curTurn.pendingToolNames = callNames;
 
@@ -2443,7 +2480,7 @@ function readAgySessionSnapshot(filePath, maxMessages = 28, codexCatalog = []) {
   if (curTurn && curTurn.pendingAskQuestion && curTurn.questionSpec) {
     msgs.push({
       role: "assistant",
-      content: curTurn.content || "请在下方交互卡片中选择：",
+      content: curTurn.content || tr("Select an option below.", "请在下方交互卡片中选择："),
       ...(curTurn.reasoning ? { reasoning: curTurn.reasoning } : {}),
       ...(curTurn.toolTrace.length > 0 ? { toolTrace: curTurn.toolTrace } : {}),
       questionSpec: curTurn.questionSpec,
@@ -2453,7 +2490,7 @@ function readAgySessionSnapshot(filePath, maxMessages = 28, codexCatalog = []) {
     if (ageMs < 120000) {
       liveActivity = {
         active: true,
-        statusText: "等待你在交互卡片中确认…",
+        statusText: tr("Waiting for your choice…", "等待你在交互卡片中确认…"),
         thinking: "",
         tools: []
       };
@@ -2473,8 +2510,8 @@ function readAgySessionSnapshot(filePath, maxMessages = 28, codexCatalog = []) {
       const statusText = activeFocusText
         ? `Gemini · ${activeFocusText}`
         : primaryTool
-        ? `Gemini 正在${formatAgyToolLabel(primaryTool)}…`
-        : "Gemini 正在思考并处理…";
+        ? tr("Gemini · {0}…", "Gemini 正在{0}…", formatAgyToolLabel(primaryTool))
+        : tr("Gemini is thinking…", "Gemini 正在思考并处理…");
       liveActivity = {
         active: true,
         statusText,
@@ -2523,7 +2560,7 @@ function* readCodexLines(filePath, start, end) {
     let offset = start;
     while (offset < end) {
       const count = fs.readSync(fd, buffer, 0, Math.min(buffer.length, end - offset), offset);
-      if (!count) throw new Error("会话文件在读取期间已发生变化");
+      if (!count) throw new Error(tr("The session file changed while it was being read", "会话文件在读取期间已发生变化"));
       offset += count;
       const lines = (rest + decoder.write(buffer.subarray(0, count))).split("\n");
       rest = lines.pop();
@@ -2641,7 +2678,7 @@ function readCodexSessionSnapshot(filePath, maxMessages = CHAT_PAGE_SIZE, codexC
     if (lastMsg.role === "assistant") {
       messages[messages.length - 1] = { ...lastMsg, questionSpec: pendingQuestion };
     } else {
-      messages.push({ role: "assistant", content: "请在下方选项卡片中确认：", questionSpec: pendingQuestion });
+      messages.push({ role: "assistant", content: tr("Choose an option below.", "请在下方选项卡片中确认："), questionSpec: pendingQuestion });
     }
   }
 
@@ -2667,7 +2704,7 @@ function readCodexSessionSnapshot(filePath, maxMessages = CHAT_PAGE_SIZE, codexC
   const ageMs = Date.now() - (stat.mtimeMs || 0);
   const liveActivity =
     ageMs < 25000 && (lastEventKind === "user" || lastEventKind === "working")
-      ? { active: true, statusText: "Codex 正在处理中…", thinking: "", tools: [] }
+      ? { active: true, statusText: tr("Codex is working…", "Codex 正在处理中…"), thinking: "", tools: [] }
       : null;
 
   return {
@@ -2737,7 +2774,7 @@ function readKimiSessionSnapshot(wirePath, maxMessages = 28, codexCatalog = []) 
   const lastRole = msgs.length > 0 ? msgs[msgs.length - 1].role : "";
   const liveActivity =
     ageMs < 20000 && lastRole === "user"
-      ? { active: true, statusText: "Kimi 正在处理中…", thinking: "", tools: [] }
+      ? { active: true, statusText: tr("Kimi is working…", "Kimi 正在处理中…"), thinking: "", tools: [] }
       : null;
 
   return {
@@ -3060,7 +3097,7 @@ async function scanAgySessions(limit = 30) {
     }
     if (isSubagentTranscript) continue;
     const dateLabel = c.mtimeMs
-      ? new Date(c.mtimeMs).toLocaleString("zh-CN", {
+      ? new Date(c.mtimeMs).toLocaleString(tr("en-US", "zh-CN"), {
           month: "2-digit",
           day: "2-digit",
           hour: "2-digit",
@@ -3103,7 +3140,7 @@ async function scanKimiSessions(limit = 30) {
     const cwd = stripWindowsExtendedPrefix(sum.cwd || entry.primaryDir || "");
     const rawTitle = (sum.title || "").trim() || cleanSessionTitle(sum.lastPrompt || "");
     const dateLabel = mtimeMs
-      ? new Date(mtimeMs).toLocaleString("zh-CN", {
+      ? new Date(mtimeMs).toLocaleString(tr("en-US", "zh-CN"), {
           month: "2-digit",
           day: "2-digit",
           hour: "2-digit",
@@ -3165,7 +3202,7 @@ function deduplicateLocalConversations(list) {
         if ((!prev.sourceCwd || !fs.existsSync(prev.sourceCwd)) && item.sourceCwd) {
           prev.sourceCwd = item.sourceCwd;
         }
-        if ((!prev.title || /^新对话/i.test(prev.title)) && title && !/^新对话/i.test(title)) {
+        if ((!prev.title || NEW_CHAT.test(prev.title)) && title && !NEW_CHAT.test(title)) {
           prev.title = title;
         }
         if (Number(item.updatedAt || 0) > Number(prev.updatedAt || 0)) {
@@ -3179,7 +3216,7 @@ function deduplicateLocalConversations(list) {
       continue;
     }
 
-    const isBlankPlaceholder = msgs.length === 0 && (!title || /^新对话(?:\s*\d+)?$/i.test(title));
+    const isBlankPlaceholder = msgs.length === 0 && (!title || NEW_CHAT.test(title));
     if (isBlankPlaceholder) {
       if (keptEmptyIdx !== -1) continue;
       keptEmptyIdx = res.length;
@@ -3394,7 +3431,7 @@ function groupSessionsByProject(items, activeWorkspacePath) {
     const norm = rawCwd ? normalizePathForCompare(rawCwd) : "__global__";
     if (!map.has(norm)) {
       const isGlobal = norm === "__global__";
-      const label = isGlobal ? "全局 / 未绑定目录" : path.basename(rawCwd) || rawCwd;
+      const label = isGlobal ? tr("Global / no folder", "全局 / 未绑定目录") : path.basename(rawCwd) || rawCwd;
       map.set(norm, {
         key: norm,
         cwd: rawCwd,
@@ -3419,7 +3456,7 @@ function groupSessionsByProject(items, activeWorkspacePath) {
     if (a.isCurrentWorkspace !== b.isCurrentWorkspace) return a.isCurrentWorkspace ? -1 : 1;
     if (a.isGlobal !== b.isGlobal) return a.isGlobal ? 1 : -1;
     if (b.latestMtime !== a.latestMtime) return b.latestMtime - a.latestMtime;
-    return a.label.localeCompare(b.label, "zh-CN");
+    return a.label.localeCompare(b.label, tr("en-US", "zh-CN"));
   });
   return groups;
 }
@@ -3714,7 +3751,7 @@ async function pickFolderViaElectron(defaultPath) {
       return { supported: false, path: "" };
     }
     const res = await dialog.showOpenDialog({
-      title: "选择工作空间文件夹",
+      title: tr("Choose a workspace folder", "选择工作空间文件夹"),
       defaultPath: defaultPath && fs.existsSync(defaultPath) ? defaultPath : os.homedir(),
       properties: ["openDirectory"]
     });
@@ -3735,7 +3772,7 @@ function pickFolderViaWindowsDialog(defaultPath) {
     const psScript = [
       "Add-Type -AssemblyName System.Windows.Forms;",
       "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog;",
-      "$dlg.Description = '选择工作空间文件夹';",
+      tr("$dlg.Description = 'Choose a workspace folder';", "$dlg.Description = '选择工作空间文件夹';"),
       "$dlg.UseDescriptionForTitle = $true;",
       `$dlg.SelectedPath = '${safeStart}';`,
       "if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }"
@@ -3771,7 +3808,7 @@ class WorkspacePickerModal extends Modal {
     contentEl.empty();
     contentEl.addClass("mais-modal");
     contentEl.addClass("mais-folder-modal");
-    contentEl.createEl("h3", { text: "选择工作空间文件夹" });
+    contentEl.createEl("h3", { text: tr("Choose a workspace folder", "选择工作空间文件夹") });
 
     // Quick-jump bar + Native system dialog trigger
     const quickBar = contentEl.createDiv({ cls: "mais-folder-quick" });
@@ -3785,10 +3822,10 @@ class WorkspacePickerModal extends Modal {
       btn.addEventListener("click", () => this.navigateTo(dirPath));
     };
 
-    addQuick("当前仓库", this.vaultPath, false);
-    addQuick("桌面", path.join(os.homedir(), "Desktop"), false);
-    addQuick("文档", path.join(os.homedir(), "Documents"), false);
-    addQuick("主目录", os.homedir(), false);
+    addQuick(tr("Current vault", "当前仓库"), this.vaultPath, false);
+    addQuick(tr("Desktop", "桌面"), path.join(os.homedir(), "Desktop"), false);
+    addQuick(tr("Documents", "文档"), path.join(os.homedir(), "Documents"), false);
+    addQuick(tr("Home", "主目录"), os.homedir(), false);
     for (const d of listLocalDrives()) {
       addQuick(d.replace(/\\$/, ""), d, false);
     }
@@ -3796,11 +3833,11 @@ class WorkspacePickerModal extends Modal {
     if (process.platform === "win32") {
       const sysBtn = quickBar.createEl("button", {
         cls: "mais-folder-chip is-highlight",
-        attr: { type: "button", title: "打开 Windows 原生文件夹选择对话框" }
+        attr: { type: "button", title: tr("Open the Windows folder picker", "打开 Windows 原生文件夹选择对话框") }
       });
       const sysIcon = sysBtn.createSpan({ cls: "mais-folder-chip-icon" });
       setIcon(sysIcon, "folder-open");
-      sysBtn.createSpan({ text: "系统选择框" });
+      sysBtn.createSpan({ text: tr("System picker", "系统选择框") });
       sysBtn.addEventListener("click", async () => {
         const chosen = await pickFolderViaWindowsDialog(this.currentDir);
         if (chosen && fs.existsSync(chosen)) {
@@ -3814,7 +3851,7 @@ class WorkspacePickerModal extends Modal {
     const navRow = contentEl.createDiv({ cls: "mais-folder-nav" });
     this.upBtnEl = navRow.createEl("button", {
       cls: "mais-btn mais-folder-up-btn",
-      attr: { type: "button", title: "返回上一级目录", "aria-label": "返回上一级" }
+      attr: { type: "button", title: tr("Go to parent folder", "返回上一级目录"), "aria-label": tr("Up", "返回上一级") }
     });
     setIcon(this.upBtnEl, "arrow-up");
     this.upBtnEl.addEventListener("click", () => {
@@ -3826,7 +3863,7 @@ class WorkspacePickerModal extends Modal {
 
     this.pathInputEl = navRow.createEl("input", {
       cls: "mais-modal-input mais-folder-path-input",
-      attr: { type: "text", placeholder: "路径…" }
+      attr: { type: "text", placeholder: tr("Path…", "路径…") }
     });
     this.pathInputEl.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter") {
@@ -3838,14 +3875,14 @@ class WorkspacePickerModal extends Modal {
     const goBtn = navRow.createEl("button", {
       cls: "mais-btn",
       attr: { type: "button" },
-      text: "进入"
+      text: tr("Go", "进入")
     });
     goBtn.addEventListener("click", () => this.navigateFromInput());
 
     // Subfolder filter
     const filterInput = contentEl.createEl("input", {
       cls: "mais-modal-input mais-folder-filter-input",
-      attr: { type: "text", placeholder: "筛选当前目录下的子文件夹…" }
+      attr: { type: "text", placeholder: tr("Filter subfolders…", "筛选当前目录下的子文件夹…") }
     });
     filterInput.addEventListener("input", () => {
       this.filterQuery = (filterInput.value || "").trim().toLowerCase();
@@ -3862,13 +3899,13 @@ class WorkspacePickerModal extends Modal {
     const cancelBtn = actions.createEl("button", {
       cls: "mais-btn",
       attr: { type: "button" },
-      text: "取消"
+      text: tr("Cancel", "取消")
     });
     cancelBtn.addEventListener("click", () => this.close());
     const chooseBtn = actions.createEl("button", {
       cls: "mais-btn mais-btn-primary",
       attr: { type: "button" },
-      text: "选择此文件夹"
+      text: tr("Select folder", "选择此文件夹")
     });
     chooseBtn.addEventListener("click", () => {
       if (fs.existsSync(this.currentDir) && fs.statSync(this.currentDir).isDirectory()) {
@@ -3886,7 +3923,7 @@ class WorkspacePickerModal extends Modal {
     if (fs.existsSync(raw) && fs.statSync(raw).isDirectory()) {
       this.navigateTo(raw);
     } else {
-      new Notice(`目录不存在：${raw}`);
+      new Notice(tr("Folder not found: {0}", "目录不存在：{0}", raw));
     }
   }
 
@@ -3902,7 +3939,7 @@ class WorkspacePickerModal extends Modal {
 
   renderFolders() {
     if (this.pathInputEl) this.pathInputEl.value = this.currentDir;
-    if (this.selectedPathEl) this.selectedPathEl.setText(`当前选定：${this.currentDir}`);
+    if (this.selectedPathEl) this.selectedPathEl.setText(tr("Selected: {0}", "当前选定：{0}", this.currentDir));
     if (this.upBtnEl) {
       this.upBtnEl.disabled = path.dirname(this.currentDir) === this.currentDir;
     }
@@ -3914,11 +3951,11 @@ class WorkspacePickerModal extends Modal {
       subDirs = fs
         .readdirSync(this.currentDir, { withFileTypes: true })
         .filter((ent) => ent.isDirectory() && (!this.filterQuery || ent.name.toLowerCase().includes(this.filterQuery)))
-        .sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+        .sort((a, b) => a.name.localeCompare(b.name, tr("en-US", "zh-CN")));
     } catch (err) {
       this.listEl.createDiv({
         cls: "mais-pop-empty",
-        text: `无法读取该目录：${err && err.message ? err.message : "权限不足"}`
+        text: tr("Cannot read folder: {0}", "无法读取该目录：{0}", err && err.message ? err.message : tr("Permission denied", "权限不足"))
       });
       return;
     }
@@ -3926,7 +3963,7 @@ class WorkspacePickerModal extends Modal {
     if (subDirs.length === 0) {
       this.listEl.createDiv({
         cls: "mais-pop-empty",
-        text: this.filterQuery ? "没有匹配的子文件夹" : "当前目录下没有子文件夹（可直接点击右下角“选择此文件夹”）"
+        text: this.filterQuery ? tr("No matching subfolders", "没有匹配的子文件夹") : tr("No subfolders. Click “Select folder” to use this folder.", "当前目录下没有子文件夹（可直接点击右下角“选择此文件夹”）")
       });
       return;
     }
@@ -3972,11 +4009,11 @@ class TextInputModal extends Modal {
     input.value = this.opts.defaultValue || "";
 
     const actions = contentEl.createDiv({ cls: "mais-modal-actions" });
-    const cancelBtn = actions.createEl("button", { cls: "mais-btn", text: "取消" });
+    const cancelBtn = actions.createEl("button", { cls: "mais-btn", text: tr("Cancel", "取消") });
     cancelBtn.addEventListener("click", () => this.close());
     const okBtn = actions.createEl("button", {
       cls: "mais-btn mais-btn-primary",
-      text: this.opts.confirmText || "确定"
+      text: this.opts.confirmText || tr("OK", "确定")
     });
     const submit = () => {
       const val = (input.value || "").trim();
@@ -4005,16 +4042,16 @@ function usesCli(vendorId, cfg) {
 function permissionForUi(mode, vendorId, cfg) {
   if (!usesCli(vendorId, cfg)) return mode;
   if (mode.value === "workspace-ask") {
-    return { ...mode, shortLabel: "本轮确认", label: "运行前确认", desc: "每轮启动 CLI 前确认，无法逐文件审批" };
+    return { ...mode, shortLabel: tr("Ask per turn", "本轮确认"), label: tr("Confirm before running", "运行前确认"), desc: tr("Approve the whole CLI turn. Individual writes cannot be reviewed.", "每轮启动 CLI 前确认，无法逐文件审批") };
   }
   if (mode.value === "chat-only") {
-    return { ...mode, desc: "仅 API 支持。CLI 无法保证不读文件" };
+    return { ...mode, desc: tr("API only. A CLI may still read files.", "仅 API 支持。CLI 无法保证不读文件") };
   }
   if (mode.value === "read-only" && vendorId !== "codex") {
-    return { ...mode, shortLabel: "计划模式", label: "计划模式", desc: "使用 CLI 原生计划模式，实际限制由 CLI 执行" };
+    return { ...mode, shortLabel: tr("Plan mode", "计划模式"), label: tr("Plan mode", "计划模式"), desc: tr("Ask the CLI to use its native plan mode. The CLI enforces the limits.", "使用 CLI 原生计划模式，实际限制由 CLI 执行") };
   }
   if (mode.value === "workspace-write" && vendorId !== "codex") {
-    return { ...mode, desc: "使用 CLI 的编辑模式，执行范围由 CLI 自身控制" };
+    return { ...mode, desc: tr("Use the CLI's editing mode. The CLI controls the scope.", "使用 CLI 的编辑模式，执行范围由 CLI 自身控制") };
   }
   return mode;
 }
@@ -4045,20 +4082,20 @@ class WriteApprovalModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("mais-modal");
-    contentEl.createEl("h3", { text: this.opts.cli ? "允许本轮 CLI 运行？" : "确认写入文件" });
+    contentEl.createEl("h3", { text: this.opts.cli ? tr("Allow this CLI turn?", "允许本轮 CLI 运行？") : tr("Confirm file write", "确认写入文件") });
     contentEl.createDiv({
       cls: "mais-modal-hint",
-      text: `工作空间：${this.opts.workspacePath}`
+      text: tr("Workspace: {0}", "工作空间：{0}", this.opts.workspacePath)
     });
     contentEl.createDiv({
       cls: "mais-modal-path",
-      text: this.opts.cli ? `本机 CLI：${this.opts.relPath}` : `目标文件：${this.opts.relPath}`
+      text: this.opts.cli ? tr("Local CLI: {0}", "本机 CLI：{0}", this.opts.relPath) : tr("Target file: {0}", "目标文件：{0}", this.opts.relPath)
     });
     const pre = contentEl.createEl("pre", { cls: "mais-modal-preview" });
     pre.setText(this.opts.contentPreview);
 
     const actions = contentEl.createDiv({ cls: "mais-modal-actions" });
-    const denyBtn = actions.createEl("button", { cls: "mais-btn", text: this.opts.cli ? "取消运行" : "拒绝写入" });
+    const denyBtn = actions.createEl("button", { cls: "mais-btn", text: this.opts.cli ? tr("Cancel run", "取消运行") : tr("Deny write", "拒绝写入") });
     denyBtn.addEventListener("click", () => {
       this.resolved = true;
       this.close();
@@ -4066,7 +4103,7 @@ class WriteApprovalModal extends Modal {
     });
     const allowBtn = actions.createEl("button", {
       cls: "mais-btn mais-btn-primary",
-      text: this.opts.cli ? "仅允许本轮" : "允许写入"
+      text: this.opts.cli ? tr("Allow this turn", "仅允许本轮") : tr("Allow write", "允许写入")
     });
     allowBtn.addEventListener("click", () => {
       this.resolved = true;
@@ -4512,7 +4549,7 @@ class MultiAISidebarView extends ItemView {
 
     this.vendorBtnEl = headerLeft.createEl("button", {
       cls: "mais-trigger mais-vendor-trigger",
-      attr: { type: "button", title: "切换 AI 厂商" }
+      attr: { type: "button", title: tr("Switch provider", "切换 AI 厂商") }
     });
     this.vendorLogoEl = this.vendorBtnEl.createSpan({ cls: "mais-vendor-logo" });
     this.vendorTextEl = this.vendorBtnEl.createSpan({ cls: "mais-trigger-text" });
@@ -4527,7 +4564,7 @@ class MultiAISidebarView extends ItemView {
 
     this.threadBtnEl = headerLeft.createEl("button", {
       cls: "mais-trigger mais-thread-trigger",
-      attr: { type: "button", title: "切换或搜索历史对话" }
+      attr: { type: "button", title: tr("Find or switch conversations", "切换或搜索历史对话") }
     });
     this.threadTextEl = this.threadBtnEl.createSpan({ cls: "mais-trigger-text" });
     this.createTriggerChevron(this.threadBtnEl);
@@ -4538,7 +4575,7 @@ class MultiAISidebarView extends ItemView {
 
     this.syncPillEl = headerLeft.createEl("button", {
       cls: "mais-trigger mais-sync-pill is-hidden",
-      attr: { type: "button", title: "点击立即与本机 Agent 会话日志同步" }
+      attr: { type: "button", title: tr("Sync with local agent sessions now", "点击立即与本机 Agent 会话日志同步") }
     });
     this.syncDotEl = this.syncPillEl.createSpan({ cls: "mais-sync-dot" });
     this.syncPillEl.addEventListener("click", async (ev) => {
@@ -4550,7 +4587,7 @@ class MultiAISidebarView extends ItemView {
 
     const newBtn = headerActions.createEl("button", {
       cls: "mais-icon-btn",
-      attr: { type: "button", title: "新建对话", "aria-label": "新建对话" }
+      attr: { type: "button", title: tr("New chat", "新建对话"), "aria-label": tr("New chat", "新建对话") }
     });
     setIcon(newBtn, "square-pen");
     newBtn.addEventListener("click", () => {
@@ -4560,7 +4597,7 @@ class MultiAISidebarView extends ItemView {
 
     const settingsBtn = headerActions.createEl("button", {
       cls: "mais-icon-btn",
-      attr: { type: "button", title: "打开设置", "aria-label": "打开设置" }
+      attr: { type: "button", title: tr("Open settings", "打开设置"), "aria-label": tr("Open settings", "打开设置") }
     });
     setIcon(settingsBtn, "settings");
     settingsBtn.addEventListener("click", () => {
@@ -4588,20 +4625,20 @@ class MultiAISidebarView extends ItemView {
     this.teleBarEl.createSpan({ cls: "mais-tele-sep", attr: { "aria-hidden": "true" } });
 
     const speedsWrap = this.teleBarEl.createDiv({ cls: "mais-tele-speeds" });
-    const inBadge = speedsWrap.createSpan({ cls: "mais-tele-metric is-in", attr: { title: "输入/预处理吞吐速度" } });
+    const inBadge = speedsWrap.createSpan({ cls: "mais-tele-metric is-in", attr: { title: tr("Input processing speed", "输入/预处理吞吐速度") } });
     inBadge.createSpan({ cls: "mais-tele-arrow", text: "↑" });
     this.teleInSpeedEl = inBadge.createSpan({ cls: "mais-tele-val", text: "--" });
 
-    const outBadge = speedsWrap.createSpan({ cls: "mais-tele-metric is-out", attr: { title: "输出生成速度" } });
+    const outBadge = speedsWrap.createSpan({ cls: "mais-tele-metric is-out", attr: { title: tr("Output speed", "输出生成速度") } });
     outBadge.createSpan({ cls: "mais-tele-arrow", text: "↓" });
     this.teleOutSpeedEl = outBadge.createSpan({ cls: "mais-tele-val", text: "--" });
 
     this.teleSyncChipEl = this.teleBarEl.createEl("button", {
       cls: "mais-tele-sync",
-      attr: { type: "button", title: "会话实时同步状态（点击立即刷新）" }
+      attr: { type: "button", title: tr("Local session sync. Click to refresh.", "会话实时同步状态（点击立即刷新）") }
     });
     this.teleSyncDotEl = this.teleSyncChipEl.createSpan({ cls: "mais-tele-sync-dot" });
-    this.teleSyncTextEl = this.teleSyncChipEl.createSpan({ cls: "mais-tele-sync-text", text: "待命" });
+    this.teleSyncTextEl = this.teleSyncChipEl.createSpan({ cls: "mais-tele-sync-text", text: tr("Idle", "待命") });
     this.teleSyncChipEl.addEventListener("click", async () => {
       await this.syncActiveConversationFromDisk({ force: true, notify: true, animateNew: true });
     });
@@ -4612,7 +4649,7 @@ class MultiAISidebarView extends ItemView {
 
     this.dropOverlayEl = this.composerCardEl.createDiv({
       cls: "mais-drop-overlay",
-      text: "松开添加到对话（支持图片 / 笔记 / 代码文件）"
+      text: tr("Drop images, notes, or code files here", "松开添加到对话（支持图片 / 笔记 / 代码文件）")
     });
 
     this.fileInputEl = this.composerCardEl.createEl("input", {
@@ -4655,7 +4692,7 @@ class MultiAISidebarView extends ItemView {
       cls: "mais-textarea",
       attr: {
         rows: "2",
-        placeholder: "输入指令，或直接粘贴图片 / 拖拽文件（Enter 发送）…"
+        placeholder: tr("Ask a question, paste an image, or drop a file…", "输入指令，或直接粘贴图片 / 拖拽文件（Enter 发送）…")
       }
     });
     this.inputEl.addEventListener("input", () => {
@@ -4715,7 +4752,7 @@ class MultiAISidebarView extends ItemView {
 
     this.modelPillBtnEl = composerLeft.createEl("button", {
       cls: "mais-trigger mais-model-pill",
-      attr: { type: "button", title: "切换模型、思考强度与快速模式" }
+      attr: { type: "button", title: tr("Choose a model, reasoning level, or fast mode", "切换模型、思考强度与快速模式") }
     });
     this.fastBoltEl = this.modelPillBtnEl.createSpan({ cls: "mais-fast-bolt" });
     setIcon(this.fastBoltEl, "zap");
@@ -4731,7 +4768,7 @@ class MultiAISidebarView extends ItemView {
 
     this.cropBtnEl = composerRight.createEl("button", {
       cls: "mais-icon-btn mais-crop-btn",
-      attr: { type: "button", title: "框选主栏区域截图询问", "aria-label": "框选区域截图" }
+      attr: { type: "button", title: tr("Select a region to ask about", "框选主栏区域截图询问"), "aria-label": tr("Capture region", "框选区域截图") }
     });
     setIcon(this.cropBtnEl, "crop");
     this.cropBtnEl.addEventListener("click", () => {
@@ -4741,7 +4778,7 @@ class MultiAISidebarView extends ItemView {
 
     this.attachBtnEl = composerRight.createEl("button", {
       cls: "mais-icon-btn mais-attach-btn",
-      attr: { type: "button", title: "上传图片/文件或附带当前笔记", "aria-label": "添加附件" }
+      attr: { type: "button", title: tr("Attach an image, file, or the current note", "上传图片/文件或附带当前笔记"), "aria-label": tr("Add attachment", "添加附件") }
     });
     setIcon(this.attachBtnEl, "paperclip");
     this.attachBtnEl.addEventListener("click", (ev) => {
@@ -4751,7 +4788,7 @@ class MultiAISidebarView extends ItemView {
 
     this.stopBtnEl = composerRight.createEl("button", {
       cls: "mais-send-circle mais-stop-circle is-stop is-hidden",
-      attr: { type: "button", title: "停止当前任务", "aria-label": "停止当前任务" }
+      attr: { type: "button", title: tr("Stop current task", "停止当前任务"), "aria-label": tr("Stop current task", "停止当前任务") }
     });
     setIcon(this.stopBtnEl, "square");
     this.stopBtnEl.addEventListener("click", () => {
@@ -4760,7 +4797,7 @@ class MultiAISidebarView extends ItemView {
 
     this.steerBtnEl = composerRight.createEl("button", {
       cls: "mais-send-circle mais-steer-circle is-empty is-hidden",
-      attr: { type: "button", title: "打断当前并立即插入执行（Ctrl+Enter）", "aria-label": "立即插入执行" }
+      attr: { type: "button", title: tr("Interrupt and run now (Ctrl+Enter)", "打断当前并立即插入执行（Ctrl+Enter）"), "aria-label": tr("Run now", "立即插入执行") }
     });
     setIcon(this.steerBtnEl, "zap");
     this.steerBtnEl.addEventListener("click", () => {
@@ -4769,7 +4806,7 @@ class MultiAISidebarView extends ItemView {
 
     this.sendBtnEl = composerRight.createEl("button", {
       cls: "mais-send-circle is-empty",
-      attr: { type: "button", title: "发送", "aria-label": "发送" }
+      attr: { type: "button", title: tr("Send", "发送"), "aria-label": tr("Send", "发送") }
     });
     setIcon(this.sendBtnEl, "arrow-up");
     this.sendBtnEl.addEventListener("click", () => {
@@ -4781,7 +4818,7 @@ class MultiAISidebarView extends ItemView {
 
     this.wsBtnEl = footer.createEl("button", {
       cls: "mais-trigger mais-footer-trigger",
-      attr: { type: "button", title: "切换工作空间目录" }
+      attr: { type: "button", title: tr("Switch workspace", "切换工作空间目录") }
     });
     this.wsDotEl = this.wsBtnEl.createSpan({ cls: "mais-ws-status-dot" });
     this.wsTextEl = this.wsBtnEl.createSpan({ cls: "mais-trigger-text" });
@@ -4793,7 +4830,7 @@ class MultiAISidebarView extends ItemView {
 
     this.permBtnEl = footer.createEl("button", {
       cls: "mais-trigger mais-footer-trigger mais-perm-trigger",
-      attr: { type: "button", title: "切换读写与审批权限" }
+      attr: { type: "button", title: tr("Change file access and approvals", "切换读写与审批权限") }
     });
     this.permIconEl = this.permBtnEl.createSpan({ cls: "mais-footer-icon" });
     this.permTextEl = this.permBtnEl.createSpan({ cls: "mais-trigger-text" });
@@ -4922,7 +4959,7 @@ class MultiAISidebarView extends ItemView {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ""));
-      reader.onerror = () => reject(reader.error || new Error("读取文件失败"));
+      reader.onerror = () => reject(reader.error || new Error(tr("Could not read file", "读取文件失败")));
       reader.readAsDataURL(file);
     });
   }
@@ -4931,7 +4968,7 @@ class MultiAISidebarView extends ItemView {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ""));
-      reader.onerror = () => reject(reader.error || new Error("读取文本失败"));
+      reader.onerror = () => reject(reader.error || new Error(tr("Could not read text", "读取文本失败")));
       reader.readAsText(file, "utf-8");
     });
   }
@@ -4940,13 +4977,13 @@ class MultiAISidebarView extends ItemView {
     let added = 0;
     for (const file of Array.from(fileList || [])) {
       if (!file) continue;
-      const name = file.name || `粘贴图片-${Date.now()}.png`;
+      const name = file.name || tr("Pasted-image-{0}.png", "粘贴图片-{0}.png", Date.now());
       const isImage =
         (file.type && file.type.startsWith("image/")) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(name);
 
       if (isImage) {
         if (file.size > 10 * 1024 * 1024) {
-          new Notice(`图片 ${name} 超过 10 MB 上限`);
+          new Notice(tr("Image {0} exceeds the 10 MiB limit", "图片 {0} 超过 10 MB 上限", name));
           continue;
         }
         try {
@@ -4954,16 +4991,16 @@ class MultiAISidebarView extends ItemView {
           this.addImageDataUrlAttachment(dataUrl, name, false);
           added++;
         } catch (err) {
-          new Notice(`读取图片失败：${err && err.message ? err.message : name}`);
+          new Notice(tr("Could not read image: {0}", "读取图片失败：{0}", err && err.message ? err.message : name));
         }
       } else {
         if (file.size > 512 * 1024) {
-          new Notice(`文件 ${name} 超过 512 KB 文本直传上限`);
+          new Notice(tr("File {0} exceeds the 512 KiB text limit", "文件 {0} 超过 512 KB 文本直传上限", name));
           continue;
         }
         try {
           const txt = await this.readFileAsText(file);
-          const trimmed = txt.length > 16000 ? `${txt.slice(0, 16000)}\n...(已截断)` : txt;
+          const trimmed = txt.length > 16000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", txt.slice(0, 16000)) : txt;
           this.pendingAttachments.push({
             id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             kind: "file",
@@ -4972,7 +5009,7 @@ class MultiAISidebarView extends ItemView {
           });
           added++;
         } catch (_) {
-          new Notice(`无法按文本读取 ${name}`);
+          new Notice(tr("Could not read {0} as text", "无法按文本读取 {0}", name));
         }
       }
     }
@@ -4982,11 +5019,11 @@ class MultiAISidebarView extends ItemView {
     }
   }
 
-  addImageDataUrlAttachment(dataUrl, name = "截图.png", shouldFocus = true) {
+  addImageDataUrlAttachment(dataUrl, name = tr("Screenshot.png", "截图.png"), shouldFocus = true) {
     const raw = String(dataUrl || "");
     const m = raw.match(/^data:([^;]+);base64,(.*)$/);
     if (!m) {
-      new Notice("无效的图片数据");
+      new Notice(tr("Invalid image data", "无效的图片数据"));
       return;
     }
     this.pendingAttachments.push({
@@ -5009,7 +5046,7 @@ class MultiAISidebarView extends ItemView {
       kind: "quote",
       sourcePath: sourcePath || "",
       lineInfo: lineInfo || "",
-      text: clean.length > 6000 ? `${clean.slice(0, 6000)}\n...(已截断)` : clean
+      text: clean.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", clean.slice(0, 6000)) : clean
     });
     this.renderContextRow();
     if (this.inputEl) this.inputEl.focus();
@@ -5020,7 +5057,7 @@ class MultiAISidebarView extends ItemView {
       this.addQuoteAttachment({ text, sourcePath, lineInfo });
     }
     if (this.inputEl) {
-      this.inputEl.value = prompt || "请解释或分析上述引用内容。";
+      this.inputEl.value = prompt || tr("Please explain the quoted passage.", "请解释或分析上述引用内容。");
       this.autoResizeTextarea();
     }
     await this.handleSend();
@@ -5041,11 +5078,11 @@ class MultiAISidebarView extends ItemView {
       (pop) => {
       const list = this.createPopElement(pop, "div", "mais-pop-list");
       const activeFile = this.app.workspace.getActiveFile();
-      const noteSub = activeFile ? activeFile.name : "当前无打开的笔记";
+      const noteSub = activeFile ? activeFile.name : tr("No note open", "当前无打开的笔记");
 
       this.createPopItem(list, {
-        title: "附带当前笔记",
-        sub: activeFile ? `${noteSub} · 发送路径和前 6,000 字符` : noteSub,
+        title: tr("Attach current note", "附带当前笔记"),
+        sub: activeFile ? tr("{0} · Send the path and first 6,000 characters", "{0} · 发送路径和前 6,000 字符", noteSub) : noteSub,
         icon: "file-text",
         active: Boolean(this.plugin.settings.includeActiveNote),
         onClick: async () => {
@@ -5057,8 +5094,8 @@ class MultiAISidebarView extends ItemView {
       });
 
       this.createPopItem(list, {
-        title: "上传图片或文件…",
-        sub: "支持直接 Ctrl+V 粘贴或拖拽",
+        title: tr("Upload an image or file…", "上传图片或文件…"),
+        sub: tr("Paste with Ctrl+V or drag and drop", "支持直接 Ctrl+V 粘贴或拖拽"),
         icon: "image-plus",
         onClick: () => {
           this.closePopover();
@@ -5067,8 +5104,8 @@ class MultiAISidebarView extends ItemView {
       });
 
       this.createPopItem(list, {
-        title: "框选区域截图询问",
-        sub: "拖动框选图表、公式或 PDF 区域",
+        title: tr("Ask about a region", "框选区域截图询问"),
+        sub: tr("Select a chart, equation, or part of a PDF", "拖动框选图表、公式或 PDF 区域"),
         icon: "crop",
         onClick: () => {
           this.closePopover();
@@ -5101,14 +5138,14 @@ class MultiAISidebarView extends ItemView {
     if (hasNote) {
       const chip = this.contextRowEl.createDiv({
         cls: "mais-note-chip",
-        attr: { title: `随消息附带笔记：${activeFile.path}` }
+        attr: { title: tr("Note attached: {0}", "随消息附带笔记：{0}", activeFile.path) }
       });
       const iconSpan = chip.createSpan({ cls: "mais-note-chip-icon" });
       setIcon(iconSpan, "file-text");
       chip.createSpan({ cls: "mais-note-chip-name", text: activeFile.name });
       const closeBtn = chip.createEl("button", {
         cls: "mais-note-chip-close",
-        attr: { type: "button", title: "本轮不附带当前笔记", "aria-label": "移除当前笔记" }
+        attr: { type: "button", title: tr("Exclude this note for this turn", "本轮不附带当前笔记"), "aria-label": tr("Remove current note", "移除当前笔记") }
       });
       setIcon(closeBtn, "x");
       closeBtn.addEventListener("click", async (ev) => {
@@ -5128,7 +5165,7 @@ class MultiAISidebarView extends ItemView {
         thumbWrap.createEl("img", { attr: { src: att.dataUrl, alt: att.name } });
         const rmBtn = thumbWrap.createEl("button", {
           cls: "mais-att-thumb-close",
-          attr: { type: "button", title: "移除图片", "aria-label": "移除图片" }
+          attr: { type: "button", title: tr("Remove image", "移除图片"), "aria-label": tr("Remove image", "移除图片") }
         });
         setIcon(rmBtn, "x");
         rmBtn.addEventListener("click", (ev) => {
@@ -5150,7 +5187,7 @@ class MultiAISidebarView extends ItemView {
         chip.createSpan({ cls: "mais-note-chip-name", text: label });
         const rmBtn = chip.createEl("button", {
           cls: "mais-note-chip-close",
-          attr: { type: "button", title: "移除附件", "aria-label": "移除附件" }
+          attr: { type: "button", title: tr("Remove attachment", "移除附件"), "aria-label": tr("Remove attachment", "移除附件") }
         });
         setIcon(rmBtn, "x");
         rmBtn.addEventListener("click", (ev) => {
@@ -5379,8 +5416,8 @@ class MultiAISidebarView extends ItemView {
     if (onDelete) {
       const del = this.createPopElement(row, "button", "mais-pop-del-btn");
       del.type = "button";
-      del.title = "删除对话";
-      del.setAttribute("aria-label", "删除对话");
+      del.title = tr("Delete chat", "删除对话");
+      del.setAttribute("aria-label", tr("Delete chat", "删除对话"));
       setIcon(del, "trash-2");
       del.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -5459,7 +5496,7 @@ class MultiAISidebarView extends ItemView {
       const searchWrap = this.createPopElement(pop, "div", "mais-pop-search-wrap");
       const searchInput = this.createPopElement(searchWrap, "input", "mais-pop-search");
       searchInput.type = "text";
-      searchInput.placeholder = `搜索 ${vendorLabel} 对话…`;
+      searchInput.placeholder = tr("Search {0} chats…", "搜索 {0} 对话…", vendorLabel);
 
       const toolbar = this.createPopElement(pop, "div", "mais-pop-toolbar");
       const toolLeft = this.createPopElement(toolbar, "div", "mais-pop-toolbar-left");
@@ -5467,7 +5504,7 @@ class MultiAISidebarView extends ItemView {
       newBtn.type = "button";
       const newIcon = this.createPopElement(newBtn, "span");
       setIcon(newIcon, "plus");
-      this.createPopElement(newBtn, "span", "", "新对话");
+      this.createPopElement(newBtn, "span", "", tr("New chat", "新对话"));
       newBtn.addEventListener("click", async () => {
         this.closePopover();
         await this.createNewConversation();
@@ -5475,15 +5512,15 @@ class MultiAISidebarView extends ItemView {
 
       const refreshBtn = this.createPopElement(toolLeft, "button", "mais-pop-tool-btn mais-pop-icon-only");
       refreshBtn.type = "button";
-      refreshBtn.title = "刷新本机历史";
-      refreshBtn.setAttribute("aria-label", "刷新");
+      refreshBtn.title = tr("Refresh local history", "刷新本机历史");
+      refreshBtn.setAttribute("aria-label", tr("Refresh", "刷新"));
       const refIcon = this.createPopElement(refreshBtn, "span");
       setIcon(refIcon, "refresh-cw");
 
       const sortSeg = this.createPopElement(toolbar, "div", "mais-sort-seg");
-      const sortTimeBtn = this.createPopElement(sortSeg, "button", "mais-sort-btn", "时间");
+      const sortTimeBtn = this.createPopElement(sortSeg, "button", "mais-sort-btn", tr("Time", "时间"));
       sortTimeBtn.type = "button";
-      const sortProjectBtn = this.createPopElement(sortSeg, "button", "mais-sort-btn", "项目");
+      const sortProjectBtn = this.createPopElement(sortSeg, "button", "mais-sort-btn", tr("Project", "项目"));
       sortProjectBtn.type = "button";
 
       const syncSortUi = () => {
@@ -5504,7 +5541,7 @@ class MultiAISidebarView extends ItemView {
         filterBtn.type = "button";
         const flIcon = this.createPopElement(filterBtn, "span");
         setIcon(flIcon, "folder-check");
-        this.createPopElement(filterBtn, "span", "", "仅当前工作空间");
+        this.createPopElement(filterBtn, "span", "", tr("Current workspace only", "仅当前工作空间"));
       }
 
       const list = this.createPopElement(pop, "div", "mais-pop-list");
@@ -5527,7 +5564,7 @@ class MultiAISidebarView extends ItemView {
           normalizePathForCompare(current.sourceCwd) !== wsNorm
         ) {
           this.createPopItem(list, {
-            title: `切到当前目录 · ${path.basename(current.sourceCwd) || current.sourceCwd}`,
+            title: tr("Switch to this folder · {0}", "切到当前目录 · {0}", path.basename(current.sourceCwd) || current.sourceCwd),
             sub: current.sourceCwd,
             icon: "folder-sync",
             onClick: async () => {
@@ -5561,10 +5598,10 @@ class MultiAISidebarView extends ItemView {
             combined.push({
               kind: "local",
               id: c.id,
-              title: c.title || "新对话",
+              title: conversationTitle(c),
               cwd,
               mtimeMs: Number(c.updatedAt || (c.id.match(/(\d{13})$/) ? c.id.match(/(\d{13})$/)[1] : 0)),
-              subRight: `${(c.messages || []).length} 条消息`,
+              subRight: tr("Messages: {0}", "{0} 条消息", (c.messages || []).length),
               active: Boolean(current && c.id === current.id),
               localConv: c
             });
@@ -5600,7 +5637,7 @@ class MultiAISidebarView extends ItemView {
             setIcon(hIcon, g.isGlobal ? "globe" : "folder");
             this.createPopElement(headLeft, "span", "", g.label);
             if (g.isCurrentWorkspace) {
-              this.createPopElement(headEl, "span", "mais-pop-badge is-ws", `当前 · ${g.items.length}`);
+              this.createPopElement(headEl, "span", "mais-pop-badge is-ws", tr("Current · {0}", "当前 · {0}", g.items.length));
             } else {
               this.createPopElement(headEl, "span", "mais-pop-project-count", String(g.items.length));
             }
@@ -5611,10 +5648,10 @@ class MultiAISidebarView extends ItemView {
                 const qLen = this.getQueueForConv(item.id).length;
                 const badgeText = isRunning
                   ? qLen > 0
-                    ? `运行中 · 队列 ${qLen}`
-                    : "运行中"
+                    ? tr("Running · Queued: {0}", "运行中 · 队列 {0}", qLen)
+                    : tr("Running", "运行中")
                   : qLen > 0
-                  ? `队列 ${qLen}`
+                  ? tr("Queued: {0}", "队列 {0}", qLen)
                   : "";
                 this.createPopItem(list, {
                   title: item.title,
@@ -5649,23 +5686,23 @@ class MultiAISidebarView extends ItemView {
             return (c.title || "").toLowerCase().includes(q) || (c.sourceCwd || "").toLowerCase().includes(q);
           });
           if (filteredLocal.length > 0) {
-            this.createPopElement(list, "div", "mais-pop-group", "当前侧栏");
+            this.createPopElement(list, "div", "mais-pop-group", tr("In this sidebar", "当前侧栏"));
             for (const c of filteredLocal) {
               const cwdHint = c.sourceCwd
                 ? path.basename(stripWindowsExtendedPrefix(c.sourceCwd)) || stripWindowsExtendedPrefix(c.sourceCwd)
                 : "";
-              const subText = cwdHint ? `${cwdHint} · ${(c.messages || []).length} 条消息` : `${(c.messages || []).length} 条消息`;
+              const subText = cwdHint ? tr("{0} · Messages: {1}", "{0} · {1} 条消息", cwdHint, (c.messages || []).length) : tr("Messages: {0}", "{0} 条消息", (c.messages || []).length);
               const isRunning = this.isConvBusy(c.id);
               const qLen = this.getQueueForConv(c.id).length;
               const badgeText = isRunning
                 ? qLen > 0
-                  ? `运行中 · 队列 ${qLen}`
-                  : "运行中"
+                  ? tr("Running · Queued: {0}", "运行中 · 队列 {0}", qLen)
+                  : tr("Running", "运行中")
                 : qLen > 0
-                ? `队列 ${qLen}`
+                ? tr("Queued: {0}", "队列 {0}", qLen)
                 : "";
               this.createPopItem(list, {
-                title: c.title || "新对话",
+                title: conversationTitle(c),
                 sub: subText,
                 badge: badgeText,
                 active: current && c.id === current.id,
@@ -5684,10 +5721,10 @@ class MultiAISidebarView extends ItemView {
           if (rawPool && rawPool.length > 0) {
             const groupTitle =
               vendorId === "codex"
-                ? "本机 Codex 历史"
+                ? tr("Local Codex history", "本机 Codex 历史")
                 : vendorId === "antigravity"
-                ? "本机 Gemini 历史"
-                : "本机 Kimi 历史";
+                ? tr("Local Gemini history", "本机 Gemini 历史")
+                : tr("Local Kimi history", "本机 Kimi 历史");
 
             const sessions = rawPool
               .filter((s) => {
@@ -5710,7 +5747,7 @@ class MultiAISidebarView extends ItemView {
                 this.createPopItem(list, {
                   title: s.title,
                   sub: `${s.dateLabel}${cwdName ? ` · ${cwdName}` : ""}`,
-                  badge: isHere ? "当前目录" : "",
+                  badge: isHere ? tr("Current folder", "当前目录") : "",
                   active: current && current.sessionId === s.id,
                   onClick: async () => {
                     this.closePopover();
@@ -5723,7 +5760,7 @@ class MultiAISidebarView extends ItemView {
         }
 
         if (list.childElementCount === 0) {
-          this.createPopElement(list, "div", "mais-pop-empty", "没有匹配的对话");
+          this.createPopElement(list, "div", "mais-pop-empty", tr("No matching chats", "没有匹配的对话"));
         }
       };
 
@@ -5749,7 +5786,7 @@ class MultiAISidebarView extends ItemView {
           this.updateControlsDisplay();
           renderList();
         } catch (_) {
-          new Notice("本地会话刷新失败，已保留原有列表。");
+          new Notice(tr("Could not refresh local sessions. The previous list is still available.", "本地会话刷新失败，已保留原有列表。"));
         } finally {
           refreshBtn.disabled = false;
         }
@@ -5786,7 +5823,7 @@ class MultiAISidebarView extends ItemView {
     const apiKey = getVendorKey(this.app, cfg);
     const baseUrl = (cfg.baseUrl || "").replace(/\/+$/, "");
     if (!apiKey && !vendorMeta.noKeyRequired) {
-      new Notice(`请先在设置中填写 ${vendorMeta.shortLabel || vendorId} 的 API Key`);
+      new Notice(tr("Set the {0} API key in settings first", "请先在设置中填写 {0} 的 API Key", vendorMeta.shortLabel || vendorId));
       return false;
     }
     try {
@@ -5817,23 +5854,23 @@ class MultiAISidebarView extends ItemView {
             ? tagData.models.map((m) => m && (m.name || m.model)).filter(Boolean)
             : [];
         } else {
-          new Notice(`拉取本机 Ollama 模型失败 (HTTP ${tagRes.status})`);
+          new Notice(tr("Could not fetch local Ollama models (HTTP {0})", "拉取本机 Ollama 模型失败 (HTTP {0})", tagRes.status));
           return false;
         }
       } else {
-        new Notice(`拉取模型失败 (HTTP ${res.status})`);
+        new Notice(tr("Could not fetch models (HTTP {0})", "拉取模型失败 (HTTP {0})", res.status));
         return false;
       }
       if (ids.length === 0) {
-        new Notice(vendorId === "ollama" ? "未在本机 Ollama 发现已下载模型" : "接口未返回可用模型列表");
+        new Notice(vendorId === "ollama" ? tr("No downloaded Ollama models found", "未在本机 Ollama 发现已下载模型") : tr("The provider returned no available models", "接口未返回可用模型列表"));
         return false;
       }
       this.plugin.settings.syncedModelsByVendor[vendorId] = ids;
       await this.plugin.saveSettings();
-      new Notice(`已同步 ${ids.length} 个${vendorId === "ollama" ? "本机 Ollama " : "官方账号"}模型`);
+      new Notice(tr("Synced {0} models from {1}", "已同步 {0} 个{1}模型", ids.length, vendorId === "ollama" ? tr("local Ollama", "本机 Ollama ") : tr("your account", "官方账号")));
       return true;
     } catch (err) {
-      new Notice(`拉取模型失败：${err && err.message ? err.message : String(err)}`);
+      new Notice(tr("Could not fetch models: {0}", "拉取模型失败：{0}", err && err.message ? err.message : String(err)));
       return false;
     }
   }
@@ -5899,7 +5936,7 @@ class MultiAISidebarView extends ItemView {
           backBtn.type = "button";
           const backIcon = this.createPopElement(backBtn, "span");
           setIcon(backIcon, "chevron-left");
-          this.createPopElement(backBtn, "span", "", "返回滑块");
+          this.createPopElement(backBtn, "span", "", tr("Back to slider", "返回滑块"));
           backBtn.addEventListener("click", () => {
             prevViewMode = viewMode;
             viewMode = "slider";
@@ -5913,12 +5950,12 @@ class MultiAISidebarView extends ItemView {
             const tIcon = this.createPopElement(left, "span", "mais-pop-item-icon");
             setIcon(tIcon, "brain");
             const txtWrap = this.createPopElement(left, "div", "mais-pop-item-main");
-            this.createPopElement(txtWrap, "span", "mais-pop-item-title", "深度思考");
+            this.createPopElement(txtWrap, "span", "mais-pop-item-title", tr("Deep reasoning", "深度思考"));
             this.createPopElement(
               txtWrap,
               "span",
               "mais-pop-item-sub",
-              profile.thinkingEnabled ? "已开启推理链路" : "标准快速响应"
+              profile.thinkingEnabled ? tr("Reasoning enabled", "已开启推理链路") : tr("Standard response", "标准快速响应")
             );
 
             const switchBtn = this.createPopElement(
@@ -5945,8 +5982,8 @@ class MultiAISidebarView extends ItemView {
             const fIcon = this.createPopElement(left, "span", "mais-pop-item-icon");
             setIcon(fIcon, "zap");
             const txtWrap = this.createPopElement(left, "div", "mais-pop-item-main");
-            this.createPopElement(txtWrap, "span", "mais-pop-item-title", "快速模式");
-            this.createPopElement(txtWrap, "span", "mais-pop-item-sub", profile.fastDesc || "极速输出");
+            this.createPopElement(txtWrap, "span", "mais-pop-item-title", tr("Fast mode", "快速模式"));
+            this.createPopElement(txtWrap, "span", "mais-pop-item-sub", profile.fastDesc || tr("Faster output", "极速输出"));
 
             const switchBtn = this.createPopElement(
               fastRow,
@@ -5970,11 +6007,11 @@ class MultiAISidebarView extends ItemView {
 
         const list = this.createPopElement(stage, "div", "mais-pop-list");
         for (const m of profile.catalog) {
-          let badge = m.isCustom ? "自定义" : m.isSynced ? "同步" : "";
+          let badge = m.isCustom ? tr("Custom", "自定义") : m.isSynced ? tr("Synced", "同步") : "";
           if (!badge) {
-            if (m.reasoningMode === "slider") badge = "分级";
-            else if (m.reasoningMode === "fixed-on") badge = "推理";
-            else if (m.reasoningMode === "toggle") badge = "开关";
+            if (m.reasoningMode === "slider") badge = tr("Levels", "分级");
+            else if (m.reasoningMode === "fixed-on") badge = tr("Reasoning", "推理");
+            else if (m.reasoningMode === "toggle") badge = tr("Toggle", "开关");
           }
           this.createPopItem(list, {
             title: m.label,
@@ -6005,7 +6042,7 @@ class MultiAISidebarView extends ItemView {
         this.createPopElement(list, "div", "mais-pop-divider");
         if (vendorId !== "codex") {
           this.createPopItem(list, {
-            title: vendorId === "ollama" ? "同步本机 Ollama 模型" : "同步账号模型列表",
+            title: vendorId === "ollama" ? tr("Sync local Ollama models", "同步本机 Ollama 模型") : tr("Sync account models", "同步账号模型列表"),
             icon: "refresh-cw",
             onClick: async () => {
               const ok = await this.syncVendorModelsFromApi(vendorId);
@@ -6018,7 +6055,7 @@ class MultiAISidebarView extends ItemView {
           });
         }
         this.createPopItem(list, {
-          title: "自定义模型 ID…",
+          title: tr("Custom model ID…", "自定义模型 ID…"),
           icon: "plus",
           onClick: () => {
             this.closePopover();
@@ -6059,7 +6096,7 @@ class MultiAISidebarView extends ItemView {
             `mais-slider-icon-btn mais-fast-toggle${profile.fastMode ? " is-active" : ""}`
           );
           fastBtn.type = "button";
-          fastBtn.title = profile.fastMode ? `快速模式已开启 (${profile.fastDesc})` : `开启快速模式 (${profile.fastDesc})`;
+          fastBtn.title = profile.fastMode ? tr("Fast mode on ({0})", "快速模式已开启 ({0})", profile.fastDesc) : tr("Enable fast mode ({0})", "开启快速模式 ({0})", profile.fastDesc);
           setIcon(fastBtn, "zap");
           fastBtn.addEventListener("click", async () => {
             cfg.fastMode = !profile.fastMode;
@@ -6089,7 +6126,7 @@ class MultiAISidebarView extends ItemView {
 
         const resetBtn = this.createPopElement(head, "button", "mais-slider-icon-btn mais-slider-reset");
         resetBtn.type = "button";
-        resetBtn.title = "恢复当前厂家默认配置";
+        resetBtn.title = tr("Restore provider defaults", "恢复当前厂家默认配置");
         setIcon(resetBtn, "rotate-ccw");
         resetBtn.addEventListener("click", async () => {
           cfg.model = "";
@@ -6314,7 +6351,7 @@ class MultiAISidebarView extends ItemView {
         });
       };
 
-      addWsItem(vaultPath, path.basename(vaultPath) || "Obsidian 仓库", "仓库");
+      addWsItem(vaultPath, path.basename(vaultPath) || tr("Obsidian vault", "Obsidian 仓库"), tr("Vault", "仓库"));
 
       if (
         this.plugin.settings.activeVendor === "codex" &&
@@ -6323,7 +6360,7 @@ class MultiAISidebarView extends ItemView {
         fs.existsSync(conv.sourceCwd) &&
         normalizePathForCompare(conv.sourceCwd) !== activeNorm
       ) {
-        addWsItem(conv.sourceCwd, path.basename(conv.sourceCwd) || conv.sourceCwd, "当前会话");
+        addWsItem(conv.sourceCwd, path.basename(conv.sourceCwd) || conv.sourceCwd, tr("Current chat", "当前会话"));
       }
 
       for (const p of this.plugin.settings.savedWorkspaces || []) {
@@ -6340,7 +6377,7 @@ class MultiAISidebarView extends ItemView {
         }
       }
       if (discovered.length > 0) {
-        this.createPopElement(list, "div", "mais-pop-group", "Codex 最近目录");
+        this.createPopElement(list, "div", "mais-pop-group", tr("Recent Codex folders", "Codex 最近目录"));
         for (const d of discovered.slice(0, 8)) {
           addWsItem(d, path.basename(d) || d, "");
         }
@@ -6348,7 +6385,7 @@ class MultiAISidebarView extends ItemView {
 
       this.createPopElement(pop, "div", "mais-pop-divider");
       this.createPopItem(pop, {
-        title: "选择其他本地目录…",
+        title: tr("Choose another folder…", "选择其他本地目录…"),
         icon: "folder-open",
         onClick: () => {
           this.closePopover();
@@ -6415,11 +6452,11 @@ class MultiAISidebarView extends ItemView {
   openCustomModelModal(vendorId) {
     const current = (this.plugin.settings.vendors[vendorId] && this.plugin.settings.vendors[vendorId].model) || "";
     new TextInputModal(this.app, {
-      title: `自定义 ${getVendorMeta(vendorId).label} 模型`,
-      hint: "输入模型 ID，保存后将加入当前厂家模型列表。",
-      placeholder: "例如 gpt-6.2-astra / deepseek-reasoner / glm-4.7",
+      title: tr("Custom {0} model", "自定义 {0} 模型", getVendorMeta(vendorId).label),
+      hint: tr("Enter a model ID to add it to this provider's list.", "输入模型 ID，保存后将加入当前厂家模型列表。"),
+      placeholder: tr("e.g. gpt-6.2-astra / deepseek-reasoner / glm-4.7", "例如 gpt-6.2-astra / deepseek-reasoner / glm-4.7"),
       defaultValue: current,
-      confirmText: "使用此模型",
+      confirmText: tr("Use model", "使用此模型"),
       onSubmit: async (modelId) => {
         if (!modelId) {
           this.updateControlsDisplay();
@@ -6451,7 +6488,7 @@ class MultiAISidebarView extends ItemView {
     this.plugin.settings.activeWorkspace = clean;
     await this.plugin.saveSettings();
     await this.refreshStateAndRender();
-    new Notice(`已切换工作空间：${clean}`);
+    new Notice(tr("Switched workspace to {0}", "已切换工作空间：{0}", clean));
   }
 
   updateControlsDisplay() {
@@ -6475,18 +6512,18 @@ class MultiAISidebarView extends ItemView {
     if (this.vendorDotEl) {
       const isCliMode = vendorMeta.modeType === "cli" || (vendorMeta.modeType === "hybrid" && cfg.mode === "cli");
       this.vendorDotEl.classList.toggle("is-api", !isCliMode);
-      this.vendorDotEl.title = isCliMode ? "本机 CLI 模式" : "云端 API 模式";
+      this.vendorDotEl.title = isCliMode ? tr("Local CLI", "本机 CLI 模式") : tr("Cloud API", "云端 API 模式");
     }
 
     if (this.threadTextEl) {
-      this.threadTextEl.setText((conv && conv.title) || "新对话");
+      this.threadTextEl.setText(conversationTitle(conv));
     }
 
     if (this.fastBoltEl) {
       this.fastBoltEl.style.display = profile.supportsFastMode && profile.fastMode ? "inline-flex" : "none";
     }
     if (this.modelNameEl) {
-      this.modelNameEl.setText(profile.modelLabel || "默认模型");
+      this.modelNameEl.setText(profile.modelLabel || tr("Default model", "默认模型"));
     }
     const isPeakEffort =
       profile.reasoningMode === "slider" &&
@@ -6536,7 +6573,7 @@ class MultiAISidebarView extends ItemView {
       this.wsTextEl.setText(path.basename(activeWs) || activeWs);
     }
     if (this.wsBtnEl) {
-      this.wsBtnEl.setAttr("title", `工作空间：${activeWs}`);
+      this.wsBtnEl.setAttr("title", tr("Workspace: {0}", "工作空间：{0}", activeWs));
     }
     if (this.wsDotEl) {
       this.wsDotEl.classList.toggle("is-external", !this.isUsingVaultWorkspace());
@@ -6581,8 +6618,8 @@ class MultiAISidebarView extends ItemView {
         this.syncPillEl.setAttr(
           "title",
           isExtWriting
-            ? `Agent 正在本机写入会话 (${conv.sessionId.slice(0, 8)})，点击立即刷新`
-            : `已关联本机会话 ${conv.sessionId.slice(0, 8)}，自动实时同步中（点击立即刷新）`
+            ? tr("The agent is updating local session {0}. Click to refresh.", "Agent 正在本机写入会话 ({0})，点击立即刷新", conv.sessionId.slice(0, 8))
+            : tr("Syncing local session {0}. Click to refresh.", "已关联本机会话 {0}，自动实时同步中（点击立即刷新）", conv.sessionId.slice(0, 8))
         );
       }
     }
@@ -6592,15 +6629,15 @@ class MultiAISidebarView extends ItemView {
       this.teleSyncChipEl.classList.toggle("is-writing", curBusy || isExtWriting || totalRunning > 0);
       if (this.teleSyncTextEl) {
         if (curBusy) {
-          this.teleSyncTextEl.setText(activeQueueCount > 0 ? `生成中 · 队列 ${activeQueueCount}` : "生成中");
+          this.teleSyncTextEl.setText(activeQueueCount > 0 ? tr("Generating · Queued: {0}", "生成中 · 队列 {0}", activeQueueCount) : tr("Generating", "生成中"));
         } else if (totalRunning > 0) {
-          this.teleSyncTextEl.setText(`后台并行 ${totalRunning}`);
+          this.teleSyncTextEl.setText(tr("Background: {0}", "后台并行 {0}", totalRunning));
         } else if (isExtWriting) {
-          this.teleSyncTextEl.setText("实时同步中");
+          this.teleSyncTextEl.setText(tr("Syncing", "实时同步中"));
         } else if (hasSyncTarget) {
-          this.teleSyncTextEl.setText("已同步");
+          this.teleSyncTextEl.setText(tr("Synced", "已同步"));
         } else {
-          this.teleSyncTextEl.setText("待命");
+          this.teleSyncTextEl.setText(tr("Idle", "待命"));
         }
       }
     }
@@ -6642,12 +6679,12 @@ class MultiAISidebarView extends ItemView {
 
     if (this.teleCtxGroupEl) {
       this.teleCtxGroupEl.setAttribute("data-level", level);
-      const estMark = tele.estimated ? "（估算）" : "";
+      const estMark = tele.estimated ? tr(" (estimated)", "（估算）") : "";
       const tipLines = [
-        `上下文占用${estMark}: ${ctxUsed.toLocaleString()} / ${ctxMax.toLocaleString()} (${ctxPct.toFixed(1)}%)`,
-        tele.cacheReadTokens > 0 ? `缓存命中: ${tele.cacheReadTokens.toLocaleString()} tokens` : "",
-        `输入吞吐: ${formatTokenSpeed(tele.inTokPerSec)} · 输出速度: ${formatTokenSpeed(tele.outTokPerSec)}`,
-        tele.durationSec > 0 ? `最近耗时: ${Number(tele.durationSec).toFixed(1)}s` : ""
+        tr("Context{0}: {1} / {2} ({3}%)", "上下文占用{0}: {1} / {2} ({3}%)", estMark, ctxUsed.toLocaleString(), ctxMax.toLocaleString(), ctxPct.toFixed(1)),
+        tele.cacheReadTokens > 0 ? tr("Cache hits: {0} tokens", "缓存命中: {0} tokens", tele.cacheReadTokens.toLocaleString()) : "",
+        tr("Input: {0} · Output: {1}", "输入吞吐: {0} · 输出速度: {1}", formatTokenSpeed(tele.inTokPerSec), formatTokenSpeed(tele.outTokPerSec)),
+        tele.durationSec > 0 ? tr("Last run: {0}s", "最近耗时: {0}s", Number(tele.durationSec).toFixed(1)) : ""
       ].filter(Boolean);
       this.teleCtxGroupEl.setAttr("title", tipLines.join("\n"));
     }
@@ -6757,7 +6794,7 @@ class MultiAISidebarView extends ItemView {
       const head = wrap.createDiv({ cls: "mais-ext-live-head" });
       head.createSpan({ cls: "mais-live-dot is-emerald" });
       head.createSpan({ cls: "mais-live-text" });
-      head.createSpan({ cls: "mais-ext-live-pill", text: "桌面端实时同步" });
+      head.createSpan({ cls: "mais-ext-live-pill", text: tr("Desktop sync", "桌面端实时同步") });
       wrap.createDiv({ cls: "mais-ext-live-think" });
       wrap.createDiv({ cls: "mais-ext-live-tools" });
       this._externalLiveRowEl = wrap;
@@ -6765,13 +6802,13 @@ class MultiAISidebarView extends ItemView {
 
     const statusEl = this._externalLiveRowEl.querySelector(".mais-live-text");
     if (statusEl) {
-      statusEl.textContent = this.externalLiveState.statusText || "Agent 正在实时写入…";
+      statusEl.textContent = this.externalLiveState.statusText || tr("Agent is writing…", "Agent 正在实时写入…");
     }
     const thinkEl = this._externalLiveRowEl.querySelector(".mais-ext-live-think");
     if (thinkEl) {
       const th = (this.externalLiveState.thinking || "").trim();
       thinkEl.style.display = th ? "block" : "none";
-      thinkEl.textContent = th ? `思考中：${th}` : "";
+      thinkEl.textContent = th ? tr("Thinking: {0}", "思考中：{0}", th) : "";
     }
     const toolsEl = this._externalLiveRowEl.querySelector(".mais-ext-live-tools");
     if (toolsEl) {
@@ -6852,7 +6889,7 @@ class MultiAISidebarView extends ItemView {
         const hasFreshLocalErr =
           tailMsg &&
           typeof tailMsg.content === "string" &&
-          (/Antigravity 执行状态:\s*ERROR/i.test(tailMsg.content) || tailMsg.content.startsWith("**执行失败**")) &&
+          (AGY_ERROR.test(tailMsg.content) || RUN_FAILED.test(tailMsg.content)) &&
           !force &&
           Number(conv._lastLocalErrorAt || 0) > 0 &&
           snapshot.mtimeMs <= Number(conv._lastLocalErrorAt) + 1500;
@@ -6885,7 +6922,7 @@ class MultiAISidebarView extends ItemView {
             );
             conv._lastLocalErrorAt = 0;
             conv.updatedAt = snapshot.mtimeMs || Date.now();
-            if (!conv.title || /^新对话/i.test(conv.title)) {
+            if (!conv.title || NEW_CHAT.test(conv.title)) {
               const firstUser = conv.messages.find((m) => m.role === "user" && m.content);
               if (firstUser) {
                 conv.title = cleanSessionTitle(firstUser.content) || conv.title;
@@ -6921,10 +6958,10 @@ class MultiAISidebarView extends ItemView {
       if (notify) {
         new Notice(
           didChangeMessages
-            ? `已同步最新对话 (${conv.messages.length} 条)`
+            ? tr("Synced the latest conversation ({0} messages)", "已同步最新对话 ({0} 条)", conv.messages.length)
             : this.externalLiveState && this.externalLiveState.active
-            ? "Agent 正在本机执行，已开启实时同步"
-            : "当前已是最新记录"
+            ? tr("The agent is running locally. Live sync is on.", "Agent 正在本机执行，已开启实时同步")
+            : tr("Already up to date", "当前已是最新记录")
         );
       }
       return didChangeMessages;
@@ -7010,9 +7047,9 @@ class MultiAISidebarView extends ItemView {
     let changed = false;
     for (const c of list) {
       if (!c || !c.sessionId) continue;
-      if (!/^(?:Codex 会话|Codex|未命名会话)\s*\(/i.test(c.title || "")) continue;
+      if (!/^(?:Codex 会话|Codex|未命名会话|Untitled session)\s*\(/i.test(c.title || "")) continue;
       const meta = this.codexSessions.find((s) => s.id === c.sessionId);
-      if (meta && meta.title && !meta.title.startsWith("未命名会话")) {
+      if (meta && meta.title && !/^(?:未命名会话|Untitled session)\s*\(/i.test(meta.title)) {
         c.title = meta.title;
         changed = true;
       }
@@ -7076,7 +7113,7 @@ class MultiAISidebarView extends ItemView {
     if (list.length === 0) {
       const conv = {
         id: `${vendorId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
-        title: "新对话",
+        title: tr("New chat", "新对话"),
         sessionId: "",
         sourceFile: "",
         sourceCwd: "",
@@ -7163,7 +7200,7 @@ class MultiAISidebarView extends ItemView {
     const list = this.plugin.settings.conversationsByVendor[vendorId];
     const conv = {
       id: `${vendorId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
-      title: `新对话 ${list.length + 1}`,
+      title: tr("New chat {0}", "新对话 {0}", list.length + 1),
       sessionId: "",
       sourceFile: "",
       sourceCwd: "",
@@ -7224,12 +7261,12 @@ class MultiAISidebarView extends ItemView {
     setIcon(qIconPill, isMultiGroup || singleMulti ? "list-checks" : "sparkles");
     headLeft.createSpan({
       cls: "mais-q-badge",
-      text: isMultiGroup ? `方案决策 · ${questionList.length} 题` : singleMulti ? "多选确认" : "方案决策"
+      text: isMultiGroup ? tr("Questions: {0}", "方案决策 · {0} 题", questionList.length) : singleMulti ? tr("Select multiple", "多选确认") : tr("Choose an option", "方案决策")
     });
 
     const hintPill = head.createSpan({
       cls: "mais-q-hint-pill",
-      text: isMultiGroup ? "逐题选择 · 点确认提交" : singleMulti ? "可多选 · 点确认提交" : "点选即可提交"
+      text: isMultiGroup ? tr("Answer each question, then confirm", "逐题选择 · 点确认提交") : singleMulti ? tr("Select one or more, then confirm", "可多选 · 点确认提交") : tr("Click to submit", "点选即可提交")
     });
 
     const selectionsByGroup = questionList.map(() => new Set());
@@ -7243,8 +7280,8 @@ class MultiAISidebarView extends ItemView {
       doneBody.createSpan({
         cls: "mais-q-done-q",
         text: isMultiGroup
-          ? `已完成 ${questionList.length} 项确认`
-          : (spec && spec.question) || "交互确认"
+          ? tr("Confirmed: {0}", "已完成 {0} 项确认", questionList.length)
+          : (spec && spec.question) || tr("Confirm choices", "交互确认")
       });
       doneBody.createSpan({ cls: "mais-q-done-pill", text: summaryText });
       if (onSubmit) onSubmit(payload);
@@ -7262,7 +7299,7 @@ class MultiAISidebarView extends ItemView {
           submitBtn.classList.toggle("is-ready", ready);
         }
         if (hintPill && hintPill.isConnected) {
-          hintPill.setText(answeredCount > 0 ? `已答 ${answeredCount} / ${questionList.length} 题` : "逐题选择 · 点确认提交");
+          hintPill.setText(answeredCount > 0 ? tr("Answered {0} / {1}", "已答 {0} / {1} 题", answeredCount, questionList.length) : tr("Answer each question, then confirm", "逐题选择 · 点确认提交"));
           hintPill.classList.toggle("is-active", answeredCount > 0);
         }
       } else {
@@ -7273,7 +7310,7 @@ class MultiAISidebarView extends ItemView {
           submitBtn.classList.toggle("is-ready", ready);
         }
         if (singleMulti && hintPill && hintPill.isConnected) {
-          hintPill.setText(count > 0 ? `已选 ${count} 项` : "可多选 · 点确认提交");
+          hintPill.setText(count > 0 ? tr("Selected: {0}", "已选 {0} 项", count) : tr("Select one or more, then confirm", "可多选 · 点确认提交"));
           hintPill.classList.toggle("is-active", count > 0);
         }
       }
@@ -7289,20 +7326,20 @@ class MultiAISidebarView extends ItemView {
         const groupEl = card.createDiv({ cls: "mais-q-group" });
         const gHead = groupEl.createDiv({ cls: "mais-q-group-head" });
         gHead.createSpan({ cls: "mais-q-group-idx", text: `Q${qIdx + 1}` });
-        gHead.createDiv({ cls: "mais-q-group-title", text: qItem.question || `问题 ${qIdx + 1}` });
+        gHead.createDiv({ cls: "mais-q-group-title", text: qItem.question || tr("Question {0}", "问题 {0}", qIdx + 1) });
         if (multi) {
-          gHead.createSpan({ cls: "mais-q-group-tag", text: "多选" });
+          gHead.createSpan({ cls: "mais-q-group-tag", text: tr("Multiple choices", "多选") });
         }
         hostWrap = groupEl;
       } else {
-        card.createDiv({ cls: "mais-q-title", text: (qItem && qItem.question) || "请选择一项以继续：" });
+        card.createDiv({ cls: "mais-q-title", text: (qItem && qItem.question) || tr("Choose one to continue", "请选择一项以继续：") });
       }
 
       const optsWrap = hostWrap.createDiv({ cls: "mais-q-opts" });
       const groupButtons = [];
 
       options.forEach((opt, idx) => {
-        const label = typeof opt === "string" ? opt : opt && opt.label ? String(opt.label) : `选项 ${idx + 1}`;
+        const label = typeof opt === "string" ? opt : opt && opt.label ? String(opt.label) : tr("Option {0}", "选项 {0}", idx + 1);
         const desc = typeof opt === "object" && opt && opt.description ? String(opt.description) : "";
         const recommended = typeof opt === "object" && opt && Boolean(opt.recommended);
 
@@ -7315,7 +7352,7 @@ class MultiAISidebarView extends ItemView {
         const labelRow = textCol.createDiv({ cls: "mais-q-opt-label-row" });
         labelRow.createSpan({ cls: "mais-q-opt-label", text: label });
         if (recommended) {
-          labelRow.createSpan({ cls: "mais-q-rec-badge", text: "推荐" });
+          labelRow.createSpan({ cls: "mais-q-rec-badge", text: tr("Recommended", "推荐") });
         }
         if (desc) {
           textCol.createDiv({ cls: "mais-q-opt-desc", text: desc });
@@ -7353,23 +7390,23 @@ class MultiAISidebarView extends ItemView {
     setIcon(editIcon, "edit-3");
     customInput = inputWrap.createEl("input", {
       cls: "mais-q-input",
-      attr: { type: "text", placeholder: "输入自定义补充或其它想法（Enter 提交）…" }
+      attr: { type: "text", placeholder: tr("Add your own answer (Enter to submit)…", "输入自定义补充或其它想法（Enter 提交）…") }
     });
 
     const actions = footer.createDiv({ cls: "mais-q-actions" });
     const skipBtn = actions.createEl("button", {
       cls: "mais-q-btn mais-q-btn-ghost",
       attr: { type: "button" },
-      text: "跳过"
+      text: tr("Skip", "跳过")
     });
     skipBtn.addEventListener("click", () => {
-      finishCard("已跳过", { skipped: true, selected: [], note: "" });
+      finishCard(tr("Skipped", "已跳过"), { skipped: true, selected: [], note: "" });
     });
 
     submitBtn = actions.createEl("button", {
       cls: "mais-q-btn mais-q-btn-primary",
       attr: { type: "button", disabled: "disabled" },
-      text: "确认提交"
+      text: tr("Confirm", "确认提交")
     });
     const doSubmit = () => {
       const note = (customInput.value || "").trim();
@@ -7406,7 +7443,7 @@ class MultiAISidebarView extends ItemView {
 
   promptUserQuestionCard(spec, setLiveStatus, runCtx = null) {
     return new Promise((resolve, reject) => {
-      if (setLiveStatus) setLiveStatus("等待你在上方选项卡片中确认…");
+      if (setLiveStatus) setLiveStatus(tr("Waiting for your choice above…", "等待你在上方选项卡片中确认…"));
       let settled = false;
       let cardEl = null;
 
@@ -7421,7 +7458,7 @@ class MultiAISidebarView extends ItemView {
           if (this._activeQuestionCardEl === cardEl) this._activeQuestionCardEl = null;
         }
         if (cardEl && cardEl.isConnected) cardEl.remove();
-        reject(new Error("已中止运行"));
+        reject(new Error(tr("Run canceled", "已中止运行")));
       };
 
       if (runCtx) {
@@ -7445,7 +7482,7 @@ class MultiAISidebarView extends ItemView {
           if (this.pendingQuestionReject === rejectHandler) this.pendingQuestionReject = null;
           if (this._activeQuestionCardEl === cardEl) this._activeQuestionCardEl = null;
         }
-        if (setLiveStatus) setLiveStatus("正在根据你的选择继续处理…");
+        if (setLiveStatus) setLiveStatus(tr("Continuing with your selection…", "正在根据你的选择继续处理…"));
         resolve(result);
       });
       cardEl.classList.add("is-live-question");
@@ -7465,16 +7502,16 @@ class MultiAISidebarView extends ItemView {
     const row = parentEl.createDiv({ cls: "mais-msg-atts" });
     for (const att of attachments) {
       if (att.kind === "image" && att.dataUrl) {
-        const imgBox = row.createDiv({ cls: "mais-msg-thumb", attr: { title: att.name || "图片" } });
-        imgBox.createEl("img", { attr: { src: att.dataUrl, alt: att.name || "图片" } });
+        const imgBox = row.createDiv({ cls: "mais-msg-thumb", attr: { title: att.name || tr("Image", "图片") } });
+        imgBox.createEl("img", { attr: { src: att.dataUrl, alt: att.name || tr("Image", "图片") } });
       } else {
         const chip = row.createDiv({ cls: "mais-msg-att-pill" });
         const icon = chip.createSpan({ cls: "mais-note-chip-icon" });
         setIcon(icon, att.kind === "quote" ? "quote" : att.kind === "image" ? "image" : "file-code");
         const label =
           att.kind === "quote"
-            ? `引用：${(att.text || "").replace(/\s+/g, " ").slice(0, 32)}`
-            : att.name || "附件";
+            ? tr("Quote: {0}", "引用：{0}", (att.text || "").replace(/\s+/g, " ").slice(0, 32))
+            : att.name || tr("Attachment", "附件");
         chip.createSpan({ text: label });
       }
     }
@@ -7504,14 +7541,14 @@ class MultiAISidebarView extends ItemView {
     const runCtx = conv ? this.getRunForConv(conv.id) : null;
     const convBusy = Boolean(runCtx || (this.isBusy && conv && this._activeRunConvId === conv.id));
     const activeFile = this.app.workspace.getActiveFile();
-    const sourcePath = activeFile ? activeFile.path : "主页.md";
+    const sourcePath = activeFile ? activeFile.path : tr("Home.md", "主页.md");
 
     if ((!conv.messages || conv.messages.length === 0) && !convBusy) {
       const empty = container.createDiv({ cls: "mais-empty" });
       const mark = empty.createDiv({ cls: "mais-empty-mark" });
       setIcon(mark, vendorId === "codex" ? "terminal" : "sparkles");
 
-      empty.createDiv({ cls: "mais-empty-title", text: "今天想处理什么？" });
+      empty.createDiv({ cls: "mais-empty-title", text: tr("What would you like to work on?", "今天想处理什么？") });
       const wsName = path.basename(this.getActiveWorkspacePath()) || this.getActiveWorkspacePath();
       const subParts = [`${vendorMeta.shortLabel || vendorMeta.label}`, wsName];
       if (conv.sessionId) subParts.push(`Session ${conv.sessionId.slice(0, 8)}`);
@@ -7523,11 +7560,11 @@ class MultiAISidebarView extends ItemView {
         !getVendorKey(this.app, cfg);
       if (needsApiKey) {
         const hintEl = empty.createDiv({ cls: "mais-empty-hint" });
-        hintEl.createSpan({ text: "尚未配置当前厂家 API Key。" });
+        hintEl.createSpan({ text: tr("This provider needs an API key.", "尚未配置当前厂家 API Key。") });
         const cfgBtn = hintEl.createEl("button", {
           cls: "mais-inline-link",
           attr: { type: "button" },
-          text: "打开设置"
+          text: tr("Open settings", "打开设置")
         });
         cfgBtn.addEventListener("click", () => {
           if (this.app.setting) {
@@ -7537,7 +7574,7 @@ class MultiAISidebarView extends ItemView {
         });
       }
 
-      const starters = ["总结当前笔记要点", "润色并检查结构", "浏览工作空间目录"];
+      const starters = [tr("Summarize this note", "总结当前笔记要点"), tr("Review style and structure", "润色并检查结构"), tr("Explore the workspace", "浏览工作空间目录")];
       const starterList = empty.createDiv({ cls: "mais-starter-list" });
       for (const prompt of starters) {
         const chip = starterList.createEl("button", {
@@ -7566,7 +7603,7 @@ class MultiAISidebarView extends ItemView {
     if (start > 0) {
       earlier = page.createEl("button", {
         cls: "mais-starter-chip mais-earlier",
-        text: "查看更早的消息（还有 " + start + " 条）",
+        text: tr("Show earlier messages ({0} remaining)", "查看更早的消息（还有 {0} 条）", start),
         attr: { type: "button" }
       });
       earlier.disabled = true;
@@ -7590,19 +7627,19 @@ class MultiAISidebarView extends ItemView {
         continue;
       }
 
-      const isError = typeof msg.content === "string" && msg.content.startsWith("**执行失败**");
+      const isError = typeof msg.content === "string" && RUN_FAILED.test(msg.content);
       const wrap = page.createDiv({
         cls: isError ? "mais-msg-assistant mais-msg-error" : "mais-msg-assistant"
       });
 
       if (msg.reasoning) {
-        this.createTraceBlock(wrap, "brain", "已思考", (body) => {
+        this.createTraceBlock(wrap, "brain", tr("Reasoning", "已思考"), (body) => {
           body.createDiv({ cls: "mais-reasoning-body", text: msg.reasoning });
         });
       }
 
       if (Array.isArray(msg.toolTrace) && msg.toolTrace.length > 0) {
-        this.createTraceBlock(wrap, "wrench", `工作空间操作 · ${msg.toolTrace.length} 步`, (body) => {
+        this.createTraceBlock(wrap, "wrench", tr("Workspace · Steps: {0}", "工作空间操作 · {0} 步", msg.toolTrace.length), (body) => {
           for (const t of msg.toolTrace) {
             body.createDiv({ cls: "mais-trace-item", text: t });
           }
@@ -7625,7 +7662,7 @@ class MultiAISidebarView extends ItemView {
           const answerText = isMultiQ
             ? [ans.selected.join("；"), ans.note].filter(Boolean).join("；")
             : [ans.selected.join("、"), ans.note].filter(Boolean).join(" · ");
-          msg.questionAnswerSummary = ans.skipped ? "已跳过" : answerText;
+          msg.questionAnswerSummary = ans.skipped ? tr("Skipped", "已跳过") : answerText;
           if (this.queuePausedByConv) this.queuePausedByConv.delete(conv.id);
           const replyContext = ans.skipped ? null : this.captureTurnContext(vendorId);
           await this.plugin.saveSettings();
@@ -7634,8 +7671,8 @@ class MultiAISidebarView extends ItemView {
             return;
           }
           const followUp = isMultiQ
-            ? `针对以上 ${questionSpec.questions.length} 个问题，我的选择如下：\n${answerText}`
-            : `针对「${questionSpec.question}」，我的选择是：${answerText}`;
+            ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", questionSpec.questions.length, answerText)
+            : tr("For “{0}”, my choice is {1}", "针对「{0}」，我的选择是：{1}", questionSpec.question, answerText);
           await this.executeTurnPayload({ convId: conv.id, vendorId, rawPrompt: followUp, context: replyContext });
         });
       } else if (questionSpec && msg.questionAnswered && msg.questionAnswerSummary) {
@@ -7644,7 +7681,7 @@ class MultiAISidebarView extends ItemView {
         const dIcon = doneRow.createSpan({ cls: "mais-q-done-icon" });
         setIcon(dIcon, "check-circle-2");
         const doneBody = doneRow.createDiv({ cls: "mais-q-done-body" });
-        doneBody.createSpan({ cls: "mais-q-done-q", text: questionSpec.question || "已确认" });
+        doneBody.createSpan({ cls: "mais-q-done-q", text: questionSpec.question || tr("Confirmed", "已确认") });
         doneBody.createSpan({
           cls: "mais-q-done-pill",
           text: msg.questionAnswerSummary.replace(/^(?:已选择|已回答)：\s*/, "")
@@ -7656,32 +7693,32 @@ class MultiAISidebarView extends ItemView {
 
       const copyBtn = actBar.createEl("button", {
         cls: "mais-action-btn",
-        attr: { type: "button", title: "复制回复内容" }
+        attr: { type: "button", title: tr("Copy response", "复制回复内容") }
       });
       const copyIcon = copyBtn.createSpan();
       setIcon(copyIcon, "copy");
-      copyBtn.createSpan({ text: "复制" });
+      copyBtn.createSpan({ text: tr("Copy", "复制") });
       copyBtn.addEventListener("click", () => {
         if (navigator && navigator.clipboard) {
           navigator.clipboard.writeText(msg.content || "");
-          new Notice("已复制到剪贴板");
+          new Notice(tr("Copied to clipboard", "已复制到剪贴板"));
         }
       });
 
       const insertBtn = actBar.createEl("button", {
         cls: "mais-action-btn",
-        attr: { type: "button", title: "插入到当前笔记光标处" }
+        attr: { type: "button", title: tr("Insert at the cursor in the current note", "插入到当前笔记光标处") }
       });
       const insIcon = insertBtn.createSpan();
       setIcon(insIcon, "corner-down-left");
-      insertBtn.createSpan({ text: "插入笔记" });
+      insertBtn.createSpan({ text: tr("Insert into note", "插入笔记") });
       insertBtn.addEventListener("click", () => {
         const mdView = this.app.workspace.getActiveViewOfType(MarkdownView);
         if (mdView && mdView.editor) {
           mdView.editor.replaceSelection(msg.content || "");
-          new Notice("已插入到当前笔记光标处");
+          new Notice(tr("Inserted at the cursor", "已插入到当前笔记光标处"));
         } else {
-          new Notice("请先打开一篇 Markdown 笔记");
+          new Notice(tr("Open a Markdown note first", "请先打开一篇 Markdown 笔记"));
         }
       });
 
@@ -7697,7 +7734,7 @@ class MultiAISidebarView extends ItemView {
             cls: "mais-msg-metrics",
             text: metricParts.join(" · "),
             attr: {
-              title: `上下文: ${Number(tm.ctxUsed || 0).toLocaleString()} / ${Number(tm.ctxMax || 0).toLocaleString()} (${Number(tm.ctxPct || 0).toFixed(1)}%)\n输入速度: ${formatTokenSpeed(tm.inTokPerSec)} · 输出速度: ${formatTokenSpeed(tm.outTokPerSec)}`
+              title: tr("Context: {0} / {1} ({2}%)\nInput: {3} · Output: {4}", "上下文: {0} / {1} ({2}%)\n输入速度: {3} · 输出速度: {4}", Number(tm.ctxUsed || 0).toLocaleString(), Number(tm.ctxMax || 0).toLocaleString(), Number(tm.ctxPct || 0).toFixed(1), formatTokenSpeed(tm.inTokPerSec), formatTokenSpeed(tm.outTokPerSec))
             }
           });
         }
@@ -7820,7 +7857,7 @@ class MultiAISidebarView extends ItemView {
     const attachmentsToSend = this.pendingAttachments.slice();
     if (!rawPrompt && attachmentsToSend.length === 0) return false;
 
-    const effectivePrompt = rawPrompt || "请结合附带的图片或内容进行分析与回答。";
+    const effectivePrompt = rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。");
     const vendorId = this.plugin.settings.activeVendor;
     const conv = this.getCurrentConversation();
     const queue = this.getQueueForConv(conv.id);
@@ -7968,8 +8005,8 @@ class MultiAISidebarView extends ItemView {
         prevConv.messages.push({
           role: "assistant",
           content: cleanPartial
-            ? `${cleanPartial}\n\n> *（本轮已由新插入的指令打断接管）*`
-            : "*（本轮执行已由新插入的指令打断接管）*",
+            ? tr("{0}\n\n> *(Interrupted by a new instruction.)*", "{0}\n\n> *（本轮已由新插入的指令打断接管）*", cleanPartial)
+            : tr("*(Interrupted by a new instruction.)*", "*（本轮执行已由新插入的指令打断接管）*"),
           reasoning: snap.reasoning || "",
           toolTrace: snap.toolTrace || []
         });
@@ -8000,7 +8037,7 @@ class MultiAISidebarView extends ItemView {
     const attachmentsToSend = this.pendingAttachments.slice();
     if (!rawPrompt && attachmentsToSend.length === 0) return false;
 
-    const effectivePrompt = rawPrompt || "请结合附带的图片或内容进行分析与回答。";
+    const effectivePrompt = rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。");
     const vendorId = this.plugin.settings.activeVendor;
     const conv = this.getCurrentConversation();
 
@@ -8053,18 +8090,18 @@ class MultiAISidebarView extends ItemView {
     if (!headIcon.querySelector("svg")) setIcon(headIcon, "list-checks");
     headLeft.createSpan({
       cls: isPaused ? "mais-queue-title is-paused" : "mais-queue-title",
-      text: isPaused ? `队列已暂停 · ${items.length}` : `待执行队列 · ${items.length}`
+      text: isPaused ? tr("Queue paused · {0}", "队列已暂停 · {0}", items.length) : tr("Queued · {0}", "待执行队列 · {0}", items.length)
     });
 
     const headActions = head.createDiv({ cls: "mais-queue-head-actions" });
     if (isPaused) {
       const resumeBtn = headActions.createEl("button", {
         cls: "mais-queue-head-btn is-resume",
-        attr: { type: "button", title: "从队列第一条继续执行" }
+        attr: { type: "button", title: tr("Resume from the first queued message", "从队列第一条继续执行") }
       });
       const rIcon = resumeBtn.createSpan({ cls: "mais-queue-btn-icon" });
       setIcon(rIcon, "play");
-      resumeBtn.createSpan({ text: "继续" });
+      resumeBtn.createSpan({ text: tr("Resume", "继续") });
       resumeBtn.addEventListener("click", () => {
         this.resumeQueueForConv(convId);
       });
@@ -8072,9 +8109,9 @@ class MultiAISidebarView extends ItemView {
 
     const clearBtn = headActions.createEl("button", {
       cls: "mais-queue-head-btn",
-      attr: { type: "button", title: "清空待执行队列" }
+      attr: { type: "button", title: tr("Clear pending messages", "清空待执行队列") }
     });
-    clearBtn.setText("清空");
+    clearBtn.setText(tr("Clear", "清空"));
     clearBtn.addEventListener("click", () => {
       this.clearQueueForConv(convId);
     });
@@ -8083,7 +8120,7 @@ class MultiAISidebarView extends ItemView {
     items.forEach((item, idx) => {
       const row = listEl.createDiv({ cls: "mais-queue-item" });
       row.createSpan({ cls: "mais-queue-idx", text: String(idx + 1) });
-      const labelText = (item.rawPrompt || item.effectivePrompt || "").replace(/\s+/g, " ").trim() || "附件分析";
+      const labelText = (item.rawPrompt || item.effectivePrompt || "").replace(/\s+/g, " ").trim() || tr("Analyze attachments", "附件分析");
       row.createSpan({
         cls: "mais-queue-text",
         text: labelText,
@@ -8092,7 +8129,7 @@ class MultiAISidebarView extends ItemView {
       if (Array.isArray(item.attachments) && item.attachments.length > 0) {
         row.createSpan({
           cls: "mais-queue-att-badge",
-          text: `+${item.attachments.length} 附件`
+          text: tr("+{0} attached", "+{0} 附件", item.attachments.length)
         });
       }
 
@@ -8101,8 +8138,8 @@ class MultiAISidebarView extends ItemView {
         cls: "mais-queue-act-btn is-steer",
         attr: {
           type: "button",
-          title: convBusy ? "打断当前并立即插入执行" : "立即优先执行此条",
-          "aria-label": "立即插入执行"
+          title: convBusy ? tr("Interrupt and run now", "打断当前并立即插入执行") : tr("Run this first", "立即优先执行此条"),
+          "aria-label": tr("Run now", "立即插入执行")
         }
       });
       setIcon(steerBtn, "zap");
@@ -8113,7 +8150,7 @@ class MultiAISidebarView extends ItemView {
       if (idx > 0) {
         const upBtn = acts.createEl("button", {
           cls: "mais-queue-act-btn",
-          attr: { type: "button", title: "上移一位", "aria-label": "上移" }
+          attr: { type: "button", title: tr("Move up one position", "上移一位"), "aria-label": tr("Move up", "上移") }
         });
         setIcon(upBtn, "arrow-up");
         upBtn.addEventListener("click", () => {
@@ -8123,7 +8160,7 @@ class MultiAISidebarView extends ItemView {
 
       const editBtn = acts.createEl("button", {
         cls: "mais-queue-act-btn",
-        attr: { type: "button", title: "撤回输入框修改", "aria-label": "编辑" }
+        attr: { type: "button", title: tr("Move back to the input to edit", "撤回输入框修改"), "aria-label": tr("Edit", "编辑") }
       });
       setIcon(editBtn, "edit-3");
       editBtn.addEventListener("click", () => {
@@ -8132,7 +8169,7 @@ class MultiAISidebarView extends ItemView {
 
       const delBtn = acts.createEl("button", {
         cls: "mais-queue-act-btn is-danger",
-        attr: { type: "button", title: "移出队列", "aria-label": "移除" }
+        attr: { type: "button", title: tr("Remove from queue", "移出队列"), "aria-label": tr("Remove", "移除") }
       });
       setIcon(delBtn, "x");
       delBtn.addEventListener("click", () => {
@@ -8154,8 +8191,8 @@ class MultiAISidebarView extends ItemView {
       attr: { type: "button", "aria-expanded": "true" }
     });
     const dotEl = headBtn.createSpan({ cls: "mais-live-dot" });
-    const statusEl = headBtn.createSpan({ cls: "mais-live-exec-status", text: "正在思考并处理…" });
-    const metaEl = headBtn.createSpan({ cls: "mais-live-exec-meta", text: "0 步 · 0.0s" });
+    const statusEl = headBtn.createSpan({ cls: "mais-live-exec-status", text: tr("Thinking…", "正在思考并处理…") });
+    const metaEl = headBtn.createSpan({ cls: "mais-live-exec-meta", text: tr("0 steps · 0.0s", "0 步 · 0.0s") });
     const caretEl = headBtn.createSpan({ cls: "mais-live-exec-caret" });
     setIcon(caretEl, "chevron-down");
 
@@ -8165,7 +8202,7 @@ class MultiAISidebarView extends ItemView {
     const thinkHead = thinkWrap.createDiv({ cls: "mais-live-think-head" });
     const thinkIcon = thinkHead.createSpan({ cls: "mais-live-think-icon" });
     setIcon(thinkIcon, "brain");
-    thinkHead.createSpan({ text: "思考过程" });
+    thinkHead.createSpan({ text: tr("Reasoning", "思考过程") });
     const thinkTextEl = thinkWrap.createDiv({ cls: "mais-live-think-text" });
 
     const stepsWrap = bodyEl.createDiv({ cls: "mais-live-steps is-hidden" });
@@ -8180,7 +8217,7 @@ class MultiAISidebarView extends ItemView {
     const stepOrder = [];
     let reasoningText = "";
     let thinkFlushTimer = null;
-    let lastStatusText = "正在思考并处理…";
+    let lastStatusText = tr("Thinking…", "正在思考并处理…");
     let stepSeq = 0;
 
     const scrollParentIfNearBottom = () => {
@@ -8195,7 +8232,7 @@ class MultiAISidebarView extends ItemView {
     const syncMeta = (nowMs = Date.now()) => {
       const totalSec = Math.max(0, (nowMs - turnStartMs) / 1000).toFixed(1);
       const count = stepOrder.length;
-      metaEl.setText(count > 0 ? `${count} 步 · ${totalSec}s` : `${totalSec}s`);
+      metaEl.setText(count > 0 ? tr("Steps: {0} · {1}s", "{0} 步 · {1}s", count, totalSec) : `${totalSec}s`);
     };
 
     const renderStepStateIcon = (step) => {
@@ -8225,7 +8262,7 @@ class MultiAISidebarView extends ItemView {
         setIcon(iconEl, getLiveStepKindIcon(kind));
         const mainEl = rowEl.createDiv({ cls: "mais-live-step-main" });
         const topEl = mainEl.createDiv({ cls: "mais-live-step-top" });
-        const titleEl = topEl.createSpan({ cls: "mais-live-step-title", text: title || "执行步骤" });
+        const titleEl = topEl.createSpan({ cls: "mais-live-step-title", text: title || tr("Steps", "执行步骤") });
         const timeEl = topEl.createSpan({ cls: "mais-live-step-time", text: status === "running" ? "0.0s" : "" });
         const detailEl = mainEl.createDiv({ cls: "mais-live-step-detail is-hidden" });
         const previewEl = mainEl.createDiv({ cls: "mais-live-step-preview is-hidden" });
@@ -8310,7 +8347,7 @@ class MultiAISidebarView extends ItemView {
       upsertStep({
         id: key || `step-${++stepSeq}`,
         kind: existing ? existing.kind : "tool",
-        title: title || (existing ? existing.titleEl.getText() : "执行步骤"),
+        title: title || (existing ? existing.titleEl.getText() : tr("Steps", "执行步骤")),
         detail,
         outputPreview,
         status
@@ -8373,7 +8410,7 @@ class MultiAISidebarView extends ItemView {
       markAborted() {
         panelEl.classList.add("is-aborted");
         dotEl.classList.add("is-stopped");
-        statusEl.setText("已手动停止");
+        statusEl.setText(tr("Stopped by user", "已手动停止"));
         finishAllRunning("error");
       },
       getSnapshot() {
@@ -8412,15 +8449,15 @@ class MultiAISidebarView extends ItemView {
       this.sendBtnEl.classList.remove("is-stop");
       this.sendBtnEl.classList.toggle("is-queue", busy);
       if (busy) {
-        this.sendBtnEl.setAttr("title", "加入待执行队列（Enter）");
-        this.sendBtnEl.setAttr("aria-label", "加入待执行队列");
+        this.sendBtnEl.setAttr("title", tr("Add to queue (Enter)", "加入待执行队列（Enter）"));
+        this.sendBtnEl.setAttr("aria-label", tr("Add to queue", "加入待执行队列"));
         setIcon(this.sendBtnEl, "list-plus");
         if (!this.sendBtnEl.querySelector("svg")) {
           setIcon(this.sendBtnEl, "plus");
         }
       } else {
-        this.sendBtnEl.setAttr("title", "发送");
-        this.sendBtnEl.setAttr("aria-label", "发送");
+        this.sendBtnEl.setAttr("title", tr("Send", "发送"));
+        this.sendBtnEl.setAttr("aria-label", tr("Send", "发送"));
         setIcon(this.sendBtnEl, "arrow-up");
       }
       this.autoResizeTextarea();
@@ -8429,8 +8466,8 @@ class MultiAISidebarView extends ItemView {
       this.inputEl.setAttr(
         "placeholder",
         busy
-          ? "任务执行中：Enter 加入队列 · Ctrl+Enter 立即插入执行…"
-          : "输入指令，或直接粘贴图片 / 拖拽文件（Enter 发送）…"
+          ? tr("Running · Enter to queue, Ctrl+Enter to interrupt…", "任务执行中：Enter 加入队列 · Ctrl+Enter 立即插入执行…")
+          : tr("Ask a question, paste an image, or drop a file…", "输入指令，或直接粘贴图片 / 拖拽文件（Enter 发送）…")
       );
     }
     this.renderQueueTray();
@@ -8570,18 +8607,18 @@ class MultiAISidebarView extends ItemView {
   async prepareTurn(vendorId, context, runCtx, prompt) {
     const { workspacePath, cfg } = context;
     if (!context.useObsidianVault && !fs.existsSync(workspacePath)) {
-      throw new Error("发送时指定的工作空间已不可用，请重新选择后发送。");
+      throw new Error(tr("The workspace selected when sending is unavailable. Select it again and resend.", "发送时指定的工作空间已不可用，请重新选择后发送。"));
     }
     let mode = restrictPermission(context.permissionMode, this.plugin.settings.permissionMode);
     if (usesCli(vendorId, cfg)) {
-      if (mode === "chat-only") throw new Error("本机 CLI 无法保证不读取文件。请切换为 API 纯聊天或明确选择其他权限。");
+      if (mode === "chat-only") throw new Error(tr("A local CLI may read files. Use API chat-only mode or explicitly select another permission.", "本机 CLI 无法保证不读取文件。请切换为 API 纯聊天或明确选择其他权限。"));
       if (mode === "workspace-ask") {
         const allowed = await this.requestWriteConfirmation(workspacePath, vendorId,
-          "本机 CLI 无法逐文件审批。允许后本轮可修改文件并执行命令，实际范围取决于 CLI 自身。\n\n" + prompt, runCtx, true);
-        if (!allowed) throw new Error("已取消本轮 CLI 运行。");
+          tr("Approval covers this entire CLI turn, including file edits and commands. The CLI controls the scope. You cannot review individual writes.\n\n", "本机 CLI 无法逐文件审批。允许后本轮可修改文件并执行命令，实际范围取决于 CLI 自身。\n\n") + prompt, runCtx, true);
+        if (!allowed) throw new Error(tr("CLI turn canceled.", "已取消本轮 CLI 运行。"));
         mode = restrictPermission("workspace-write", this.plugin.settings.permissionMode === "workspace-ask"
           ? "workspace-write" : this.plugin.settings.permissionMode);
-        if (mode === "chat-only") throw new Error("权限已更改，已取消运行。");
+        if (mode === "chat-only") throw new Error(tr("Permissions changed. Run canceled.", "权限已更改，已取消运行。"));
       }
     }
     runCtx.context = { ...context, permissionMode: mode };
@@ -8594,8 +8631,8 @@ class MultiAISidebarView extends ItemView {
     const notePath = file.path;
     try {
       const content = await this.app.vault.cachedRead(file);
-      const trimmed = content.length > 6000 ? `${content.slice(0, 6000)}\n...(已截断)` : content;
-      return `\n\n[随消息附带的笔记]\n路径: ${notePath}\n内容:\n\`\`\`markdown\n${trimmed}\n\`\`\``;
+      const trimmed = content.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", content.slice(0, 6000)) : content;
+      return tr("\n\n[Attached note]\nPath: {0}\nContents:\n```markdown\n{1}\n```", "\n\n[随消息附带的笔记]\n路径: {0}\n内容:\n```markdown\n{1}\n```", notePath, trimmed);
     } catch (_) {
       return "";
     }
@@ -8605,10 +8642,10 @@ class MultiAISidebarView extends ItemView {
     const blocks = [];
     for (const att of attachments || []) {
       if (att.kind === "quote") {
-        const src = att.sourcePath ? `（来源：${att.sourcePath}${att.lineInfo ? ` ${att.lineInfo}` : ""}）` : "";
-        blocks.push(`[引用内容${src}]\n\`\`\`\n${att.text}\n\`\`\``);
+        const src = att.sourcePath ? tr(" (source: {0}{1})", "（来源：{0}{1}）", att.sourcePath, att.lineInfo ? ` ${att.lineInfo}` : "") : "";
+        blocks.push(tr("[Quote{0}]\n```\n{1}\n```", "[引用内容{0}]\n```\n{1}\n```", src, att.text));
       } else if (att.kind === "file") {
-        blocks.push(`[附加文件：${att.name}]\n\`\`\`\n${att.textContent}\n\`\`\``);
+        blocks.push(tr("[Attached file: {0}]\n```\n{1}\n```", "[附加文件：{0}]\n```\n{1}\n```", att.name, att.textContent));
       }
     }
     return blocks.length > 0 ? `\n\n${blocks.join("\n\n")}` : "";
@@ -8624,7 +8661,7 @@ class MultiAISidebarView extends ItemView {
     const attachmentsToSend = this.pendingAttachments.slice();
     if (!rawPrompt && attachmentsToSend.length === 0) return;
 
-    const effectivePrompt = rawPrompt || "请结合附带的图片或内容进行分析与回答。";
+    const effectivePrompt = rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。");
     const vendorId = this.plugin.settings.activeVendor;
 
     this.inputEl.value = "";
@@ -8658,7 +8695,7 @@ class MultiAISidebarView extends ItemView {
         vendorId,
         context,
         rawPrompt: payload.rawPrompt || payload.effectivePrompt || "",
-        effectivePrompt: payload.effectivePrompt || payload.rawPrompt || "请结合附带的图片或内容进行分析与回答。",
+        effectivePrompt: payload.effectivePrompt || payload.rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。"),
         attachments: Array.isArray(payload.attachments) ? payload.attachments.slice() : [],
         createdAt: payload.createdAt || Date.now()
       });
@@ -8668,9 +8705,9 @@ class MultiAISidebarView extends ItemView {
     }
 
     const attachmentsToSend = Array.isArray(payload.attachments) ? payload.attachments.slice() : [];
-    const effectivePrompt = payload.effectivePrompt || payload.rawPrompt || "请结合附带的图片或内容进行分析与回答。";
+    const effectivePrompt = payload.effectivePrompt || payload.rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。");
 
-    if (conv.messages.length === 0 && conv.title.startsWith("新对话")) {
+    if (conv.messages.length === 0 && NEW_CHAT.test(conv.title)) {
       conv.title = effectivePrompt.replace(/\s+/g, " ").slice(0, 22);
     }
 
@@ -8802,10 +8839,10 @@ class MultiAISidebarView extends ItemView {
       liveController.startStep({
         id: "live-question",
         kind: "question",
-        title: "等待你的选择",
+        title: tr("Waiting for your choice", "等待你的选择"),
         detail: spec.question
       });
-      liveController.setStatus("等待你在下方选项卡片中确认…");
+      liveController.setStatus(tr("Waiting for your choice below…", "等待你在下方选项卡片中确认…"));
 
       if (haltCliForUserChoice) {
         runCtx.runToken = -1;
@@ -8837,7 +8874,7 @@ class MultiAISidebarView extends ItemView {
         conv.updatedAt = Date.now();
         conv.messages.push({
           role: "assistant",
-          content: String(assistantText || "").trim() || cleanPartial || "请在下方选项卡片中确认：",
+          content: String(assistantText || "").trim() || cleanPartial || tr("Choose an option below.", "请在下方选项卡片中确认："),
           reasoning: snap.reasoning || "",
           toolTrace: snap.toolTrace || [],
           questionSpec: spec,
@@ -8870,7 +8907,7 @@ class MultiAISidebarView extends ItemView {
         const answerText = isMultiQ
           ? [ans.selected.join("；"), ans.note].filter(Boolean).join("；")
           : [ans.selected.join("、"), ans.note].filter(Boolean).join(" · ");
-        liveQuestionState.answerSummary = ans.skipped ? "已跳过" : answerText;
+        liveQuestionState.answerSummary = ans.skipped ? tr("Skipped", "已跳过") : answerText;
         liveController.finishStep("live-question", {
           status: "done",
           outputPreview: liveQuestionState.answerSummary
@@ -8913,7 +8950,7 @@ class MultiAISidebarView extends ItemView {
           conv.updatedAt = Date.now();
           conv.messages.push({
             role: "assistant",
-            content: cleanPartial || "请在下方选项卡片中确认：",
+            content: cleanPartial || tr("Choose an option below.", "请在下方选项卡片中确认："),
             reasoning: snap.reasoning || "",
             toolTrace: snap.toolTrace || [],
             questionSpec: spec,
@@ -8926,8 +8963,8 @@ class MultiAISidebarView extends ItemView {
           await this.plugin.saveSettings();
 
           const followUpText = isMultiQ
-            ? `针对以上 ${spec.questions.length} 个问题，我的选择如下：\n${answerText}`
-            : `针对「${spec.question}」，我的选择是：${answerText}`;
+            ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", spec.questions.length, answerText)
+            : tr("For “{0}”, my choice is {1}", "针对「{0}」，我的选择是：{1}", spec.question, answerText);
           await this.executeTurnPayload({
             convId: conv.id,
             context,
@@ -9153,7 +9190,7 @@ class MultiAISidebarView extends ItemView {
         });
       }
 
-      if (reply.isErrorReply || /^Antigravity 执行状态:\s*ERROR/i.test(reply.content || "")) {
+      if (reply.isErrorReply || AGY_ERROR.test(reply.content || "")) {
         conv._lastLocalErrorAt = Date.now();
       } else if (!latestStreamText) {
         shouldAnimateFinal = true;
@@ -9164,7 +9201,7 @@ class MultiAISidebarView extends ItemView {
       conv.updatedAt = turnEndMs;
       conv.messages.push({
         role: "assistant",
-        content: reply.content || (finalQuestionSpec ? "请在下方选项卡片中确认：" : "(无文本输出)"),
+        content: reply.content || (finalQuestionSpec ? tr("Choose an option below.", "请在下方选项卡片中确认：") : tr("(No text output)", "(无文本输出)")),
         reasoning: reply.reasoning || "",
         toolTrace: reply.toolTrace || [],
         telemetry: reply.telemetry,
@@ -9183,7 +9220,7 @@ class MultiAISidebarView extends ItemView {
       conv._lastLocalErrorAt = Date.now();
       conv.messages.push({
         role: "assistant",
-        content: `**执行失败**：${msg}`
+        content: tr("**Run failed**: {0}", "**执行失败**：{0}", msg)
       });
       await this.plugin.saveSettings();
     } finally {
@@ -9355,7 +9392,7 @@ class MultiAISidebarView extends ItemView {
       if (ev.type === "error") {
         lastError = String(ev.message || ev.error?.message || "").trim() || lastError;
       } else if (ev.type === "turn.failed") {
-        turnFailure = String(ev.error?.message || ev.message || "").trim() || lastError || "Codex 本轮执行失败";
+        turnFailure = String(ev.error?.message || ev.message || "").trim() || lastError || tr("Codex turn failed", "Codex 本轮执行失败");
       } else if (ev.type === "thread.started" && ev.thread_id) {
         conv.sessionId = ev.thread_id;
         conv.sourceCwd = workspacePath;
@@ -9363,15 +9400,15 @@ class MultiAISidebarView extends ItemView {
           liveHooks.addStep({
             id: "codex-thread",
             kind: "plan",
-            title: "Codex 会话已连接",
+            title: tr("Codex session connected", "Codex 会话已连接"),
             detail: String(ev.thread_id).slice(0, 8),
             status: "done"
           });
         }
       } else if (ev.type === "turn.started") {
-        setLiveStatus("Codex 正在思考与规划…");
+        setLiveStatus(tr("Codex is planning…", "Codex 正在思考与规划…"));
         if (liveHooks) {
-          liveHooks.startStep({ id: "codex-plan", kind: "plan", title: "分析任务与规划步骤" });
+          liveHooks.startStep({ id: "codex-plan", kind: "plan", title: tr("Analyze task and plan steps", "分析任务与规划步骤") });
         }
       } else if (ev.type === "turn.completed" && ev.usage) {
         turnUsage = ev.usage;
@@ -9380,28 +9417,28 @@ class MultiAISidebarView extends ItemView {
         if (liveHooks) liveHooks.finishStep("codex-plan", { status: "done" });
         const stepId = resolveCodexStepId(ev.item);
         if (ev.item.type === "command_execution" && ev.item.command) {
-          setLiveStatus(`执行命令：${String(ev.item.command).slice(0, 42)}`);
+          setLiveStatus(tr("Run command: {0}", "执行命令：{0}", String(ev.item.command).slice(0, 42)));
           if (liveHooks) {
             liveHooks.startStep({
               id: stepId,
               kind: "command",
-              title: "执行命令",
+              title: tr("Run command", "执行命令"),
               detail: String(ev.item.command)
             });
           }
         } else if (ev.item.type === "file_change") {
           const summary = extractCodexFileChangeSummary(ev.item);
-          setLiveStatus(`修改文件：${summary.slice(0, 40)}`);
+          setLiveStatus(tr("Edit file: {0}", "修改文件：{0}", summary.slice(0, 40)));
           if (liveHooks) {
             liveHooks.startStep({
               id: stepId,
               kind: "file",
-              title: "修改文件",
+              title: tr("Edit file", "修改文件"),
               detail: summary
             });
           }
         } else if (ev.item.type === "reasoning") {
-          setLiveStatus("正在深度推理…");
+          setLiveStatus(tr("Reasoning…", "正在深度推理…"));
         } else {
           const tcQuestion = extractQuestionFromToolCall(ev.item.tool || ev.item.name, ev.item.arguments || ev.item.input);
           const inlineSpec =
@@ -9415,7 +9452,7 @@ class MultiAISidebarView extends ItemView {
           } else if (ev.item.type && ev.item.type !== "agent_message" && ev.item.type !== "user_message") {
             const label = ev.item.tool || ev.item.name || formatAgyToolLabel(ev.item.type);
             const detail = formatToolArgsPreview(ev.item.arguments || ev.item.query || ev.item.input || ev.item.command || "");
-            setLiveStatus(`执行：${String(label).slice(0, 36)}`);
+            setLiveStatus(tr("Run: {0}", "执行：{0}", String(label).slice(0, 36)));
             if (liveHooks) {
               liveHooks.startStep({
                 id: stepId,
@@ -9461,7 +9498,7 @@ class MultiAISidebarView extends ItemView {
           if (!firstTokenMs) firstTokenMs = Date.now();
           finalText = ev.item.text;
           if (onStreamDelta) onStreamDelta(finalText);
-          setLiveStatus("Codex 正在输出回复…");
+          setLiveStatus(tr("Codex is responding…", "Codex 正在输出回复…"));
           if (liveHooks) liveHooks.finishAllRunning("done");
         } else if (doneTcQuestion || (Array.isArray(ev.item.questions) && ev.item.questions.length > 0)) {
           const spec = doneTcQuestion || normalizeQuestionSpec({ questions: ev.item.questions });
@@ -9479,30 +9516,30 @@ class MultiAISidebarView extends ItemView {
             liveHooks.appendReasoning(`${tail || ev.item.text}\n\n`);
           }
         } else if (ev.item.type === "command_execution" && ev.item.command) {
-          trace.push(`执行命令: ${ev.item.command}`);
+          trace.push(tr("Command: {0}", "执行命令: {0}", ev.item.command));
           const exitCode = typeof ev.item.exit_code === "number" ? ev.item.exit_code : 0;
           const outRaw = ev.item.aggregated_output || ev.item.output || "";
           const outPreview = outRaw
             ? formatToolResultPreview(String(outRaw))
             : exitCode !== 0
-            ? `退出码 ${exitCode}`
+            ? tr("Exit code {0}", "退出码 {0}", exitCode)
             : "";
           if (liveHooks) {
             liveHooks.finishStep(stepId, {
               status: exitCode !== 0 ? "error" : "done",
-              title: "执行命令",
+              title: tr("Run command", "执行命令"),
               detail: String(ev.item.command),
               outputPreview: outPreview
             });
           }
         } else if (ev.item.type === "file_change") {
           const summary = extractCodexFileChangeSummary(ev.item);
-          trace.push(`文件修改: ${summary}`);
-          setLiveStatus("已完成文件修改…");
+          trace.push(tr("File changes: {0}", "文件修改: {0}", summary));
+          setLiveStatus(tr("File changes complete", "已完成文件修改…"));
           if (liveHooks) {
             liveHooks.finishStep(stepId, {
               status: "done",
-              title: "修改文件",
+              title: tr("Edit file", "修改文件"),
               detail: summary
             });
           }
@@ -9581,9 +9618,9 @@ class MultiAISidebarView extends ItemView {
     }
 
     if (turnFailure || (res.code !== 0 && !capturedQuestion)) {
-      throw new Error(turnFailure || lastError || res.stderr.trim() || `Codex 退出码 ${res.code}`);
+      throw new Error(turnFailure || lastError || res.stderr.trim() || tr("Codex exited with code {0}", "Codex 退出码 {0}", res.code));
     }
-    if (!finalText && !capturedQuestion) finalText = "(Codex 未返回文本)";
+    if (!finalText && !capturedQuestion) finalText = tr("(Codex returned no text)", "(Codex 未返回文本)");
 
     return {
       content: finalText,
@@ -9600,8 +9637,8 @@ class MultiAISidebarView extends ItemView {
 
     let finalPrompt = maybeAppendCliQuestionProtocol(promptText);
     if (Array.isArray(imagePaths) && imagePaths.length > 0) {
-      const imgList = imagePaths.map((p, idx) => `- 图片 ${idx + 1}: ${p}`).join("\n");
-      finalPrompt += `\n\n[附件本地图片路径，请按需查看分析]\n${imgList}`;
+      const imgList = imagePaths.map((p, idx) => tr("- Image {0}: {1}", "- 图片 {0}: {1}", idx + 1, p)).join("\n");
+      finalPrompt += tr("\n\n[Local paths of attached images. Inspect as needed.]\n{0}", "\n\n[附件本地图片路径，请按需查看分析]\n{0}", imgList);
     }
 
     const args = buildAgyArgs({
@@ -9640,12 +9677,12 @@ class MultiAISidebarView extends ItemView {
         if (msg) errorDetail = msg;
       }
       if (ev.event === "init") {
-        setLiveStatus("Gemini CLI 已连接，正在规划…");
+        setLiveStatus(tr("Gemini CLI connected. Planning…", "Gemini CLI 已连接，正在规划…"));
         if (liveHooks) {
           liveHooks.addStep({
             id: "agy-init",
             kind: "plan",
-            title: "Antigravity CLI 已连接",
+            title: tr("Antigravity CLI connected", "Antigravity CLI 已连接"),
             detail: ev.conversation_id ? String(ev.conversation_id).slice(0, 8) : "",
             status: "done"
           });
@@ -9671,14 +9708,14 @@ class MultiAISidebarView extends ItemView {
             deltaText += su.text_delta;
             if (onStreamDelta) onStreamDelta(deltaText);
           }
-          setLiveStatus("Gemini 正在生成回复…");
+          setLiveStatus(tr("Gemini is responding…", "Gemini 正在生成回复…"));
           if (liveHooks) liveHooks.finishAllRunning("done");
         } else if (su.step_type && /think|reason/i.test(su.step_type)) {
           if (su.text_delta) {
             reasoningParts.push(su.text_delta);
             if (liveHooks) liveHooks.appendReasoning(su.text_delta);
           }
-          setLiveStatus("Gemini 正在深度思考…");
+          setLiveStatus(tr("Gemini is reasoning…", "Gemini 正在深度思考…"));
         } else if (su.step_type) {
           const rawName = su.tool_name || su.step_type;
           const label = formatAgyToolLabel(rawName);
@@ -9703,7 +9740,7 @@ class MultiAISidebarView extends ItemView {
             const errStr = su.error ? String(su.error) : rawDetail;
             if (!recordedTraceKeys.has(stepId)) {
               recordedTraceKeys.add(stepId);
-              trace.push(`${label} (失败${errStr ? `: ${errStr}` : ""})`);
+              trace.push(tr("{0} (failed{1})", "{0} (失败{1})", label, errStr ? `: ${errStr}` : ""));
             }
             if (liveHooks) {
               liveHooks.finishStep(stepId, {
@@ -9713,7 +9750,7 @@ class MultiAISidebarView extends ItemView {
               });
             }
           } else {
-            setLiveStatus(`执行：${String(rawDetail || label).slice(0, 40)}`);
+            setLiveStatus(tr("Run: {0}", "执行：{0}", String(rawDetail || label).slice(0, 40)));
             if (liveHooks) {
               liveHooks.startStep({
                 id: stepId,
@@ -9744,11 +9781,11 @@ class MultiAISidebarView extends ItemView {
           liveHooks.finishAllRunning(failed ? "error" : "done");
         }
         if (ev.result.status && ev.result.status !== "SUCCESS" && !finalText) {
-          const extra = errorDetail ? `（${errorDetail}）` : "";
+          const extra = errorDetail ? tr(" ({0})", "（{0}）", errorDetail) : "";
           const hint = hadSessionId
-            ? "\n提示：若当前绑定会话正在桌面端运行，侧栏会自动实时同步桌面端写入内容；如需在侧栏独立发问，请点右上角「+」新建会话。"
+            ? tr("\nIf this session is running on the desktop, Astral syncs its updates automatically. Start a new chat in the top right to ask independently.", "\n提示：若当前绑定会话正在桌面端运行，侧栏会自动实时同步桌面端写入内容；如需在侧栏独立发问，请点右上角「+」新建会话。")
             : "";
-          finalText = `Antigravity 执行状态: ${ev.result.status}${extra}${hint}`;
+          finalText = tr("Antigravity status: {0}{1}{2}", "Antigravity 执行状态: {0}{1}{2}", ev.result.status, extra, hint);
         }
       }
     };
@@ -9792,8 +9829,8 @@ class MultiAISidebarView extends ItemView {
       });
     }
 
-    if (!content || /^Antigravity 执行状态:\s*ERROR/i.test(content)) {
-      if (res.stderr && res.stderr.trim() && content.startsWith("Antigravity 执行状态: ERROR")) {
+    if (!content || AGY_ERROR.test(content)) {
+      if (res.stderr && res.stderr.trim() && AGY_ERROR.test(content)) {
         return {
           content: `${content}\n\n\`\`\`text\n${res.stderr.trim().slice(0, 800)}\n\`\`\``,
           reasoning: reasoningParts.join("").trim(),
@@ -9804,11 +9841,11 @@ class MultiAISidebarView extends ItemView {
         };
       }
       if (!content && res.code !== 0) {
-        throw new Error(res.stderr.trim() || errorDetail || `Antigravity CLI 退出码 ${res.code}（若未登录请先在终端运行 agy 完成登录）`);
+        throw new Error(res.stderr.trim() || errorDetail || tr("Antigravity CLI exited with code {0}. Run agy in a terminal to sign in if necessary.", "Antigravity CLI 退出码 {0}（若未登录请先在终端运行 agy 完成登录）", res.code));
       }
       if (!content) {
         return {
-          content: res.stdout.trim() || res.stderr.trim() || "(Antigravity 未返回文本)",
+          content: res.stdout.trim() || res.stderr.trim() || tr("(Antigravity returned no text)", "(Antigravity 未返回文本)"),
           reasoning: "",
           toolTrace: trace,
           telemetry,
@@ -9840,11 +9877,11 @@ class MultiAISidebarView extends ItemView {
     const bin = resolveKimiBinary(cfg.cliPath);
     let finalPrompt = maybeAppendCliQuestionProtocol(promptText);
     if (permMode === "chat-only" || permMode === "read-only") {
-      finalPrompt = `[约束：当前为只读/纯聊天模式，请仅读取分析，不要创建、修改或写入工作区文件]\n\n${finalPrompt}`;
+      finalPrompt = tr("[Read-only or chat-only mode. Analyze only. Do not create, modify, or write workspace files.]\n\n{0}", "[约束：当前为只读/纯聊天模式，请仅读取分析，不要创建、修改或写入工作区文件]\n\n{0}", finalPrompt);
     }
     if (Array.isArray(imagePaths) && imagePaths.length > 0) {
-      const imgList = imagePaths.map((p, idx) => `- 图片 ${idx + 1}: ${p}`).join("\n");
-      finalPrompt += `\n\n[附件本地图片路径，请按需读取分析]\n${imgList}`;
+      const imgList = imagePaths.map((p, idx) => tr("- Image {0}: {1}", "- 图片 {0}: {1}", idx + 1, p)).join("\n");
+      finalPrompt += tr("\n\n[Local paths of attached images. Read as needed.]\n{0}", "\n\n[附件本地图片路径，请按需读取分析]\n{0}", imgList);
     }
 
     const args = buildKimiArgs({
@@ -9875,12 +9912,12 @@ class MultiAISidebarView extends ItemView {
           conv.sessionId = ev.session_id;
           conv.sourceCwd = workspacePath;
         }
-        setLiveStatus("Kimi Code CLI 正在分析任务…");
+        setLiveStatus(tr("Kimi Code CLI is analyzing the task…", "Kimi Code CLI 正在分析任务…"));
         if (liveHooks) {
           liveHooks.addStep({
             id: "kimi-meta",
             kind: "plan",
-            title: "Kimi Code CLI 已连接",
+            title: tr("Kimi Code CLI connected", "Kimi Code CLI 已连接"),
             detail: ev.session_id ? String(ev.session_id).slice(0, 8) : "",
             status: "done"
           });
@@ -9901,7 +9938,7 @@ class MultiAISidebarView extends ItemView {
       if (ev.role === "assistant") {
         if (typeof ev.thinking === "string" && ev.thinking.trim()) {
           reasoningParts.push(ev.thinking.trim());
-          setLiveStatus("Kimi 正在深度思考…");
+          setLiveStatus(tr("Kimi is reasoning…", "Kimi 正在深度思考…"));
           if (liveHooks) liveHooks.appendReasoning(`${ev.thinking.trim()}\n`);
         }
         if (Array.isArray(ev.tool_calls)) {
@@ -9922,7 +9959,7 @@ class MultiAISidebarView extends ItemView {
               }
               const stepId = tc && tc.id ? `kimi:${tc.id}` : `kimi:tool-${++kimiStepSeq}`;
               openToolIds.push(stepId);
-              setLiveStatus(`Kimi 调用工具：${formatWorkspaceToolLabel(fn)}`);
+              setLiveStatus(tr("Kimi is using {0}", "Kimi 调用工具：{0}", formatWorkspaceToolLabel(fn)));
               trace.push(`${fn}${preview ? `(${preview})` : ""}`);
               if (liveHooks) {
                 liveHooks.startStep({
@@ -9943,7 +9980,7 @@ class MultiAISidebarView extends ItemView {
           if (!firstTokenMs) firstTokenMs = Date.now();
           textChunks.push(txt);
           if (onStreamDelta) onStreamDelta(textChunks.join(""));
-          setLiveStatus("Kimi 正在输出回复…");
+          setLiveStatus(tr("Kimi is responding…", "Kimi 正在输出回复…"));
           if (liveHooks) liveHooks.finishAllRunning("done");
         }
       }
@@ -9963,13 +10000,13 @@ class MultiAISidebarView extends ItemView {
     if (!content) {
       const errText = (res.stderr || res.stdout || "").trim();
       if (/login|unauthorized|auth|credential/i.test(errText)) {
-        throw new Error(`Kimi Code CLI 需要登录认证，请先在终端运行 "${bin} login"，或在设置中将 Kimi 切换为 API 模式。`);
+        throw new Error(tr("Kimi Code CLI needs authentication. Run \"{0} login\" in a terminal or switch Kimi to API mode in settings.", "Kimi Code CLI 需要登录认证，请先在终端运行 \"{0} login\"，或在设置中将 Kimi 切换为 API 模式。", bin));
       }
       if (res.code !== 0) {
-        throw new Error(errText || `Kimi CLI 退出码 ${res.code}`);
+        throw new Error(errText || tr("Kimi CLI exited with code {0}", "Kimi CLI 退出码 {0}", res.code));
       }
       return {
-        content: res.stdout.trim() || "(Kimi 未返回文本)",
+        content: res.stdout.trim() || tr("(Kimi returned no text)", "(Kimi 未返回文本)"),
         reasoning: reasoningParts.join("\n\n").trim(),
         toolTrace: trace,
         questionSpec: capturedQuestion || null
@@ -10001,12 +10038,12 @@ class MultiAISidebarView extends ItemView {
     const bin = (cfg.cliPath || fallbackBin).trim();
     const cliArgs = permissionMode === "read-only" ? ["--permission-mode", "plan"] : [];
 
-    if (setLiveStatus) setLiveStatus(`正在运行 ${bin} CLI…`);
+    if (setLiveStatus) setLiveStatus(tr("Running {0} CLI…", "正在运行 {0} CLI…", bin));
     if (liveHooks) {
       liveHooks.startStep({
         id: "generic-cli",
         kind: "command",
-        title: `运行 ${bin} CLI`,
+        title: tr("Run {0} CLI", "运行 {0} CLI", bin),
         detail: workspacePath
       });
     }
@@ -10022,7 +10059,7 @@ class MultiAISidebarView extends ItemView {
         (line) => {
           streamLines.push(line);
           if (onStreamDelta) onStreamDelta(streamLines.join("\n"));
-          if (setLiveStatus) setLiveStatus(`${bin} CLI 正在输出…`);
+          if (setLiveStatus) setLiveStatus(tr("{0} CLI is responding…", "{0} CLI 正在输出…", bin));
         },
         (errLine) => {
           if (liveHooks) {
@@ -10036,22 +10073,22 @@ class MultiAISidebarView extends ItemView {
         liveHooks.finishStep("generic-cli", { status: "error", outputPreview: err.message });
       }
       throw new Error(
-        `未找到本机命令 "${bin}" (${err.message})。请先安装官方 CLI，或在设置中切换为 API 模式。`
+        tr("Local command \"{0}\" was not found ({1}). Install the official CLI or switch to API mode in settings.", "未找到本机命令 \"{0}\" ({1})。请先安装官方 CLI，或在设置中切换为 API 模式。", bin, err.message)
       );
     }
 
     if (liveHooks) {
       liveHooks.finishStep("generic-cli", {
         status: res.code === 0 || res.stdout.trim() ? "done" : "error",
-        outputPreview: res.code !== 0 ? `退出码 ${res.code}` : ""
+        outputPreview: res.code !== 0 ? tr("Exit code {0}", "退出码 {0}", res.code) : ""
       });
     }
 
     if (res.code !== 0 && !res.stdout.trim()) {
       const hint =
         res.stderr.includes("not recognized") || res.stderr.includes("无法将")
-          ? `未检测到本机 CLI "${bin}"。请安装官方 CLI，或在「设置 → Astral」将 ${vendorId} 切换为 API 模式。`
-          : res.stderr.trim() || `进程退出码 ${res.code}`;
+          ? tr("Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astral.", "未检测到本机 CLI \"{0}\"。请安装官方 CLI，或在「设置 → Astral」将 {1} 切换为 API 模式。", bin, vendorId)
+          : res.stderr.trim() || tr("Process exited with code {0}", "进程退出码 {0}", res.code);
       throw new Error(hint);
     }
     return { content: res.stdout.trim() || res.stderr.trim(), reasoning: "", toolTrace: [] };
@@ -10059,7 +10096,7 @@ class MultiAISidebarView extends ItemView {
 
   requestWriteConfirmation(workspacePath, relPath, content, runCtx, cli = false) {
     return new Promise((resolve) => {
-      const preview = content.length > 1600 ? `${content.slice(0, 1600)}\n...(已截断)` : content;
+      const preview = content.length > 1600 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", content.slice(0, 1600)) : content;
       const modal = new WriteApprovalModal(this.app, {
         cli,
         workspacePath,
@@ -10080,13 +10117,13 @@ class MultiAISidebarView extends ItemView {
     const permission = () => restrictPermission(permissionMode, this.plugin.settings.permissionMode);
     const permMode = permission();
     const stopped = () => runCtx.userAborted || runCtx.runToken === -1 || runCtx.abortController?.signal.aborted;
-    if (stopped()) return { error: "任务已停止" };
+    if (stopped()) return { error: tr("Task stopped", "任务已停止") };
 
     if (permMode === "chat-only") {
-      return { error: "当前为纯聊天模式，工作空间文件工具已关闭" };
+      return { error: tr("Chat-only mode disables workspace file tools", "当前为纯聊天模式，工作空间文件工具已关闭") };
     }
     if (name === "write_file" && permMode === "read-only") {
-      return { error: "当前为只读模式，禁止写入文件" };
+      return { error: tr("Read-only mode blocks file writes", "当前为只读模式，禁止写入文件") };
     }
 
     if (name === "list_files") {
@@ -10097,7 +10134,7 @@ class MultiAISidebarView extends ItemView {
         if (useObsidianVault) {
           const folder = this.app.vault.getAbstractFileByPath(check.relPath);
           if (!folder || !Array.isArray(folder.children)) {
-            return { error: `目录不存在：${check.relPath}` };
+            return { error: tr("Folder not found: {0}", "目录不存在：{0}", check.relPath) };
           }
           return {
             entries: folder.children
@@ -10111,7 +10148,7 @@ class MultiAISidebarView extends ItemView {
           };
         }
         if (!fs.existsSync(check.absPath) || !fs.statSync(check.absPath).isDirectory()) {
-          return { error: `目录不存在：${check.relPath}` };
+          return { error: tr("Folder not found: {0}", "目录不存在：{0}", check.relPath) };
         }
         const entries = (await fs.promises.readdir(check.absPath, { withFileTypes: true }))
           .filter((e) => e.name !== ".git" && e.name !== ".obsidian")
@@ -10154,32 +10191,32 @@ class MultiAISidebarView extends ItemView {
       if (useObsidianVault) {
         const file = this.app.vault.getAbstractFileByPath(check.relPath);
         if (!file || Array.isArray(file.children)) {
-          return { error: `文件不存在：${check.relPath}` };
+          return { error: tr("File not found: {0}", "文件不存在：{0}", check.relPath) };
         }
         const text = await this.app.vault.cachedRead(file);
         return {
           path: file.path,
-          content: text.length > 12000 ? `${text.slice(0, 12000)}\n...(已截断)` : text
+          content: text.length > 12000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", text.slice(0, 12000)) : text
         };
       }
       if (!fs.existsSync(check.absPath) || !fs.statSync(check.absPath).isFile()) {
-        return { error: `文件不存在：${check.relPath}` };
+        return { error: tr("File not found: {0}", "文件不存在：{0}", check.relPath) };
       }
       const text = await fs.promises.readFile(check.absPath, "utf8");
       return {
         path: check.relPath,
-        content: text.length > 12000 ? `${text.slice(0, 12000)}\n...(已截断)` : text
+        content: text.length > 12000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", text.slice(0, 12000)) : text
       };
     }
 
     if (name === "search_files") {
       const q = (args && args.query ? String(args.query) : "").trim().toLowerCase();
-      if (!q) return { error: "搜索关键词不能为空" };
+      if (!q) return { error: tr("Enter a search term", "搜索关键词不能为空") };
       if (useObsidianVault) {
         const files = this.app.vault.getMarkdownFiles();
         const hits = [];
         for (const f of files) {
-          if (stopped() || permission() === "chat-only") return { error: "搜索已停止" };
+          if (stopped() || permission() === "chat-only") return { error: tr("Search stopped", "搜索已停止") };
           const titleHit = f.path.toLowerCase().includes(q);
           const body = await this.app.vault.cachedRead(f);
           const idx = body.toLowerCase().indexOf(q);
@@ -10230,24 +10267,24 @@ class MultiAISidebarView extends ItemView {
         }
       };
       await walkSearch(workspacePath, "", 0);
-      if (stopped() || permission() === "chat-only") return { error: "搜索已停止" };
+      if (stopped() || permission() === "chat-only") return { error: tr("Search stopped", "搜索已停止") };
       return { matches: hits };
     }
 
     if (name === "write_file") {
       const check = resolvePathInsideRoot(workspacePath, args && args.path);
       if (!check.ok) return { error: check.error };
-      if (typeof args.content !== "string") return { error: "缺少文件内容，已取消写入" };
+      if (typeof args.content !== "string") return { error: tr("Missing file contents. Write canceled.", "缺少文件内容，已取消写入") };
       const content = args.content;
       const stillAllowed = () => !stopped() && permission() === permMode;
 
       if (permMode === "workspace-ask") {
         const ok = await this.requestWriteConfirmation(workspacePath, check.relPath, content, runCtx);
         if (!ok) {
-          return { error: `用户拒绝写入文件：${check.relPath}` };
+          return { error: tr("User denied write to {0}", "用户拒绝写入文件：{0}", check.relPath) };
         }
       }
-      if (!stillAllowed()) return { error: "权限已更改或任务已停止，已取消写入" };
+      if (!stillAllowed()) return { error: tr("Permissions changed or task stopped. Write canceled.", "权限已更改或任务已停止，已取消写入") };
       if (useObsidianVault) {
         const parts = check.relPath.split("/").slice(0, -1);
         let curr = "";
@@ -10256,7 +10293,7 @@ class MultiAISidebarView extends ItemView {
           if (!this.app.vault.getAbstractFileByPath(curr)) {
             await this.app.vault.createFolder(curr);
           }
-            if (!stillAllowed()) return { error: "操作已停止" };
+            if (!stillAllowed()) return { error: tr("Operation stopped", "操作已停止") };
         }
         const existing = this.app.vault.getAbstractFileByPath(check.relPath);
         if (existing && !Array.isArray(existing.children)) {
@@ -10268,31 +10305,31 @@ class MultiAISidebarView extends ItemView {
       }
 
       await fs.promises.mkdir(path.dirname(check.absPath), { recursive: true });
-      if (!stillAllowed()) return { error: "操作已停止" };
+      if (!stillAllowed()) return { error: tr("Operation stopped", "操作已停止") };
       const existed = fs.existsSync(check.absPath);
       await fs.promises.writeFile(check.absPath, content, "utf8");
       return { status: existed ? "updated" : "created", path: check.relPath };
     }
 
-    return { error: `未知工具：${name}` };
+    return { error: tr("Unknown tool: {0}", "未知工具：{0}", name) };
   }
 
   async runAnthropicTurn(conv, activeCtx, attachments, setLiveStatus, turnStartMs = Date.now(), liveHooks = null) {
     const { cfg, workspacePath, profile, permissionMode: permMode } = liveHooks.runCtx.context;
     const apiKey = getVendorKey(this.app, cfg);
     if (!apiKey) {
-      throw new Error("尚未配置 Claude 的 API Key，请点右上角齿轮设置填写。");
+      throw new Error(tr("Set the Claude API key in Astral settings.", "尚未配置 Claude 的 API Key，请点右上角齿轮设置填写。"));
     }
 
     const baseUrl = (cfg.baseUrl || "https://api.anthropic.com/v1").replace(/\/+$/, "");
     const model = profile.modelId;
 
     const sysPrompt = [
-      `你是工作在用户本地工作空间中的研究与工程助手。`,
-      permMode === "chat-only" ? "" : `当前选定的工作空间目录：${workspacePath}`,
-      `当前文件权限模式：${permMode}`,
-      `当存在方案分支或需要向用户确认选项时，可调用 ask_user_question 工具生成交互式选项卡片。`,
-      `回答保持清晰、准确、简洁；修改文件时保留既有有效内容。`,
+      tr("You are a research and engineering assistant working in the user's local workspace.", "你是工作在用户本地工作空间中的研究与工程助手。"),
+      permMode === "chat-only" ? "" : tr("Selected workspace: {0}", "当前选定的工作空间目录：{0}", workspacePath),
+      tr("File access mode: {0}", "当前文件权限模式：{0}", permMode),
+      tr("Use ask_user_question to present interactive choices when a decision or confirmation is needed.", "当存在方案分支或需要向用户确认选项时，可调用 ask_user_question 工具生成交互式选项卡片。"),
+      tr("Keep answers clear, accurate and concise. Preserve existing valid content when editing files.", "回答保持清晰、准确、简洁；修改文件时保留既有有效内容。"),
       activeCtx ? activeCtx : ""
     ]
       .filter(Boolean)
@@ -10339,15 +10376,15 @@ class MultiAISidebarView extends ItemView {
     }
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      if (controller.signal.aborted) throw new Error("已中止运行");
+      if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
       const roundStepId = `claude-round-${round}`;
-      setLiveStatus(`正在请求 ${profile.modelLabel || model}…`);
+      setLiveStatus(tr("Contacting {0}…", "正在请求 {0}…", profile.modelLabel || model));
       if (liveHooks) {
         liveHooks.startStep({
           id: roundStepId,
           kind: "plan",
-          title: `请求 ${profile.modelLabel || model}`,
-          detail: round > 0 ? `第 ${round + 1} 轮工具推理` : "分析指令"
+          title: tr("Request from {0}", "请求 {0}", profile.modelLabel || model),
+          detail: round > 0 ? tr("Tool round {0}", "第 {0} 轮工具推理", round + 1) : tr("Analyze instructions", "分析指令")
         });
       }
       const body = {
@@ -10376,7 +10413,7 @@ class MultiAISidebarView extends ItemView {
         throw: false
       });
 
-      if (controller.signal.aborted) throw new Error("已中止运行");
+      if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
 
       if (res.status < 200 || res.status >= 300) {
         if (liveHooks) liveHooks.finishStep(roundStepId, { status: "error", outputPreview: `HTTP ${res.status}` });
@@ -10385,7 +10422,7 @@ class MultiAISidebarView extends ItemView {
           const parsed = res.json || JSON.parse(res.text || "{}");
           if (parsed.error && parsed.error.message) errDetail = parsed.error.message;
         } catch (_) {}
-        throw new Error(`Claude API 错误 (${res.status}): ${errDetail}`);
+        throw new Error(tr("Claude API error ({0}): {1}", "Claude API 错误 ({0}): {1}", res.status, errDetail));
       }
 
       if (liveHooks) liveHooks.finishStep(roundStepId, { status: "done" });
@@ -10438,20 +10475,20 @@ class MultiAISidebarView extends ItemView {
       const toolResults = [];
 
       for (const tu of toolUses) {
-        if (controller.signal.aborted) throw new Error("已中止运行");
+        if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
         const stepId = `claude-tool-${round}-${tu.id || trace.length}`;
         if (tu.name === "ask_user_question") {
           if (liveHooks) {
             liveHooks.startStep({
               id: stepId,
               kind: "question",
-              title: "向用户确认",
-              detail: (tu.input && tu.input.question) || "选项确认"
+              title: tr("Ask user", "向用户确认"),
+              detail: (tu.input && tu.input.question) || tr("Choose an option", "选项确认")
             });
           }
           const answer = await this.promptUserQuestionCard(tu.input || {}, setLiveStatus, runCtx);
           if (liveHooks) liveHooks.finishStep(stepId, { status: "done" });
-          trace.push(`向用户询问：${(tu.input && tu.input.question) || "选项确认"}`);
+          trace.push(tr("Ask user: {0}", "向用户询问：{0}", (tu.input && tu.input.question) || tr("Choose an option", "选项确认")));
           toolResults.push({
             type: "tool_result",
             tool_use_id: tu.id,
@@ -10460,7 +10497,7 @@ class MultiAISidebarView extends ItemView {
         } else {
           const toolLabel = formatWorkspaceToolLabel(tu.name);
           const argsPreview = formatToolArgsPreview(tu.input || {});
-          setLiveStatus(`调用工具：${toolLabel}…`);
+          setLiveStatus(tr("Using tool: {0}…", "调用工具：{0}…", toolLabel));
           if (liveHooks) {
             liveHooks.startStep({
               id: stepId,
@@ -10488,7 +10525,7 @@ class MultiAISidebarView extends ItemView {
       apiMessages.push({ role: "user", content: toolResults });
     }
 
-    throw new Error("工具调用超过最大轮次上限");
+    throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
   }
 
   async runOpenAICompatibleTurn(vendorId, conv, activeCtx, attachments, setLiveStatus, turnStartMs = Date.now(), liveHooks = null) {
@@ -10496,7 +10533,7 @@ class MultiAISidebarView extends ItemView {
     const { cfg, workspacePath, profile, permissionMode: permMode } = liveHooks.runCtx.context;
     const apiKey = getVendorKey(this.app, cfg);
     if (!apiKey && !vendorMeta.noKeyRequired) {
-      throw new Error(`尚未配置 ${vendorMeta.label} 的 API Key，请点右上角齿轮设置填写。`);
+      throw new Error(tr("Set the {0} API key in Astral settings.", "尚未配置 {0} 的 API Key，请点右上角齿轮设置填写。", vendorMeta.label));
     }
 
     const baseUrl = (cfg.baseUrl || "").replace(/\/+$/, "");
@@ -10506,11 +10543,11 @@ class MultiAISidebarView extends ItemView {
         : profile.modelId;
 
     const sysPrompt = [
-      `你是工作在用户本地工作空间中的研究与工程助手。`,
-      permMode === "chat-only" ? "" : `当前选定的工作空间目录：${workspacePath}`,
-      `当前文件权限模式：${permMode}`,
-      `当存在方案分支或需要用户明确选择时，可调用 ask_user_question 工具生成交互式选项卡片。`,
-      `回答保持清晰、准确、简洁；修改文件时保留既有有效内容。`,
+      tr("You are a research and engineering assistant working in the user's local workspace.", "你是工作在用户本地工作空间中的研究与工程助手。"),
+      permMode === "chat-only" ? "" : tr("Selected workspace: {0}", "当前选定的工作空间目录：{0}", workspacePath),
+      tr("File access mode: {0}", "当前文件权限模式：{0}", permMode),
+      tr("Use ask_user_question to present interactive choices when the user needs to decide.", "当存在方案分支或需要用户明确选择时，可调用 ask_user_question 工具生成交互式选项卡片。"),
+      tr("Keep answers clear, accurate and concise. Preserve existing valid content when editing files.", "回答保持清晰、准确、简洁；修改文件时保留既有有效内容。"),
       activeCtx ? activeCtx : ""
     ]
       .filter(Boolean)
@@ -10550,15 +10587,15 @@ class MultiAISidebarView extends ItemView {
     }
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      if (controller.signal.aborted) throw new Error("已中止运行");
+      if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
       const roundStepId = `oai-round-${round}`;
-      setLiveStatus(`正在请求 ${profile.modelLabel || model || vendorId}…`);
+      setLiveStatus(tr("Contacting {0}…", "正在请求 {0}…", profile.modelLabel || model || vendorId));
       if (liveHooks) {
         liveHooks.startStep({
           id: roundStepId,
           kind: "plan",
-          title: `请求 ${profile.modelLabel || model || vendorId}`,
-          detail: round > 0 ? `第 ${round + 1} 轮工具推理` : "分析指令"
+          title: tr("Request from {0}", "请求 {0}", profile.modelLabel || model || vendorId),
+          detail: round > 0 ? tr("Tool round {0}", "第 {0} 轮工具推理", round + 1) : tr("Analyze instructions", "分析指令")
         });
       }
       const body = {
@@ -10648,7 +10685,7 @@ class MultiAISidebarView extends ItemView {
         throw: false
       });
 
-      if (controller.signal.aborted) throw new Error("已中止运行");
+      if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
 
       if (res.status < 200 || res.status >= 300) {
         if (liveHooks) liveHooks.finishStep(roundStepId, { status: "error", outputPreview: `HTTP ${res.status}` });
@@ -10657,7 +10694,7 @@ class MultiAISidebarView extends ItemView {
           const parsed = res.json || JSON.parse(res.text || "{}");
           if (parsed.error && parsed.error.message) errDetail = parsed.error.message;
         } catch (_) {}
-        throw new Error(`API 错误 (${res.status}): ${errDetail}`);
+        throw new Error(tr("API error ({0}): {1}", "API 错误 ({0}): {1}", res.status, errDetail));
       }
 
       if (liveHooks) liveHooks.finishStep(roundStepId, { status: "done" });
@@ -10665,7 +10702,7 @@ class MultiAISidebarView extends ItemView {
       const data = res.json || JSON.parse(res.text || "{}");
       const choice = data.choices && data.choices[0];
       if (!choice || !choice.message) {
-        throw new Error("接口返回内容为空");
+        throw new Error(tr("The provider returned an empty response", "接口返回内容为空"));
       }
 
       const assistantMsg = choice.message;
@@ -10715,7 +10752,7 @@ class MultiAISidebarView extends ItemView {
       });
 
       for (const tc of toolCalls) {
-        if (controller.signal.aborted) throw new Error("已中止运行");
+        if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
         const fnName = tc.function && tc.function.name ? tc.function.name : "";
         let fnArgs = {};
         try {
@@ -10727,13 +10764,13 @@ class MultiAISidebarView extends ItemView {
             liveHooks.startStep({
               id: stepId,
               kind: "question",
-              title: "向用户确认",
-              detail: fnArgs.question || "选项确认"
+              title: tr("Ask user", "向用户确认"),
+              detail: fnArgs.question || tr("Choose an option", "选项确认")
             });
           }
           const answer = await this.promptUserQuestionCard(fnArgs, setLiveStatus, runCtx);
           if (liveHooks) liveHooks.finishStep(stepId, { status: "done" });
-          trace.push(`向用户询问：${fnArgs.question || "选项确认"}`);
+          trace.push(tr("Ask user: {0}", "向用户询问：{0}", fnArgs.question || tr("Choose an option", "选项确认")));
           apiMessages.push({
             role: "tool",
             tool_call_id: tc.id,
@@ -10742,7 +10779,7 @@ class MultiAISidebarView extends ItemView {
         } else {
           const toolLabel = formatWorkspaceToolLabel(fnName);
           const argsPreview = formatToolArgsPreview(fnArgs);
-          setLiveStatus(`调用工具：${toolLabel}…`);
+          setLiveStatus(tr("Using tool: {0}…", "调用工具：{0}…", toolLabel));
           if (liveHooks) {
             liveHooks.startStep({
               id: stepId,
@@ -10768,7 +10805,7 @@ class MultiAISidebarView extends ItemView {
       }
     }
 
-    throw new Error("工具调用超过最大轮次上限");
+    throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
   }
 }
 
@@ -10781,16 +10818,36 @@ class MultiAISettingTab extends PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
-    containerEl.createEl("h2", { text: "Astral 设置" });
+    containerEl.createEl("h2", { text: tr("Astral settings", "Astral 设置") });
+
+    new Setting(containerEl)
+      .setName(tr("Interface language", "界面语言"))
+      .setDesc(tr(
+        "After changing this setting, finish active tasks and reload Astral or restart Obsidian.",
+        "修改后请等待当前任务结束，再重新启用 Astral 或重启 Obsidian。"
+      ))
+      .addDropdown((d) => d
+        .addOption("auto", tr("Follow Obsidian", "跟随 Obsidian"))
+        .addOption("en", "English")
+        .addOption("zh", "简体中文")
+        .setValue(this.plugin.settings.language)
+        .onChange(async (value) => {
+          this.plugin.settings.language = value;
+          await this.plugin.saveSettings();
+          if (resolveLanguage(value) !== uiLanguage) {
+            new Notice(tr("Reload Astral to apply the new language.", "重新启用 Astral 后界面语言生效。"));
+          }
+        })
+      );
 
     // 1. Codex (OpenAI)
     containerEl.createEl("h3", { text: "1. Codex (OpenAI)" });
     new Setting(containerEl)
-      .setName("Codex 命令路径")
-      .setDesc("Windows 上留空时优先使用 npm 安装的 codex.exe，其次使用 VS Code 扩展内置版本，再尝试 codex.cmd 或系统路径。")
+      .setName(tr("Codex executable path", "Codex 命令路径"))
+      .setDesc(tr("On Windows, leave blank to try the npm-installed codex.exe, the VS Code extension, then codex.cmd or the system PATH.", "Windows 上留空时优先使用 npm 安装的 codex.exe，其次使用 VS Code 扩展内置版本，再尝试 codex.cmd 或系统路径。"))
       .addText((t) =>
         t
-          .setPlaceholder("自动检测本机 Codex CLI")
+          .setPlaceholder(tr("Detect Codex CLI automatically", "自动检测本机 Codex CLI"))
           .setValue(this.plugin.settings.vendors.codex.cliPath)
           .onChange(async (v) => {
             this.plugin.settings.vendors.codex.cliPath = v.trim();
@@ -10801,11 +10858,11 @@ class MultiAISettingTab extends PluginSettingTab {
     // 2. Claude (Anthropic)
     containerEl.createEl("h3", { text: "2. Claude (Anthropic)" });
     new Setting(containerEl)
-      .setName("接入模式")
+      .setName(tr("Connection", "接入模式"))
       .addDropdown((d) =>
         d
           .addOption("api", "Anthropic Messages API")
-          .addOption("cli", "本机 claude CLI")
+          .addOption("cli", tr("Local claude CLI", "本机 claude CLI"))
           .setValue(this.plugin.settings.vendors.claude.mode)
           .onChange(async (v) => {
             this.plugin.settings.vendors.claude.mode = v;
@@ -10816,10 +10873,10 @@ class MultiAISettingTab extends PluginSettingTab {
       containerEl,
       "claude",
       "Anthropic API Key",
-      "Model（如 claude-sonnet-5-5 / claude-opus-5-5 / claude-fable-5-2）"
+      tr("Model (e.g. claude-sonnet-5-5 / claude-opus-5-5 / claude-fable-5-2)", "Model（如 claude-sonnet-5-5 / claude-opus-5-5 / claude-fable-5-2）")
     );
     new Setting(containerEl)
-      .setName("claude CLI 路径（CLI 模式用）")
+      .setName(tr("claude executable path (CLI mode)", "claude CLI 路径（CLI 模式用）"))
       .addText((t) =>
         t
           .setValue(this.plugin.settings.vendors.claude.cliPath)
@@ -10832,20 +10889,20 @@ class MultiAISettingTab extends PluginSettingTab {
     // 3. Gemini (Google)
     containerEl.createEl("h3", { text: "3. Gemini (Google)" });
     new Setting(containerEl)
-      .setName("接入模式")
+      .setName(tr("Connection", "接入模式"))
       .addDropdown((d) =>
         d
-          .addOption("api", "Gemini API (OpenAI 兼容接口)")
-          .addOption("cli", "本机 agy CLI")
+          .addOption("api", tr("Gemini API (OpenAI compatible)", "Gemini API (OpenAI 兼容接口)"))
+          .addOption("cli", tr("Local agy CLI", "本机 agy CLI"))
           .setValue(this.plugin.settings.vendors.antigravity.mode)
           .onChange(async (v) => {
             this.plugin.settings.vendors.antigravity.mode = v;
             await this.plugin.saveSettings();
           })
       );
-    this.addApiSettings(containerEl, "antigravity", "Gemini API Key", "Model（如 gemini-4-neon / gemini-4-carbon / gemini-3.8-flash）");
+    this.addApiSettings(containerEl, "antigravity", "Gemini API Key", tr("Model (e.g. gemini-4-neon / gemini-4-carbon / gemini-3.8-flash)", "Model（如 gemini-4-neon / gemini-4-carbon / gemini-3.8-flash）"));
     new Setting(containerEl)
-      .setName("agy CLI 路径（CLI 模式用）")
+      .setName(tr("agy executable path (CLI mode)", "agy CLI 路径（CLI 模式用）"))
       .addText((t) =>
         t
           .setValue(this.plugin.settings.vendors.antigravity.cliPath)
@@ -10858,20 +10915,20 @@ class MultiAISettingTab extends PluginSettingTab {
     // 4. Kimi
     containerEl.createEl("h3", { text: "4. Kimi (Moonshot)" });
     new Setting(containerEl)
-      .setName("接入模式")
+      .setName(tr("Connection", "接入模式"))
       .addDropdown((d) =>
         d
           .addOption("api", "Moonshot Kimi API")
-          .addOption("cli", "本机 kimi CLI")
+          .addOption("cli", tr("Local kimi CLI", "本机 kimi CLI"))
           .setValue(this.plugin.settings.vendors.kimi.mode)
           .onChange(async (v) => {
             this.plugin.settings.vendors.kimi.mode = v;
             await this.plugin.saveSettings();
           })
       );
-    this.addApiSettings(containerEl, "kimi", "Moonshot API Key", "Model（如 kimi-k3.1-pro / kimi-k3.1-pro-highspeed / kimi-k3）");
+    this.addApiSettings(containerEl, "kimi", "Moonshot API Key", tr("Model (e.g. kimi-k3.1-pro / kimi-k3.1-pro-highspeed / kimi-k3)", "Model（如 kimi-k3.1-pro / kimi-k3.1-pro-highspeed / kimi-k3）"));
     new Setting(containerEl)
-      .setName("kimi CLI 路径（CLI 模式用）")
+      .setName(tr("kimi executable path (CLI mode)", "kimi CLI 路径（CLI 模式用）"))
       .addText((t) =>
         t
           .setValue(this.plugin.settings.vendors.kimi.cliPath)
@@ -10882,36 +10939,36 @@ class MultiAISettingTab extends PluginSettingTab {
       );
 
     // 5. DeepSeek (深度求索)
-    containerEl.createEl("h3", { text: "5. DeepSeek (深度求索)" });
-    this.addApiSettings(containerEl, "deepseek", "DeepSeek API Key", "Model（如 deepseek-v4-pro / deepseek-flash）");
+    containerEl.createEl("h3", { text: tr("5. DeepSeek", "5. DeepSeek (深度求索)") });
+    this.addApiSettings(containerEl, "deepseek", "DeepSeek API Key", tr("Model (e.g. deepseek-v4-pro / deepseek-flash)", "Model（如 deepseek-v4-pro / deepseek-flash）"));
 
     // 6. GLM (智谱 AI)
-    containerEl.createEl("h3", { text: "6. GLM (智谱 AI)" });
-    this.addApiSettings(containerEl, "glm", "智谱 API Key", "Model（如 glm-5.4 / glm-5.3 / glm-5）");
+    containerEl.createEl("h3", { text: tr("6. GLM (Z.ai)", "6. GLM (智谱 AI)") });
+    this.addApiSettings(containerEl, "glm", tr("Z.ai API key", "智谱 API Key"), tr("Model (e.g. glm-5.4 / glm-5.3 / glm-5)", "Model（如 glm-5.4 / glm-5.3 / glm-5）"));
 
     // 7. MiniMax (稀宇科技)
-    containerEl.createEl("h3", { text: "7. MiniMax (稀宇科技)" });
-    this.addApiSettings(containerEl, "minimax", "MiniMax API Key", "Model（如 MiniMax-M4 / MiniMax-M3.1-Flash / MiniMax-M3）");
+    containerEl.createEl("h3", { text: tr("7. MiniMax", "7. MiniMax (稀宇科技)") });
+    this.addApiSettings(containerEl, "minimax", "MiniMax API Key", tr("Model (e.g. MiniMax-M4 / MiniMax-M3.1-Flash / MiniMax-M3)", "Model（如 MiniMax-M4 / MiniMax-M3.1-Flash / MiniMax-M3）"));
 
     // 8. Qwen (阿里云)
-    containerEl.createEl("h3", { text: "8. Qwen (阿里云)" });
-    this.addApiSettings(containerEl, "qwen", "DashScope API Key", "Model（如 qwen4-max / qwen3.8-max / qwen3.7-plus / qwen3.8-flash）");
+    containerEl.createEl("h3", { text: tr("8. Qwen (Alibaba Cloud)", "8. Qwen (阿里云)") });
+    this.addApiSettings(containerEl, "qwen", "DashScope API Key", tr("Model (e.g. qwen4-max / qwen3.8-max / qwen3.7-plus / qwen3.8-flash)", "Model（如 qwen4-max / qwen3.8-max / qwen3.7-plus / qwen3.8-flash）"));
 
     // 9. 豆包 (字节跳动)
-    containerEl.createEl("h3", { text: "9. 豆包 (字节跳动)" });
-    this.addApiSettings(containerEl, "doubao", "火山方舟 Ark API Key", "Model（如 doubao-seed-evolving / doubao-seed-2-1-pro-260915）");
+    containerEl.createEl("h3", { text: tr("9. Doubao (ByteDance)", "9. 豆包 (字节跳动)") });
+    this.addApiSettings(containerEl, "doubao", tr("Volcengine Ark API key", "火山方舟 Ark API Key"), tr("Model (e.g. doubao-seed-evolving / doubao-seed-2-1-pro-260915)", "Model（如 doubao-seed-evolving / doubao-seed-2-1-pro-260915）"));
 
     // 10. Grok (xAI)
     containerEl.createEl("h3", { text: "10. Grok (xAI)" });
-    this.addApiSettings(containerEl, "grok", "xAI API Key", "Model（如 grok-4.7 / grok-4.6 / grok-4-fast）");
+    this.addApiSettings(containerEl, "grok", "xAI API Key", tr("Model (e.g. grok-4.7 / grok-4.6 / grok-4-fast)", "Model（如 grok-4.7 / grok-4.6 / grok-4-fast）"));
 
     // 11. OpenRouter (聚合网关)
-    containerEl.createEl("h3", { text: "11. OpenRouter (聚合网关)" });
-    this.addApiSettings(containerEl, "openrouter", "OpenRouter API Key", "Model（如 openrouter/auto / anthropic/claude-sonnet-5.5 / openai/gpt-6-astra）");
+    containerEl.createEl("h3", { text: tr("11. OpenRouter", "11. OpenRouter (聚合网关)") });
+    this.addApiSettings(containerEl, "openrouter", "OpenRouter API Key", tr("Model (e.g. openrouter/auto / anthropic/claude-sonnet-5.5 / openai/gpt-6-astra)", "Model（如 openrouter/auto / anthropic/claude-sonnet-5.5 / openai/gpt-6-astra）"));
 
     // 12. Ollama (本机离线)
-    containerEl.createEl("h3", { text: "12. Ollama (本机离线)" });
-    this.addApiSettings(containerEl, "ollama", "API Key（本机运行可留空）", "Model（如 qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b）", "本机无需填写 Key（默认 http://127.0.0.1:11434/v1）");
+    containerEl.createEl("h3", { text: tr("12. Ollama (local)", "12. Ollama (本机离线)") });
+    this.addApiSettings(containerEl, "ollama", tr("API key (optional for local use)", "API Key（本机运行可留空）"), tr("Model (e.g. qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)", "Model（如 qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b）"), tr("No local key required (default http://127.0.0.1:11434/v1)", "本机无需填写 Key（默认 http://127.0.0.1:11434/v1）"));
   }
 
   addApiSettings(containerEl, vendorId, keyLabel, modelDesc, keyPlaceholder) {
@@ -10919,28 +10976,28 @@ class MultiAISettingTab extends PluginSettingTab {
     const keySetting = new Setting(containerEl).setName(keyLabel);
     if (this.app.secretStorage && typeof SecretComponent === "function" && typeof keySetting.addComponent === "function") {
       keySetting.setDesc(vcfg.apiKey && !vcfg.apiKeySecret
-        ? "正在使用旧配置。选择已保存的密钥后，将从插件配置移除旧值。"
-        : "选择 Obsidian 保存的密钥。插件只保存名称。");
+        ? tr("Using a legacy key. Selecting a saved secret removes the old key from plugin settings.", "正在使用旧配置。选择已保存的密钥后，将从插件配置移除旧值。")
+        : tr("Choose a secret saved in Obsidian. Astral stores only its name.", "选择 Obsidian 保存的密钥。插件只保存名称。"));
       keySetting.addComponent((el) => new SecretComponent(this.app, el)
         .setValue(vcfg.apiKeySecret || "")
         .onChange(async (name) => {
           if (!name && !vcfg.apiKeySecret) return;
           if (name && !getVendorKey(this.app, { apiKeySecret: name })) {
-            new Notice("无法读取所选密钥，已保留原设置。");
+            new Notice(tr("Could not read that secret. Previous settings retained.", "无法读取所选密钥，已保留原设置。"));
             return;
           }
           vcfg.apiKeySecret = name || "";
           vcfg.apiKey = "";
           await this.plugin.saveSettings();
-          keySetting.setDesc("选择 Obsidian 保存的密钥。插件只保存名称。");
+          keySetting.setDesc(tr("Choose a secret saved in Obsidian. Astral stores only its name.", "选择 Obsidian 保存的密钥。插件只保存名称。"));
         }));
     } else if (vcfg.apiKeySecret) {
-      keySetting.setDesc("请用支持密钥管理的 Obsidian 版本读取此密钥。");
+      keySetting.setDesc(tr("Use a version of Obsidian with secret storage to read this key.", "请用支持密钥管理的 Obsidian 版本读取此密钥。"));
     } else {
-      keySetting.setDesc("当前版本不支持密钥管理，密钥将保存在插件 data.json 中。")
+      keySetting.setDesc(tr("This version lacks secret storage. Your key will be saved in the plugin's data.json.", "当前版本不支持密钥管理，密钥将保存在插件 data.json 中。"))
         .addText((t) => {
           t.inputEl.type = "password";
-          t.setPlaceholder(keyPlaceholder || "填入官方 API Key")
+          t.setPlaceholder(keyPlaceholder || tr("Enter your API key", "填入官方 API Key"))
             .setValue(vcfg.apiKey || "")
             .onChange(async (v) => {
               vcfg.apiKey = v.trim();
@@ -10961,7 +11018,7 @@ class MultiAISettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("模型名称")
+      .setName(tr("Model name", "模型名称"))
       .setDesc(modelDesc)
       .addText((t) =>
         t
@@ -10985,24 +11042,24 @@ class MultiAISidebarPlugin extends Plugin {
 
     this.registerView(VIEW_TYPE_MULTI_AI, (leaf) => new MultiAISidebarView(leaf, this));
 
-    this.addRibbonIcon("bot", "打开 Astral", () => {
+    this.addRibbonIcon("bot", tr("Open Astral", "打开 Astral"), () => {
       this.activateView();
     });
 
     this.addCommand({
       id: "open-multi-ai-sidebar",
-      name: "打开 Astral 指挥台",
+      name: tr("Open Astral sidebar", "打开 Astral 指挥台"),
       callback: () => this.activateView()
     });
 
     this.addCommand({
       id: "quote-selection-to-ai",
-      name: "引用选中内容到 Astral",
+      name: tr("Quote selection in Astral", "引用选中内容到 Astral"),
       hotkeys: [{ modifiers: ["Mod"], key: "l" }],
       callback: async () => {
         const ctx = this.captureCurrentSelectionContext();
         if (!ctx || !ctx.text) {
-          new Notice("请先在主栏或 Astral 对话中选中一段文本");
+          new Notice(tr("Select text in a note or an Astral conversation first", "请先在主栏或 Astral 对话中选中一段文本"));
           return;
         }
         this.showInlineAskBox(ctx);
@@ -11011,7 +11068,7 @@ class MultiAISidebarPlugin extends Plugin {
 
     this.addCommand({
       id: "box-select-region-to-ai",
-      name: "框选区域截图并询问 AI",
+      name: tr("Capture a region and ask AI", "框选区域截图并询问 AI"),
       callback: () => this.startRegionBoxSelect()
     });
 
@@ -11023,7 +11080,7 @@ class MultiAISidebarPlugin extends Plugin {
         const sourcePath = activeFile ? activeFile.path : "";
         menu.addItem((item) =>
           item
-            .setTitle("向 AI 询问选中内容")
+            .setTitle(tr("Ask AI about selection", "向 AI 询问选中内容"))
             .setIcon("sparkles")
             .onClick(async () => {
               const ctx = this.captureCurrentSelectionContext() || {
@@ -11036,7 +11093,7 @@ class MultiAISidebarPlugin extends Plugin {
         );
         menu.addItem((item) =>
           item
-            .setTitle("引用到 AI 侧栏")
+            .setTitle(tr("Quote in sidebar", "引用到 AI 侧栏"))
             .setIcon("quote")
             .onClick(async () => {
               const view = await this.activateView();
@@ -11105,6 +11162,7 @@ class MultiAISidebarPlugin extends Plugin {
 
   async loadSettings() {
     this.settings = mergeSettings(await this.loadData());
+    uiLanguage = resolveLanguage(this.settings.language);
   }
 
   saveSettings() {
@@ -11192,7 +11250,7 @@ class MultiAISidebarPlugin extends Plugin {
       if (!rect || (rect.width === 0 && rect.height === 0)) return null;
       return {
         text,
-        sourcePath: "Astral 对话",
+        sourcePath: tr("Astral chat", "Astral 对话"),
         inAstral: true,
         containerEl: astralRoot,
         rect: {
@@ -11859,7 +11917,7 @@ class MultiAISidebarPlugin extends Plugin {
     askIcon.className = "mais-sel-bar-icon";
     setIcon(askIcon, "sparkles");
     const askText = document.createElement("span");
-    askText.textContent = "询问 AI";
+    askText.textContent = tr("Ask AI", "询问 AI");
     const askKey = document.createElement("kbd");
     askKey.className = "mais-sel-kbd";
     askKey.textContent = "Ctrl+J";
@@ -11880,7 +11938,7 @@ class MultiAISidebarPlugin extends Plugin {
     quoteIcon.className = "mais-sel-bar-icon";
     setIcon(quoteIcon, "quote");
     const quoteText = document.createElement("span");
-    quoteText.textContent = "引用";
+    quoteText.textContent = tr("Quote", "引用");
     const quoteKey = document.createElement("kbd");
     quoteKey.className = "mais-sel-kbd";
     quoteKey.textContent = "Ctrl+L";
@@ -11921,7 +11979,7 @@ class MultiAISidebarPlugin extends Plugin {
     const input = document.createElement("input");
     input.type = "text";
     input.className = "mais-sel-ask-input";
-    input.placeholder = "针对这段选定内容提问…";
+    input.placeholder = tr("Ask about the selected text…", "针对这段选定内容提问…");
 
     const footer = document.createElement("div");
     footer.className = "mais-sel-ask-footer";
@@ -11929,16 +11987,16 @@ class MultiAISidebarPlugin extends Plugin {
     const cancelBtn = document.createElement("button");
     cancelBtn.type = "button";
     cancelBtn.className = "mais-sel-ask-cancel";
-    cancelBtn.textContent = "取消";
+    cancelBtn.textContent = tr("Cancel", "取消");
     cancelBtn.addEventListener("click", () => this.hideSelectionUi());
 
     const sendBtn = document.createElement("button");
     sendBtn.type = "button";
     sendBtn.className = "mais-sel-ask-send";
-    sendBtn.textContent = "发送询问";
+    sendBtn.textContent = tr("Send question", "发送询问");
 
     const submit = async () => {
-      const prompt = (input.value || "").trim() || "请解释或分析上述引用内容。";
+      const prompt = (input.value || "").trim() || tr("Please explain the quoted passage.", "请解释或分析上述引用内容。");
       this.hideSelectionUi();
       const view = await this.activateView();
       if (view) {
@@ -12094,7 +12152,7 @@ class MultiAISidebarPlugin extends Plugin {
 
     const tip = document.createElement("div");
     tip.className = "mais-box-tip";
-    tip.textContent = "拖动框选任意区域（图片 / 公式 / PDF / 笔记）· Esc 取消";
+    tip.textContent = tr("Drag to select an image, equation, PDF, or note · Esc to cancel", "拖动框选任意区域（图片 / 公式 / PDF / 笔记）· Esc 取消");
 
     const box = document.createElement("div");
     box.className = "mais-box-rect";
@@ -12183,8 +12241,8 @@ class MultiAISidebarPlugin extends Plugin {
 
       const dataUrl = await this.captureScreenRegionDataUrl(rect);
       if (dataUrl) {
-        view.addImageDataUrlAttachment(dataUrl, `框选区域-${Math.round(rect.width)}x${Math.round(rect.height)}.png`);
-        new Notice("已截取框选区域到对话输入框");
+        view.addImageDataUrlAttachment(dataUrl, tr("Capture-{0}x{1}.png", "框选区域-{0}x{1}.png", Math.round(rect.width), Math.round(rect.height)));
+        new Notice(tr("Screenshot added to the chat input", "已截取框选区域到对话输入框"));
         return;
       }
 
@@ -12192,9 +12250,9 @@ class MultiAISidebarPlugin extends Plugin {
       if (extracted) {
         const activeFile = this.app.workspace.getActiveFile();
         view.addQuoteAttachment({ text: extracted, sourcePath: activeFile ? activeFile.path : "" });
-        new Notice("已提取框选区域文本到对话输入框");
+        new Notice(tr("Selected text added to the chat input", "已提取框选区域文本到对话输入框"));
       } else {
-        new Notice("未从框选区域检测到文本或截图接口不可用，可尝试划词或 Ctrl+V 粘贴截图");
+        new Notice(tr("No text or screenshot available. Select text directly or paste a screenshot with Ctrl+V.", "未从框选区域检测到文本或截图接口不可用，可尝试划词或 Ctrl+V 粘贴截图"));
       }
     });
   }
@@ -12208,6 +12266,7 @@ module.exports._internals = {
   REASONING_EFFORTS,
   PERMISSION_MODES,
   DEFAULT_SETTINGS,
+  resolveLanguage,
   mergeSettings,
   resolvePathInsideRoot,
   readCodexConfigDefaults,

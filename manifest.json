@@ -1,9 +1,9 @@
 {
   "id": "multi-ai-sidebar",
   "name": "Astral",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "minAppVersion": "1.5.0",
-  "description": "Astral — Obsidian 液态玻璃多核 Agent 指挥台：无缝接入 Codex、Claude、Gemini (Antigravity)、Kimi、DeepSeek、GLM、MiniMax，支持本机 CLI 续聊、工作空间切换、思考强度滑块与主栏划词框选提问。",
+  "description": "An agent harness for your notes. Resume CLI sessions or use model APIs and Ollama to search and edit files with configurable permissions.",
   "author": "",
   "isDesktopOnly": true
 }
