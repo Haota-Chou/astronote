@@ -3,7 +3,6 @@ on:
   push:
     tags:
       - '[0-9]*.[0-9]*.[0-9]*'
-      - 'attest/3.5.2'
   workflow_dispatch:
 
 permissions:
@@ -22,7 +21,7 @@ jobs:
       - name: Require a numeric release tag
         id: version
         run: |
-          version="${GITHUB_REF_NAME#attest/}"
+          version="$GITHUB_REF_NAME"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "tag=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,7 +34,7 @@ jobs:
           package-manager-cache: false
       - name: Verify tag and reproduce the plugin
         run: |
-          test "${GITHUB_REF_NAME#attest/}" = "$(node -p "require('./manifest.json').version")"
+          test "$GITHUB_REF_NAME" = "$(node -p "require('./manifest.json').version")"
           npm ci --ignore-scripts --no-audit --no-fund
           npm run build
           npm test

@@ -1,6 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote for Obsidian
 
-简体中文 · [English](README.md)　｜　[**在 Obsidian 中安装**](https://community.obsidian.md/plugins/multi-ai-sidebar)　｜　[3.5.2](https://github.com/Haota-Chou/astronote/releases/tag/3.5.2)　｜　[**赞助（爱发电）**](https://ifdian.net/a/apocalypse303)
+简体中文 · [English](README.md)　｜　[**在 Obsidian 中安装**](https://community.obsidian.md/plugins/multi-ai-sidebar)　｜　[3.5.3](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3)　｜　[**赞助（爱发电）**](https://ifdian.net/a/apocalypse303)
 
 Astronote 是一款 **Obsidian 桌面插件**。读论文时，框出一条公式或选中一段话，向你选择的模型提问。点回复下的来源可以回到原页。需要留下结论时，预览并修改草稿，再保存成带链接的研究笔记。
 
@@ -41,7 +41,7 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 适用于 **Obsidian 桌面版**。插件清单声明最低版本为 1.5.0，已在 Windows 11、Obsidian 1.15.1 上验证加载。macOS 和 Linux 尚未实机验证。
 
-1. 在「设置 → 第三方插件 → 浏览」中搜索 [Astronote](https://community.obsidian.md/plugins/multi-ai-sidebar)，点击「安装」。手动安装时，从 [3.5.2 发布页](https://github.com/Haota-Chou/astronote/releases/tag/3.5.2) 下载下方三个文件，放入知识库的 `.obsidian/plugins/multi-ai-sidebar/` 目录。
+1. 在「设置 → 第三方插件 → 浏览」中搜索 [Astronote](https://community.obsidian.md/plugins/multi-ai-sidebar)，点击「安装」。手动安装时，从 [3.5.3 发布页](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) 下载下方三个文件，放入知识库的 `.obsidian/plugins/multi-ai-sidebar/` 目录。
 2. 在「设置 → 第三方插件」刷新已安装列表并启用 **Astronote**。如果列表里没有它，重启 Obsidian，再检查下面的目录层级。
 3. 打开命令面板，搜索 **打开 Astronote 指挥台**。点击侧栏左上角选择服务，右上角齿轮进入设置。
 
@@ -99,7 +99,7 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 检查回复是否区分了**转过的角度**和**走过的弧长**。再追问「如果曝光时间加倍呢？」。想把答案留在笔记里，先把光标放到合适的位置，再点 **插入笔记**。
 
-### 3.5.2 的可绑定命令
+### 3.5.3 的可绑定命令
 
 在「设置 → 快捷键」搜索 **Astronote**，或从命令面板直接执行。十条命令均不预设快捷键。星轨与四芒星图标同时用于功能区和侧栏标签。
 

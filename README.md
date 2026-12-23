@@ -1,6 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote for Obsidian
 
-English · [简体中文](README.zh-CN.md)　｜　[**Add to Obsidian**](https://community.obsidian.md/plugins/multi-ai-sidebar)　｜　[3.5.2](https://github.com/Haota-Chou/astronote/releases/tag/3.5.2)　｜　[**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
+English · [简体中文](README.zh-CN.md)　｜　[**Add to Obsidian**](https://community.obsidian.md/plugins/multi-ai-sidebar)　｜　[3.5.3](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3)　｜　[**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
 
 Astronote brings your model or local CLI into **Obsidian desktop**. Select a passage or a figure in a PDF, ask a question, then jump back to the source from the reply. Review edits line by line or turn selected answers into a linked research note.
 
@@ -41,7 +41,7 @@ You can also [report a problem](https://github.com/Haota-Chou/astronote/issues) 
 
 Astronote runs on **Obsidian desktop**. The manifest declares 1.5.0 as the minimum version. Tested on Windows 11 with Obsidian 1.15.1. macOS and Linux have not been tested on hardware.
 
-1. Open **Settings → Community plugins → Browse**, search for [Astronote](https://community.obsidian.md/plugins/multi-ai-sidebar) and choose **Install**. For a manual installation, download the three files shown below from the [3.5.2 release](https://github.com/Haota-Chou/astronote/releases/tag/3.5.2) into `.obsidian/plugins/multi-ai-sidebar/` in your vault.
+1. Open **Settings → Community plugins → Browse**, search for [Astronote](https://community.obsidian.md/plugins/multi-ai-sidebar) and choose **Install**. For a manual installation, download the three files shown below from the [3.5.3 release](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) into `.obsidian/plugins/multi-ai-sidebar/` in your vault.
 2. Refresh **Settings → Community plugins** and enable **Astronote**. If it doesn't appear, restart Obsidian and check the directory structure below.
 3. Search the command palette for **Open Astronote sidebar**. The top-left menu switches providers. The gear opens settings.
 
@@ -99,7 +99,7 @@ Select “Why are some star trails shorter?” in a scratch note. Click **Ask AI
 
 Check whether the answer distinguishes the angle of rotation from the distance traveled. Try “What if I double the exposure time?” as a follow-up. Move your cursor to where you want the explanation, then choose **Insert into note**.
 
-### Assignable commands in 3.5.2
+### Assignable commands in 3.5.3
 
 Search for **Astronote** under **Settings → Hotkeys** or run a command from the command palette. All ten commands are unbound by default. Look for the four-point star and orbit on the ribbon and sidebar tab.
 
