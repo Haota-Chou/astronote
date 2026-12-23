@@ -159,7 +159,7 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 ## 开发与许可
 
-在仓库根目录使用 Node.js 24 运行以下命令。构建会先检查语法和清单，再将 `src/main.js` 原样复制到根目录。测试使用模拟数据，不需要 API 密钥或真实知识库。
+在仓库根目录使用 Node.js 24 运行以下命令。构建会先检查语法和清单，再把 `src/astronote.js` 和 `src/astronote.css` 原样复制为根目录的 `main.js` 和 `styles.css`。测试使用模拟数据，不需要 API 密钥或真实知识库。
 
 ```sh
 npm ci

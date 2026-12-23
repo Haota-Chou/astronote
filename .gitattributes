@@ -1,6 +1,6 @@
 * text=auto eol=lf
 # Ship the original, directly loadable files byte for byte.
-main.js -text
+/src/astronote.js -text
 manifest.json -text
-styles.css -text
+/src/astronote.css -text
 *.png binary

@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "prebuild": "node --check src/main.js",
+    "prebuild": "node --check src/astronote.js",
     "build": "node scripts/build.cjs",
     "test": "node --test tests/astral.test.cjs"
   }

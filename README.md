@@ -159,7 +159,7 @@ If you sync notes with Git, ignore `.obsidian/plugins/multi-ai-sidebar/data.json
 
 ## Development and license
 
-Run these commands in the repository root with Node.js 24. The build checks the syntax and manifest, then copies `src/main.js` byte for byte to the root. The tests use fixtures and require no API keys or personal vault.
+Run these commands in the repository root with Node.js 24. The build checks the syntax and manifest, then copies `src/astronote.js` and `src/astronote.css` byte for byte to `main.js` and `styles.css` in the root. The tests use fixtures and require no API keys or personal vault.
 
 ```sh
 npm ci
