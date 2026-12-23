@@ -1,6 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote for Obsidian
 
-English · [简体中文](README.zh-CN.md)　｜　[**Download 3.5.0**](https://github.com/Haota-Chou/astral/releases/download/3.5.0/Astronote-3.5.0.zip)
+English · [简体中文](README.zh-CN.md)　｜　[**Download 3.5.0**](https://github.com/Haota-Chou/astronote/releases/download/3.5.0/Astronote-3.5.0.zip)
 
 **Astral is now Astronote.** Keep your existing `multi-ai-sidebar` directory. Your settings, conversations and hotkey assignments carry over.
 
@@ -35,7 +35,7 @@ Astronote brings your model or local CLI into **Obsidian desktop**. Select a pas
 
 Astronote runs on **Obsidian desktop**. The manifest declares 1.5.0 as the minimum version. Tested on Windows 11 with Obsidian 1.15.1. macOS and Linux have not been tested on hardware.
 
-1. Download and extract [Astronote-3.5.0.zip](https://github.com/Haota-Chou/astral/releases/download/3.5.0/Astronote-3.5.0.zip). For a new installation, copy the entire `multi-ai-sidebar` folder into your vault’s `.obsidian/plugins/` directory. If you already have Astral, follow the upgrade steps below.
+1. Download and extract [Astronote-3.5.0.zip](https://github.com/Haota-Chou/astronote/releases/download/3.5.0/Astronote-3.5.0.zip). For a new installation, copy the entire `multi-ai-sidebar` folder into your vault’s `.obsidian/plugins/` directory. If you already have Astral, follow the upgrade steps below.
 2. Refresh **Settings → Community plugins** and enable **Astronote**. If it doesn't appear, restart Obsidian and check the directory structure below.
 3. Search the command palette for **Open Astronote sidebar**. The top-left menu switches providers. The gear opens settings.
 
@@ -158,6 +158,6 @@ node --check main.js
 node --test tests/astral.test.cjs
 ```
 
-[Report a reproducible issue](https://github.com/Haota-Chou/astral/issues) with your OS, Obsidian version, plugin version, connection type, and expected behavior.
+[Report a reproducible issue](https://github.com/Haota-Chou/astronote/issues) with your OS, Obsidian version, plugin version, connection type, and expected behavior.
 
 Released under the [MIT license](LICENSE). Provider names and logos belong to their respective owners. Astronote is an independent project unaffiliated with Obsidian or any model provider.

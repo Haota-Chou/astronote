@@ -1,6 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote for Obsidian
 
-简体中文 · [English](README.md)　｜　[**下载 3.5.0**](https://github.com/Haota-Chou/astral/releases/download/3.5.0/Astronote-3.5.0.zip)
+简体中文 · [English](README.md)　｜　[**下载 3.5.0**](https://github.com/Haota-Chou/astronote/releases/download/3.5.0/Astronote-3.5.0.zip)
 
 **Astral 已更名为 Astronote。** 沿用原来的 `multi-ai-sidebar` 目录，已有设置、会话和快捷键绑定都会保留。
 
@@ -35,7 +35,7 @@ Astronote 是一款 **Obsidian 桌面插件**。读论文时，框出一条公�
 
 适用于 **Obsidian 桌面版**。插件清单声明最低版本为 1.5.0，已在 Windows 11、Obsidian 1.15.1 上验证加载。macOS 和 Linux 尚未实机验证。
 
-1. 下载并解压 [Astronote-3.5.0.zip](https://github.com/Haota-Chou/astral/releases/download/3.5.0/Astronote-3.5.0.zip)。首次安装时，将整个 `multi-ai-sidebar` 文件夹复制到知识库的 `.obsidian/plugins/` 目录。已安装 Astral 的用户请按下方升级说明操作。
+1. 下载并解压 [Astronote-3.5.0.zip](https://github.com/Haota-Chou/astronote/releases/download/3.5.0/Astronote-3.5.0.zip)。首次安装时，将整个 `multi-ai-sidebar` 文件夹复制到知识库的 `.obsidian/plugins/` 目录。已安装 Astral 的用户请按下方升级说明操作。
 2. 在「设置 → 第三方插件」刷新已安装列表并启用 **Astronote**。如果列表里没有它，重启 Obsidian，再检查下面的目录层级。
 3. 打开命令面板，搜索 **打开 Astronote 指挥台**。点击侧栏左上角选择服务，右上角齿轮进入设置。
 
@@ -158,6 +158,6 @@ node --check main.js
 node --test tests/astral.test.cjs
 ```
 
-欢迎通过 [Issues](https://github.com/Haota-Chou/astral/issues) 提供可复现的示例，注明系统、Obsidian 版本、插件版本、接入方式及预期行为。
+欢迎通过 [Issues](https://github.com/Haota-Chou/astronote/issues) 提供可复现的示例，注明系统、Obsidian 版本、插件版本、接入方式及预期行为。
 
 Astronote 按 [MIT 许可证](LICENSE) 发布。服务名称和标识归各自权利人所有。本项目独立开发，与 Obsidian 和各模型服务商无隶属关系。
