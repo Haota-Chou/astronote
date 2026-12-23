@@ -49,7 +49,8 @@ const ctx = {
     assert(n in mocks);
     return mocks[n];
   },
-  document: { createElement: fakeElement },
+  activeDocument: { createElement: fakeElement },
+  window: { setTimeout, clearTimeout, setInterval, clearInterval },
   process: { env: {}, platform: "win32" },
   Buffer,
   Date,
@@ -64,7 +65,7 @@ const ctx = {
 };
 vm.createContext(ctx);
 vm.runInContext(src, ctx, { timeout: 1500, filename: "main.js" });
-const View = vm.runInContext("MultiAISidebarView", ctx),
+const View = ctx.module.exports._internals.MultiAISidebarView,
   Plugin = ctx.module.exports,
   I = Plugin._internals;
 function getView() {
@@ -113,6 +114,7 @@ const toolsCall = (op) =>
   });
 
 mockFs.promises = {
+  realpath: async (p) => path.resolve(p),
   mkdir: async () => {},
   readFile: async (p) => mockFs.readFileSync(p),
   writeFile: async (p) => mockFs.writeFileSync(p),
@@ -598,10 +600,7 @@ function localizedPlugin(hostLanguage) {
   return {
     plugin,
     api: PluginClass._internals,
-    local: vm.runInContext(
-      "({ tr, TRANSLATIONS, conversationTitle, maybeAppendCliQuestionProtocol, stripCliInjectedFooter, cleanSessionTitle, permissionForUi, RUN_FAILED, AGY_ERROR, UNTITLED_SESSION, MultiAISidebarView, MultiAISettingTab })",
-      runtime,
-    ),
+    local: PluginClass._internals,
   };
 }
 
@@ -778,4 +777,283 @@ test("generated titles, failure markers and CLI guidance survive every language 
       assert.equal(reader.maybeAppendCliQuestionProtocol(wire), wire);
     }
   }
+});
+
+// 3.4 review and provenance regression cases. All paths are fictitious.
+test("line review keeps Unicode, original line numbers, trailing newline and separate hunks", () => {
+  const a = "one\n测量\nsame\nold\n", b = "one\n🙂\nsame\nnew";
+  const rows = I.lineChanges(a, b);
+  assert.equal(rows.filter(r => r.oldLine).map(r => r.text).join("\n"), a);
+  assert.equal(rows.filter(r => r.newLine).map(r => r.text).join("\n"), b);
+  assert.equal(rows.find(r => r.text === "测量").oldLine, 2);
+  assert.equal(rows.find(r => r.text === "测量").newLine, null);
+  assert.equal(rows.find(r => r.text === "same").op, " ");
+  assert.equal(I.lineChanges("", "").length, 0);
+  assert.equal(I.lineChanges("a\nb\nc\nd\ne\nf", "a\nb\nc\nd\ne\nX")[0].oldLine, 3);
+});
+
+test("large rewrites retain the last line even when the LCS matrix is skipped", () => {
+  const content = prefix => Array.from({ length: 2500 }, (_, i) => prefix + i).join("\n");
+  const rows = I.lineChanges(content("old"), content("new"));
+  assert.equal(rows.length, 5000);
+  assert.equal(rows.at(-1).text, "new2499");
+  assert.equal(rows.at(-1).newLine, 2500);
+});
+
+test("insert keeps a selection by default, can replace, and never re-targets a stale edit", () => {
+  let value = "abc DEF tail", calls = 0;
+  const editor = {
+    getValue: () => value, getCursor: where => where === "from" ? 4 : 7,
+    posToOffset: p => p, offsetToPos: p => p,
+    replaceRange: (s, a, b) => { value = value.slice(0, a) + s + value.slice(b); calls++; },
+  };
+  const keep = I.editorPlan(editor, "after", "reply"), replace = I.editorPlan(editor, "replace", "reply");
+  assert.equal(keep.after, "abc DEF\n\nreply tail");
+  assert.equal(replace.after, "abc reply tail");
+  I.applyEditorPlan(editor, replace);
+  assert.equal(value, replace.after);
+  assert.throws(() => I.applyEditorPlan(editor, keep));
+  assert.equal(calls, 1);
+});
+
+function reviewVault() {
+  const v = getView(), file = { path: "sample.md", extension: "md" };
+  const storage = new Map([[file.path, { file, text: "original" }]]);
+  v.plugin.app = v.app;
+  v.plugin.settings.activeWorkspace = "";
+  v.plugin.settings.permissionMode = "workspace-ask";
+  Object.assign(v.app.vault, {
+    getName: () => "Test",
+    configDir: ".custom-settings",
+    getAbstractFileByPath: p => storage.get(p)?.file || null,
+    read: async f => storage.get(f.path).text,
+    cachedRead: async f => storage.get(f.path).text,
+    create: async (p, text) => {
+      assert(!storage.has(p));
+      const file = { path: p };
+      storage.set(p, { file, text });
+      return file;
+    },
+    process: async (f, fn) => {
+      const entry = storage.get(f.path);
+      entry.text = fn(entry.text);
+    },
+    trash: async f => storage.delete(f.path),
+    getMarkdownFiles: () => [file],
+  });
+  v.plugin.settings.includeActiveNote = false;
+  const run = { context: v.captureTurnContext("ollama") };
+  const write = (content, path = file.path) => v.executeWorkspaceTool("write_file", { path, content }, run);
+  return { v, run, write, storage, entry: storage.get(file.path) };
+}
+
+function approveUndo(t, answer) {
+  const proto = I.WriteApprovalModal.prototype, old = proto.open;
+  t.after(() => { if (old) proto.open = old; else delete proto.open; });
+  proto.open = function () { assert(this.opts.undo); this.opts.onResolve(answer); };
+}
+
+test("vault preview receives both complete snapshots and denial leaves no undo entry", async () => {
+  const { v, entry, write } = reviewVault();
+  const content = "A".repeat(9000) + "END";
+  let called = false;
+  v.requestWriteConfirmation = async (ws, path, next, run, cli, previous) => {
+    called = true;
+    assert.equal(previous, "original");
+    assert.equal(next, content);
+    assert.equal(cli, false);
+    return false;
+  };
+  assert((await write(content)).error);
+  assert(called);
+  assert.equal(entry.text, "original");
+  assert(!v.plugin.recentEdits?.length);
+});
+
+test("a file edited while waiting for approval wins, including when another file is created", async () => {
+  const { v, entry, storage, write } = reviewVault();
+  v.requestWriteConfirmation = async () => { entry.text = "manual"; return true; };
+  assert((await write("stale")).error);
+  assert.equal(entry.text, "manual");
+  v.requestWriteConfirmation = async () => { await v.app.vault.create("new.md", "manual"); return true; };
+  assert((await write("stale", "new.md")).error);
+  assert.equal(storage.get("new.md").text, "manual");
+});
+
+test("confirmed undo is conditional and snapshots stay out of saved settings", async t => {
+  const { v, entry, write } = reviewVault();
+  approveUndo(t, true);
+  v.requestWriteConfirmation = async () => true;
+  assert.equal((await write("changed")).status, "updated");
+  assert(!JSON.stringify(v.plugin.settings).includes("original"));
+  entry.text = "subsequent";
+  await assert.rejects(I.undoAstralEdit(v.plugin));
+  assert.equal(entry.text, "subsequent");
+  entry.text = "changed";
+  await I.undoAstralEdit(v.plugin);
+  assert.equal(entry.text, "original");
+  assert.equal(v.plugin.recentEdits.length, 0);
+});
+
+test("undo trashes only the same, unchanged new file", async t => {
+  const { v, storage, write } = reviewVault();
+  approveUndo(t, true);
+  v.requestWriteConfirmation = async () => true;
+  assert.equal((await write("test", "new.md")).status, "created");
+  const created = storage.get("new.md");
+  created.text += "!";
+  await assert.rejects(I.undoAstralEdit(v.plugin));
+  assert.equal(storage.get("new.md").text, "test!");
+  created.text = "test";
+  await I.undoAstralEdit(v.plugin);
+  assert(!storage.has("new.md"));
+});
+
+test("read and search keep only real matches with page or line information", async () => {
+  const { v, run, entry } = reviewVault();
+  entry.text = "intro\nsecond\nNeedle in text";
+  assert((await v.executeWorkspaceTool("read_file", { path: "missing.md" }, run)).error);
+  assert(!run.sources?.length);
+  await v.executeWorkspaceTool("read_file", { path: "sample.md" }, run);
+  await v.executeWorkspaceTool("search_files", { query: "needle" }, run);
+  assert.equal(run.sources.length, 2);
+  assert.equal(run.sources[0].path, "sample.md");
+  assert.equal(run.sources[1].line, 3);
+  assert(run.sources[1].search);
+  assert.equal(I.locateExcerpt("moved\n" + entry.text, run.sources[1]).line, 3);
+  assert.equal(I.locateExcerpt("changed", run.sources[1]), null);
+  assert.equal(I.locateExcerpt("x\nx", { excerpt: "x" }), null);
+  assert.equal(I.locateExcerpt("x\nx", { excerpt: "x", line: 2 }).line, 1);
+});
+
+test("configuration folders, traversal, absolute paths and linked targets stay outside file tools", async t => {
+  for (const p of [".CUSTOM-settings/data.json", "notes/.git/config", ".obsidian/a", "../outside", "/absolute", "D:\\file"]) {
+    assert(!I.resolvePathInsideRoot("X:\\First", p, ".custom-settings").ok);
+  }
+  const realpath = mockFs.promises.realpath;
+  t.after(() => { mockFs.promises.realpath = realpath; });
+  mockFs.promises.realpath = async p => p.endsWith(".md") ? "X:\\Second\\outside.md" : p;
+  const v = getView(), run = { context: v.captureTurnContext("ollama") };
+  const previous = mockWrites.length;
+  assert((await v.executeWorkspaceTool("write_file", { path: "file.md", content: "test" }, run)).error);
+  assert.equal(mockWrites.length, previous);
+});
+
+test("queued turn cites its own note and successful read, never model-invented paths", async () => {
+  const v = getView(), id = v.getCurrentConversation().id;
+  let i = 0;
+  request = async () => i++ ? response({ content: "look at [[Invented.md]]" }) : toolsCall("read_file");
+  note = "Attached";
+  v.enqueueCurrentDraft();
+  note = "Other";
+  await v.resumeQueueForConv(id);
+  const sources = v.getCurrentConversation().messages.at(-1).sources;
+  assert.deepEqual(Array.from(sources, s => s.path), ["Attached.md", "Sample.md"]);
+  assert.equal(sources[1].external, "X:\\First");
+  assert.equal(v.getCurrentConversation().sourceCwd, "X:\\First");
+});
+
+test("chat-only mode keeps explicitly quoted PDFs, omits automatic context and private metadata", async () => {
+  const v = getView();
+  v.inputEl.focus = noop;
+  v.plugin.settings.permissionMode = "chat-only";
+  const source = { path: "Papers/A.pdf", page: 7, box: [100, 500, 2500, 5000] };
+  v.addQuoteAttachment({ text: "excerpt", sourcePath: source.path, source });
+  let payload;
+  request = async opts => { payload = opts.body; return simple(); };
+  await v.handleSend();
+  assert(payload.includes("p. 7"));
+  assert(!payload.includes("FAKE NOTE"));
+  const sources = v.getCurrentConversation().messages.at(-1).sources;
+  assert.equal(sources.length, 1);
+  assert.equal(sources[0].page, 7);
+  assert(!payload.includes("2500,5000"));
+});
+
+test("PDF region coordinates scale with the page and reopen the correct page", async () => {
+  const file = { path: "Papers/p.pdf", extension: "pdf" };
+  const page = {
+    closest: () => null,
+    getAttribute: () => "4",
+    getBoundingClientRect: () => ({ left: 10, top: 100, width: 200, height: 500 }),
+  };
+  const node = { closest: () => page };
+  let opened;
+  const app = {
+    workspace: {
+      iterateAllLeaves: fn => fn({ view: { file, containerEl: { contains: n => n === node } } }),
+      openLinkText: async link => { opened = link; },
+      getLeavesOfType: () => [],
+    },
+    vault: { getAbstractFileByPath: () => file },
+  };
+  const source = I.regionSource(app, node, { left: 30, top: 150, right: 110, bottom: 350 });
+  assert.deepEqual(Array.from(source.box), [1000, 1000, 5000, 5000]);
+  await I.revealSource({ app }, source);
+  assert.equal(opened, "Papers/p.pdf#page=4");
+  assert(I.markdownSource(source).includes("(10%, 10%)"));
+});
+
+test("repeated responses retain separate evidence when CLI history is refreshed", () => {
+  const v = getView(), conv = v.getCurrentConversation();
+  conv.messages = ["one.md", "two.md"].map(path => ({ role: "assistant", content: "OK", sources: [{ path }] }));
+  const fresh = Array.from({ length: 3 }, () => ({ role: "assistant", content: "OK" }));
+  v.reconcileMessagesFromSnapshot(conv, fresh);
+  assert.equal(conv.messages[0].sources[0].path, "one.md");
+  assert.equal(conv.messages[1].sources[0].path, "two.md");
+  assert(!conv.messages[2].sources);
+});
+
+test("cross-project library deduplicates by vendor and session ID and indexes local messages", async () => {
+  const v = getView(), s = v.plugin.settings;
+  const meta = { id: "sid", cwd: "X:\\Project", title: "older", filePath: "X:\\First\\log" };
+  v.kimiSessions = [meta];
+  v.codexSessions = [{ ...meta, title: "other provider" }];
+  s.conversationsByVendor.kimi = [{ id: "one", sessionId: "sid", title: "Research", messages: [{ role: "user", content: "Searchable content" }] }];
+  const rows = I.sessionLibrary(v);
+  assert.equal(rows.filter(r => r.sid === "sid").length, 2);
+  const matches = I.searchSessions(rows, "project SEARCHABLE", false);
+  assert.equal(matches.length, 1);
+  await I.toggleFavorite(v.plugin, matches[0]);
+  assert(!JSON.stringify(s.favoriteSessions).includes("Searchable content"));
+  v.plugin.settings = I.mergeSettings(JSON.parse(JSON.stringify(s)));
+  v.kimiSessions = [];
+  const saved = I.searchSessions(I.sessionLibrary(v), "", true);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].vendor, "kimi");
+  await I.toggleFavorite(v.plugin, saved[0]);
+  assert(!I.searchSessions(I.sessionLibrary(v), "", true).length);
+});
+
+test("export builds an outline with linked sources and excludes failures and hidden fields", () => {
+  const source = { path: "A.md", line: 2, excerpt: "Key sentence" };
+  const messages = [
+    { role: "user", content: "Question one", attachments: [{ kind: "quote", source }, { kind: "image", dataUrl: "PRIVATE" }] },
+    { role: "assistant", content: "Answer one", sources: [source], reasoning: "PRIVATE", toolTrace: ["PRIVATE"] },
+    { role: "user", content: "Question two" },
+    { role: "assistant", content: "Answer two", sources: [{ path: "b.txt", external: "X:\\PRIVATE" }] },
+    { role: "user", content: "Question three" },
+    { role: "assistant", content: "**Run failed**: PRIVATE" },
+  ];
+  const turns = I.researchTurns({ messages });
+  assert.equal(turns.length, 2);
+  assert.equal(turns[0].sources.length, 1);
+  const text = I.researchMarkdown("Summary", turns);
+  assert(text.includes("[[A.md|A.md · L2]]"));
+  assert(text.includes("[[#2. Question two]]"));
+  assert(text.includes("Answer two"));
+  assert(!text.includes("PRIVATE"));
+  assert(!text.includes("[[b.txt"));
+  assert(!/[\\/]/.test(I.safeNoteTitle("../../bad:name/hello.md")));
+  assert.equal(I.safeNoteTitle("CON.md"), "Astral");
+});
+
+test("settings cover all providers using the same searchable rows and legacy fallback", () => {
+  const { plugin, local } = localizedPlugin("en");
+  plugin.settings = I.mergeSettings({});
+  const tab = new local.MultiAISettingTab({}, plugin);
+  const groups = tab.getSettingDefinitions();
+  assert.equal(groups.length, 13);
+  assert.equal(groups.flatMap(g => g.items).length, 41);
+  assert(groups.every(g => g.heading && g.items.every(i => i.name && typeof i.render === "function")));
 });

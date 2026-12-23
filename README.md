@@ -1,32 +1,39 @@
 # Astral for Obsidian
 
-English · [简体中文](README.zh-CN.md)　|　[Download ZIP](https://github.com/Haota-Chou/astral/releases/download/3.3.0/Astral-3.3.0.zip) · [v3.3.0](https://github.com/Haota-Chou/astral/releases/tag/3.3.0)
+English · [简体中文](README.zh-CN.md)　|　Download [Astral-3.4.0.zip](https://github.com/Haota-Chou/astral/releases/download/3.4.0/Astral-3.4.0.zip) · [3.4.0 release notes](https://github.com/Haota-Chou/astral/releases/tag/3.4.0)
 
-Astral is a lightweight **agent harness for Obsidian desktop**. Select a passage, ask a question, and keep the source in view. When the answer depends on other notes, let a model search your workspace, compare the evidence, and propose edits for your review.
+Astral brings your model or local CLI into **Obsidian desktop**. Select a passage or a figure in a PDF, ask a question, then jump back to the source from the reply. Review edits line by line or turn selected answers into a linked research note.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/en-dark.png">
   <img src="docs/images/en-light.png" alt="A sample note asks why star trails differ in length. The Astral sidebar uses a spinning record to explain the effect." width="100%">
 </picture>
 
-*A sample note and conversation in the English sidebar. Astral follows your Obsidian theme.*
+*This example shows the 3.3.0 sidebar. Version 3.4.0 adds the session library, research notes and undo controls to the header.*
 
 ## How Astral works
 
 - **With a model API or Ollama**, Astral runs the tool loop. A model that supports tool calls can ask to list folders, search text, read files, write changes, or ask you a question. Astral checks the selected permission, runs allowed tools, and returns their results to the model. Each turn is limited to six model requests.
 - **With a local CLI**, Astral sends the prompt and selected context to Codex, Claude, Antigravity, or Kimi. The CLI runs the agent and enforces its own permissions. Astral displays progress and can resume supported local sessions.
 
-## What you can do
+## From a passage to a research note
 
-- **Read a paper.** Select a paragraph and click **Quote** to attach it to a draft. For a chart, run **Capture a region and ask AI** from the command palette and review the attachment before sending.
-- **Pick up a project.** Browse recent local Codex, Antigravity, or Kimi conversations by project or date. Check the folder at the bottom left before sending a request that needs file access.
-- **Revise a note.** Ask for a comparison in read-only mode. Copy the answer or use **Insert into note** to insert Markdown at the cursor. Insertion replaces the active selection, so move the cursor to a blank line to keep your original text.
+1. **Quote a passage or capture a PDF figure.** Select text and choose **Quote**, or run **Capture a region and ask AI** from the command palette. Draw within one PDF page. Click the thumbnail to check the full attachment before sending it to a model that accepts images. Astral records the file, page and region when available. A selection across pages, an embedded view or an incomplete render may yield just an image or text.
+2. **Check the sources for a turn.** Expand the list under a reply. Select a note to find a passage, or a PDF to return to its page and briefly highlight the region. A magnifying glass marks a search hit. The list records manual quotes, the attached active note and successful API file tool results. It does not verify individual claims. External files open as previews in the matching workspace.
+3. **Review edits.** Choose **Insert into note** to keep selected text and insert below it, or explicitly choose to replace it. Inspect the line changes before applying or canceling. API writes in confirmation mode also show the full paginated diff. Reopen the preview if the target changed.
+4. **Save a research note.** Use the notebook icon in the header or **Save this reply**. Select the turns to include, check the outline and source links, then edit the Markdown draft. Editing locks the selection to preserve your changes. The new note uses the default notes folder and takes a numbered suffix if its name is taken. This local conversion makes no additional model request. PDF links open the page. Region coordinates use percentages of page width and height from the upper left.
+
+### Resume a project or undo changes
+
+- Open **Session library** in the header. Combine terms from project paths, provider names, titles and saved messages. Use the star to pin favorites and the folder button to group by project. The library also indexes up to 40 recent sessions each from Codex, Antigravity and Kimi. Unimported sessions are searchable by metadata only. Changing workspace or switching to CLI mode requires confirmation. Resuming sends no prompt.
+- **Undo last Astral change** previews the reverse diff for editor inserts, API file writes and newly created research notes. Unchanged new files can be moved to trash. Undo history is held in memory for up to eight operations, fewer for large files. Undo stops if the content changed. Reloading the plugin clears the history.
+- **Native CLI commands** follow the CLI’s own permissions. Astral can request approval for a turn but cannot intercept or undo individual writes made by a CLI.
 
 ## Install or update
 
 Astral runs on **Obsidian desktop**. The manifest declares 1.5.0 as the minimum version. Tested on Windows 11 with Obsidian 1.15.1. macOS and Linux have not been tested on hardware.
 
-1. Download [Astral-3.3.0.zip](https://github.com/Haota-Chou/astral/releases/download/3.3.0/Astral-3.3.0.zip). Extract the entire `multi-ai-sidebar` folder into your vault’s `.obsidian/plugins/` directory.
+1. Download [Astral-3.4.0.zip](https://github.com/Haota-Chou/astral/releases/download/3.4.0/Astral-3.4.0.zip) and extract the entire `multi-ai-sidebar` folder into your vault’s `.obsidian/plugins/` directory. We recommend trying a test vault first.
 2. Refresh **Settings → Community plugins** and enable **Astral**. If it doesn't appear, restart Obsidian and check the directory structure below.
 3. Search the command palette for **Open Astral sidebar**. The top-left menu switches providers. The gear opens settings.
 
@@ -86,7 +93,7 @@ Check whether the answer distinguishes the angle of rotation from the distance t
 
 | Action | Shortcut |
 | --- | --- |
-| Ask about selected text | Selection toolbar or `Ctrl / Cmd + L` |
+| Ask about selected text | Selection toolbar or assign **Quote selection in Astral** under **Settings → Hotkeys** |
 | Send or add a line break | `Enter` or `Shift + Enter` |
 | Queue another message during a run | `Enter` |
 | Interrupt the current run and send a new instruction | `Ctrl / Cmd + Enter` |
@@ -111,8 +118,8 @@ New installations start in **read-only mode** with automatic note attachment off
 
 - **Requests.** Astral sends prompts and model-list requests to the configured endpoint or hands work to a local CLI. A local CLI may still contact a cloud service. API turns include up to 14 recent messages. Outside chat-only mode, the prompt includes the workspace path. Tool calls can return file contents and search results.
 - **Attachments.** Enabling **Attach current note** adds the file path and the first 6,000 characters. A manual quote keeps up to 6,000 characters. Text attachments are limited to 512 KiB and 16,000 characters. Image files are limited to 10 MiB. If region capture fails, Astral tries to extract text from the selection. Check the preview before sending.
-- **Local state.** The plugin’s `data.json` contains settings, workspace paths, and conversations. It may contain excerpts, tool arguments, and small images. Where supported, select a key from [Obsidian SecretStorage](https://docs.obsidian.md/plugins/guides/secret-storage). Legacy keys stay in place until you select a valid secret. Older versions of Obsidian may store keys in plain text.
-- **Outside the vault.** To discover models and resume sessions, Astral can read relevant configuration and logs under `.codex`, `.gemini`, and `.kimi-code` in your home directory. It can also access your selected external workspace. CLI image attachments and some output pass through the system temp directory.
+- **Local state.** The plugin’s `data.json` contains settings, workspace paths, favorites, source locations and conversations. It may contain excerpts, tool arguments, and small images. Where supported, select a key from [Obsidian SecretStorage](https://docs.obsidian.md/plugins/guides/secret-storage). Legacy keys stay in place until you select a valid secret. Older versions of Obsidian may store keys in plain text.
+- **Outside the vault.** To discover models and resume sessions, Astral can read relevant configuration and logs under `.codex`, `.gemini`, and `.kimi-code` in your home directory. It can also access your selected external workspace. CLI image attachments and some output pass through the system temp directory. Opening the session library refreshes the three supported local indexes.
 
 If you sync notes with Git, ignore `.obsidian/plugins/multi-ai-sidebar/data.json`. Adding an ignore rule does not remove an already tracked file from history. Never include API keys, session logs, or complete configuration files in an issue.
 

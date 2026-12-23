@@ -1,9 +1,9 @@
 {
   "id": "multi-ai-sidebar",
   "name": "Astral",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "minAppVersion": "1.5.0",
-  "description": "An agent harness for your notes. Resume CLI sessions or use model APIs and Ollama to search and edit files with configurable permissions.",
-  "author": "",
+  "description": "Resume local agent sessions, ask about passages and PDF figures, review edits, and save linked research notes using your CLI, model API or Ollama.",
+  "author": "Haota-Chou",
   "isDesktopOnly": true
 }

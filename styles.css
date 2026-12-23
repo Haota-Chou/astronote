@@ -4698,3 +4698,397 @@
     background-color: var(--background-secondary, #1f2026);
   }
 }
+
+/* Review, local sessions and research notes use Obsidian's theme and font scale. */
+.mais-root {
+  container-type: inline-size;
+}
+
+.mod-right-split .mais-footer {
+  margin-bottom: var(--status-bar-height, 26px);
+}
+
+@container (max-width: 430px) {
+  .mais-vendor-trigger .mais-trigger-text,
+  .mais-vendor-trigger .mais-chevron,
+  .mais-header-sep {
+    display: none;
+  }
+  .mais-root button.mais-vendor-trigger {
+    padding-inline: 6px;
+    gap: 3px;
+  }
+  .mais-root button.mais-thread-trigger {
+    padding-inline: 4px;
+  }
+  .mais-header-actions {
+    gap: 0;
+  }
+}
+
+@container (max-width: 282px) {
+  .mais-header {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 5px 8px;
+    border-radius: 14px;
+  }
+  .mais-header .mais-header-left {
+    flex-basis: 100%;
+  }
+  .mais-header .mais-header-actions {
+    flex: 1;
+    justify-content: space-between;
+  }
+}
+
+.mais-root .mais-header-actions .is-hidden,
+.mais-box-rect.is-hidden {
+  display: none;
+}
+
+.mais-tool-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.mais-tool-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.mais-msg-actions {
+  flex-wrap: wrap;
+}
+
+.mais-root button:focus-visible,
+.mais-review :is(button, summary, .mais-diff-view):focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+.modal:has(.mais-review) {
+  width: min(680px, 94vw);
+  max-height: 90vh;
+}
+
+.mais-review {
+  min-width: 0;
+  overflow: auto;
+  color: var(--mais-text);
+}
+
+.mais-review :is(.mais-btn, .mais-modal-input) {
+  min-height: 32px;
+  max-width: 100%;
+}
+
+.mais-review .mais-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: normal;
+  height: auto;
+}
+
+.mais-review button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.mais-review button.mais-btn-primary {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: transparent;
+}
+
+.mais-review button.mais-btn-primary:hover {
+  background-color: var(--interactive-accent-hover);
+}
+
+.mais-review .mais-modal-hint,
+.mais-review .mais-modal-path {
+  overflow-wrap: anywhere;
+}
+
+.mais-review-totals {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font: 12px var(--mais-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.mais-review-totals > :is(.mais-diff-add, .mais-diff-del) {
+  border-radius: 4px;
+  padding: 3px 7px;
+  font-weight: 600;
+}
+
+.mais-review-totals > button:first-of-type {
+  margin-left: auto;
+}
+
+.mais-review-totals > button {
+  min-width: 30px;
+  font-size: 16px;
+}
+
+.mais-diff-view, .mais-review textarea.mais-note-draft {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 16px;
+  max-height: min(45vh, 480px);
+  overflow: auto;
+  border: 1px solid var(--mais-glass-border);
+  border-radius: 8px;
+  background: var(--background-primary);
+  color: var(--mais-text);
+  font: 13px/1.65 var(--mais-font-mono);
+  font-variant-numeric: tabular-nums;
+  tab-size: 4;
+}
+
+.mais-diff-line {
+  display: grid;
+  grid-template-columns: 11ch 1.2ch minmax(0, 1fr);
+  gap: 6px;
+  padding: 2px 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.mais-diff-location {
+  text-align: right;
+  word-spacing: 1ch;
+  color: var(--mais-text-muted);
+  user-select: none;
+  font-size: 0.9em;
+}
+
+.mais-diff-add {
+  color: color-mix(in srgb, var(--color-green) 50%, var(--text-normal));
+  background: color-mix(in srgb, var(--color-green) 12%, transparent);
+}
+
+.mais-diff-del {
+  color: color-mix(in srgb, var(--color-red) 52%, var(--text-normal));
+  background: color-mix(in srgb, var(--color-red) 11%, transparent);
+}
+
+.mais-review textarea.mais-note-draft {
+  padding: 12px;
+  min-height: min(34vh, 350px);
+  resize: vertical;
+}
+
+.mais-pick-turns {
+  margin-bottom: 8px;
+}
+
+.mais-turn-list {
+  max-height: 16vh;
+  overflow: auto;
+}
+
+.mais-turn-list label {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 4px 0;
+  cursor: pointer;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.mais-sources {
+  margin-block: 6px;
+}
+
+.mais-sources summary,
+.mais-pick-turns summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--mais-text-muted);
+  padding-block: 4px;
+}
+
+.mais-source-links,
+.mais-library-tools,
+.mais-library-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mais-source-links {
+  flex-wrap: wrap;
+}
+
+.mais-root button.mais-source-link {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  max-width: 100%;
+  color: var(--text-accent);
+  font-size: 12px;
+  background: var(--mais-glass-bg-subtle);
+  border: 1px solid var(--mais-glass-border);
+  border-radius: 6px;
+  padding: 4px 7px;
+  min-height: 26px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mais-root button.mais-image-open {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  cursor: zoom-in;
+  border: 0;
+  background: var(--background-primary);
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.mais-root .mais-image-open img {
+  min-height: 0;
+  object-fit: contain;
+}
+
+.mais-root .mais-region-thumb {
+  width: 185px;
+  height: auto;
+  max-width: 100%;
+}
+
+.mais-root .mais-region-thumb .mais-image-open img {
+  max-height: 112px;
+  height: auto;
+}
+
+.mais-root .mais-region-thumb .mais-image-open span {
+  display: block;
+  padding: 3px 6px;
+  width: 100%;
+  font-size: 11px;
+  color: var(--mais-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mais-image-preview img {
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+}
+
+.mais-image-preview h3 {
+  overflow-wrap: anywhere;
+}
+
+.mais-pdf-marker {
+  position: absolute;
+  pointer-events: none;
+  z-index: 12;
+  outline: 2px solid var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+}
+
+.mais-library-tools {
+  margin-bottom: 12px;
+}
+
+.mais-library-tools .mais-modal-input {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 13px;
+}
+
+.mais-library-tools .mais-btn, .mais-library-row .mais-btn {
+  width: 32px;
+  padding: 0;
+}
+
+.mais-review .mais-btn[aria-pressed="true"] {
+  color: var(--text-accent);
+  background: var(--background-modifier-hover);
+  border-color: var(--interactive-accent);
+}
+
+.mais-review .mais-pin[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.mais-library-list {
+  height: min(48vh, 440px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.mais-library-row {
+  padding: 3px 6px 3px 0;
+  border-bottom: 1px solid var(--mais-glass-border);
+}
+
+.mais-library-group {
+  margin-top: 8px;
+  padding: 6px 8px;
+  color: var(--mais-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  background-color: var(--mais-glass-bg-subtle);
+}
+
+.mais-library-row button.mais-library-open {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+  height: auto;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
+  font-size: 14px;
+  color: var(--mais-text);
+}
+
+.mais-library-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mais-library-meta {
+  font-size: 12px;
+  color: var(--mais-text-muted);
+}
+
+.mais-library-row .mais-library-open:hover,
+.mais-root .mais-source-link:hover {
+  background: var(--mais-glass-hover);
+  color: var(--mais-text);
+}

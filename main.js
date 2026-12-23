@@ -1,5 +1,7 @@
 "use strict";
 
+// Isolate plugin helpers from the host and other plugins.
+(function () {
 const {
   ItemView,
   getLanguage,
@@ -10,7 +12,7 @@ const {
   MarkdownView,
   Modal,
   Notice,
-  Plugin,
+  Plugin: ObsidianPlugin,
   PluginSettingTab,
   Setting,
   normalizePath,
@@ -45,7 +47,7 @@ const TRANSLATIONS = createTranslations();
 function resolveLanguage(preference = "auto") {
   if (Object.hasOwn(UI_LANGUAGES, preference)) return preference;
   const host = (typeof getLanguage === "function" && getLanguage()) ||
-    (typeof document !== "undefined" && document.documentElement?.lang) ||
+    (typeof activeDocument !== "undefined" && activeDocument.documentElement?.lang) ||
     (typeof navigator !== "undefined" && navigator.language) || "en";
   const [base, ...parts] = String(host).trim().toLowerCase().split(/[-_]/);
   if (base === "zh") {
@@ -679,6 +681,7 @@ const PERMISSION_MODES = [
 
 const DEFAULT_SETTINGS = {
   language: "auto",
+  favoriteSessions: [],
   activeVendor: "codex",
   activeWorkspace: "",
   savedWorkspaces: [],
@@ -846,6 +849,10 @@ function mergeSettings(saved) {
   if (!saved || typeof saved !== "object") return base;
   if (Object.hasOwn(UI_LANGUAGES, saved.language)) base.language = saved.language;
   if (typeof saved.activeVendor === "string") base.activeVendor = saved.activeVendor;
+  if (Array.isArray(saved.favoriteSessions)) {
+    base.favoriteSessions = saved.favoriteSessions.filter(item =>
+      item && typeof item.key === "string" && VENDORS.some(v => v.id === item.vendor));
+  }
   if (typeof saved.activeWorkspace === "string") base.activeWorkspace = saved.activeWorkspace;
   if (Array.isArray(saved.savedWorkspaces)) {
     base.savedWorkspaces = saved.savedWorkspaces.filter((x) => typeof x === "string" && x.trim());
@@ -921,25 +928,30 @@ function normalizePathForCompare(p) {
   return stripWindowsExtendedPrefix(p).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 }
 
-function resolvePathInsideRoot(rootDir, rawRelPath) {
+function protectedFolder(name, configDir) {
+  // Also protect the stock config directory when exploring another vault as a folder.
+  return /^(?:\.git|\.obsidian)$/i.test(name) ||
+    Boolean(configDir && String(name).toLowerCase() === configDir.toLowerCase());
+}
+
+function resolvePathInsideRoot(rootDir, rawRelPath, configDir) {
   if (!rootDir || typeof rootDir !== "string") {
     return { ok: false, error: tr("No workspace selected", "工作空间目录未配置") };
   }
   if (!rawRelPath || typeof rawRelPath !== "string") {
     return { ok: false, error: tr("Enter a path", "路径不能为空") };
   }
-  const cleaned = rawRelPath.replace(/\\/g, "/").trim().replace(/^\/+/, "");
+  const cleaned = rawRelPath.replace(/\\/g, "/").trim();
   if (!cleaned) return { ok: false, error: tr("Enter a path", "路径不能为空") };
-  if (/^[a-zA-Z]:/.test(cleaned) || cleaned.startsWith("//")) {
+  if (/[:\0]/.test(cleaned) || cleaned.startsWith("/")) {
     return { ok: false, error: tr("Use a relative path inside the selected workspace", "只允许当前工作空间内的相对路径，禁止绝对路径") };
   }
   const parts = cleaned.split("/").filter(Boolean);
   if (parts.length === 0 || parts.some((p) => p === ".." || p === ".")) {
     return { ok: false, error: tr("Path segments \".\" and \"..\" are not allowed", "禁止使用 .. 或 . 越界路径") };
   }
-  const first = parts[0].toLowerCase();
-  if (first === ".obsidian" || first === ".git") {
-    return { ok: false, error: tr("Direct access to .obsidian or .git is blocked", "禁止直接读写 .obsidian 或 .git 目录") };
+  if (parts.some(name => protectedFolder(name, configDir))) {
+    return { ok: false, error: tr("Access to configuration and Git folders is blocked", "禁止访问配置目录和 Git 目录") };
   }
 
   const rootAbs = path.resolve(rootDir);
@@ -984,7 +996,7 @@ function readCodexConfigDefaults() {
         out.fastMode = out.serviceTier === "fast" || out.serviceTier === "priority";
       }
     }
-  } catch (_) {}
+  } catch (_) { /* Keep the defaults if the CLI config is unavailable. */ }
   return out;
 }
 
@@ -1030,7 +1042,7 @@ function readCodexModelsCatalog() {
           };
         });
       if (mapped.length > 0) return mapped;
-    } catch (_) {}
+    } catch (_) { /* Try the next model catalog. */ }
   }
 
   return FALLBACK_CODEX_MODELS.map((m) => ({
@@ -1767,7 +1779,7 @@ const WORKSPACE_TOOLS_DEF = [
     type: "function",
     function: {
       name: "write_file",
-      get description() { return tr("Create or update a file in this workspace. Writes to .obsidian and .git are blocked.", "在当前工作空间中创建或更新文件（禁止写入 .obsidian 或 .git）"); },
+      get description() { return tr("Create or update a workspace file outside configuration and Git folders.", "在工作空间中创建或更新文件，配置目录和 Git 目录除外。"); },
       parameters: {
         type: "object",
         properties: {
@@ -1859,7 +1871,7 @@ function normalizeQuestionSpec(raw) {
     try {
       const parsedQuestions = JSON.parse(raw.questions);
       if (Array.isArray(parsedQuestions)) items = parsedQuestions;
-    } catch (_) {}
+    } catch (_) { /* Leave the question list empty for validation. */ }
   } else if (Array.isArray(raw.questions)) {
     items = raw.questions;
   } else {
@@ -1927,7 +1939,7 @@ function parseQuestionBlocksFromText(text) {
       const cleanText = raw.replace(m[0], "").trim();
       return { cleanText, questionSpec: parsed };
     }
-  } catch (_) {}
+  } catch (_) { /* Preserve the original message when the block is malformed. */ }
   return { cleanText: raw, questionSpec: null };
 }
 
@@ -2005,9 +2017,9 @@ async function readCodexSessionIndex() {
             updatedAt: obj.updated_at || ""
           });
         }
-      } catch (_) {}
+      } catch (_) { /* Skip incomplete index entries. */ }
     }
-  } catch (_) {}
+  } catch (_) { /* An absent index still permits scanning session files. */ }
   return map;
 }
 
@@ -2371,7 +2383,7 @@ function readAgySessionSnapshot(filePath, maxMessages = 28, codexCatalog = []) {
     if (!line || !line.trim()) continue;
     try {
       events.push(JSON.parse(line));
-    } catch (_) {}
+    } catch (_) { /* Ignore an incomplete log line. */ }
   }
 
   const msgs = [];
@@ -2662,7 +2674,7 @@ function readCodexSessionSnapshot(filePath, maxMessages = CHAT_PAGE_SIZE, codexC
         const argObj = typeof p.arguments === "string" ? JSON.parse(p.arguments) : p.arguments;
         const spec = normalizeQuestionSpec(argObj);
         if (spec) pendingQuestion = spec;
-      } catch (_) {}
+      } catch (_) { /* Ignore an incomplete question payload. */ }
     } else if (obj.type === "event_msg" && p.type === "user_message" && p.message) {
       if (!isSystemInjectedText(p.message)) {
         pushDedup("user", stripCliInjectedFooter(p.message));
@@ -2949,7 +2961,7 @@ function extractLatestCodexTurnQuestion(sessionId) {
     if (!line || !line.trim()) continue;
     try {
       parsedEvents.push(JSON.parse(line));
-    } catch (_) {}
+    } catch (_) { /* Ignore an incomplete log line. */ }
   }
 
   let lastUserIdx = -1;
@@ -2980,7 +2992,7 @@ function extractLatestCodexTurnQuestion(sessionId) {
         const argObj = typeof p.arguments === "string" ? JSON.parse(p.arguments) : p.arguments;
         const spec = normalizeQuestionSpec(argObj);
         if (spec) latestSpec = spec;
-      } catch (_) {}
+      } catch (_) { /* Keep the last complete question. */ }
     } else if (
       obj.type === "event_msg" &&
       p.type === "item_completed" &&
@@ -3006,7 +3018,7 @@ function extractLatestAgyPendingQuestion(sessionId, afterMs = 0) {
     if (!line || !line.trim()) continue;
     try {
       events.push(JSON.parse(line));
-    } catch (_) {}
+    } catch (_) { /* Ignore an incomplete log line. */ }
   }
 
   let lastUserIdx = -1;
@@ -3127,7 +3139,7 @@ async function scanAgySessions(limit = 30) {
           }
         }
         if (title && cwd) break;
-      } catch (_) {}
+      } catch (_) { /* Continue scanning for a title and workspace. */ }
     }
     if (isSubagentTranscript) continue;
     const dateLabel = c.mtimeMs
@@ -3265,7 +3277,7 @@ let logoSvgSeq = 0;
 function createVendorLogoEl(vendorId, size = 15) {
   const ns = "http://www.w3.org/2000/svg";
   const el = (tag, attrs) => {
-    const node = document.createElementNS(ns, tag);
+    const node = activeDocument.createElementNS(ns, tag);
     if (attrs) {
       for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
     }
@@ -3575,22 +3587,22 @@ function attachOrbitEdgeEffect(el, tone = "default", variant = "card", opts = {}
     existing.remove();
   }
 
-  const ring = document.createElement("div");
+  const ring = activeDocument.createElement("div");
   ring.className = "mais-orbit-ring";
   ring.setAttribute("aria-hidden", "true");
   ring.setAttribute("data-variant", variant);
   ring.setAttribute("data-orbit-speed", speedTier);
 
   // GPU-composited border rim + soft aurora via transform rotate (zero gradient repaint per frame)
-  const borderRim = document.createElement("span");
+  const borderRim = activeDocument.createElement("span");
   borderRim.className = "mais-orbit-border";
-  const spinnerRim = document.createElement("span");
+  const spinnerRim = activeDocument.createElement("span");
   spinnerRim.className = "mais-orbit-spinner";
   borderRim.appendChild(spinnerRim);
 
-  const borderGlow = document.createElement("span");
+  const borderGlow = activeDocument.createElement("span");
   borderGlow.className = "mais-orbit-border is-glow";
-  const spinnerGlow = document.createElement("span");
+  const spinnerGlow = activeDocument.createElement("span");
   spinnerGlow.className = "mais-orbit-spinner";
   borderGlow.appendChild(spinnerGlow);
 
@@ -3625,7 +3637,7 @@ function attachOrbitEdgeEffect(el, tone = "default", variant = "card", opts = {}
           { phase: -0.939, size: "2.4px", alpha: "0.74", alt: true }
         ];
   for (const p of particles) {
-    const dot = document.createElement("span");
+    const dot = activeDocument.createElement("span");
     dot.className = `mais-orbit-particle${p.star ? " is-star" : ""}${p.alt ? " is-alt" : ""}`;
     dot.setAttribute("data-phase", String(p.phase));
     dot.style.setProperty("--p-delay", `${(p.phase * orbitSec).toFixed(3)}s`);
@@ -3766,7 +3778,7 @@ function listLocalDrives() {
     const root = `${String.fromCharCode(code)}:\\`;
     try {
       if (fs.existsSync(root)) drives.push(root);
-    } catch (_) {}
+    } catch (_) { /* Skip inaccessible drives. */ }
   }
   return drives.length > 0 ? drives : ["C:\\"];
 }
@@ -3777,7 +3789,7 @@ async function pickFolderViaElectron(defaultPath) {
     try {
       const electron = require("electron");
       dialog = (electron && electron.remote && electron.remote.dialog) || (electron && electron.dialog);
-    } catch (_) {}
+    } catch (_) { /* Try the host dialog bridge below. */ }
     if (!dialog && typeof window !== "undefined" && window.electron && window.electron.remote) {
       dialog = window.electron.remote.dialog;
     }
@@ -3968,7 +3980,7 @@ class WorkspacePickerModal extends Modal {
         this.currentDir = resolved;
         this.renderFolders();
       }
-    } catch (_) {}
+    } catch (_) { /* Keep the current directory if the target disappeared. */ }
   }
 
   renderFolders() {
@@ -4061,7 +4073,7 @@ class TextInputModal extends Modal {
         submit();
       }
     });
-    setTimeout(() => input.focus(), 30);
+    window.setTimeout(() => input.focus(), 30);
   }
 
   onClose() {
@@ -4105,10 +4117,835 @@ function restrictPermission(original, current) {
   return index < 0 ? "chat-only" : PERMISSION_MODES[index].value;
 }
 
+// Review operations are tied to a fixed target and a snapshot, never the active leaf at apply time.
+function astralButton(parent, label, icon, action, cls = "mais-btn", iconOnly = false) {
+  const button = parent.createEl("button", { cls, attr: { type: "button", title: label, "aria-label": label } });
+  if (icon) setIcon(button.createSpan({ cls: "mais-tool-icon" }), icon);
+  if (!iconOnly) button.createSpan({ text: label });
+  button.addEventListener("click", async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    try { await action(button); }
+    catch (error) { new Notice(error.message || String(error)); }
+    finally { button.disabled = false; }
+  });
+  return button;
+}
+
+function changedFileError() {
+  return new Error(tr("The target changed. Review it again.", "目标已更改，请重新预览。"));
+}
+
+// Trim matching ends, then use a bounded LCS. On large rewrites show the entire changed
+// middle as deletions and additions instead of allocating a quadratic matrix.
+function lineChanges(before, after) {
+  const lines = (s) => s === "" ? [] : s.split("\n");
+  const a = lines(before), b = lines(after);
+  let start = 0, endA = a.length, endB = b.length;
+  while (start < endA && start < endB && a[start] === b[start]) start++;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+  const rows = [];
+  let i = start, j = start;
+  const emit = (op) => {
+    const oldLine = op === "+" ? null : ++i;
+    const newLine = op === "-" ? null : ++j;
+    rows.push({ op, oldLine, newLine, text: oldLine === null ? b[j - 1] : a[i - 1] });
+  };
+  for (let k = Math.max(0, start - 3); k < start; k++) {
+    rows.push({ op: " ", oldLine: k + 1, newLine: k + 1, text: a[k] });
+  }
+  const n = endA - start, m = endB - start, stride = m + 1;
+  if (n && m && (n + 1) * stride <= 1000000) {
+    const dp = new Uint32Array((n + 1) * stride);
+    for (let x = n - 1; x >= 0; x--) {
+      for (let y = m - 1; y >= 0; y--) {
+        const pos = x * stride + y;
+        dp[pos] = a[start + x] === b[start + y] ? 1 + dp[pos + stride + 1] : Math.max(dp[pos + 1], dp[pos + stride]);
+      }
+    }
+    while (i < endA && j < endB) {
+      const pos = (i - start) * stride + (j - start);
+      emit(a[i] === b[j] ? " " : dp[pos + stride] >= dp[pos + 1] ? "-" : "+");
+    }
+  }
+  while (i < endA) emit("-");
+  while (j < endB) emit("+");
+  while (i < Math.min(a.length, endA + 3)) emit(" ");
+  return rows;
+}
+
+function mountDiff(container, before, after) {
+  container.empty();
+  const rows = lineChanges(before, after);
+  const bar = container.createDiv({ cls: "mais-review-totals" });
+  const added = rows.filter(r => r.op === "+").length, removed = rows.filter(r => r.op === "-").length;
+  bar.createSpan({ text: "+" + added, cls: "mais-diff-add" });
+  bar.createSpan({ text: "−" + removed, cls: "mais-diff-del" });
+  const viewport = container.createDiv({ cls: "mais-diff-view", attr: { tabindex: "0" } });
+  const pages = Math.max(1, Math.ceil(rows.length / 120));
+  let page = 0, prev, next, status;
+  const draw = () => {
+    viewport.empty();
+    for (const r of rows.slice(page * 120, (page + 1) * 120)) {
+      const row = viewport.createDiv({ cls: "mais-diff-line" + (r.op === "+" ? " mais-diff-add" : r.op === "-" ? " mais-diff-del" : "") });
+      row.createSpan({ cls: "mais-diff-location", text: String(r.oldLine || "·") + " " + String(r.newLine || "·") });
+      row.createSpan({ text: r.op });
+      row.createSpan({ text: r.text.replace(/\r$/, "␍") || "\u00a0" });
+    }
+    viewport.scrollTop = 0;
+    if (status) {
+      status.setText((page + 1) + " / " + pages);
+      prev.disabled = page === 0;
+      next.disabled = page === pages - 1;
+    }
+  };
+  if (pages > 1) {
+    const nav = (delta) => { page = Math.max(0, Math.min(pages - 1, page + delta)); draw(); };
+    prev = bar.createEl("button", { text: "‹", attr: { type: "button", "aria-label": tr("Previous page", "上一页") } });
+    status = bar.createSpan({ attr: { "aria-live": "polite" } });
+    next = bar.createEl("button", { text: "›", attr: { type: "button", "aria-label": tr("Next page", "下一页") } });
+    prev.onclick = () => nav(-1);
+    next.onclick = () => nav(1);
+  }
+  draw();
+}
+
+function rememberEdit(plugin, change) {
+  const edits = plugin.recentEdits || (plugin.recentEdits = []);
+  edits.push(change);
+  while (edits.length > 8 || (edits.length > 1 && edits.reduce((n, e) => n + e.before.length + e.after.length, 0) > 4000000)) edits.shift();
+  plugin.updateUndo?.();
+}
+
+function openMarkdown(app, file) {
+  const matches = (view) => view?.file === file && view?.editor;
+  const active = app.workspace.getActiveViewOfType?.(MarkdownView);
+  if (matches(active)) return active;
+  return app.workspace.getLeavesOfType?.("markdown").map(l => l.view).find(matches) || null;
+}
+
+function editorPlan(editor, mode, insertion) {
+  const before = editor.getValue();
+  const from = editor.posToOffset(editor.getCursor("from"));
+  const to = editor.posToOffset(editor.getCursor("to"));
+  const start = mode === "replace" ? from : to;
+  const text = mode === "after" && from !== to ? "\n\n" + insertion : insertion;
+  return { before, after: before.slice(0, start) + text + before.slice(to), start, end: to, text };
+}
+
+// Use a single editor transaction, keeping the native Undo command intact.
+function applyEditorPlan(editor, plan) {
+  if (editor.getValue() !== plan.before) throw changedFileError();
+  editor.replaceRange(plan.text, editor.offsetToPos(plan.start), editor.offsetToPos(plan.end));
+}
+
+class InsertReviewModal extends Modal {
+  constructor(plugin, view, content) {
+    super(plugin.app);
+    this.plugin = plugin;
+    this.view = view;
+    this.content = content;
+  }
+  onOpen() {
+    const { contentEl: root, view, plugin } = this;
+    const { editor, file } = view;
+    const target = file.path;
+    const keep = editorPlan(editor, "after", this.content);
+    const replace = editorPlan(editor, "replace", this.content);
+    let selected = keep;
+    root.addClass("mais-modal", "mais-review");
+    root.createEl("h3", { text: tr("Review changes", "预览修改") });
+    root.createDiv({ cls: "mais-modal-path", text: target });
+    const diff = root.createDiv();
+    if (keep.start !== replace.start) {
+      const choice = root.createEl("select", { cls: "mais-modal-input", attr: { "aria-label": tr("Insert into note", "插入笔记") } });
+      choice.createEl("option", { text: tr("Keep selection and insert below", "保留选区并在下方插入"), attr: { value: "after" } });
+      choice.createEl("option", { text: tr("Replace selection", "替换选区"), attr: { value: "replace" } });
+      root.insertBefore(choice, diff);
+      choice.onchange = () => {
+        selected = choice.value === "replace" ? replace : keep;
+        mountDiff(diff, selected.before, selected.after);
+      };
+    }
+    mountDiff(diff, keep.before, keep.after);
+    const actions = root.createDiv({ cls: "mais-modal-actions" });
+    const cancel = astralButton(actions, tr("Cancel", "取消"), "", () => this.close());
+    astralButton(actions, tr("Apply changes", "应用修改"), "check", () => {
+      if (view.file !== file || file.path !== target || view.editor !== editor || openMarkdown(this.app, file) !== view) throw changedFileError();
+      applyEditorPlan(editor, selected);
+      rememberEdit(plugin, { file, target, before: selected.before, after: editor.getValue() });
+      this.close();
+      new Notice(tr("Inserted at the cursor", "已插入到当前笔记光标处"));
+    }, "mais-btn mais-btn-primary");
+    cancel.focus();
+  }
+  onClose() { this.contentEl.empty(); }
+}
+
+async function loadWriteTarget(app, context, check) {
+  const requireText = (value) => {
+    if (value.includes("\0") || value.includes("\ufffd")) throw new Error(tr("Only UTF-8 text can be edited.", "仅可编辑 UTF-8 文本。"));
+    return value;
+  };
+  if (context.useObsidianVault) {
+    const file = app.vault.getAbstractFileByPath(check.relPath);
+    if (file?.children) throw changedFileError();
+    const view = file && openMarkdown(app, file);
+    const before = !file ? "" : view ? view.editor.getValue() : await app.vault.read(file);
+    return { file, before: requireText(before), created: !file };
+  }
+  const exists = fs.existsSync(check.absPath);
+  const before = exists ? await fs.promises.readFile(check.absPath, "utf8") : "";
+  return { external: check.absPath, before: requireText(before), created: !exists };
+}
+
+async function replaceReviewedText(app, edit, expected, next, allowed) {
+  const guard = (value) => {
+    if (!allowed() || expected !== value) throw changedFileError();
+    return next;
+  };
+  if (edit.external) {
+    guard(await fs.promises.readFile(edit.external, "utf8"));
+    await fs.promises.writeFile(edit.external, next, "utf8");
+    return;
+  }
+  const file = edit.file;
+  if (!file || file.path !== edit.target || app.vault.getAbstractFileByPath(edit.target) !== file) throw changedFileError();
+  const view = openMarkdown(app, file);
+  if (view) {
+    const editor = view.editor;
+    guard(editor.getValue());
+    editor.replaceRange(next, { line: 0, ch: 0 }, editor.offsetToPos(expected.length));
+  } else {
+    await app.vault.process(file, guard);
+  }
+}
+
+async function undoAstralEdit(plugin) {
+  const edits = plugin.recentEdits;
+  const edit = edits?.at(-1);
+  if (!edit) return new Notice(tr("Nothing to undo", "没有可撤销的修改"));
+  const allowed = () => plugin.recentEdits?.at(-1) === edit;
+  const ok = await new Promise(resolve => new WriteApprovalModal(plugin.app, {
+    workspacePath: edit.root || plugin.app.vault.getName(), relPath: edit.target,
+    before: edit.after, contentPreview: edit.before, undo: true, remove: edit.created, onResolve: resolve
+  }).open());
+  if (!ok) return;
+  const { app } = plugin;
+  if (!allowed()) throw changedFileError();
+  if (edit.external) await verifyDiskTarget(edit.root, { absPath: edit.external });
+  if (!edit.created) {
+    await replaceReviewedText(app, edit, edit.after, edit.before, allowed);
+  } else if (edit.external) {
+    if (await fs.promises.readFile(edit.external, "utf8") !== edit.after || !allowed()) throw changedFileError();
+    const shell = require("electron").shell;
+    if (!shell?.trashItem) throw new Error(tr("Source unavailable", "来源不可用"));
+    await shell.trashItem(edit.external);
+  } else {
+    const file = app.vault.getAbstractFileByPath(edit.target);
+    if (!file || file !== edit.file || file.path !== edit.target) throw changedFileError();
+    const view = openMarkdown(app, file);
+    if ((view && view.editor.getValue() !== edit.after) || await app.vault.read(file) !== edit.after || !allowed()) throw changedFileError();
+    await app.vault.trash(file, false);
+  }
+  if (allowed()) edits.pop();
+  plugin.updateUndo?.();
+  new Notice(tr("Change undone", "已撤销修改"));
+}
+
+// Defend disk operations against linked directories, including Windows junctions.
+async function verifyDiskTarget(root, check) {
+  const physicalRoot = await fs.promises.realpath(root);
+  let target = check.absPath;
+  while (!fs.existsSync(target)) {
+    const parent = path.dirname(target);
+    if (parent === target) throw changedFileError();
+    target = parent;
+  }
+  const real = await fs.promises.realpath(target);
+  const rel = path.relative(physicalRoot, real);
+  if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel) ||
+      path.relative(physicalRoot, real) !== path.relative(path.resolve(root), target)) throw changedFileError();
+}
+
+async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAllowed) {
+  const context = runCtx.context;
+  const { workspacePath: root, useObsidianVault } = context;
+  const { app, plugin } = view;
+  const target = check.relPath;
+  const stopped = () => ({ error: tr("Permissions changed or task stopped. Write canceled.", "权限已更改或任务已停止，已取消写入") });
+  if (!useObsidianVault) await verifyDiskTarget(root, check);
+  const snapshot = await loadWriteTarget(app, context, check);
+  if (!stillAllowed()) return stopped();
+  if (!snapshot.created && content === snapshot.before) return { status: "unchanged", path: target };
+  if (mode === "workspace-ask") {
+    const ok = await view.requestWriteConfirmation(root, target, content, runCtx, false, snapshot.before);
+    if (!ok) return { error: tr("User denied write to {0}", "用户拒绝写入文件：{0}", target) };
+  }
+  if (!stillAllowed()) return stopped();
+  const edit = { ...snapshot, root, target, after: content };
+  if (!useObsidianVault) await verifyDiskTarget(root, check);
+  if (!snapshot.created) {
+    await replaceReviewedText(app, edit, snapshot.before, content, stillAllowed);
+  } else if (useObsidianVault) {
+    const parts = target.split("/").slice(0, -1);
+    let curr = "";
+    for (const part of parts) {
+      curr = curr ? curr + "/" + part : part;
+      if (!app.vault.getAbstractFileByPath(curr)) await app.vault.createFolder(curr);
+      if (!stillAllowed()) return stopped();
+    }
+    if (app.vault.getAbstractFileByPath(target)) throw changedFileError();
+    edit.file = await app.vault.create(target, content);
+  } else {
+    await fs.promises.mkdir(path.dirname(check.absPath), { recursive: true });
+    await verifyDiskTarget(root, check);
+    if (!stillAllowed()) return stopped();
+    await fs.promises.writeFile(check.absPath, content, { flag: "wx", encoding: "utf8" });
+  }
+  rememberEdit(plugin, edit);
+  return { status: snapshot.created ? "created" : "updated", path: target };
+}
+
+// Only attach locations supplied by the editor, PDF viewer or a successful file tool.
+// Model-generated paths are never promoted to source buttons.
+function validSource(source) {
+  const p = source?.path;
+  return typeof p === "string" && !!p && !/^[\\/]|[:\0\r\n]|(?:^|[\\/])(?:\.\.?|\.obsidian|\.git)(?:[\\/]|$)/i.test(p);
+}
+
+function uniqueSources(items) {
+  const seen = new Set();
+  return items.filter(s => {
+    if (!validSource(s)) return false;
+    const key = JSON.stringify([s.external, s.path, s.line, s.ch, s.page, s.box, s.excerpt]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function recordSource(run, source) {
+  if (!validSource(source)) return;
+  const refs = run.sources || (run.sources = []);
+  if (refs.length < 160) refs.push(source);
+}
+
+function attachmentSource(att) {
+  if (att.source && validSource(att.source)) return att.source;
+  if (att.kind === "quote" && /\.md$/i.test(att.sourcePath || "")) {
+    return { path: att.sourcePath, excerpt: String(att.text || "").slice(0, 240) };
+  }
+  return null;
+}
+
+function sourceLabel(s) {
+  const place = s.page ? " · p. " + s.page : s.line ? " · L" + s.line : "";
+  return path.basename(s.path) + place;
+}
+
+function locateExcerpt(text, source) {
+  const excerpt = (source.excerpt || "").trim().replace(/\r\n/g, "\n");
+  const line = Math.max(0, (source.line || 1) - 1);
+  if (!excerpt) return { line, ch: 0, length: 0 };
+  const pos = text.indexOf(excerpt);
+  if (pos < 0) return null;
+  let found = pos;
+  if (text.indexOf(excerpt, pos + 1) >= 0) {
+    const expected = text.split("\n", line + 1);
+    if (!source.line || expected.length <= line) return null;
+    const offset = expected.slice(0, line).reduce((sum, t) => sum + t.length + 1, 0);
+    if (Number.isInteger(source.ch) && source.ch >= 0 && source.ch <= expected[line].length &&
+        text.startsWith(excerpt, offset + source.ch)) {
+      found = offset + source.ch;
+    } else {
+      found = text.indexOf(excerpt, offset);
+      const next = text.indexOf(excerpt, found + 1);
+      const end = offset + expected[line].length;
+      if (found < 0 || found > end || (next >= 0 && next <= end)) return null;
+    }
+  }
+  const preceding = text.slice(0, found);
+  return { line: preceding.split("\n").length - 1, ch: found - preceding.lastIndexOf("\n") - 1, length: excerpt.length };
+}
+
+function sourceFromView(view, text = "") {
+  if (!view?.file) return null;
+  const source = { path: view.file.path };
+  if (text) {
+    source.excerpt = text.trim().slice(0, 240);
+    const selection = view.editor?.getSelection?.();
+    if (selection && selection.trim() === text.trim()) {
+      const from = view.editor.getCursor("from");
+      const prefix = selection.slice(0, selection.length - selection.trimStart().length).split("\n");
+      source.line = from.line + prefix.length;
+      source.ch = (prefix.length === 1 ? from.ch : 0) + prefix.at(-1).length;
+    }
+  }
+  return source;
+}
+
+function viewUnderNode(app, node) {
+  let view;
+  app.workspace.iterateAllLeaves?.(leaf => {
+    if (leaf.view?.file && leaf.view.containerEl?.contains(node)) view = leaf.view;
+  });
+  return view;
+}
+
+function validBox(box) {
+  return Array.isArray(box) && box.length === 4 && box.every(n => Number.isInteger(n) && n >= 0 && n <= 10000) &&
+    box[0] < box[2] && box[1] < box[3];
+}
+
+function regionSource(app, node, rect, text = "") {
+  const view = viewUnderNode(app, node);
+  const page = node?.closest?.(".page[data-page-number]");
+  if (!page) return view?.file?.extension === "pdf" ? null : sourceFromView(view, text);
+  const embed = page.closest(".internal-embed[src]");
+  const embedded = embed && app.metadataCache?.getFirstLinkpathDest(embed.getAttribute("src").split("#")[0], view?.file?.path || "");
+  const file = embed ? embedded : view?.file;
+  const number = Number(page.getAttribute("data-page-number"));
+  if (!/\.pdf$/i.test(file?.path || "") || !Number.isInteger(number) || number < 1) return null;
+  const bounds = page.getBoundingClientRect();
+  const source = { path: file.path, page: number };
+  if (text) source.excerpt = text.trim().slice(0, 240);
+  if (bounds.width && bounds.height) {
+    const x = (v) => Math.round(Math.min(1, Math.max(0, (v - bounds.left) / bounds.width)) * 10000);
+    const y = (v) => Math.round(Math.min(1, Math.max(0, (v - bounds.top) / bounds.height)) * 10000);
+    source.box = [x(rect.left), y(rect.top), x(rect.right), y(rect.bottom)];
+  }
+  return source;
+}
+
+// Crop the PDF's own rendered pixels. The viewer may be scaled or on a HiDPI screen.
+function cropPdfPage(node, rect) {
+  const canvas = node?.closest?.(".page[data-page-number]")?.querySelector("canvas");
+  if (!canvas?.width || !canvas?.height) return "";
+  const b = canvas.getBoundingClientRect();
+  if (!b.width || !b.height || rect.left < b.left || rect.right > b.right || rect.top < b.top || rect.bottom > b.bottom) return "";
+  const sx = canvas.width / b.width, sy = canvas.height / b.height;
+  const w = rect.width * sx, h = rect.height * sy;
+  const scale = Math.min(1, 2400 / Math.max(w, h));
+  const out = canvas.ownerDocument.createElement("canvas");
+  out.width = Math.max(1, Math.round(w * scale));
+  out.height = Math.max(1, Math.round(h * scale));
+  try {
+    out.getContext("2d").drawImage(canvas, (rect.left - b.left) * sx, (rect.top - b.top) * sy, w, h, 0, 0, out.width, out.height);
+    return out.toDataURL("image/png");
+  } catch (_) { return ""; }
+}
+
+async function revealSource(view, s) {
+  if (!validSource(s)) return;
+  const { workspace, vault } = view.app;
+  const missing = tr("Source unavailable", "来源不可用");
+  if (s.external) {
+    const root = view.getActiveWorkspacePath();
+    if (root !== s.external || !["read-only", "workspace-ask", "workspace-write", "full-access"].includes(view.plugin.settings.permissionMode)) throw new Error(missing);
+    const check = resolvePathInsideRoot(root, s.path, vault.configDir);
+    if (!check.ok) throw new Error(missing);
+    await verifyDiskTarget(root, check);
+    const text = await fs.promises.readFile(check.absPath, "utf8");
+    const pos = locateExcerpt(text, s);
+    const modal = new Modal(view.app);
+    modal.contentEl.createEl("h3", { text: sourceLabel(s) });
+    const block = modal.contentEl.createEl("pre", { cls: "mais-modal-preview", attr: { tabindex: "0" } });
+    const offset = pos ? text.split("\n", pos.line).reduce((sum, t) => sum + t.length + 1, 0) + pos.ch : 0;
+    block.append(text.slice(Math.max(0, offset - 400), offset));
+    block.createEl("mark", { text: text.slice(offset, offset + (pos?.length || 0)) });
+    block.append(text.slice(offset + (pos?.length || 0), offset + 12000));
+    modal.open();
+    return;
+  }
+  if (s.path.split(/[\\/]/).some(part => protectedFolder(part, vault.configDir))) throw new Error(missing);
+  const file = vault.getAbstractFileByPath(s.path);
+  if (!file || file.children) throw new Error(missing);
+  const pdfPage = /\.pdf$/i.test(s.path) && Number.isSafeInteger(s.page) && s.page > 0 ? s.page : 0;
+  if (pdfPage) {
+    await workspace.openLinkText(file.path + "#page=" + pdfPage, "", "tab");
+    if (!validBox(s.box)) return;
+    const recent = workspace.getMostRecentLeaf?.(workspace.rootSplit);
+    const pdf = recent?.view?.file === file ? recent : workspace.getLeavesOfType("pdf").filter(l => l.view.file === file).at(-1);
+    for (let attempt = 0; attempt < 30 && pdf?.view?.file === file; attempt++) {
+      const el = pdf.view.containerEl.querySelector('.page[data-page-number="' + pdfPage + '"]');
+      if (el && el.clientHeight && el.querySelector("canvas")) {
+        const [x, y, x2, y2] = s.box;
+        const marker = el.createDiv({ cls: "mais-pdf-marker" });
+        marker.setCssProps({ left: x / 100 + "%", top: y / 100 + "%", width: (x2 - x) / 100 + "%", height: (y2 - y) / 100 + "%" });
+        marker.scrollIntoView({ block: "center", inline: "nearest" });
+        window.setTimeout(() => marker.remove(), 4200);
+        return;
+      }
+      await new Promise(resolve => window.setTimeout(resolve, 100));
+    }
+    return;
+  }
+  const needsSelection = Boolean(s.excerpt || s.line);
+  const leaf = workspace.getLeavesOfType("markdown").find(l => l.view.file === file &&
+    (!needsSelection || l.view.getMode?.() !== "preview")) || workspace.getLeaf("tab");
+  if (leaf.view.file !== file) await leaf.openFile(file, needsSelection ? { state: { mode: "source" } } : {});
+  await workspace.revealLeaf(leaf);
+  const editor = leaf.view.editor;
+  if (!needsSelection || !editor || leaf.view.file !== file) return;
+  const pos = locateExcerpt(editor.getValue(), s);
+  if (!pos) return new Notice(tr("Source text changed or is ambiguous. Opened the file.", "原文已变化或存在多处匹配，已打开文件。"));
+  const from = { line: pos.line, ch: pos.ch };
+  const to = editor.offsetToPos(editor.posToOffset(from) + pos.length);
+  editor.setSelection(from, to);
+  editor.scrollIntoView({ from, to }, true);
+}
+
+function renderAttachmentImage(app, parent, att) {
+  const label = att.source?.page ? sourceLabel(att.source) : att.name || tr("Image", "图片");
+  if (!/^data:image\/[\w+.-]+;base64,/i.test(att.dataUrl)) {
+    parent.createSpan({ text: label });
+    return;
+  }
+  if (att.source?.page) parent.addClass("mais-region-thumb");
+  const button = parent.createEl("button", { cls: "mais-image-open", attr: {
+    type: "button", title: label, "aria-label": label
+  } });
+  const attr = { src: att.dataUrl, alt: label };
+  button.createEl("img", { attr });
+  if (att.source?.page) button.createSpan({ text: label });
+  button.addEventListener("click", () => {
+    const modal = new Modal(app);
+    modal.contentEl.addClass("mais-modal", "mais-review", "mais-image-preview");
+    modal.contentEl.createEl("h3", { text: label });
+    modal.contentEl.createEl("img", { attr });
+    modal.open();
+  });
+}
+
+function renderSources(view, parent, sources) {
+  const unique = uniqueSources(sources || []);
+  if (!unique.length) return;
+  const area = parent.createEl("details", { cls: "mais-sources" });
+  area.open = unique.length <= 3;
+  area.createEl("summary", { text: tr("Sources for this turn · {0}", "本轮材料 · {0}", unique.length) });
+  const links = area.createDiv({ cls: "mais-source-links" });
+  for (const s of unique) {
+    const button = astralButton(links, sourceLabel(s), s.page ? "book-open" : s.search ? "search" : "file-text",
+      () => revealSource(view, s), "mais-source-link");
+    button.title = [s.path, s.excerpt || ""].filter(Boolean).join("\n");
+  }
+}
+
+function markdownSource(s) {
+  const loc = s.page ? "#page=" + s.page : "";
+  const label = sourceLabel(s).replace(/[[\]|]/g, " ");
+  const link = s.external || /[#|[\]^]/.test(s.path)
+    ? label : "[[" + s.path + loc + "|" + label + "]]";
+  const excerpt = (s.excerpt || "").replace(/\s+/g, " ").slice(0, 240);
+  const region = s.page && validBox(s.box)
+    ? " · (" + s.box.slice(0, 2).map(n => n / 100 + "%").join(", ") + ")–(" + s.box.slice(2).map(n => n / 100 + "%").join(", ") + ")" : "";
+  return "- " + link + region + (excerpt ? " — " + excerpt.replace(/([\\*_[\]<>!])/g, "\\$1") : "");
+}
+
+function researchTurns(conv) {
+  const turns = [];
+  let turn;
+  for (const msg of conv.messages || []) {
+    if (!msg || !["user", "assistant"].includes(msg.role)) continue;
+    if (msg.role === "user" || !turn) {
+      turn = { question: "", answers: [], sources: [] };
+      turns.push(turn);
+    }
+    const text = String(msg.content || "").trim();
+    if (msg.role === "user") {
+      turn.question = text;
+      turn.sources.push(...(msg.attachments || []).map(attachmentSource));
+    } else if (!RUN_FAILED.test(text)) {
+      const clean = parseQuestionBlocksFromText(text).cleanText.trim();
+      if (clean) turn.answers.push(clean);
+      turn.sources.push(...(msg.sources || []));
+    }
+  }
+  return turns.filter(t => t.answers.length > 0).map(t => ({ ...t, sources: uniqueSources(t.sources) }));
+}
+
+function turnSummary(t, index) {
+  const label = (t.question || t.answers[0]).replace(/\s+/g, " ").replace(/[#[\]|<>*^~]/g, "").trim().slice(0, 62);
+  return String(index + 1) + ". " + label;
+}
+
+// Local conversion only. Never serialize API keys, CLI paths, traces, hidden reasoning or image bytes.
+function researchMarkdown(title, turns) {
+  const lines = ["# " + title, ""];
+  const links = uniqueSources(turns.flatMap(t => t.sources));
+  if (links.length) lines.push("## " + tr("Related sources", "相关来源"), "", ...links.map(markdownSource), "");
+  if (turns.length > 1) {
+    lines.push("## " + tr("Questions", "问题索引"), "");
+    turns.forEach((t, i) => lines.push("- [[#" + turnSummary(t, i) + "]]"));
+    lines.push("");
+  }
+  turns.forEach((t, i) => {
+    lines.push("## " + turnSummary(t, i), "");
+    if (t.question) lines.push(...t.question.split(/\r?\n/).map(s => "> " + s), "");
+    lines.push(...t.answers, "");
+    if (t.sources.length && turns.length > 1) lines.push(...t.sources.map(markdownSource), "");
+  });
+  return lines.join("\n");
+}
+
+function safeNoteTitle(value) {
+  const title = String(value || "").replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, " ").replace(/\s+/g, " ")
+    .trim().slice(0, 88).replace(/\.md$/i, "").replace(/^\.+|[. ]+$/g, "").trim();
+  return title && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(title) ? title : "Astral";
+}
+
+class ResearchNoteModal extends Modal {
+  constructor(plugin, conv, index) {
+    super(plugin.app);
+    this.plugin = plugin;
+    this.title = safeNoteTitle(conversationTitle(conv));
+    this.turns = researchTurns(index === undefined ? conv : { messages: conv.messages.slice(
+      conv.messages[index - 1]?.role === "user" ? index - 1 : index, index + 1) });
+  }
+  onOpen() {
+    const root = this.contentEl;
+    root.addClass("mais-modal", "mais-review");
+    root.createEl("h3", { text: tr("Save research note", "整理为研究笔记") });
+    if (!this.turns.length) {
+      root.createDiv({ text: tr("No replies to save", "暂无可保存的回复") });
+      return;
+    }
+    const name = root.createEl("input", { cls: "mais-modal-input", attr: { "aria-label": tr("Note title", "笔记标题"), maxlength: "88" } });
+    name.value = this.title;
+    const choices = root.createEl("details", { cls: "mais-pick-turns" });
+    const summary = choices.createEl("summary");
+    const items = choices.createDiv({ cls: "mais-turn-list" });
+    const checks = this.turns.map((turn, i) => {
+      const label = items.createEl("label");
+      const check = label.createEl("input", { attr: { type: "checkbox" } });
+      check.checked = true;
+      label.createSpan({ text: turnSummary(turn, i) });
+      return check;
+    });
+    const body = root.createEl("textarea", { cls: "mais-note-draft", attr: { "aria-label": tr("Markdown preview", "Markdown 预览") } });
+    const actions = root.createDiv({ cls: "mais-modal-actions" });
+    astralButton(actions, tr("Cancel", "取消"), "", () => this.close());
+    const save = astralButton(actions, tr("Create note", "创建笔记"), "file-plus", async () => {
+      const { vault, workspace } = this.app;
+      const content = body.value;
+      if (!content.trim()) return;
+      const prefix = safeNoteTitle(name.value);
+      const folder = this.app.fileManager.getNewFileParent("").path.replace(/^\/$|\/$/g, "");
+      let filePath, suffix = 0;
+      do {
+        filePath = (folder ? folder + "/" : "") + prefix + (suffix ? " " + suffix : "") + ".md";
+        suffix++;
+      } while (vault.getAbstractFileByPath(filePath));
+      const file = await vault.create(filePath, content);
+      rememberEdit(this.plugin, { file, target: file.path, created: true, before: "", after: content });
+      this.close();
+      await workspace.getLeaf("tab").openFile(file);
+    }, "mais-btn mais-btn-primary");
+    const render = () => {
+      const selected = this.turns.filter((_, i) => checks[i].checked);
+      summary.setText(tr("Include replies · {0}/{1}", "选入笔记 · {0}/{1}", selected.length, checks.length));
+      body.value = selected.length ? researchMarkdown(safeNoteTitle(name.value), selected) : "";
+      save.disabled = !selected.length;
+    };
+    name.oninput = () => {
+      if (body.dataset.edited) {
+        body.value = body.value.replace(/^# [^\n]*/, () => "# " + safeNoteTitle(name.value));
+      } else render();
+    };
+    choices.onchange = render;
+    body.oninput = () => {
+      body.dataset.edited = "1";
+      save.disabled = !body.value.trim();
+      // Keep hand edits intact when the user changes the file name.
+      for (const c of checks) c.disabled = true;
+      choices.open = false;
+      summary.setText(tr("Edited draft · selection locked", "草稿已编辑，选入范围已锁定"));
+    };
+    render();
+    name.focus();
+    name.select();
+  }
+  onClose() { this.contentEl.empty(); }
+}
+
+const NATIVE_HISTORY = { codex: "codexSessions", antigravity: "agySessions", kimi: "kimiSessions" };
+
+function sessionLibrary(view) {
+  const { settings } = view.plugin;
+  const records = new Map();
+  for (const { id: vendor } of VENDORS) {
+    const field = NATIVE_HISTORY[vendor];
+    for (const entry of (field && view[field]) || []) {
+      const key = vendor + ":sid:" + entry.id;
+      records.set(key, { key, vendor, sid: entry.id, title: entry.title, cwd: entry.cwd || "",
+        mtimeMs: entry.mtimeMs || 0, date: entry.dateLabel, meta: entry });
+    }
+    for (const c of settings.conversationsByVendor[vendor] || []) {
+      const sid = c.sessionId;
+      const key = vendor + (sid ? ":sid:" + sid : ":local:" + c.id);
+      const previous = records.get(key);
+      records.set(key, { key, vendor, sid, local: c, title: conversationTitle(c),
+        cwd: c.sourceCwd || previous?.cwd || "", mtimeMs: Math.max(c.updatedAt || 0, previous?.mtimeMs || 0),
+        date: previous?.date || "", meta: previous?.meta });
+    }
+  }
+  for (const favorite of settings.favoriteSessions) {
+    if (!records.has(favorite.key) && favorite.meta && NATIVE_HISTORY[favorite.vendor]) {
+      records.set(favorite.key, { ...favorite, missing: true });
+    }
+    const item = records.get(favorite.key) || [...records.values()].find(r => r.vendor === favorite.vendor && r.local && r.local.id === favorite.localId);
+    if (item) item.favoriteKey = favorite.key;
+  }
+  return [...records.values()].sort((a, b) => Number(!!b.favoriteKey) - Number(!!a.favoriteKey) || b.mtimeMs - a.mtimeMs);
+}
+
+function searchSessions(records, query, favorites) {
+  const words = String(query).toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return records.filter(item => {
+    if (favorites && !item.favoriteKey) return false;
+    const fields = [getVendorMeta(item.vendor).label, item.vendor, item.title, item.cwd, item.date].join(" ").toLowerCase();
+    return words.every(q => fields.includes(q) || item.local?.messages?.some(m => String(m.content || "").toLowerCase().includes(q)));
+  });
+}
+
+async function toggleFavorite(plugin, item) {
+  const list = plugin.settings.favoriteSessions;
+  const index = list.findIndex(f => f.key === (item.favoriteKey || item.key));
+  if (index !== -1) list.splice(index, 1);
+  else {
+    const { key, vendor, sid, title, cwd, mtimeMs, date } = item;
+    list.push({ key, vendor, sid, title, cwd, mtimeMs, date, localId: item.local?.id,
+      meta: item.meta ? { id: sid, filePath: item.meta.filePath, cwd, title, mtimeMs, dateLabel: date } : null });
+  }
+  await plugin.saveSettings();
+}
+
+class SessionLibraryModal extends Modal {
+  constructor(view) {
+    super(view.app);
+    this.view = view;
+  }
+  onOpen() {
+    const root = this.contentEl, view = this.view;
+    root.addClass("mais-modal", "mais-review");
+    root.createEl("h3", { text: tr("Session library", "会话库") });
+    const tools = root.createDiv({ cls: "mais-library-tools" });
+    const label = tr("Search projects, titles and saved messages", "搜索项目、标题和已保存的消息");
+    const input = tools.createEl("input", { cls: "mais-modal-input", attr: { type: "search", placeholder: label, "aria-label": label } });
+    let favorites = false, grouped = false;
+    const star = astralButton(tools, tr("Favorites", "收藏"), "star", () => {
+      favorites = !favorites;
+      star.setAttribute("aria-pressed", String(favorites));
+      draw();
+    }, "mais-btn", true);
+    const group = astralButton(tools, tr("Project", "项目"), "folder", () => {
+      grouped = !grouped;
+      group.setAttribute("aria-pressed", String(grouped));
+      draw();
+    }, "mais-btn", true);
+    star.setAttribute("aria-pressed", "false");
+    group.setAttribute("aria-pressed", "false");
+    const refresh = astralButton(tools, tr("Refresh local history", "刷新本机历史"), "refresh-cw", () => load(true), "mais-btn", true);
+    const status = root.createDiv({ cls: "mais-modal-hint", attr: { "aria-live": "polite" } });
+    const list = root.createDiv({ cls: "mais-library-list" });
+    let records = sessionLibrary(view);
+    const row = (entry) => {
+      const wrap = list.createDiv({ cls: "mais-library-row" });
+      const caption = [getVendorMeta(entry.vendor).shortLabel || entry.vendor,
+        entry.cwd ? path.basename(entry.cwd) || entry.cwd : "", entry.mtimeMs ? new Date(entry.mtimeMs).toLocaleDateString() : ""].filter(Boolean).join(" · ");
+      const open = astralButton(wrap, entry.title, "", () => this.resume(entry), "mais-library-open");
+      open.title = [entry.title, entry.cwd, caption].join("\n");
+      open.createSpan({ text: caption, cls: "mais-library-meta" });
+      const pin = astralButton(wrap, entry.favoriteKey ? tr("Remove favorite", "取消收藏") : tr("Add favorite", "收藏会话"),
+        "star", async () => {
+          const top = list.scrollTop;
+          await toggleFavorite(view.plugin, entry);
+          records = sessionLibrary(view);
+          draw();
+          list.scrollTop = top;
+          const index = records.findIndex(r => r.key === entry.key);
+          (list.querySelector('[data-index="' + index + '"]') || input).focus();
+        }, "mais-btn mais-pin", true);
+      pin.dataset.index = String(records.indexOf(entry));
+      pin.setAttribute("aria-pressed", String(!!entry.favoriteKey));
+    };
+    const draw = () => {
+      list.empty();
+      const matches = searchSessions(records, input.value, favorites);
+      status.setText(tr("Chats · {0}", "会话 · {0}", matches.length));
+      if (!matches.length) list.createDiv({ cls: "mais-modal-hint", text: tr("No matching chats", "没有匹配的对话") });
+      if (grouped) {
+        for (const g of groupSessionsByProject(matches, view.getActiveWorkspacePath())) {
+          list.createDiv({ cls: "mais-library-group", text: g.label, attr: { title: g.cwd } });
+          g.items.forEach(row);
+        }
+      } else matches.forEach(row);
+    };
+    const load = async (force) => {
+      refresh.disabled = true;
+      const results = await Promise.allSettled(Object.keys(NATIVE_HISTORY).map(k => view.loadSessionList(k, force)));
+      if (this.closed || view._closed) return;
+      refresh.disabled = false;
+      records = sessionLibrary(view);
+      draw();
+      if (results.some(r => r.status === "rejected")) new Notice(tr("Could not refresh local sessions. The previous list is still available.", "本地会话刷新失败，已保留原有列表。"));
+    };
+    input.oninput = () => {
+      window.clearTimeout(this.timer);
+      this.timer = window.setTimeout(draw, 100);
+    };
+    input.onkeydown = ev => {
+      if (ev.key === "Enter" && !ev.isComposing) {
+        window.clearTimeout(this.timer);
+        draw();
+        list.querySelector("button.mais-library-open")?.click();
+      }
+    };
+    draw();
+    void load(false);
+    input.focus();
+  }
+  async resume(item) {
+    const { view } = this, { plugin } = view;
+    const settings = plugin.settings;
+    const field = NATIVE_HISTORY[item.vendor];
+    if (!item.local && (!item.meta?.filePath || !fs.existsSync(item.meta.filePath))) throw new Error(tr("Source unavailable", "来源不可用"));
+    const useCli = !!(item.sid && field && !usesCli(item.vendor, settings.vendors[item.vendor]));
+    const changeFolder = !!(item.cwd && normalizePathForCompare(item.cwd) !== normalizePathForCompare(view.getActiveWorkspacePath()));
+    if (changeFolder || useCli) {
+      const ok = await new Promise(resolve => {
+        const prompt = new Modal(this.app);
+        prompt.contentEl.addClass("mais-modal");
+        prompt.contentEl.createEl("h3", { text: tr("Resume session", "继续会话") });
+        prompt.contentEl.createDiv({ cls: "mais-modal-path", text: item.title });
+        if (changeFolder) prompt.contentEl.createDiv({ cls: "mais-modal-path", text: tr("Workspace: {0}", "工作空间：{0}", item.cwd) });
+        if (useCli) prompt.contentEl.createDiv({ cls: "mais-modal-hint", text: tr("Switch {0} to CLI mode", "将 {0} 切换为 CLI 模式", getVendorMeta(item.vendor).label) });
+        const actions = prompt.contentEl.createDiv({ cls: "mais-modal-actions" });
+        astralButton(actions, tr("Cancel", "取消"), "", () => prompt.close());
+        astralButton(actions, tr("Resume session", "继续会话"), "", () => { resolve(true); prompt.close(); }, "mais-btn mais-btn-primary");
+        prompt.onClose = () => resolve(false);
+        prompt.open();
+      });
+      if (!ok || this.closed || view._closed) return;
+      if (changeFolder && (!fs.existsSync(item.cwd) || !fs.statSync(item.cwd).isDirectory())) throw new Error(tr("Source unavailable", "来源不可用"));
+    }
+    if (this.closed || view._closed) return;
+    if (!item.local && !view[field].some(m => m.id === item.sid)) view[field].push(item.meta);
+    if (useCli) settings.vendors[item.vendor].mode = "cli";
+    if (changeFolder) settings.activeWorkspace = item.cwd;
+    settings.activeVendor = item.vendor;
+    this.close();
+    const prefix = item.vendor === "antigravity" ? "agy" : item.vendor;
+    await view.selectConversation(item.local ? "local:" + item.local.id : prefix + "_hist:" + item.sid);
+  }
+  onClose() { this.closed = true; window.clearTimeout(this.timer); this.contentEl.empty(); }
+}
+
 class WriteApprovalModal extends Modal {
-  constructor(app, { workspacePath, relPath, contentPreview, onResolve, cli = false }) {
+  constructor(app, opts) {
     super(app);
-    this.opts = { workspacePath, relPath, contentPreview, onResolve, cli };
+    this.opts = opts;
     this.resolved = false;
   }
 
@@ -4116,7 +4953,11 @@ class WriteApprovalModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("mais-modal");
-    contentEl.createEl("h3", { text: this.opts.cli ? tr("Allow this CLI turn?", "允许本轮 CLI 运行？") : tr("Confirm file write", "确认写入文件") });
+    contentEl.addClass("mais-review");
+    const title = this.opts.undo
+      ? this.opts.remove ? tr("Undo file creation?", "撤销新建文件？") : tr("Undo last Astral change", "撤销上次 Astral 修改")
+      : this.opts.cli ? tr("Allow this CLI turn?", "允许本轮 CLI 运行？") : tr("Confirm file write", "确认写入文件");
+    contentEl.createEl("h3", { text: title });
     contentEl.createDiv({
       cls: "mais-modal-hint",
       text: tr("Workspace: {0}", "工作空间：{0}", this.opts.workspacePath)
@@ -4125,8 +4966,12 @@ class WriteApprovalModal extends Modal {
       cls: "mais-modal-path",
       text: this.opts.cli ? tr("Local CLI: {0}", "本机 CLI：{0}", this.opts.relPath) : tr("Target file: {0}", "目标文件：{0}", this.opts.relPath)
     });
-    const pre = contentEl.createEl("pre", { cls: "mais-modal-preview" });
-    pre.setText(this.opts.contentPreview);
+    if (this.opts.cli) {
+      contentEl.createEl("pre", { cls: "mais-modal-preview" }).setText(this.opts.contentPreview);
+    } else {
+      if (this.opts.remove) contentEl.createDiv({ cls: "mais-modal-hint", text: tr("Move the unchanged file to trash.", "将未改变的文件移入回收站。") });
+      mountDiff(contentEl.createDiv(), this.opts.before || "", this.opts.contentPreview);
+    }
 
     const actions = contentEl.createDiv({ cls: "mais-modal-actions" });
     const denyBtn = actions.createEl("button", { cls: "mais-btn", text: this.opts.cli ? tr("Cancel run", "取消运行") : tr("Deny write", "拒绝写入") });
@@ -4139,6 +4984,11 @@ class WriteApprovalModal extends Modal {
       cls: "mais-btn mais-btn-primary",
       text: this.opts.cli ? tr("Allow this turn", "仅允许本轮") : tr("Allow write", "允许写入")
     });
+    if (this.opts.undo) {
+      denyBtn.setText(tr("Cancel", "取消"));
+      allowBtn.setText(tr("Undo", "撤销"));
+    }
+    denyBtn.focus();
     allowBtn.addEventListener("click", () => {
       this.resolved = true;
       this.close();
@@ -4292,7 +5142,7 @@ class MultiAISidebarView extends ItemView {
   }
 
   syncAnimationPauseState() {
-    const hidden = typeof document !== "undefined" && Boolean(document.hidden);
+    const hidden = typeof activeDocument !== "undefined" && Boolean(activeDocument.hidden);
     const paused = hidden || !this._isViewVisible;
     if (this.rootEl) {
       this.rootEl.classList.toggle("mais-anim-paused", paused);
@@ -4309,17 +5159,18 @@ class MultiAISidebarView extends ItemView {
     if (this._animLifecycleCleanup) {
       try {
         this._animLifecycleCleanup();
-      } catch (_) {}
+      } catch (_) { /* The view may have been disposed during cleanup. */ }
       this._animLifecycleCleanup = null;
     }
+    const hostDoc = this.rootEl?.ownerDocument || activeDocument;
     const onStateChange = () => this.syncAnimationPauseState();
     const onFocusRefresh = () => {
-      const hidden = typeof document !== "undefined" && Boolean(document.hidden);
+      const hidden = typeof hostDoc !== "undefined" && Boolean(hostDoc.hidden);
       if (!hidden && this._isViewVisible && !this.isConvBusy(this.getCurrentConversation().id)) {
         this.syncActiveConversationFromDisk({ force: false });
       }
     };
-    document.addEventListener("visibilitychange", onStateChange);
+    hostDoc.addEventListener("visibilitychange", onStateChange);
     window.addEventListener("focus", onFocusRefresh);
 
     let observer = null;
@@ -4336,12 +5187,12 @@ class MultiAISidebarView extends ItemView {
     }
 
     this._animLifecycleCleanup = () => {
-      document.removeEventListener("visibilitychange", onStateChange);
+      hostDoc.removeEventListener("visibilitychange", onStateChange);
       window.removeEventListener("focus", onFocusRefresh);
       if (observer) {
         try {
           observer.disconnect();
-        } catch (_) {}
+        } catch (_) { /* The observed view may already be detached. */ }
       }
     };
     this.syncAnimationPauseState();
@@ -4363,7 +5214,7 @@ class MultiAISidebarView extends ItemView {
     if (this._revealCleanup) {
       try {
         this._revealCleanup();
-      } catch (_) {}
+      } catch (_) { /* The view may have been disposed during cleanup. */ }
       this._revealCleanup = null;
     }
   }
@@ -4399,7 +5250,7 @@ class MultiAISidebarView extends ItemView {
       const finish = () => {
         if (finished) return;
         finished = true;
-        if (timer) clearTimeout(timer);
+        if (timer) window.clearTimeout(timer);
         timer = null;
         if (cursorEl && cursorEl.isConnected) cursorEl.remove();
         for (const u of units) u.classList.remove("mais-reveal-hidden");
@@ -4439,20 +5290,20 @@ class MultiAISidebarView extends ItemView {
         if (idx >= units.length) {
           finish();
         } else {
-          timer = setTimeout(step, stepMs);
+          timer = window.setTimeout(step, stepMs);
         }
       };
 
-      timer = setTimeout(step, 16);
+      timer = window.setTimeout(step, 16);
       return;
     }
 
     bodyEl.classList.add("mais-reveal-hidden");
     for (const d of deferredEls) d.classList.add("mais-reveal-hidden");
-    const box = document.createElement("div");
+    const box = activeDocument.createElement("div");
     box.className = "mais-typewriter-box";
     wrap.insertBefore(box, bodyEl);
-    const cursorEl = document.createElement("span");
+    const cursorEl = activeDocument.createElement("span");
     cursorEl.className = "mais-reveal-cursor";
     cursorEl.setAttribute("aria-hidden", "true");
     box.appendChild(cursorEl);
@@ -4463,7 +5314,7 @@ class MultiAISidebarView extends ItemView {
     const finish = () => {
       if (finished) return;
       finished = true;
-      if (timer) clearTimeout(timer);
+      if (timer) window.clearTimeout(timer);
       timer = null;
       if (box && box.isConnected) box.remove();
       bodyEl.classList.remove("mais-reveal-hidden");
@@ -4490,7 +5341,7 @@ class MultiAISidebarView extends ItemView {
           ? container.scrollHeight - container.scrollTop - container.clientHeight < 120
           : false;
 
-      const lineEl = document.createElement("div");
+      const lineEl = activeDocument.createElement("div");
       lineEl.className = "mais-typewriter-line mais-line-enter";
       lineEl.textContent = lines[lineIdx++];
       box.insertBefore(lineEl, cursorEl);
@@ -4499,13 +5350,13 @@ class MultiAISidebarView extends ItemView {
         container.scrollTop = container.scrollHeight;
       }
       if (lineIdx >= lines.length) {
-        timer = setTimeout(finish, 90);
+        timer = window.setTimeout(finish, 90);
       } else {
-        timer = setTimeout(step, stepMs);
+        timer = window.setTimeout(step, stepMs);
       }
     };
 
-    timer = setTimeout(step, 16);
+    timer = window.setTimeout(step, 16);
   }
 
   async onClose() {
@@ -4515,7 +5366,7 @@ class MultiAISidebarView extends ItemView {
     this.closePopover({ immediate: true });
     if (this._closingPopovers && this._closingPopovers.size > 0) {
       for (const item of Array.from(this._closingPopovers)) {
-        clearTimeout(item.timer);
+        window.clearTimeout(item.timer);
         if (item.el && item.el.isConnected) item.el.remove();
       }
       this._closingPopovers.clear();
@@ -4523,12 +5374,12 @@ class MultiAISidebarView extends ItemView {
     if (this._animLifecycleCleanup) {
       try {
         this._animLifecycleCleanup();
-      } catch (_) {}
+      } catch (_) { /* The view may have been disposed during cleanup. */ }
       this._animLifecycleCleanup = null;
     }
     if (this.queueDrainTimersByConv) {
       for (const timer of Array.from(this.queueDrainTimersByConv.values())) {
-        clearTimeout(timer);
+        window.clearTimeout(timer);
       }
       this.queueDrainTimersByConv.clear();
     }
@@ -4538,20 +5389,20 @@ class MultiAISidebarView extends ItemView {
 
   createTelemetryRingSvg() {
     const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
+    const svg = activeDocument.createElementNS(ns, "svg");
     svg.setAttribute("viewBox", "0 0 16 16");
     svg.setAttribute("width", "14");
     svg.setAttribute("height", "14");
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("class", "mais-ctx-ring-svg");
 
-    const bg = document.createElementNS(ns, "circle");
+    const bg = activeDocument.createElementNS(ns, "circle");
     bg.setAttribute("class", "mais-ctx-ring-bg");
     bg.setAttribute("cx", "8");
     bg.setAttribute("cy", "8");
     bg.setAttribute("r", "5.8");
 
-    const arc = document.createElementNS(ns, "circle");
+    const arc = activeDocument.createElementNS(ns, "circle");
     arc.setAttribute("class", "mais-ctx-ring-arc");
     arc.setAttribute("cx", "8");
     arc.setAttribute("cy", "8");
@@ -4618,6 +5469,17 @@ class MultiAISidebarView extends ItemView {
     });
 
     const headerActions = header.createDiv({ cls: "mais-header-actions" });
+    astralButton(headerActions, tr("Session library", "会话库"), "library", () => {
+      this.closePopover();
+      new SessionLibraryModal(this).open();
+    }, "mais-icon-btn", true);
+    astralButton(headerActions, tr("Save research note", "整理为研究笔记"), "notebook-pen", () => {
+      this.closePopover();
+      new ResearchNoteModal(this.plugin, this.getCurrentConversation()).open();
+    }, "mais-icon-btn", true);
+    this.undoBtnEl = astralButton(headerActions, tr("Undo last Astral change", "撤销上次 Astral 修改"), "undo-2",
+      () => undoAstralEdit(this.plugin), "mais-icon-btn", true);
+    this.undoBtnEl.classList.toggle("is-hidden", !this.plugin.recentEdits?.length);
 
     const newBtn = headerActions.createEl("button", {
       cls: "mais-icon-btn",
@@ -4878,7 +5740,7 @@ class MultiAISidebarView extends ItemView {
   autoResizeTextarea() {
     const el = this.inputEl;
     if (!el) return;
-    el.style.height = "auto";
+    el.style.removeProperty("height");
     const nextH = Math.max(44, Math.min(el.scrollHeight, 160));
     el.style.height = `${nextH}px`;
     const hasContent = Boolean((el.value || "").trim()) || this.pendingAttachments.length > 0;
@@ -5053,17 +5915,22 @@ class MultiAISidebarView extends ItemView {
     }
   }
 
-  addImageDataUrlAttachment(dataUrl, name = tr("Screenshot.png", "截图.png"), shouldFocus = true) {
+  addImageDataUrlAttachment(dataUrl, name = tr("Screenshot.png", "截图.png"), shouldFocus = true, source = null) {
     const raw = String(dataUrl || "");
     const m = raw.match(/^data:([^;]+);base64,(.*)$/);
     if (!m) {
       new Notice(tr("Invalid image data", "无效的图片数据"));
       return;
     }
+    if (m[2].length > Math.ceil(10 * 1024 * 1024 / 3) * 4) {
+      new Notice(tr("Image exceeds 10 MiB", "图片超过 10 MiB"));
+      return;
+    }
     this.pendingAttachments.push({
       id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       kind: "image",
       name,
+      source,
       mediaType: m[1] || "image/png",
       base64: m[2],
       dataUrl: raw
@@ -5072,23 +5939,24 @@ class MultiAISidebarView extends ItemView {
     if (shouldFocus && this.inputEl) this.inputEl.focus();
   }
 
-  addQuoteAttachment({ text, sourcePath, lineInfo }) {
+  addQuoteAttachment({ text, sourcePath, lineInfo, source }) {
     const clean = String(text || "").trim();
     if (!clean) return;
     this.pendingAttachments.push({
       id: `quote-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       kind: "quote",
+      source,
       sourcePath: sourcePath || "",
-      lineInfo: lineInfo || "",
+      lineInfo: lineInfo || (source?.page ? "p. " + source.page : source?.line ? "L" + source.line : ""),
       text: clean.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", clean.slice(0, 6000)) : clean
     });
     this.renderContextRow();
     if (this.inputEl) this.inputEl.focus();
   }
 
-  async askWithQuote({ text, sourcePath, lineInfo, prompt }) {
+  async askWithQuote({ text, sourcePath, lineInfo, source, prompt }) {
     if (text) {
-      this.addQuoteAttachment({ text, sourcePath, lineInfo });
+      this.addQuoteAttachment({ text, sourcePath, lineInfo, source });
     }
     if (this.inputEl) {
       this.inputEl.value = prompt || tr("Please explain the quoted passage.", "请解释或分析上述引用内容。");
@@ -5160,7 +6028,7 @@ class MultiAISidebarView extends ItemView {
     this.contextRowEl.empty();
 
     const activeFile = this.app.workspace.getActiveFile();
-    const hasNote = enabled && Boolean(activeFile);
+    const hasNote = enabled && activeFile?.extension === "md";
     if (!hasNote && this.pendingAttachments.length === 0) {
       this.contextRowEl.addClass("is-hidden");
       this.autoResizeTextarea();
@@ -5196,7 +6064,7 @@ class MultiAISidebarView extends ItemView {
           cls: "mais-att-thumb",
           attr: { title: att.name }
         });
-        thumbWrap.createEl("img", { attr: { src: att.dataUrl, alt: att.name } });
+        renderAttachmentImage(this.app, thumbWrap, att);
         const rmBtn = thumbWrap.createEl("button", {
           cls: "mais-att-thumb-close",
           attr: { type: "button", title: tr("Remove image", "移除图片"), "aria-label": tr("Remove image", "移除图片") }
@@ -5216,7 +6084,7 @@ class MultiAISidebarView extends ItemView {
         const iconSpan = chip.createSpan({ cls: "mais-note-chip-icon" });
         setIcon(iconSpan, isQuote ? "quote" : "file-code");
         const label = isQuote
-          ? `${att.sourcePath ? `${path.basename(att.sourcePath)}：` : ""}${att.text.replace(/\s+/g, " ").slice(0, 24)}`
+          ? `${att.sourcePath ? `${att.source ? sourceLabel(att.source) : path.basename(att.sourcePath)}：` : ""}${att.text.replace(/\s+/g, " ").slice(0, 24)}`
           : att.name;
         chip.createSpan({ cls: "mais-note-chip-name", text: label });
         const rmBtn = chip.createEl("button", {
@@ -5239,7 +6107,7 @@ class MultiAISidebarView extends ItemView {
     if (this.popoverCleanup) {
       try {
         this.popoverCleanup();
-      } catch (_) {}
+      } catch (_) { /* The view may have been disposed during cleanup. */ }
       this.popoverCleanup = null;
     }
     if (this.activePopoverAnchor) {
@@ -5267,7 +6135,7 @@ class MultiAISidebarView extends ItemView {
     const finishClose = () => {
       for (const entry of Array.from(this._closingPopovers)) {
         if (entry.el === pop) {
-          clearTimeout(entry.timer);
+          window.clearTimeout(entry.timer);
           this._closingPopovers.delete(entry);
         }
       }
@@ -5278,7 +6146,7 @@ class MultiAISidebarView extends ItemView {
       if (ev.target === pop) finishClose();
     };
     pop.addEventListener("animationend", onAnimEnd);
-    const timer = setTimeout(finishClose, 210);
+    const timer = window.setTimeout(finishClose, 210);
     this._closingPopovers.add({ el: pop, timer });
   }
 
@@ -5289,16 +6157,17 @@ class MultiAISidebarView extends ItemView {
     }
     this.closePopover({ immediate: true });
 
-    const pop = document.createElement("div");
+    const hostDoc = anchorEl?.ownerDocument || activeDocument;
+    const pop = hostDoc.createElement("div");
     pop.className = "mais-popover";
     if (opts && opts.popoverClass) pop.classList.add(opts.popoverClass);
 
-    const viewportEl = document.createElement("div");
+    const viewportEl = hostDoc.createElement("div");
     viewportEl.className = "mais-popover-viewport";
     viewportEl._outerPopover = pop;
     pop._viewportEl = viewportEl;
     pop.appendChild(viewportEl);
-    document.body.appendChild(pop);
+    hostDoc.body.appendChild(pop);
 
     const reposition = () => {
       if (!pop.isConnected || pop.classList.contains("is-closing")) return;
@@ -5379,8 +6248,8 @@ class MultiAISidebarView extends ItemView {
 
     let rafId = 0;
     const scheduleReposition = () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
         rafId = 0;
         reposition();
       });
@@ -5392,28 +6261,28 @@ class MultiAISidebarView extends ItemView {
       resizeObserver.observe(this.rootEl || this.contentEl);
     }
 
-    const timer = setTimeout(() => {
-      document.addEventListener("mousedown", onMouseDown);
-      document.addEventListener("keydown", onKeyDown);
+    const timer = window.setTimeout(() => {
+      hostDoc.addEventListener("mousedown", onMouseDown);
+      hostDoc.addEventListener("keydown", onKeyDown);
       window.addEventListener("resize", scheduleReposition);
     }, 0);
 
     this.popoverCleanup = () => {
-      clearTimeout(timer);
-      if (rafId) cancelAnimationFrame(rafId);
-      document.removeEventListener("mousedown", onMouseDown);
-      document.removeEventListener("keydown", onKeyDown);
+      window.clearTimeout(timer);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      hostDoc.removeEventListener("mousedown", onMouseDown);
+      hostDoc.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", scheduleReposition);
       if (resizeObserver) {
         try {
           resizeObserver.disconnect();
-        } catch (_) {}
+        } catch (_) { /* The observed view may already be detached. */ }
       }
     };
   }
 
   createPopElement(parent, tag, cls, text) {
-    const el = document.createElement(tag);
+    const el = activeDocument.createElement(tag);
     if (cls) el.className = cls;
     if (text !== undefined) el.textContent = text;
     if (parent) parent.appendChild(el);
@@ -5716,6 +6585,7 @@ class MultiAISidebarView extends ItemView {
           }
         } else {
           const filteredLocal = localConvs.filter((c) => {
+            if (onlyCurrent && c.sourceCwd && normalizePathForCompare(c.sourceCwd) !== wsNorm) return false;
             if (!q) return true;
             return (c.title || "").toLowerCase().includes(q) || (c.sourceCwd || "").toLowerCase().includes(q);
           });
@@ -5837,7 +6707,7 @@ class MultiAISidebarView extends ItemView {
 
       renderList();
       void reloadSessions(false);
-      setTimeout(() => {
+      window.setTimeout(() => {
         const outerPop = pop._outerPopover || pop;
         if (searchInput.isConnected && outerPop.isConnected && !outerPop.classList.contains("is-closing")) {
           searchInput.focus({ preventScroll: true });
@@ -6298,7 +7168,7 @@ class MultiAISidebarView extends ItemView {
           if (track.setPointerCapture) {
             try {
               track.setPointerCapture(ev.pointerId);
-            } catch (_) {}
+            } catch (_) { /* A released pointer cannot be captured. */ }
           }
           applyVisualIdx(idxFromPointer(ev.clientX));
         });
@@ -6337,7 +7207,7 @@ class MultiAISidebarView extends ItemView {
         prevViewMode = viewMode;
         if (typeof reposition === "function") {
           reposition();
-          requestAnimationFrame(() => reposition());
+          window.requestAnimationFrame(() => reposition());
         }
       };
 
@@ -6542,6 +7412,7 @@ class MultiAISidebarView extends ItemView {
     }
     if (this.vendorTextEl) {
       this.vendorTextEl.setText(vendorMeta.shortLabel || vendorMeta.label);
+      this.vendorBtnEl.title = tr("Switch provider", "切换 AI 厂商") + " · " + vendorMeta.label;
     }
     if (this.vendorDotEl) {
       const isCliMode = vendorMeta.modeType === "cli" || (vendorMeta.modeType === "hybrid" && cfg.mode === "cli");
@@ -6551,6 +7422,7 @@ class MultiAISidebarView extends ItemView {
 
     if (this.threadTextEl) {
       this.threadTextEl.setText(conversationTitle(conv));
+      this.threadBtnEl.title = conversationTitle(conv);
     }
 
     if (this.fastBoltEl) {
@@ -6585,12 +7457,12 @@ class MultiAISidebarView extends ItemView {
         this.modelStateEl.removeAttribute("data-gemini-crimson");
       }
       if (profile.stateText) {
-        this.modelStateEl.style.display = "inline";
+        this.modelStateEl.removeClass("is-hidden");
         this.modelStateEl.setText(profile.stateText);
         this.modelStateEl.setAttribute("data-tone", profile.stateTone || "medium");
         this.modelStateEl.setAttribute("data-warp", isPeakEffort ? "peak" : "none");
       } else {
-        this.modelStateEl.style.display = "none";
+        this.modelStateEl.addClass("is-hidden");
         this.modelStateEl.removeAttribute("data-warp");
       }
     }
@@ -6774,7 +7646,13 @@ class MultiAISidebarView extends ItemView {
   reconcileMessagesFromSnapshot(conv, snapshotMessages) {
     const prevMsgs = Array.isArray(conv.messages) ? conv.messages : [];
     const answeredByQuestion = new Map();
-    const userAttsByText = new Map();
+    // Preserve per-turn evidence across native history refreshes. When duplicates
+    // cannot be aligned safely, leave them unmarked instead of citing another turn.
+    const key = m => m?.role + "\n" + String(m?.content || "").trim();
+    const appendOnly = prevMsgs.length <= snapshotMessages.length &&
+      prevMsgs.every((msg, i) => key(msg) === key(snapshotMessages[i]));
+    const byText = new Map(), counts = new Map(), consumed = new Map();
+    for (const msg of snapshotMessages) counts.set(key(msg), (counts.get(key(msg)) || 0) + 1);
 
     for (const pm of prevMsgs) {
       if (!pm) continue;
@@ -6784,16 +7662,19 @@ class MultiAISidebarView extends ItemView {
           questionAnswerSummary: pm.questionAnswerSummary || ""
         });
       }
-      if (pm.role === "user" && Array.isArray(pm.attachments) && pm.attachments.length > 0 && pm.content) {
-        userAttsByText.set(pm.content, pm.attachments);
-      }
+      const k = key(pm);
+      if (!byText.has(k)) byText.set(k, []);
+      byText.get(k).push(pm);
     }
 
-    conv.messages = snapshotMessages.map((sm) => {
+    conv.messages = snapshotMessages.map((sm, i) => {
       const copy = { ...sm };
-      if (copy.role === "user" && !copy.attachments && userAttsByText.has(copy.content)) {
-        copy.attachments = userAttsByText.get(copy.content);
-      }
+      const k = key(sm), matches = byText.get(k);
+      const index = consumed.get(k) || 0;
+      const previous = appendOnly ? prevMsgs[i] : matches?.length === counts.get(k) ? matches[index] : null;
+      consumed.set(k, index + 1);
+      if (copy.role === "assistant" && previous?.sources?.length && !copy.sources) copy.sources = previous.sources;
+      if (copy.role === "user" && previous?.attachments?.length && !copy.attachments) copy.attachments = previous.attachments;
       if (copy.questionSpec && answeredByQuestion.has(copy.questionSpec.question)) {
         const savedAns = answeredByQuestion.get(copy.questionSpec.question);
         copy.questionAnswered = savedAns.questionAnswered;
@@ -6850,7 +7731,7 @@ class MultiAISidebarView extends ItemView {
       const tList = Array.isArray(this.externalLiveState.tools) ? this.externalLiveState.tools : [];
       toolsEl.style.display = tList.length > 0 ? "flex" : "none";
       for (const toolName of tList) {
-        const chip = document.createElement("span");
+        const chip = activeDocument.createElement("span");
         chip.className = "mais-ext-tool-chip";
         chip.textContent = formatAgyToolLabel(toolName);
         toolsEl.appendChild(chip);
@@ -7007,17 +7888,17 @@ class MultiAISidebarView extends ItemView {
   stopLiveSessionSync() {
     this.cancelProgressiveReveal();
     if (this._liveSyncTimer) {
-      clearInterval(this._liveSyncTimer);
+      window.clearInterval(this._liveSyncTimer);
       this._liveSyncTimer = null;
     }
     if (this._liveWatchDebounce) {
-      clearTimeout(this._liveWatchDebounce);
+      window.clearTimeout(this._liveWatchDebounce);
       this._liveWatchDebounce = null;
     }
     if (this._liveWatcher) {
       try {
         this._liveWatcher.close();
-      } catch (_) {}
+      } catch (_) { /* The file watcher may already be closed. */ }
       this._liveWatcher = null;
     }
     this._lastWatchedPath = "";
@@ -7044,9 +7925,9 @@ class MultiAISidebarView extends ItemView {
     this._lastWatchedConvId = conv.id;
 
     const triggerDebounced = () => {
-      if (this.isConvBusy(conv.id) || (typeof document !== "undefined" && document.hidden)) return;
-      if (this._liveWatchDebounce) clearTimeout(this._liveWatchDebounce);
-      this._liveWatchDebounce = setTimeout(() => {
+      if (this.isConvBusy(conv.id) || (typeof activeDocument !== "undefined" && activeDocument.hidden)) return;
+      if (this._liveWatchDebounce) window.clearTimeout(this._liveWatchDebounce);
+      this._liveWatchDebounce = window.setTimeout(() => {
         this._liveWatchDebounce = null;
         this.syncActiveConversationFromDisk({ force: false });
       }, 220);
@@ -7066,9 +7947,9 @@ class MultiAISidebarView extends ItemView {
       this._liveWatcher = null;
     }
 
-    this._liveSyncTimer = setInterval(() => {
+    this._liveSyncTimer = window.setInterval(() => {
       if (this.isConvBusy(conv.id)) return;
-      if (typeof document !== "undefined" && document.hidden) return;
+      if (typeof activeDocument !== "undefined" && activeDocument.hidden) return;
       if (!this._isViewVisible) return;
       this.syncActiveConversationFromDisk({ force: false });
     }, 1200);
@@ -7256,7 +8137,11 @@ class MultiAISidebarView extends ItemView {
     const vendorId = this.plugin.settings.activeVendor;
     const list = this.plugin.settings.conversationsByVendor[vendorId];
     const idx = list.findIndex((c) => c.id === targetId);
-    if (idx >= 0) list.splice(idx, 1);
+    if (idx >= 0) {
+      const removed = list.splice(idx, 1)[0];
+      this.plugin.settings.favoriteSessions = this.plugin.settings.favoriteSessions.filter(f =>
+        f.vendor !== vendorId || (f.localId !== targetId && (!removed.sessionId || f.sid !== removed.sessionId)));
+    }
     if (targetId && this.messageQueuesByConv) this.messageQueuesByConv.delete(targetId);
     if (targetId && this.queuePausedByConv) this.queuePausedByConv.delete(targetId);
     this.ensureDefaultConversation(vendorId);
@@ -7504,7 +8389,7 @@ class MultiAISidebarView extends ItemView {
       const viewing = runCtx
         ? this.isViewingConv(runCtx.convId, runCtx.vendorId)
         : true;
-      const mountHost = viewing && this.messagesEl ? this.messagesEl : document.createElement("div");
+      const mountHost = viewing && this.messagesEl ? this.messagesEl : activeDocument.createElement("div");
 
       cardEl = this.renderQuestionCardElement(mountHost, spec, (result) => {
         if (settled) return;
@@ -7537,7 +8422,7 @@ class MultiAISidebarView extends ItemView {
     for (const att of attachments) {
       if (att.kind === "image" && att.dataUrl) {
         const imgBox = row.createDiv({ cls: "mais-msg-thumb", attr: { title: att.name || tr("Image", "图片") } });
-        imgBox.createEl("img", { attr: { src: att.dataUrl, alt: att.name || tr("Image", "图片") } });
+        renderAttachmentImage(this.app, imgBox, att);
       } else {
         const chip = row.createDiv({ cls: "mais-msg-att-pill" });
         const icon = chip.createSpan({ cls: "mais-note-chip-icon" });
@@ -7723,6 +8608,7 @@ class MultiAISidebarView extends ItemView {
         qCardEl = ansCard;
       }
 
+      if (!isError) renderSources(this, wrap, msg.sources);
       const actBar = wrap.createDiv({ cls: "mais-msg-actions" });
 
       const copyBtn = actBar.createEl("button", {
@@ -7747,14 +8633,19 @@ class MultiAISidebarView extends ItemView {
       setIcon(insIcon, "corner-down-left");
       insertBtn.createSpan({ text: tr("Insert into note", "插入笔记") });
       insertBtn.addEventListener("click", () => {
-        const mdView = this.app.workspace.getActiveViewOfType(MarkdownView);
-        if (mdView && mdView.editor) {
-          mdView.editor.replaceSelection(msg.content || "");
-          new Notice(tr("Inserted at the cursor", "已插入到当前笔记光标处"));
+        const mdView = this.app.workspace.getActiveViewOfType(MarkdownView) ||
+          this.app.workspace.getMostRecentLeaf?.(this.app.workspace.rootSplit)?.view;
+        if (mdView?.editor && mdView.file?.extension === "md") {
+          new InsertReviewModal(this.plugin, mdView, cleanText || msg.content || "").open();
         } else {
           new Notice(tr("Open a Markdown note first", "请先打开一篇 Markdown 笔记"));
         }
       });
+
+      if (!isError) {
+        astralButton(actBar, tr("Save this reply", "保存此回复"), "file-plus",
+          () => new ResearchNoteModal(this.plugin, conv, idx).open(), "mais-action-btn", true);
+      }
 
       if (msg.telemetry) {
         const tm = msg.telemetry;
@@ -7861,7 +8752,7 @@ class MultiAISidebarView extends ItemView {
     const key = String(convId);
     const timer = this.queueDrainTimersByConv.get(key);
     if (timer) {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       this.queueDrainTimersByConv.delete(key);
     }
   }
@@ -8002,30 +8893,30 @@ class MultiAISidebarView extends ItemView {
       if (runCtx.cleanupTimers) {
         try {
           runCtx.cleanupTimers();
-        } catch (_) {}
+        } catch (_) { /* Continue canceling the outstanding request. */ }
       }
       if (runCtx.liveController) {
         try {
           runCtx.liveController.finishAllRunning("error");
           runCtx.liveController.destroy();
-        } catch (_) {}
+        } catch (_) { /* The live output row may already be gone. */ }
       }
       if (runCtx.pendingQuestionReject) {
         try {
           runCtx.pendingQuestionReject();
-        } catch (_) {}
+        } catch (_) { /* The question may already have settled. */ }
         runCtx.pendingQuestionReject = null;
       }
       if (runCtx.abortController) {
         try {
           runCtx.abortController.abort();
-        } catch (_) {}
+        } catch (_) { /* Continue tearing down the remaining resources. */ }
         runCtx.abortController = null;
       }
       if (runCtx.child) {
         try {
           runCtx.child.kill();
-        } catch (_) {}
+        } catch (_) { /* The process may already have exited. */ }
         runCtx.child = null;
       }
       if (runCtx.questionCardEl && runCtx.questionCardEl.isConnected) {
@@ -8214,7 +9105,7 @@ class MultiAISidebarView extends ItemView {
 
   createLiveExecutionController(messagesContainer, turnStartMs = Date.now(), { detached = false } = {}) {
     const hostEl = messagesContainer || this.messagesEl;
-    const scratchHost = document.createElement("div");
+    const scratchHost = activeDocument.createElement("div");
     const panelEl = scratchHost.createDiv({ cls: "mais-live-exec is-open" });
     if (!detached && hostEl) {
       hostEl.appendChild(panelEl);
@@ -8429,7 +9320,7 @@ class MultiAISidebarView extends ItemView {
         if (!next) return;
         reasoningText = replace ? next : reasoningText + next;
         if (!thinkFlushTimer) {
-          thinkFlushTimer = setTimeout(flushReasoning, 65);
+          thinkFlushTimer = window.setTimeout(flushReasoning, 65);
         }
       },
       tick(nowMs = Date.now()) {
@@ -8462,7 +9353,7 @@ class MultiAISidebarView extends ItemView {
       },
       destroy() {
         if (thinkFlushTimer) {
-          clearTimeout(thinkFlushTimer);
+          window.clearTimeout(thinkFlushTimer);
           thinkFlushTimer = null;
         }
         flushReasoning();
@@ -8525,30 +9416,30 @@ class MultiAISidebarView extends ItemView {
     if (runCtx.cleanupTimers) {
       try {
         runCtx.cleanupTimers();
-      } catch (_) {}
+      } catch (_) { /* Continue canceling the outstanding request. */ }
     }
     if (runCtx.liveController) {
       try {
         runCtx.liveController.markAborted();
         runCtx.liveController.destroy();
-      } catch (_) {}
+      } catch (_) { /* The live output row may already be gone. */ }
     }
     if (runCtx.pendingQuestionReject) {
       try {
         runCtx.pendingQuestionReject();
-      } catch (_) {}
+      } catch (_) { /* The question may already have settled. */ }
       runCtx.pendingQuestionReject = null;
     }
     if (runCtx.abortController) {
       try {
         runCtx.abortController.abort();
-      } catch (_) {}
+      } catch (_) { /* Continue tearing down the remaining resources. */ }
       runCtx.abortController = null;
     }
     if (runCtx.child) {
       try {
         runCtx.child.kill();
-      } catch (_) {}
+      } catch (_) { /* The process may already have exited. */ }
       runCtx.child = null;
     }
     if (runCtx.questionCardEl && runCtx.questionCardEl.isConnected) {
@@ -8586,7 +9477,7 @@ class MultiAISidebarView extends ItemView {
     if (fromClose) {
       if (this.queueDrainTimersByConv) {
         for (const timer of Array.from(this.queueDrainTimersByConv.values())) {
-          clearTimeout(timer);
+          window.clearTimeout(timer);
         }
         this.queueDrainTimersByConv.clear();
       }
@@ -8597,19 +9488,19 @@ class MultiAISidebarView extends ItemView {
       if (this.pendingQuestionReject) {
         try {
           this.pendingQuestionReject();
-        } catch (_) {}
+        } catch (_) { /* The question may already have settled. */ }
         this.pendingQuestionReject = null;
       }
       if (this.activeAbort) {
         try {
           this.activeAbort.abort();
-        } catch (_) {}
+        } catch (_) { /* Continue tearing down the remaining resources. */ }
         this.activeAbort = null;
       }
       if (this.activeChild) {
         try {
           this.activeChild.kill();
-        } catch (_) {}
+        } catch (_) { /* The process may already have exited. */ }
         this.activeChild = null;
       }
       this.setBusy(false);
@@ -8634,6 +9525,7 @@ class MultiAISidebarView extends ItemView {
       cfg: Object.freeze({ ...settings.vendors[vendorId] }),
       profile: this.getActiveModelProfile(vendorId),
       // Start the read while the sender's note is still active. Never persist this snapshot.
+      notePath: permissionMode !== "chat-only" && settings.includeActiveNote ? this.app.workspace.getActiveFile()?.path : "",
       note: permissionMode === "chat-only" ? "" : this.getActiveNoteContext()
     });
   }
@@ -8662,6 +9554,7 @@ class MultiAISidebarView extends ItemView {
     if (!this.plugin.settings.includeActiveNote) return "";
     const file = this.app.workspace.getActiveFile();
     if (!file) return "";
+    if (file.extension && file.extension !== "md") return "";
     const notePath = file.path;
     try {
       const content = await this.app.vault.cachedRead(file);
@@ -8675,6 +9568,9 @@ class MultiAISidebarView extends ItemView {
   formatAttachmentsAsText(attachments) {
     const blocks = [];
     for (const att of attachments || []) {
+      if (att.kind === "image" && att.source?.page) {
+        blocks.push("[" + sourceLabel(att.source) + "]");
+      }
       if (att.kind === "quote") {
         const src = att.sourcePath ? tr(" (source: {0}{1})", "（来源：{0}{1}）", att.sourcePath, att.lineInfo ? ` ${att.lineInfo}` : "") : "";
         blocks.push(tr("[Quote{0}]\n```\n{1}\n```", "[引用内容{0}]\n```\n{1}\n```", src, att.text));
@@ -8748,14 +9644,15 @@ class MultiAISidebarView extends ItemView {
     const storedAttachments = attachmentsToSend.map((att) => {
       if (att.kind === "image") {
         const keepThumb = att.dataUrl && att.dataUrl.length <= 420000;
-        return { kind: "image", name: att.name, dataUrl: keepThumb ? att.dataUrl : "" };
+        return { kind: "image", name: att.name, source: att.source, dataUrl: keepThumb ? att.dataUrl : "" };
       }
       if (att.kind === "quote") {
-        return { kind: "quote", sourcePath: att.sourcePath, lineInfo: att.lineInfo, text: att.text };
+        return { kind: "quote", source: att.source, sourcePath: att.sourcePath, lineInfo: att.lineInfo, text: att.text };
       }
       return { kind: "file", name: att.name };
     });
 
+    if (!usesCli(vendorId, context.cfg)) conv.sourceCwd = context.workspacePath;
     conv.updatedAt = Date.now();
     conv._lastLocalErrorAt = 0;
     conv.messages.push({
@@ -8773,7 +9670,7 @@ class MultiAISidebarView extends ItemView {
     const turnStartMs = Date.now();
     const viewingNow = this.isViewingConv(conv.id, vendorId);
     const liveController = this.createLiveExecutionController(this.messagesEl, turnStartMs, { detached: !viewingNow });
-    const streamHost = document.createElement("div");
+    const streamHost = activeDocument.createElement("div");
     const liveStreamEl = streamHost.createDiv({ cls: "mais-msg-assistant mais-live-stream is-hidden" });
     const liveStreamBodyEl = liveStreamEl.createDiv({ cls: "mais-msg-body mais-live-stream-body" });
 
@@ -8794,7 +9691,7 @@ class MultiAISidebarView extends ItemView {
         const f = tempImageFiles.pop();
         try {
           if (f && fs.existsSync(f)) fs.unlinkSync(f);
-        } catch (_) {}
+        } catch (_) { /* Temporary files may already have been removed. */ }
       }
     };
 
@@ -8803,13 +9700,13 @@ class MultiAISidebarView extends ItemView {
     let watchDebounceTimer = null;
     const stopQuestionWatcher = () => {
       if (watchDebounceTimer) {
-        clearTimeout(watchDebounceTimer);
+        window.clearTimeout(watchDebounceTimer);
         watchDebounceTimer = null;
       }
       if (liveTranscriptWatcher) {
         try {
           liveTranscriptWatcher.close();
-        } catch (_) {}
+        } catch (_) { /* The file watcher may already be closed. */ }
         liveTranscriptWatcher = null;
       }
     };
@@ -8832,11 +9729,11 @@ class MultiAISidebarView extends ItemView {
       getStreamText: () => latestStreamText,
       cleanupTimers: () => {
         if (liveMeterTimer) {
-          clearInterval(liveMeterTimer);
+          window.clearInterval(liveMeterTimer);
           liveMeterTimer = null;
         }
         if (streamRenderTimer) {
-          clearTimeout(streamRenderTimer);
+          window.clearTimeout(streamRenderTimer);
           streamRenderTimer = null;
         }
         stopQuestionWatcher();
@@ -8888,19 +9785,19 @@ class MultiAISidebarView extends ItemView {
         if (runCtx.pendingQuestionReject) {
           try {
             runCtx.pendingQuestionReject();
-          } catch (_) {}
+          } catch (_) { /* The question may already have settled. */ }
           runCtx.pendingQuestionReject = null;
         }
         if (runCtx.abortController) {
           try {
             runCtx.abortController.abort();
-          } catch (_) {}
+          } catch (_) { /* Continue tearing down the remaining resources. */ }
           runCtx.abortController = null;
         }
         if (runCtx.child) {
           try {
             runCtx.child.kill();
-          } catch (_) {}
+          } catch (_) { /* The process may already have exited. */ }
           runCtx.child = null;
         }
 
@@ -8934,7 +9831,7 @@ class MultiAISidebarView extends ItemView {
         liveQuestionState.cardEl.remove();
       }
       const viewingThisConv = this.isViewingConv(conv.id, vendorId);
-      const mountHost = viewingThisConv && this.messagesEl ? this.messagesEl : document.createElement("div");
+      const mountHost = viewingThisConv && this.messagesEl ? this.messagesEl : activeDocument.createElement("div");
       const cardEl = this.renderQuestionCardElement(mountHost, spec, async (ans) => {
         liveQuestionState.answered = true;
         const isMultiQ = Array.isArray(spec.questions) && spec.questions.length > 1;
@@ -8964,19 +9861,19 @@ class MultiAISidebarView extends ItemView {
           if (runCtx.pendingQuestionReject) {
             try {
               runCtx.pendingQuestionReject();
-            } catch (_) {}
+            } catch (_) { /* The question may already have settled. */ }
             runCtx.pendingQuestionReject = null;
           }
           if (runCtx.abortController) {
             try {
               runCtx.abortController.abort();
-            } catch (_) {}
+            } catch (_) { /* Continue tearing down the remaining resources. */ }
             runCtx.abortController = null;
           }
           if (runCtx.child) {
             try {
               runCtx.child.kill();
-            } catch (_) {}
+            } catch (_) { /* The process may already have exited. */ }
             runCtx.child = null;
           }
 
@@ -9039,7 +9936,7 @@ class MultiAISidebarView extends ItemView {
             });
           }
         }
-      } catch (_) {}
+      } catch (_) { /* The transcript may still be flushing. Retry on the next change. */ }
     };
 
     const ensureDiskQuestionWatcher = () => {
@@ -9058,8 +9955,8 @@ class MultiAISidebarView extends ItemView {
       watchedTargetPath = targetPath;
       try {
         liveTranscriptWatcher = fs.watch(targetPath, () => {
-          if (watchDebounceTimer) clearTimeout(watchDebounceTimer);
-          watchDebounceTimer = setTimeout(() => {
+          if (watchDebounceTimer) window.clearTimeout(watchDebounceTimer);
+          watchDebounceTimer = window.setTimeout(() => {
             watchDebounceTimer = null;
             checkDiskPendingQuestion();
           }, 25);
@@ -9098,11 +9995,11 @@ class MultiAISidebarView extends ItemView {
       if (!firstTokenMs) firstTokenMs = Date.now();
       latestStreamText = next;
       if (!streamRenderTimer) {
-        streamRenderTimer = setTimeout(flushStreamUi, 75);
+        streamRenderTimer = window.setTimeout(flushStreamUi, 75);
       }
     };
 
-    liveMeterTimer = setInterval(() => {
+    liveMeterTimer = window.setInterval(() => {
       if (!isRunCurrent()) return;
       const now = Date.now();
       if (this.isViewingConv(conv.id, vendorId)) {
@@ -9175,6 +10072,8 @@ class MultiAISidebarView extends ItemView {
       await this.prepareTurn(vendorId, context, runCtx, effectivePrompt);
       if (!isRunCurrent()) return;
       const activeCtx = this.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" ? note : "";
+      runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
+      if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath });
       const extraAttachText = this.formatAttachmentsAsText(attachmentsToSend);
       let reply = { content: "", reasoning: "", toolTrace: [] };
 
@@ -9237,6 +10136,7 @@ class MultiAISidebarView extends ItemView {
         role: "assistant",
         content: reply.content || (finalQuestionSpec ? tr("Choose an option below.", "请在下方选项卡片中确认：") : tr("(No text output)", "(无文本输出)")),
         reasoning: reply.reasoning || "",
+        sources: uniqueSources(runCtx.sources || []),
         toolTrace: reply.toolTrace || [],
         telemetry: reply.telemetry,
         ...(finalQuestionSpec ? { questionSpec: finalQuestionSpec } : {}),
@@ -9279,7 +10179,7 @@ class MultiAISidebarView extends ItemView {
           if (this.isViewingConv(conv.id, vendorId)) this.startLiveSessionSync();
         } else if (!runCtx.userAborted && pendingQueue.length > 0) {
           // Leave the item in the queue until dispatch. A stop or a new send cannot lose it.
-          const dTimer = setTimeout(() => {
+          const dTimer = window.setTimeout(() => {
             this.queueDrainTimersByConv.delete(conv.id);
             if (!this._closed && !this.queuePausedByConv.get(conv.id)) void this.resumeQueueForConv(conv.id);
           }, 45);
@@ -9609,7 +10509,7 @@ class MultiAISidebarView extends ItemView {
         const fromFile = fs.readFileSync(tmpOut, "utf8").trim();
         if (fromFile) finalText = fromFile;
         fs.unlinkSync(tmpOut);
-      } catch (_) {}
+      } catch (_) { /* Temporary files may already have been removed. */ }
     }
 
     if (!capturedQuestion && !parseQuestionBlocksFromText(finalText).questionSpec && conv.sessionId) {
@@ -9983,7 +10883,7 @@ class MultiAISidebarView extends ItemView {
               if (typeof parsedArgs === "string") {
                 try {
                   parsedArgs = JSON.parse(parsedArgs);
-                } catch (_) {}
+                } catch (_) { /* The CLI can also supply plain text arguments. */ }
               }
               const preview = formatToolArgsPreview(parsedArgs);
               const qSpec = extractQuestionFromToolCall(fn, parsedArgs);
@@ -10128,10 +11028,11 @@ class MultiAISidebarView extends ItemView {
     return { content: res.stdout.trim() || res.stderr.trim(), reasoning: "", toolTrace: [] };
   }
 
-  requestWriteConfirmation(workspacePath, relPath, content, runCtx, cli = false) {
+  requestWriteConfirmation(workspacePath, relPath, content, runCtx, cli = false, before = "") {
     return new Promise((resolve) => {
-      const preview = content.length > 1600 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", content.slice(0, 1600)) : content;
+      const preview = content;
       const modal = new WriteApprovalModal(this.app, {
+        before,
         cli,
         workspacePath,
         relPath,
@@ -10148,6 +11049,7 @@ class MultiAISidebarView extends ItemView {
 
   async executeWorkspaceTool(name, args, runCtx) {
     const { workspacePath, useObsidianVault, permissionMode } = runCtx.context;
+    const configDir = this.app.vault.configDir;
     const permission = () => restrictPermission(permissionMode, this.plugin.settings.permissionMode);
     const permMode = permission();
     const stopped = () => runCtx.userAborted || runCtx.runToken === -1 || runCtx.abortController?.signal.aborted;
@@ -10163,7 +11065,7 @@ class MultiAISidebarView extends ItemView {
     if (name === "list_files") {
       const folderArg = (args && args.folder ? String(args.folder) : "").trim();
       if (folderArg) {
-        const check = resolvePathInsideRoot(workspacePath, folderArg);
+        const check = resolvePathInsideRoot(workspacePath, folderArg, configDir);
         if (!check.ok) return { error: check.error };
         if (useObsidianVault) {
           const folder = this.app.vault.getAbstractFileByPath(check.relPath);
@@ -10172,7 +11074,7 @@ class MultiAISidebarView extends ItemView {
           }
           return {
             entries: folder.children
-              .filter((c) => !c.path.startsWith(".obsidian") && !c.path.startsWith(".git"))
+              .filter(c => !protectedFolder(c.name, configDir))
               .map((c) => ({
                 name: c.name,
                 path: c.path,
@@ -10184,8 +11086,9 @@ class MultiAISidebarView extends ItemView {
         if (!fs.existsSync(check.absPath) || !fs.statSync(check.absPath).isDirectory()) {
           return { error: tr("Folder not found: {0}", "目录不存在：{0}", check.relPath) };
         }
+        await verifyDiskTarget(workspacePath, check);
         const entries = (await fs.promises.readdir(check.absPath, { withFileTypes: true }))
-          .filter((e) => e.name !== ".git" && e.name !== ".obsidian")
+          .filter(e => !e.isSymbolicLink() && !protectedFolder(e.name, configDir))
           .map((e) => ({
             name: e.name,
             path: `${check.relPath}/${e.name}`,
@@ -10199,7 +11102,7 @@ class MultiAISidebarView extends ItemView {
         const root = this.app.vault.getRoot();
         return {
           entries: root.children
-            .filter((c) => !c.path.startsWith(".obsidian") && !c.path.startsWith(".git"))
+            .filter(c => !protectedFolder(c.name, configDir))
             .map((c) => ({
               name: c.name,
               path: c.path,
@@ -10209,7 +11112,7 @@ class MultiAISidebarView extends ItemView {
         };
       }
       const entries = (await fs.promises.readdir(workspacePath, { withFileTypes: true }))
-        .filter((e) => e.name !== ".git" && e.name !== ".obsidian")
+        .filter(e => !e.isSymbolicLink() && !protectedFolder(e.name, configDir))
         .map((e) => ({
           name: e.name,
           path: e.name,
@@ -10220,7 +11123,7 @@ class MultiAISidebarView extends ItemView {
     }
 
     if (name === "read_file") {
-      const check = resolvePathInsideRoot(workspacePath, args && args.path);
+      const check = resolvePathInsideRoot(workspacePath, args && args.path, configDir);
       if (!check.ok) return { error: check.error };
       if (useObsidianVault) {
         const file = this.app.vault.getAbstractFileByPath(check.relPath);
@@ -10228,6 +11131,7 @@ class MultiAISidebarView extends ItemView {
           return { error: tr("File not found: {0}", "文件不存在：{0}", check.relPath) };
         }
         const text = await this.app.vault.cachedRead(file);
+        recordSource(runCtx, { path: file.path });
         return {
           path: file.path,
           content: text.length > 12000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", text.slice(0, 12000)) : text
@@ -10236,7 +11140,9 @@ class MultiAISidebarView extends ItemView {
       if (!fs.existsSync(check.absPath) || !fs.statSync(check.absPath).isFile()) {
         return { error: tr("File not found: {0}", "文件不存在：{0}", check.relPath) };
       }
+      await verifyDiskTarget(workspacePath, check);
       const text = await fs.promises.readFile(check.absPath, "utf8");
+      recordSource(runCtx, { path: check.relPath, external: workspacePath });
       return {
         path: check.relPath,
         content: text.length > 12000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", text.slice(0, 12000)) : text
@@ -10251,6 +11157,7 @@ class MultiAISidebarView extends ItemView {
         const hits = [];
         for (const f of files) {
           if (stopped() || permission() === "chat-only") return { error: tr("Search stopped", "搜索已停止") };
+          if (f.path.split("/").some(part => protectedFolder(part, configDir))) continue;
           const titleHit = f.path.toLowerCase().includes(q);
           const body = await this.app.vault.cachedRead(f);
           const idx = body.toLowerCase().indexOf(q);
@@ -10260,6 +11167,9 @@ class MultiAISidebarView extends ItemView {
                 ? body.slice(Math.max(0, idx - 40), Math.min(body.length, idx + 140)).replace(/\s+/g, " ")
                 : "";
             hits.push({ path: f.path, snippet });
+            recordSource(runCtx, { path: f.path, search: true, ...(idx >= 0 ? {
+              line: body.slice(0, idx).split("\n").length, excerpt: body.slice(idx, idx + 120)
+            } : {}) });
             if (hits.length >= 20) break;
           }
         }
@@ -10278,7 +11188,7 @@ class MultiAISidebarView extends ItemView {
         for (const ent of entries) {
           if (hits.length >= 20 || stopped() || permission() === "chat-only") break;
           if (ent.isSymbolicLink()) continue;
-          if (ent.name === ".git" || ent.name === ".obsidian" || ent.name === "node_modules") continue;
+          if (protectedFolder(ent.name, configDir) || ent.name === "node_modules") continue;
           const full = path.join(dir, ent.name);
           const rel = relBase ? `${relBase}/${ent.name}` : ent.name;
           if (ent.isDirectory()) {
@@ -10295,8 +11205,11 @@ class MultiAISidebarView extends ItemView {
                     ? body.slice(Math.max(0, idx - 40), Math.min(body.length, idx + 140)).replace(/\s+/g, " ")
                     : "";
                 hits.push({ path: rel, snippet });
+                recordSource(runCtx, { path: rel, external: workspacePath, search: true, ...(idx >= 0 ? {
+                  line: body.slice(0, idx).split("\n").length, excerpt: body.slice(idx, idx + 120)
+                } : {}) });
               }
-            } catch (_) {}
+            } catch (_) { /* The file may have been removed during the search. */ }
           }
         }
       };
@@ -10306,43 +11219,16 @@ class MultiAISidebarView extends ItemView {
     }
 
     if (name === "write_file") {
-      const check = resolvePathInsideRoot(workspacePath, args && args.path);
+      const check = resolvePathInsideRoot(workspacePath, args && args.path, configDir);
       if (!check.ok) return { error: check.error };
       if (typeof args.content !== "string") return { error: tr("Missing file contents. Write canceled.", "缺少文件内容，已取消写入") };
       const content = args.content;
       const stillAllowed = () => !stopped() && permission() === permMode;
-
-      if (permMode === "workspace-ask") {
-        const ok = await this.requestWriteConfirmation(workspacePath, check.relPath, content, runCtx);
-        if (!ok) {
-          return { error: tr("User denied write to {0}", "用户拒绝写入文件：{0}", check.relPath) };
-        }
+      try {
+        return await writeWorkspaceChange(this, check, content, runCtx, permMode, stillAllowed);
+      } catch (error) {
+        return { error: error.message || String(error) };
       }
-      if (!stillAllowed()) return { error: tr("Permissions changed or task stopped. Write canceled.", "权限已更改或任务已停止，已取消写入") };
-      if (useObsidianVault) {
-        const parts = check.relPath.split("/").slice(0, -1);
-        let curr = "";
-        for (const part of parts) {
-          curr = curr ? `${curr}/${part}` : part;
-          if (!this.app.vault.getAbstractFileByPath(curr)) {
-            await this.app.vault.createFolder(curr);
-          }
-            if (!stillAllowed()) return { error: tr("Operation stopped", "操作已停止") };
-        }
-        const existing = this.app.vault.getAbstractFileByPath(check.relPath);
-        if (existing && !Array.isArray(existing.children)) {
-          await this.app.vault.modify(existing, content);
-          return { status: "updated", path: check.relPath };
-        }
-        await this.app.vault.create(check.relPath, content);
-        return { status: "created", path: check.relPath };
-      }
-
-      await fs.promises.mkdir(path.dirname(check.absPath), { recursive: true });
-      if (!stillAllowed()) return { error: tr("Operation stopped", "操作已停止") };
-      const existed = fs.existsSync(check.absPath);
-      await fs.promises.writeFile(check.absPath, content, "utf8");
-      return { status: existed ? "updated" : "created", path: check.relPath };
     }
 
     return { error: tr("Unknown tool: {0}", "未知工具：{0}", name) };
@@ -10455,7 +11341,7 @@ class MultiAISidebarView extends ItemView {
         try {
           const parsed = res.json || JSON.parse(res.text || "{}");
           if (parsed.error && parsed.error.message) errDetail = parsed.error.message;
-        } catch (_) {}
+        } catch (_) { /* Fall back to the HTTP response text. */ }
         throw new Error(tr("Claude API error ({0}): {1}", "Claude API 错误 ({0}): {1}", res.status, errDetail));
       }
 
@@ -10727,7 +11613,7 @@ class MultiAISidebarView extends ItemView {
         try {
           const parsed = res.json || JSON.parse(res.text || "{}");
           if (parsed.error && parsed.error.message) errDetail = parsed.error.message;
-        } catch (_) {}
+        } catch (_) { /* Fall back to the HTTP response text. */ }
         throw new Error(tr("API error ({0}): {1}", "API 错误 ({0}): {1}", res.status, errDetail));
       }
 
@@ -10791,7 +11677,7 @@ class MultiAISidebarView extends ItemView {
         let fnArgs = {};
         try {
           fnArgs = tc.function && tc.function.arguments ? JSON.parse(tc.function.arguments) : {};
-        } catch (_) {}
+        } catch (_) { /* Leave arguments empty so the tool can reject missing fields. */ }
         const stepId = `oai-tool-${round}-${tc.id || trace.length}`;
         if (fnName === "ask_user_question") {
           if (liveHooks) {
@@ -10850,162 +11736,215 @@ class MultiAISettingTab extends PluginSettingTab {
   }
 
   display() {
-    const { containerEl } = this;
-    containerEl.empty();
-    containerEl.createEl("h2", { text: tr("Astral settings", "Astral 设置") });
+    if (typeof super.getSettingDefinitions === "function") return super.display();
+    // Older hosts use imperative settings. Both paths share controls and storage.
+    this.containerEl.empty();
+    for (const group of this.getSettingDefinitions()) {
+      new Setting(this.containerEl).setName(group.heading).setHeading();
+      for (const item of group.items) {
+        item.render(new Setting(this.containerEl).setName(item.name));
+      }
+    }
+  }
 
-    new Setting(containerEl)
-      .setName(tr("Interface language", "界面语言"))
-      .setDesc(tr(
-        "After changing this setting, finish active tasks and reload Astral or restart Obsidian.",
-        "修改后请等待当前任务结束，再重新启用 Astral 或重启 Obsidian。"
-      ))
-      .addDropdown((d) => {
-        d.addOption("auto", tr("Follow Obsidian", "跟随 Obsidian"));
-        for (const [code, label] of Object.entries(UI_LANGUAGES)) d.addOption(code, label);
-        d.setValue(this.plugin.settings.language).onChange(async (value) => {
-          this.plugin.settings.language = value;
-          await this.plugin.saveSettings();
-          if (resolveLanguage(value) !== uiLanguage) {
-            new Notice(tr("Reload Astral to apply the new language.", "重新启用 Astral 后界面语言生效。"));
-          }
+  getSettingDefinitions() {
+    const groups = [];
+    const group = heading => groups.push({ type: "group", heading, items: [] });
+    const add = (name, render) => {
+      const current = groups.at(-1);
+      current.items.push({ name, aliases: [current.heading], render });
+    };
+    group(tr("Astral settings", "Astral 设置"));
+
+    add(tr("Interface language", "界面语言"), setting => {
+      setting
+        .setDesc(tr(
+          "After changing this setting, finish active tasks and reload Astral or restart Obsidian.",
+          "修改后请等待当前任务结束，再重新启用 Astral 或重启 Obsidian。"
+        ))
+        .addDropdown((d) => {
+          d.addOption("auto", tr("Follow Obsidian", "跟随 Obsidian"));
+          for (const [code, label] of Object.entries(UI_LANGUAGES)) d.addOption(code, label);
+          d.setValue(this.plugin.settings.language).onChange(async (value) => {
+            this.plugin.settings.language = value;
+            await this.plugin.saveSettings();
+            if (resolveLanguage(value) !== uiLanguage) {
+              new Notice(tr("Reload Astral to apply the new language.", "重新启用 Astral 后界面语言生效。"));
+            }
+          });
         });
-      });
+    });
 
     // 1. Codex (OpenAI)
-    containerEl.createEl("h3", { text: "1. Codex (OpenAI)" });
-    new Setting(containerEl)
-      .setName(tr("Codex executable path", "Codex 命令路径"))
-      .setDesc(tr("On Windows, leave blank to try the npm-installed codex.exe, the VS Code extension, then codex.cmd or the system PATH.", "Windows 上留空时优先使用 npm 安装的 codex.exe，其次使用 VS Code 扩展内置版本，再尝试 codex.cmd 或系统路径。"))
-      .addText((t) =>
-        t
-          .setPlaceholder(tr("Detect Codex CLI automatically", "自动检测本机 Codex CLI"))
-          .setValue(this.plugin.settings.vendors.codex.cliPath)
-          .onChange(async (v) => {
-            this.plugin.settings.vendors.codex.cliPath = v.trim();
-            await this.plugin.saveSettings();
-          })
-      );
+    group("1. Codex (OpenAI)");
+    add(tr("Codex executable path", "Codex 命令路径"), setting => {
+      setting
+        .setDesc(tr("On Windows, leave blank to try the npm-installed codex.exe, the VS Code extension, then codex.cmd or the system PATH.", "Windows 上留空时优先使用 npm 安装的 codex.exe，其次使用 VS Code 扩展内置版本，再尝试 codex.cmd 或系统路径。"))
+        .addText((t) =>
+          t
+            .setPlaceholder(tr("Detect Codex CLI automatically", "自动检测本机 Codex CLI"))
+            .setValue(this.plugin.settings.vendors.codex.cliPath)
+            .onChange(async (v) => {
+              this.plugin.settings.vendors.codex.cliPath = v.trim();
+              await this.plugin.saveSettings();
+            })
+        );
+    });
 
     // 2. Claude (Anthropic)
-    containerEl.createEl("h3", { text: "2. Claude (Anthropic)" });
-    new Setting(containerEl)
-      .setName(tr("Connection", "接入模式"))
-      .addDropdown((d) =>
-        d
-          .addOption("api", "Anthropic Messages API")
-          .addOption("cli", tr("Local claude CLI", "本机 claude CLI"))
-          .setValue(this.plugin.settings.vendors.claude.mode)
-          .onChange(async (v) => {
-            this.plugin.settings.vendors.claude.mode = v;
-            await this.plugin.saveSettings();
-          })
-      );
+    group("2. Claude (Anthropic)");
+    add(tr("Connection", "接入模式"), setting => {
+      setting
+        .addDropdown((d) =>
+          d
+            .addOption("api", "Anthropic Messages API")
+            .addOption("cli", tr("Local claude CLI", "本机 claude CLI"))
+            .setValue(this.plugin.settings.vendors.claude.mode)
+            .onChange(async (v) => {
+              this.plugin.settings.vendors.claude.mode = v;
+              await this.plugin.saveSettings();
+            })
+        );
+    });
     this.addApiSettings(
-      containerEl,
+      add,
       "claude",
       tr("{0} API key", "{0} API 密钥", "Anthropic"),
       tr("Model (e.g. claude-sonnet-5-5 / claude-opus-5-5 / claude-fable-5-2)", "Model（如 claude-sonnet-5-5 / claude-opus-5-5 / claude-fable-5-2）")
     );
-    new Setting(containerEl)
-      .setName(tr("claude executable path (CLI mode)", "claude CLI 路径（CLI 模式用）"))
-      .addText((t) =>
-        t
-          .setValue(this.plugin.settings.vendors.claude.cliPath)
-          .onChange(async (v) => {
-            this.plugin.settings.vendors.claude.cliPath = v.trim() || "claude";
-            await this.plugin.saveSettings();
-          })
-      );
+    add(tr("claude executable path (CLI mode)", "claude CLI 路径（CLI 模式用）"), setting => {
+      setting
+        .addText((t) =>
+          t
+            .setValue(this.plugin.settings.vendors.claude.cliPath)
+            .onChange(async (v) => {
+              this.plugin.settings.vendors.claude.cliPath = v.trim() || "claude";
+              await this.plugin.saveSettings();
+            })
+        );
+    });
 
     // 3. Gemini (Google)
-    containerEl.createEl("h3", { text: "3. Gemini (Google)" });
-    new Setting(containerEl)
-      .setName(tr("Connection", "接入模式"))
-      .addDropdown((d) =>
-        d
-          .addOption("api", tr("Gemini API (OpenAI compatible)", "Gemini API (OpenAI 兼容接口)"))
-          .addOption("cli", tr("Local agy CLI", "本机 agy CLI"))
-          .setValue(this.plugin.settings.vendors.antigravity.mode)
-          .onChange(async (v) => {
-            this.plugin.settings.vendors.antigravity.mode = v;
-            await this.plugin.saveSettings();
-          })
-      );
-    this.addApiSettings(containerEl, "antigravity", tr("{0} API key", "{0} API 密钥", "Gemini"), tr("Model (e.g. gemini-4-neon / gemini-4-carbon / gemini-3.8-flash)", "Model（如 gemini-4-neon / gemini-4-carbon / gemini-3.8-flash）"));
-    new Setting(containerEl)
-      .setName(tr("agy executable path (CLI mode)", "agy CLI 路径（CLI 模式用）"))
-      .addText((t) =>
-        t
-          .setValue(this.plugin.settings.vendors.antigravity.cliPath)
-          .onChange(async (v) => {
-            this.plugin.settings.vendors.antigravity.cliPath = v.trim() || "agy";
-            await this.plugin.saveSettings();
-          })
-      );
+    group("3. Gemini (Google)");
+    add(tr("Connection", "接入模式"), setting => {
+      setting
+        .addDropdown((d) =>
+          d
+            .addOption("api", tr("Gemini API (OpenAI compatible)", "Gemini API (OpenAI 兼容接口)"))
+            .addOption("cli", tr("Local agy CLI", "本机 agy CLI"))
+            .setValue(this.plugin.settings.vendors.antigravity.mode)
+            .onChange(async (v) => {
+              this.plugin.settings.vendors.antigravity.mode = v;
+              await this.plugin.saveSettings();
+            })
+        );
+    });
+    this.addApiSettings(add, "antigravity", tr("{0} API key", "{0} API 密钥", "Gemini"), tr("Model (e.g. gemini-4-neon / gemini-4-carbon / gemini-3.8-flash)", "Model（如 gemini-4-neon / gemini-4-carbon / gemini-3.8-flash）"));
+    add(tr("agy executable path (CLI mode)", "agy CLI 路径（CLI 模式用）"), setting => {
+      setting
+        .addText((t) =>
+          t
+            .setValue(this.plugin.settings.vendors.antigravity.cliPath)
+            .onChange(async (v) => {
+              this.plugin.settings.vendors.antigravity.cliPath = v.trim() || "agy";
+              await this.plugin.saveSettings();
+            })
+        );
+    });
 
     // 4. Kimi
-    containerEl.createEl("h3", { text: "4. Kimi (Moonshot)" });
-    new Setting(containerEl)
-      .setName(tr("Connection", "接入模式"))
-      .addDropdown((d) =>
-        d
-          .addOption("api", "Moonshot Kimi API")
-          .addOption("cli", tr("Local kimi CLI", "本机 kimi CLI"))
-          .setValue(this.plugin.settings.vendors.kimi.mode)
-          .onChange(async (v) => {
-            this.plugin.settings.vendors.kimi.mode = v;
-            await this.plugin.saveSettings();
-          })
-      );
-    this.addApiSettings(containerEl, "kimi", tr("{0} API key", "{0} API 密钥", "Moonshot"), tr("Model (e.g. kimi-k3.1-pro / kimi-k3.1-pro-highspeed / kimi-k3)", "Model（如 kimi-k3.1-pro / kimi-k3.1-pro-highspeed / kimi-k3）"));
-    new Setting(containerEl)
-      .setName(tr("kimi executable path (CLI mode)", "kimi CLI 路径（CLI 模式用）"))
-      .addText((t) =>
-        t
-          .setValue(this.plugin.settings.vendors.kimi.cliPath)
-          .onChange(async (v) => {
-            this.plugin.settings.vendors.kimi.cliPath = v.trim() || "kimi";
-            await this.plugin.saveSettings();
-          })
-      );
+    group("4. Kimi (Moonshot)");
+    add(tr("Connection", "接入模式"), setting => {
+      setting
+        .addDropdown((d) =>
+          d
+            .addOption("api", "Moonshot Kimi API")
+            .addOption("cli", tr("Local kimi CLI", "本机 kimi CLI"))
+            .setValue(this.plugin.settings.vendors.kimi.mode)
+            .onChange(async (v) => {
+              this.plugin.settings.vendors.kimi.mode = v;
+              await this.plugin.saveSettings();
+            })
+        );
+    });
+    this.addApiSettings(add, "kimi", tr("{0} API key", "{0} API 密钥", "Moonshot"), tr("Model (e.g. kimi-k3.1-pro / kimi-k3.1-pro-highspeed / kimi-k3)", "Model（如 kimi-k3.1-pro / kimi-k3.1-pro-highspeed / kimi-k3）"));
+    add(tr("kimi executable path (CLI mode)", "kimi CLI 路径（CLI 模式用）"), setting => {
+      setting
+        .addText((t) =>
+          t
+            .setValue(this.plugin.settings.vendors.kimi.cliPath)
+            .onChange(async (v) => {
+              this.plugin.settings.vendors.kimi.cliPath = v.trim() || "kimi";
+              await this.plugin.saveSettings();
+            })
+        );
+    });
 
     // 5. DeepSeek (深度求索)
-    containerEl.createEl("h3", { text: tr("5. DeepSeek", "5. DeepSeek (深度求索)") });
-    this.addApiSettings(containerEl, "deepseek", tr("{0} API key", "{0} API 密钥", "DeepSeek"), tr("Model (e.g. deepseek-v4-pro / deepseek-flash)", "Model（如 deepseek-v4-pro / deepseek-flash）"));
+    group(tr("5. DeepSeek", "5. DeepSeek (深度求索)"));
+    this.addApiSettings(add, "deepseek", tr("{0} API key", "{0} API 密钥", "DeepSeek"), tr("Model (e.g. deepseek-v4-pro / deepseek-flash)", "Model（如 deepseek-v4-pro / deepseek-flash）"));
 
     // 6. GLM (智谱 AI)
-    containerEl.createEl("h3", { text: tr("6. GLM (Z.ai)", "6. GLM (智谱 AI)") });
-    this.addApiSettings(containerEl, "glm", tr("Z.ai API key", "智谱 API Key"), tr("Model (e.g. glm-5.4 / glm-5.3 / glm-5)", "Model（如 glm-5.4 / glm-5.3 / glm-5）"));
+    group(tr("6. GLM (Z.ai)", "6. GLM (智谱 AI)"));
+    this.addApiSettings(add, "glm", tr("Z.ai API key", "智谱 API Key"), tr("Model (e.g. glm-5.4 / glm-5.3 / glm-5)", "Model（如 glm-5.4 / glm-5.3 / glm-5）"));
 
     // 7. MiniMax (稀宇科技)
-    containerEl.createEl("h3", { text: tr("7. MiniMax", "7. MiniMax (稀宇科技)") });
-    this.addApiSettings(containerEl, "minimax", tr("{0} API key", "{0} API 密钥", "MiniMax"), tr("Model (e.g. MiniMax-M4 / MiniMax-M3.1-Flash / MiniMax-M3)", "Model（如 MiniMax-M4 / MiniMax-M3.1-Flash / MiniMax-M3）"));
+    group(tr("7. MiniMax", "7. MiniMax (稀宇科技)"));
+    this.addApiSettings(add, "minimax", tr("{0} API key", "{0} API 密钥", "MiniMax"), tr("Model (e.g. MiniMax-M4 / MiniMax-M3.1-Flash / MiniMax-M3)", "Model（如 MiniMax-M4 / MiniMax-M3.1-Flash / MiniMax-M3）"));
 
     // 8. Qwen (阿里云)
-    containerEl.createEl("h3", { text: tr("8. Qwen (Alibaba Cloud)", "8. Qwen (阿里云)") });
-    this.addApiSettings(containerEl, "qwen", tr("{0} API key", "{0} API 密钥", "DashScope"), tr("Model (e.g. qwen4-max / qwen3.8-max / qwen3.7-plus / qwen3.8-flash)", "Model（如 qwen4-max / qwen3.8-max / qwen3.7-plus / qwen3.8-flash）"));
+    group(tr("8. Qwen (Alibaba Cloud)", "8. Qwen (阿里云)"));
+    this.addApiSettings(add, "qwen", tr("{0} API key", "{0} API 密钥", "DashScope"), tr("Model (e.g. qwen4-max / qwen3.8-max / qwen3.7-plus / qwen3.8-flash)", "Model（如 qwen4-max / qwen3.8-max / qwen3.7-plus / qwen3.8-flash）"));
 
     // 9. 豆包 (字节跳动)
-    containerEl.createEl("h3", { text: tr("9. Doubao (ByteDance)", "9. 豆包 (字节跳动)") });
-    this.addApiSettings(containerEl, "doubao", tr("Volcengine Ark API key", "火山方舟 Ark API Key"), tr("Model (e.g. doubao-seed-evolving / doubao-seed-2-1-pro-260915)", "Model（如 doubao-seed-evolving / doubao-seed-2-1-pro-260915）"));
+    group(tr("9. Doubao (ByteDance)", "9. 豆包 (字节跳动)"));
+    this.addApiSettings(add, "doubao", tr("Volcengine Ark API key", "火山方舟 Ark API Key"), tr("Model (e.g. doubao-seed-evolving / doubao-seed-2-1-pro-260915)", "Model（如 doubao-seed-evolving / doubao-seed-2-1-pro-260915）"));
 
     // 10. Grok (xAI)
-    containerEl.createEl("h3", { text: "10. Grok (xAI)" });
-    this.addApiSettings(containerEl, "grok", tr("{0} API key", "{0} API 密钥", "xAI"), tr("Model (e.g. grok-4.7 / grok-4.6 / grok-4-fast)", "Model（如 grok-4.7 / grok-4.6 / grok-4-fast）"));
+    group("10. Grok (xAI)");
+    this.addApiSettings(add, "grok", tr("{0} API key", "{0} API 密钥", "xAI"), tr("Model (e.g. grok-4.7 / grok-4.6 / grok-4-fast)", "Model（如 grok-4.7 / grok-4.6 / grok-4-fast）"));
 
     // 11. OpenRouter (聚合网关)
-    containerEl.createEl("h3", { text: tr("11. OpenRouter", "11. OpenRouter (聚合网关)") });
-    this.addApiSettings(containerEl, "openrouter", tr("{0} API key", "{0} API 密钥", "OpenRouter"), tr("Model (e.g. openrouter/auto / anthropic/claude-sonnet-5.5 / openai/gpt-6-astra)", "Model（如 openrouter/auto / anthropic/claude-sonnet-5.5 / openai/gpt-6-astra）"));
+    group(tr("11. OpenRouter", "11. OpenRouter (聚合网关)"));
+    this.addApiSettings(add, "openrouter", tr("{0} API key", "{0} API 密钥", "OpenRouter"), tr("Model (e.g. openrouter/auto / anthropic/claude-sonnet-5.5 / openai/gpt-6-astra)", "Model（如 openrouter/auto / anthropic/claude-sonnet-5.5 / openai/gpt-6-astra）"));
 
     // 12. Ollama (本机离线)
-    containerEl.createEl("h3", { text: tr("12. Ollama (local)", "12. Ollama (本机离线)") });
-    this.addApiSettings(containerEl, "ollama", tr("API key (optional for local use)", "API Key（本机运行可留空）"), tr("Model (e.g. qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)", "Model（如 qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b）"), tr("No local key required (default http://127.0.0.1:11434/v1)", "本机无需填写 Key（默认 http://127.0.0.1:11434/v1）"));
+    group(tr("12. Ollama (local)", "12. Ollama (本机离线)"));
+    this.addApiSettings(add, "ollama", tr("API key (optional for local use)", "API Key（本机运行可留空）"), tr("Model (e.g. qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)", "Model（如 qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b）"), tr("No local key required (default http://127.0.0.1:11434/v1)", "本机无需填写 Key（默认 http://127.0.0.1:11434/v1）"));
+    return groups;
   }
 
-  addApiSettings(containerEl, vendorId, keyLabel, modelDesc, keyPlaceholder) {
+  addApiSettings(add, vendorId, keyLabel, modelDesc, keyPlaceholder) {
     const vcfg = this.plugin.settings.vendors[vendorId];
-    const keySetting = new Setting(containerEl).setName(keyLabel);
+    add(keyLabel, keySetting => this.renderKeySetting(keySetting, vcfg, keyPlaceholder));
+
+    add(tr("Base URL", "服务地址"), setting => {
+      setting
+        .addText((t) =>
+          t
+            .setValue(vcfg.baseUrl || "")
+            .onChange(async (v) => {
+              vcfg.baseUrl = v.trim();
+              await this.plugin.saveSettings();
+            })
+        );
+    });
+
+    add(tr("Model name", "模型名称"), setting => {
+      setting
+        .setDesc(modelDesc)
+        .addText((t) =>
+          t
+            .setValue(vcfg.model || "")
+            .onChange(async (v) => {
+              vcfg.model = v.trim();
+              await this.plugin.saveSettings();
+            })
+        );
+    });
+  }
+
+  renderKeySetting(keySetting, vcfg, keyPlaceholder) {
     if (this.app.secretStorage && typeof SecretComponent === "function" && typeof keySetting.addComponent === "function") {
       keySetting.setDesc(vcfg.apiKey && !vcfg.apiKeySecret
         ? tr("Using a legacy key. Selecting a saved secret removes the old key from plugin settings.", "正在使用旧配置。选择已保存的密钥后，将从插件配置移除旧值。")
@@ -11037,33 +11976,10 @@ class MultiAISettingTab extends PluginSettingTab {
             });
         });
     }
-
-    new Setting(containerEl)
-      .setName(tr("Base URL", "服务地址"))
-      .addText((t) =>
-        t
-          .setValue(vcfg.baseUrl || "")
-          .onChange(async (v) => {
-            vcfg.baseUrl = v.trim();
-            await this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(tr("Model name", "模型名称"))
-      .setDesc(modelDesc)
-      .addText((t) =>
-        t
-          .setValue(vcfg.model || "")
-          .onChange(async (v) => {
-            vcfg.model = v.trim();
-            await this.plugin.saveSettings();
-          })
-      );
   }
 }
 
-class MultiAISidebarPlugin extends Plugin {
+class MultiAISidebarPlugin extends ObsidianPlugin {
   async onload() {
     await this.loadSettings();
     this.selBarEl = null;
@@ -11073,6 +11989,30 @@ class MultiAISidebarPlugin extends Plugin {
     this.selTimer = null;
 
     this.registerView(VIEW_TYPE_MULTI_AI, (leaf) => new MultiAISidebarView(leaf, this));
+    this.updateUndo = () => {
+      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MULTI_AI)) {
+        if (leaf.view.undoBtnEl) leaf.view.undoBtnEl.classList.toggle("is-hidden", !this.recentEdits?.length);
+      }
+    };
+    this.addCommand({
+      id: "undo-astral-change", name: tr("Undo last Astral change", "撤销上次 Astral 修改"),
+      callback: () => undoAstralEdit(this).catch(error => new Notice(error.message))
+    });
+    this.addCommand({
+      id: "session-library", name: tr("Session library", "会话库"),
+      callback: async () => {
+        const view = await this.activateView();
+        if (view) new SessionLibraryModal(view).open();
+      }
+    });
+    this.addCommand({
+      id: "save-research-note", name: tr("Save research note", "整理为研究笔记"),
+      callback: async () => {
+        const view = await this.activateView();
+        if (view) new ResearchNoteModal(this, view.getCurrentConversation()).open();
+      }
+    });
+
 
     this.addRibbonIcon("bot", tr("Open Astral", "打开 Astral"), () => {
       this.activateView();
@@ -11087,7 +12027,6 @@ class MultiAISidebarPlugin extends Plugin {
     this.addCommand({
       id: "quote-selection-to-ai",
       name: tr("Quote selection in Astral", "引用选中内容到 Astral"),
-      hotkeys: [{ modifiers: ["Mod"], key: "l" }],
       callback: async () => {
         const ctx = this.captureCurrentSelectionContext();
         if (!ctx || !ctx.text) {
@@ -11110,6 +12049,7 @@ class MultiAISidebarPlugin extends Plugin {
         if (!selected) return;
         const activeFile = this.app.workspace.getActiveFile();
         const sourcePath = activeFile ? activeFile.path : "";
+        const source = sourceFromView({ file: activeFile, editor }, selected);
         menu.addItem((item) =>
           item
             .setTitle(tr("Ask AI about selection", "向 AI 询问选中内容"))
@@ -11117,6 +12057,7 @@ class MultiAISidebarPlugin extends Plugin {
             .onClick(async () => {
               const ctx = this.captureCurrentSelectionContext() || {
                 text: selected,
+                source,
                 sourcePath,
                 rect: { left: 260, top: 180, right: 420, bottom: 210 }
               };
@@ -11129,7 +12070,7 @@ class MultiAISidebarPlugin extends Plugin {
             .setIcon("quote")
             .onClick(async () => {
               const view = await this.activateView();
-              if (view) view.addQuoteAttachment({ text: selected, sourcePath });
+              if (view) view.addQuoteAttachment({ text: selected, sourcePath, source });
             })
         );
       })
@@ -11153,43 +12094,43 @@ class MultiAISidebarPlugin extends Plugin {
   onunload() {
     this.hideSelectionUi({ immediate: true });
     if (this.selRepositionTimer) {
-      clearTimeout(this.selRepositionTimer);
+      window.clearTimeout(this.selRepositionTimer);
       this.selRepositionTimer = null;
     }
     if (this.translatorBodyObserver) {
       try {
         this.translatorBodyObserver.disconnect();
-      } catch (_) {}
+      } catch (_) { /* The observed view may already be detached. */ }
       this.translatorBodyObserver = null;
     }
     if (this.translatorPopupObserver) {
       try {
         this.translatorPopupObserver.disconnect();
-      } catch (_) {}
+      } catch (_) { /* The observed view may already be detached. */ }
       this.translatorPopupObserver = null;
     }
     if (this.editingToolbarObserver) {
       try {
         this.editingToolbarObserver.disconnect();
-      } catch (_) {}
+      } catch (_) { /* The observed view may already be detached. */ }
       this.editingToolbarObserver = null;
     }
     if (this.toolbarHostObserver) {
       try {
         this.toolbarHostObserver.disconnect();
-      } catch (_) {}
+      } catch (_) { /* The observed view may already be detached. */ }
       this.toolbarHostObserver = null;
     }
     if (this.boxOverlayCleanup) {
       try {
         this.boxOverlayCleanup();
-      } catch (_) {}
+      } catch (_) { /* The view may have been disposed during cleanup. */ }
       this.boxOverlayCleanup = null;
     } else if (this.boxOverlayEl) {
       this.boxOverlayEl.remove();
       this.boxOverlayEl = null;
     }
-    this.app.workspace.detachLeavesOfType(VIEW_TYPE_MULTI_AI);
+    this.recentEdits = [];
   }
 
   async loadSettings() {
@@ -11300,10 +12241,11 @@ class MultiAISidebarPlugin extends Plugin {
     const rect = range.getBoundingClientRect();
     if (!rect || (rect.width === 0 && rect.height === 0)) return null;
 
-    const activeFile = this.app.workspace.getActiveFile();
+    const source = regionSource(this.app, anchorEl, rect, text);
     return {
       text,
-      sourcePath: activeFile ? activeFile.path : "",
+      source,
+      sourcePath: source?.path || "",
       inAstral: false,
       rect: {
         left: rect.left,
@@ -11316,7 +12258,7 @@ class MultiAISidebarPlugin extends Plugin {
 
   getMainPaneBounds() {
     const vw = window.innerWidth;
-    const root = document.querySelector(".workspace-split.mod-root");
+    const root = activeDocument.querySelector(".workspace-split.mod-root");
     if (root) {
       const rect = root.getBoundingClientRect();
       if (rect && rect.width > 120) {
@@ -11376,8 +12318,8 @@ class MultiAISidebarPlugin extends Plugin {
 
   getContentColumnBounds(paneBounds, selRect) {
     const scope =
-      document.querySelector(".workspace-leaf.mod-active") ||
-      document.querySelector(".workspace-split.mod-root");
+      activeDocument.querySelector(".workspace-leaf.mod-active") ||
+      activeDocument.querySelector(".workspace-split.mod-root");
     if (!scope) return null;
 
     let colRect = null;
@@ -11449,7 +12391,7 @@ class MultiAISidebarPlugin extends Plugin {
     const selRect = this.getActiveSelectionRect();
     if (!selRect) return;
 
-    const nodes = document.querySelectorAll(
+    const nodes = activeDocument.querySelectorAll(
       '.editingToolbarModalBar[data-toolbar-style="following"], #editingToolbarModalBar[data-toolbar-style="following"]'
     );
     if (!nodes || nodes.length === 0) return;
@@ -11486,7 +12428,7 @@ class MultiAISidebarPlugin extends Plugin {
 
   getVisibleEditingToolbars(excludeEl) {
     const rects = [];
-    const nodes = document.querySelectorAll(
+    const nodes = activeDocument.querySelectorAll(
       "#editingToolbarModalBar, .editingToolbarModalBar, #editingToolbarPopoverBar, .editingToolbarPopoverBar"
     );
     for (const node of nodes) {
@@ -11509,7 +12451,7 @@ class MultiAISidebarPlugin extends Plugin {
       const container =
         this.selPayload && this.selPayload.containerEl && this.selPayload.containerEl.isConnected
           ? this.selPayload.containerEl
-          : document.querySelector(".mais-root");
+          : activeDocument.querySelector(".mais-root");
       const rootRect =
         container && typeof container.getBoundingClientRect === "function"
           ? container.getBoundingClientRect()
@@ -11640,13 +12582,13 @@ class MultiAISidebarPlugin extends Plugin {
 
   scheduleSelectionReposition() {
     if (this.selRepositionTimer) {
-      clearTimeout(this.selRepositionTimer);
+      window.clearTimeout(this.selRepositionTimer);
       this.selRepositionTimer = null;
     }
     if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => this.repositionActiveSelectionUi());
+      window.requestAnimationFrame(() => this.repositionActiveSelectionUi());
     }
-    this.selRepositionTimer = setTimeout(() => {
+    this.selRepositionTimer = window.setTimeout(() => {
       this.selRepositionTimer = null;
       this.repositionActiveSelectionUi();
     }, 180);
@@ -11654,7 +12596,7 @@ class MultiAISidebarPlugin extends Plugin {
 
   reconcileTranslatorPopup(popupEl) {
     if (this._reconcilingTranslatorPopup) return;
-    const popup = popupEl || document.querySelector(".pdf-ollama-translator-popup");
+    const popup = popupEl || activeDocument.querySelector(".pdf-ollama-translator-popup");
     if (!popup || !popup.isConnected) return;
     const pStyle = window.getComputedStyle(popup);
     if (pStyle.display === "none") return;
@@ -11716,7 +12658,7 @@ class MultiAISidebarPlugin extends Plugin {
       }
       nextLeft = Math.max(bounds.left, Math.min(nextLeft, Math.max(bounds.left, bounds.right - pRect.width)));
 
-      const rawObstacles = [this.selBarEl, this.selAskBoxEl, ...document.querySelectorAll(".mais-popover")];
+      const rawObstacles = [this.selBarEl, this.selAskBoxEl, ...activeDocument.querySelectorAll(".mais-popover")];
       const obstacleRects = [];
       for (const obs of rawObstacles) {
         if (!obs || !obs.isConnected || obs.classList.contains("is-closing")) continue;
@@ -11775,7 +12717,7 @@ class MultiAISidebarPlugin extends Plugin {
     if (this.editingToolbarObserver) {
       try {
         this.editingToolbarObserver.disconnect();
-      } catch (_) {}
+      } catch (_) { /* The observed view may already be detached. */ }
     }
     this.editingToolbarObserver = new MutationObserver(() => {
       this.reconcileEditingToolbar();
@@ -11808,13 +12750,13 @@ class MultiAISidebarPlugin extends Plugin {
 
     const attachToolbarHostObserver = () => {
       const host =
-        document.querySelector(".mod-vertical.mod-root") ||
-        document.querySelector(".workspace-split.mod-root");
+        activeDocument.querySelector(".mod-vertical.mod-root") ||
+        activeDocument.querySelector(".workspace-split.mod-root");
       if (!host) return;
       if (this.toolbarHostObserver) {
         try {
           this.toolbarHostObserver.disconnect();
-        } catch (_) {}
+        } catch (_) { /* The observed view may already be detached. */ }
       }
       this.toolbarHostObserver = new MutationObserver((mutations) => {
         for (const m of mutations) {
@@ -11833,7 +12775,7 @@ class MultiAISidebarPlugin extends Plugin {
       if (this.translatorPopupObserver) {
         try {
           this.translatorPopupObserver.disconnect();
-        } catch (_) {}
+        } catch (_) { /* The observed view may already be detached. */ }
       }
       this.translatorPopupObserver = new MutationObserver(() => this.reconcileTranslatorPopup(popup));
       this.translatorPopupObserver.observe(popup, {
@@ -11843,17 +12785,17 @@ class MultiAISidebarPlugin extends Plugin {
       this.reconcileTranslatorPopup(popup);
     };
 
-    const existing = document.querySelector(".pdf-ollama-translator-popup");
+    const existing = activeDocument.querySelector(".pdf-ollama-translator-popup");
     if (existing) {
       attachPopupObserver(existing);
     }
-    observeToolbars(document);
+    observeToolbars(activeDocument);
     attachToolbarHostObserver();
 
     if (this.translatorBodyObserver) {
       try {
         this.translatorBodyObserver.disconnect();
-      } catch (_) {}
+      } catch (_) { /* The observed view may already be detached. */ }
     }
     this.translatorBodyObserver = new MutationObserver((mutations) => {
       for (const m of mutations) {
@@ -11872,10 +12814,10 @@ class MultiAISidebarPlugin extends Plugin {
         }
       }
     });
-    this.translatorBodyObserver.observe(document.body, { childList: true });
+    this.translatorBodyObserver.observe(activeDocument.body, { childList: true });
 
     this.app.workspace.onLayoutReady(() => {
-      observeToolbars(document);
+      observeToolbars(activeDocument);
       attachToolbarHostObserver();
       this.repositionActiveSelectionUi();
       this.reconcileTranslatorPopup();
@@ -11891,11 +12833,11 @@ class MultiAISidebarPlugin extends Plugin {
 
   hideSelectionUi(opts = {}) {
     if (this.selTimer) {
-      clearTimeout(this.selTimer);
+      window.clearTimeout(this.selTimer);
       this.selTimer = null;
     }
     if (this.selRepositionTimer) {
-      clearTimeout(this.selRepositionTimer);
+      window.clearTimeout(this.selRepositionTimer);
       this.selRepositionTimer = null;
     }
     const immediate =
@@ -11920,7 +12862,7 @@ class MultiAISidebarPlugin extends Plugin {
         if (el.isConnected) el.remove();
       };
       el.addEventListener("animationend", finish);
-      setTimeout(finish, 180);
+      window.setTimeout(finish, 180);
     };
 
     if (this.selBarEl) {
@@ -11939,42 +12881,38 @@ class MultiAISidebarPlugin extends Plugin {
     this.hideSelectionUi({ immediate: true });
     this.selPayload = ctx;
 
-    const bar = document.createElement("div");
+    const bar = activeDocument.createElement("div");
     bar.className = "mais-sel-bar";
 
-    const askBtn = document.createElement("button");
+    const askBtn = activeDocument.createElement("button");
     askBtn.type = "button";
     askBtn.className = "mais-sel-bar-btn";
-    const askIcon = document.createElement("span");
+    const askIcon = activeDocument.createElement("span");
     askIcon.className = "mais-sel-bar-icon";
     setIcon(askIcon, "sparkles");
-    const askText = document.createElement("span");
+    const askText = activeDocument.createElement("span");
     askText.textContent = tr("Ask AI", "询问 AI");
-    const askKey = document.createElement("kbd");
-    askKey.className = "mais-sel-kbd";
-    askKey.textContent = "Ctrl+J";
-    askBtn.append(askIcon, askText, askKey);
+
+    askBtn.append(askIcon, askText);
     askBtn.addEventListener("mousedown", (ev) => ev.preventDefault());
     askBtn.addEventListener("click", (ev) => {
       ev.stopPropagation();
       this.showInlineAskBox(ctx);
     });
 
-    const sep = document.createElement("span");
+    const sep = activeDocument.createElement("span");
     sep.className = "mais-sel-bar-sep";
 
-    const quoteBtn = document.createElement("button");
+    const quoteBtn = activeDocument.createElement("button");
     quoteBtn.type = "button";
     quoteBtn.className = "mais-sel-bar-btn";
-    const quoteIcon = document.createElement("span");
+    const quoteIcon = activeDocument.createElement("span");
     quoteIcon.className = "mais-sel-bar-icon";
     setIcon(quoteIcon, "quote");
-    const quoteText = document.createElement("span");
+    const quoteText = activeDocument.createElement("span");
     quoteText.textContent = tr("Quote", "引用");
-    const quoteKey = document.createElement("kbd");
-    quoteKey.className = "mais-sel-kbd";
-    quoteKey.textContent = "Ctrl+L";
-    quoteBtn.append(quoteIcon, quoteText, quoteKey);
+
+    quoteBtn.append(quoteIcon, quoteText);
     quoteBtn.addEventListener("mousedown", (ev) => ev.preventDefault());
     quoteBtn.addEventListener("click", async (ev) => {
       ev.stopPropagation();
@@ -11984,7 +12922,7 @@ class MultiAISidebarPlugin extends Plugin {
     });
 
     bar.append(askBtn, sep, quoteBtn);
-    document.body.appendChild(bar);
+    activeDocument.body.appendChild(bar);
     this.selBarEl = bar;
     this.positionFloatingNode(bar, ctx.rect);
     void bar.offsetWidth;
@@ -11996,33 +12934,33 @@ class MultiAISidebarPlugin extends Plugin {
     this.hideSelectionUi({ immediate: true });
     this.selPayload = ctx;
 
-    const box = document.createElement("div");
+    const box = activeDocument.createElement("div");
     box.className = "mais-sel-ask-box";
 
-    const snippet = document.createElement("div");
+    const snippet = activeDocument.createElement("div");
     snippet.className = "mais-sel-ask-snippet";
-    const qIcon = document.createElement("span");
+    const qIcon = activeDocument.createElement("span");
     qIcon.className = "mais-note-chip-icon";
     setIcon(qIcon, "quote");
-    const qText = document.createElement("span");
+    const qText = activeDocument.createElement("span");
     qText.textContent = ctx.text.replace(/\s+/g, " ").slice(0, 64);
     snippet.append(qIcon, qText);
 
-    const input = document.createElement("input");
+    const input = activeDocument.createElement("input");
     input.type = "text";
     input.className = "mais-sel-ask-input";
     input.placeholder = tr("Ask about the selected text…", "针对这段选定内容提问…");
 
-    const footer = document.createElement("div");
+    const footer = activeDocument.createElement("div");
     footer.className = "mais-sel-ask-footer";
 
-    const cancelBtn = document.createElement("button");
+    const cancelBtn = activeDocument.createElement("button");
     cancelBtn.type = "button";
     cancelBtn.className = "mais-sel-ask-cancel";
     cancelBtn.textContent = tr("Cancel", "取消");
     cancelBtn.addEventListener("click", () => this.hideSelectionUi());
 
-    const sendBtn = document.createElement("button");
+    const sendBtn = activeDocument.createElement("button");
     sendBtn.type = "button";
     sendBtn.className = "mais-sel-ask-send";
     sendBtn.textContent = tr("Send question", "发送询问");
@@ -12034,6 +12972,7 @@ class MultiAISidebarPlugin extends Plugin {
       if (view) {
         await view.askWithQuote({
           text: ctx.text,
+          source: ctx.source,
           sourcePath: ctx.sourcePath,
           lineInfo: ctx.lineInfo,
           prompt
@@ -12054,13 +12993,13 @@ class MultiAISidebarPlugin extends Plugin {
 
     footer.append(cancelBtn, sendBtn);
     box.append(snippet, input, footer);
-    document.body.appendChild(box);
+    activeDocument.body.appendChild(box);
     this.selAskBoxEl = box;
     this.positionFloatingNode(box, ctx.rect);
     void box.offsetWidth;
     box.classList.add("is-open");
     this.scheduleSelectionReposition();
-    setTimeout(() => {
+    window.setTimeout(() => {
       if (box.isConnected && !box.classList.contains("is-closing")) {
         input.focus({ preventScroll: true });
       }
@@ -12069,8 +13008,8 @@ class MultiAISidebarPlugin extends Plugin {
 
   setupSelectionToolbar() {
     const scheduleCheck = () => {
-      if (this.selTimer) clearTimeout(this.selTimer);
-      this.selTimer = setTimeout(() => {
+      if (this.selTimer) window.clearTimeout(this.selTimer);
+      this.selTimer = window.setTimeout(() => {
         if (this.selAskBoxEl) return;
         const ctx = this.captureCurrentSelectionContext();
         if (ctx) {
@@ -12081,7 +13020,7 @@ class MultiAISidebarPlugin extends Plugin {
       }, 90);
     };
 
-    this.registerDomEvent(document, "mouseup", (ev) => {
+    this.registerDomEvent(activeDocument, "mouseup", (ev) => {
       if (
         (this.selBarEl && this.selBarEl.contains(ev.target)) ||
         (this.selAskBoxEl && this.selAskBoxEl.contains(ev.target))
@@ -12091,7 +13030,7 @@ class MultiAISidebarPlugin extends Plugin {
       scheduleCheck();
     });
 
-    this.registerDomEvent(document, "keyup", (ev) => {
+    this.registerDomEvent(activeDocument, "keyup", (ev) => {
       if (ev.key === "Escape") {
         this.hideSelectionUi();
         return;
@@ -12099,7 +13038,7 @@ class MultiAISidebarPlugin extends Plugin {
       if (ev.shiftKey) scheduleCheck();
     });
 
-    this.registerDomEvent(document, "mousedown", (ev) => {
+    this.registerDomEvent(activeDocument, "mousedown", (ev) => {
       if (
         (this.selBarEl && this.selBarEl.contains(ev.target)) ||
         (this.selAskBoxEl && this.selAskBoxEl.contains(ev.target))
@@ -12109,7 +13048,7 @@ class MultiAISidebarPlugin extends Plugin {
       this.hideSelectionUi();
     });
 
-    this.registerDomEvent(document, "scroll", () => {
+    this.registerDomEvent(activeDocument, "scroll", () => {
       if (this.selBarEl) this.hideSelectionUi();
     }, true);
   }
@@ -12123,7 +13062,7 @@ class MultiAISidebarPlugin extends Plugin {
         if (remote && typeof remote.getCurrentWebContents === "function") {
           webContents = remote.getCurrentWebContents();
         }
-      } catch (_) {}
+      } catch (_) { /* Try the alternate capture bridge below. */ }
       if (!webContents && typeof window !== "undefined" && window.electron && window.electron.remote) {
         if (typeof window.electron.remote.getCurrentWebContents === "function") {
           webContents = window.electron.remote.getCurrentWebContents();
@@ -12143,15 +13082,15 @@ class MultiAISidebarPlugin extends Plugin {
   }
 
   extractTextInsideRect(rect) {
-    const root = document.querySelector(".workspace-split.mod-root");
+    const root = activeDocument.querySelector(".workspace-split.mod-root");
     if (!root) return "";
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    const walker = activeDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
     const hits = [];
     let node;
     while ((node = walker.nextNode())) {
       if (!node.nodeValue || !node.nodeValue.trim()) continue;
       try {
-        const r = document.createRange();
+        const r = activeDocument.createRange();
         r.selectNodeContents(node);
         const nr = r.getBoundingClientRect();
         const intersects =
@@ -12162,7 +13101,7 @@ class MultiAISidebarPlugin extends Plugin {
           nr.bottom >= rect.top &&
           nr.top <= rect.bottom;
         if (intersects) hits.push(node.nodeValue.trim());
-      } catch (_) {}
+      } catch (_) { /* The text node can detach while measuring its range. */ }
     }
     return hits.join(" ").replace(/\s+/g, " ").trim();
   }
@@ -12172,30 +13111,31 @@ class MultiAISidebarPlugin extends Plugin {
     if (this.boxOverlayCleanup) {
       try {
         this.boxOverlayCleanup();
-      } catch (_) {}
+      } catch (_) { /* The view may have been disposed during cleanup. */ }
       this.boxOverlayCleanup = null;
     } else if (this.boxOverlayEl) {
       this.boxOverlayEl.remove();
       this.boxOverlayEl = null;
     }
 
-    const overlay = document.createElement("div");
+    const hostDoc = activeDocument;
+    const overlay = hostDoc.createElement("div");
     overlay.className = "mais-box-overlay";
 
-    const tip = document.createElement("div");
+    const tip = hostDoc.createElement("div");
     tip.className = "mais-box-tip";
     tip.textContent = tr("Drag to select an image, equation, PDF, or note · Esc to cancel", "拖动框选任意区域（图片 / 公式 / PDF / 笔记）· Esc 取消");
 
-    const box = document.createElement("div");
+    const box = hostDoc.createElement("div");
     box.className = "mais-box-rect";
-    box.style.display = "none";
+    box.addClass("is-hidden");
 
-    const sizeBadge = document.createElement("div");
+    const sizeBadge = hostDoc.createElement("div");
     sizeBadge.className = "mais-box-size";
     box.appendChild(sizeBadge);
 
     overlay.append(tip, box);
-    document.body.appendChild(overlay);
+    hostDoc.body.appendChild(overlay);
     this.boxOverlayEl = overlay;
 
     let startX = 0;
@@ -12203,7 +13143,7 @@ class MultiAISidebarPlugin extends Plugin {
     let dragging = false;
 
     const cleanup = () => {
-      document.removeEventListener("keydown", onKeyDown);
+      hostDoc.removeEventListener("keydown", onKeyDown);
       if (this.boxOverlayCleanup === cleanup) {
         this.boxOverlayCleanup = null;
       }
@@ -12220,22 +13160,22 @@ class MultiAISidebarPlugin extends Plugin {
         cleanup();
       }
     };
-    document.addEventListener("keydown", onKeyDown);
+    hostDoc.addEventListener("keydown", onKeyDown);
 
     overlay.addEventListener("pointerdown", (ev) => {
       if (ev.button !== 0) return;
       dragging = true;
       startX = ev.clientX;
       startY = ev.clientY;
-      box.style.display = "block";
+      box.removeClass("is-hidden");
       box.style.left = `${startX}px`;
       box.style.top = `${startY}px`;
-      box.style.width = "0px";
-      box.style.height = "0px";
+      box.style.removeProperty("width");
+      box.style.removeProperty("height");
       if (overlay.setPointerCapture) {
         try {
           overlay.setPointerCapture(ev.pointerId);
-        } catch (_) {}
+        } catch (_) { /* A released pointer cannot be captured. */ }
       }
     });
 
@@ -12267,21 +13207,22 @@ class MultiAISidebarPlugin extends Plugin {
 
       if (rect.width < 16 || rect.height < 16) return;
 
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+      const node = hostDoc.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
+      const source = regionSource(this.app, node, rect);
+      const dataUrl = (source?.page && cropPdfPage(node, rect)) || await this.captureScreenRegionDataUrl(rect);
+      const extracted = dataUrl ? "" : this.extractTextInsideRect(rect);
       const view = await this.activateView();
       if (!view) return;
-
-      const dataUrl = await this.captureScreenRegionDataUrl(rect);
       if (dataUrl) {
-        view.addImageDataUrlAttachment(dataUrl, tr("Capture-{0}x{1}.png", "框选区域-{0}x{1}.png", Math.round(rect.width), Math.round(rect.height)));
+        const name = tr("Capture-{0}x{1}.png", "框选区域-{0}x{1}.png", Math.round(rect.width), Math.round(rect.height));
+        view.addImageDataUrlAttachment(dataUrl, source?.page ? sourceLabel(source) + " · " + name : name, true, source);
         new Notice(tr("Screenshot added to the chat input", "已截取框选区域到对话输入框"));
         return;
       }
 
-      const extracted = this.extractTextInsideRect(rect);
       if (extracted) {
-        const activeFile = this.app.workspace.getActiveFile();
-        view.addQuoteAttachment({ text: extracted, sourcePath: activeFile ? activeFile.path : "" });
+        view.addQuoteAttachment({ text: extracted, source, sourcePath: source?.path || "" });
         new Notice(tr("Selected text added to the chat input", "已提取框选区域文本到对话输入框"));
       } else {
         new Notice(tr("No text or screenshot available. Select text directly or paste a screenshot with Ctrl+V.", "未从框选区域检测到文本或截图接口不可用，可尝试划词或 Ctrl+V 粘贴截图"));
@@ -12346,7 +13287,13 @@ module.exports._internals = {
   buildTurnTelemetry,
   computeConversationFingerprint,
   splitTextIntoRevealLines,
-  collectMarkdownRevealUnits
+  collectMarkdownRevealUnits,
+  MultiAISidebarView, MultiAISettingTab, WriteApprovalModal, SessionLibraryModal,
+  tr, TRANSLATIONS, conversationTitle, maybeAppendCliQuestionProtocol, stripCliInjectedFooter,
+  cleanSessionTitle, permissionForUi, RUN_FAILED, AGY_ERROR, UNTITLED_SESSION,
+  lineChanges, editorPlan, applyEditorPlan, replaceReviewedText, undoAstralEdit, rememberEdit,
+  uniqueSources, attachmentSource, sourceLabel, locateExcerpt, regionSource, markdownSource, revealSource,
+  researchMarkdown, researchTurns, safeNoteTitle, sessionLibrary, searchSessions, toggleFavorite
 };
 
 // Inline dictionaries keep the standard three-file Obsidian installation.
@@ -12433,7 +13380,6 @@ function createTranslations() {
       "Enter a path": "パスを入力してください",
       "Use a relative path inside the selected workspace": "ワークスペース内の相対パスを指定してください",
       "Path segments \".\" and \"..\" are not allowed": "パスに「.」や「..」は使えません",
-      "Direct access to .obsidian or .git is blocked": ".obsidian と .git への直接アクセスは禁止されています",
       "The target is outside the selected workspace": "選択したワークスペースの外です",
       "Custom": "カスタム",
       "Synced": "同期済み",
@@ -12463,7 +13409,6 @@ function createTranslations() {
       "Relative file path, e.g. Home.md": "相対パス（例 Home.md）",
       "Search paths and contents of Markdown and text files in this workspace.": "Markdown とテキストファイルのパスと内容を検索します。",
       "Search term": "検索キーワード",
-      "Create or update a file in this workspace. Writes to .obsidian and .git are blocked.": "ファイルを作成または更新します。.obsidian と .git への書き込みは禁止です。",
       "Relative path, e.g. Projects/New note.md": "相対パス（例 Projects/New note.md）",
       "Complete file contents": "ファイルの全内容",
       "Ask the user to choose between options when a decision, preference, or more information is needed.": "判断や追加情報が必要な場合にユーザーに選択肢を提示します。",
@@ -12792,7 +13737,6 @@ function createTranslations() {
       "Missing file contents. Write canceled.": "内容がないため書き込みを中止しました",
       "User denied write to {0}": "ユーザーが {0} への書き込みを拒否しました",
       "Permissions changed or task stopped. Write canceled.": "権限変更またはタスク停止のため書き込みを中止しました",
-      "Operation stopped": "操作を停止しました",
       "Unknown tool: {0}": "不明なツール: {0}",
       "Set the Claude API key in Astral settings.": "Astral の設定で Claude の API キーを指定してください。",
       "You are a research and engineering assistant working in the user's local workspace.": "あなたはユーザーのローカルワークスペースで働く研究・開発アシスタントです。",
@@ -12878,7 +13822,45 @@ function createTranslations() {
       "Follow Obsidian": "Obsidian に合わせる",
       "Reload Astral to apply the new language.": "言語を適用するには Astral を再度有効にしてください。",
       "Base URL": "ベース URL",
-      "{0} API key": "{0} API キー"
+      "{0} API key": "{0} API キー",
+      "Access to configuration and Git folders is blocked": "設定フォルダーと Git フォルダーにはアクセスできません",
+      "Create or update a workspace file outside configuration and Git folders.": "設定と Git のフォルダー以外でファイルを作成または更新します。",
+      "The target changed. Review it again.": "対象が変更されました。もう一度確認してください。",
+      "Previous page": "前のページ",
+      "Next page": "次のページ",
+      "Review changes": "変更を確認",
+      "Keep selection and insert below": "選択範囲を残して下に挿入",
+      "Replace selection": "選択範囲を置換",
+      "Apply changes": "変更を適用",
+      "Only UTF-8 text can be edited.": "UTF-8 テキストのみ編集できます。",
+      "Nothing to undo": "元に戻せる変更がありません",
+      "Source unavailable": "出典を開けません",
+      "Change undone": "変更を元に戻しました",
+      "Source text changed or is ambiguous. Opened the file.": "原文が変わったか、複数の一致があります。ファイルを開きました。",
+      "Sources for this turn · {0}": "このやり取りの資料 · {0}",
+      "Related sources": "関連資料",
+      "Questions": "質問一覧",
+      "Save research note": "研究ノートにまとめる",
+      "No replies to save": "保存する回答がありません",
+      "Note title": "ノートのタイトル",
+      "Markdown preview": "Markdown プレビュー",
+      "Create note": "ノートを作成",
+      "Include replies · {0}/{1}": "回答を含める · {0}/{1}",
+      "Edited draft · selection locked": "下書き編集中 · 選択を固定しました",
+      "Session library": "セッション一覧",
+      "Search projects, titles and saved messages": "プロジェクト、タイトル、保存済みメッセージを検索",
+      "Favorites": "お気に入り",
+      "Remove favorite": "お気に入りから削除",
+      "Add favorite": "お気に入りに追加",
+      "Chats · {0}": "チャット · {0}",
+      "Resume session": "セッションを再開",
+      "Switch {0} to CLI mode": "{0} を CLI モードに切り替える",
+      "Undo file creation?": "ファイルの作成を取り消しますか？",
+      "Undo last Astral change": "Astral の直前の変更を元に戻す",
+      "Move the unchanged file to trash.": "変更のないファイルをゴミ箱に移動します。",
+      "Undo": "元に戻す",
+      "Image exceeds 10 MiB": "画像が 10 MiB を超えています",
+      "Save this reply": "この回答を保存"
     },
     "ko": {
       "DeepSeek": "DeepSeek",
@@ -12959,7 +13941,6 @@ function createTranslations() {
       "Enter a path": "경로를 입력하세요",
       "Use a relative path inside the selected workspace": "작업 공간 안의 상대 경로를 사용하세요",
       "Path segments \".\" and \"..\" are not allowed": "경로에 \".\" 또는 \"..\"을 쓸 수 없습니다",
-      "Direct access to .obsidian or .git is blocked": ".obsidian 및 .git 직접 접근이 차단되었습니다",
       "The target is outside the selected workspace": "대상이 선택한 작업 공간 밖에 있습니다",
       "Custom": "사용자 지정",
       "Synced": "동기화됨",
@@ -12989,7 +13970,6 @@ function createTranslations() {
       "Relative file path, e.g. Home.md": "상대 파일 경로(예: Home.md)",
       "Search paths and contents of Markdown and text files in this workspace.": "Markdown 및 텍스트 파일의 경로와 내용을 검색합니다.",
       "Search term": "검색어",
-      "Create or update a file in this workspace. Writes to .obsidian and .git are blocked.": "파일을 만들거나 수정합니다. .obsidian과 .git에는 쓸 수 없습니다.",
       "Relative path, e.g. Projects/New note.md": "상대 경로(예: Projects/New note.md)",
       "Complete file contents": "파일 전체 내용",
       "Ask the user to choose between options when a decision, preference, or more information is needed.": "결정이나 추가 정보가 필요할 때 사용자에게 선택지를 제시합니다.",
@@ -13318,7 +14298,6 @@ function createTranslations() {
       "Missing file contents. Write canceled.": "파일 내용이 없어 쓰기를 취소했습니다",
       "User denied write to {0}": "사용자가 {0} 쓰기를 거부했습니다",
       "Permissions changed or task stopped. Write canceled.": "권한 변경 또는 작업 중지로 쓰기가 취소되었습니다",
-      "Operation stopped": "작업 중단됨",
       "Unknown tool: {0}": "알 수 없는 도구: {0}",
       "Set the Claude API key in Astral settings.": "Astral 설정에서 Claude API 키를 입력하세요.",
       "You are a research and engineering assistant working in the user's local workspace.": "사용자의 로컬 작업 공간에서 연구 및 개발을 돕는 도우미입니다.",
@@ -13404,7 +14383,45 @@ function createTranslations() {
       "Follow Obsidian": "Obsidian 언어 사용",
       "Reload Astral to apply the new language.": "새 언어를 적용하려면 Astral을 다시 켜세요.",
       "Base URL": "기본 URL",
-      "{0} API key": "{0} API 키"
+      "{0} API key": "{0} API 키",
+      "Access to configuration and Git folders is blocked": "설정 폴더 및 Git 폴더에 접근할 수 없습니다",
+      "Create or update a workspace file outside configuration and Git folders.": "설정 및 Git 폴더를 제외한 작업 공간의 파일을 만들거나 업데이트합니다.",
+      "The target changed. Review it again.": "대상이 변경되었습니다. 다시 검토하세요.",
+      "Previous page": "이전 페이지",
+      "Next page": "다음 페이지",
+      "Review changes": "변경 사항 검토",
+      "Keep selection and insert below": "선택한 내용을 유지하고 아래에 삽입",
+      "Replace selection": "선택 영역 바꾸기",
+      "Apply changes": "변경 사항 적용",
+      "Only UTF-8 text can be edited.": "UTF-8 텍스트만 편집할 수 있습니다.",
+      "Nothing to undo": "실행 취소할 변경 사항 없음",
+      "Source unavailable": "출처를 열 수 없습니다",
+      "Change undone": "변경 사항을 취소했습니다",
+      "Source text changed or is ambiguous. Opened the file.": "원문이 바뀌었거나 여러 곳에서 일치해 파일을 열었습니다.",
+      "Sources for this turn · {0}": "이번 대화의 출처 · {0}",
+      "Related sources": "관련 출처",
+      "Questions": "질문 목록",
+      "Save research note": "연구 노트로 저장",
+      "No replies to save": "저장할 답변이 없습니다",
+      "Note title": "노트 제목",
+      "Markdown preview": "마크다운 미리보기",
+      "Create note": "노트 만들기",
+      "Include replies · {0}/{1}": "포함할 답변 · {0}/{1}",
+      "Edited draft · selection locked": "초안 편집됨 · 선택 잠김",
+      "Session library": "세션 보관함",
+      "Search projects, titles and saved messages": "프로젝트, 제목 및 저장된 메시지 검색",
+      "Favorites": "즐겨찾기",
+      "Remove favorite": "즐겨찾기에서 제거",
+      "Add favorite": "즐겨찾기에 추가",
+      "Chats · {0}": "대화 · {0}",
+      "Resume session": "세션 재개",
+      "Switch {0} to CLI mode": "{0}을(를) CLI 모드로 전환",
+      "Undo file creation?": "파일 생성을 취소할까요?",
+      "Undo last Astral change": "마지막 Astral 변경 취소",
+      "Move the unchanged file to trash.": "수정되지 않은 파일을 휴지통으로 이동합니다.",
+      "Undo": "실행 취소",
+      "Image exceeds 10 MiB": "이미지가 10 MiB를 초과합니다",
+      "Save this reply": "이 답변 저장"
     },
     "es": {
       "DeepSeek": "DeepSeek",
@@ -13485,7 +14502,6 @@ function createTranslations() {
       "Enter a path": "Introduce una ruta",
       "Use a relative path inside the selected workspace": "Usa una ruta relativa al espacio de trabajo",
       "Path segments \".\" and \"..\" are not allowed": "La ruta no puede contener segmentos \".\" ni \"..\"",
-      "Direct access to .obsidian or .git is blocked": "Se bloquea el acceso directo a .obsidian y .git",
       "The target is outside the selected workspace": "El destino está fuera del espacio de trabajo",
       "Custom": "Personalizado",
       "Synced": "Sincronizado",
@@ -13515,7 +14531,6 @@ function createTranslations() {
       "Relative file path, e.g. Home.md": "Ruta relativa, p. ej. Home.md",
       "Search paths and contents of Markdown and text files in this workspace.": "Busca en las rutas y el contenido de archivos Markdown y de texto.",
       "Search term": "Término de búsqueda",
-      "Create or update a file in this workspace. Writes to .obsidian and .git are blocked.": "Crea o actualiza un archivo. No se permite escribir en .obsidian ni .git.",
       "Relative path, e.g. Projects/New note.md": "Ruta relativa, p. ej. Projects/New note.md",
       "Complete file contents": "Contenido completo del archivo",
       "Ask the user to choose between options when a decision, preference, or more information is needed.": "Ofrece opciones al usuario si hace falta decidir o aclarar algo.",
@@ -13844,7 +14859,6 @@ function createTranslations() {
       "Missing file contents. Write canceled.": "Falta el contenido del archivo. Escritura cancelada.",
       "User denied write to {0}": "El usuario rechazó escribir en {0}",
       "Permissions changed or task stopped. Write canceled.": "Permisos modificados o tarea detenida. Escritura cancelada.",
-      "Operation stopped": "Operación detenida",
       "Unknown tool: {0}": "Herramienta desconocida: {0}",
       "Set the Claude API key in Astral settings.": "Configura la clave API de Claude en los ajustes de Astral.",
       "You are a research and engineering assistant working in the user's local workspace.": "Eres un asistente de investigación e ingeniería en el espacio local del usuario.",
@@ -13930,7 +14944,45 @@ function createTranslations() {
       "Follow Obsidian": "Usar idioma de Obsidian",
       "Reload Astral to apply the new language.": "Vuelve a activar Astral para aplicar el idioma.",
       "Base URL": "URL base",
-      "{0} API key": "Clave API de {0}"
+      "{0} API key": "Clave API de {0}",
+      "Access to configuration and Git folders is blocked": "Acceso bloqueado a carpetas de configuración y Git",
+      "Create or update a workspace file outside configuration and Git folders.": "Crear o editar un archivo fuera de las carpetas de configuración y Git.",
+      "The target changed. Review it again.": "El destino cambió. Vuelve a revisarlo.",
+      "Previous page": "Página anterior",
+      "Next page": "Página siguiente",
+      "Review changes": "Revisar cambios",
+      "Keep selection and insert below": "Conservar selección e insertar debajo",
+      "Replace selection": "Reemplazar selección",
+      "Apply changes": "Aplicar cambios",
+      "Only UTF-8 text can be edited.": "Solo se puede editar texto UTF-8.",
+      "Nothing to undo": "No hay cambios que deshacer",
+      "Source unavailable": "Fuente no disponible",
+      "Change undone": "Cambio deshecho",
+      "Source text changed or is ambiguous. Opened the file.": "El texto cambió o hay varias coincidencias. Se abrió el archivo.",
+      "Sources for this turn · {0}": "Fuentes de este turno · {0}",
+      "Related sources": "Fuentes relacionadas",
+      "Questions": "Preguntas",
+      "Save research note": "Guardar nota de investigación",
+      "No replies to save": "No hay respuestas que guardar",
+      "Note title": "Título de la nota",
+      "Markdown preview": "Vista previa de Markdown",
+      "Create note": "Crear nota",
+      "Include replies · {0}/{1}": "Incluir respuestas · {0}/{1}",
+      "Edited draft · selection locked": "Borrador editado · selección bloqueada",
+      "Session library": "Biblioteca de sesiones",
+      "Search projects, titles and saved messages": "Buscar proyectos, títulos y mensajes guardados",
+      "Favorites": "Favoritos",
+      "Remove favorite": "Quitar de favoritos",
+      "Add favorite": "Añadir a favoritos",
+      "Chats · {0}": "Chats · {0}",
+      "Resume session": "Reanudar sesión",
+      "Switch {0} to CLI mode": "Cambiar {0} al modo CLI",
+      "Undo file creation?": "¿Deshacer la creación del archivo?",
+      "Undo last Astral change": "Deshacer el último cambio de Astral",
+      "Move the unchanged file to trash.": "Mover a la papelera el archivo sin cambios.",
+      "Undo": "Deshacer",
+      "Image exceeds 10 MiB": "La imagen supera los 10 MiB",
+      "Save this reply": "Guardar esta respuesta"
     },
     "fr": {
       "DeepSeek": "DeepSeek",
@@ -14011,7 +15063,6 @@ function createTranslations() {
       "Enter a path": "Saisissez un chemin",
       "Use a relative path inside the selected workspace": "Utilisez un chemin relatif à l’espace de travail",
       "Path segments \".\" and \"..\" are not allowed": "Les segments « . » et « .. » sont interdits",
-      "Direct access to .obsidian or .git is blocked": "Accès direct à .obsidian et .git bloqué",
       "The target is outside the selected workspace": "La cible est hors de l’espace de travail",
       "Custom": "Personnalisé",
       "Synced": "Synchronisé",
@@ -14041,7 +15092,6 @@ function createTranslations() {
       "Relative file path, e.g. Home.md": "Chemin relatif, p. ex. Home.md",
       "Search paths and contents of Markdown and text files in this workspace.": "Recherche dans les chemins et le contenu des fichiers Markdown et texte.",
       "Search term": "Terme de recherche",
-      "Create or update a file in this workspace. Writes to .obsidian and .git are blocked.": "Crée ou modifie un fichier. Écriture interdite dans .obsidian et .git.",
       "Relative path, e.g. Projects/New note.md": "Chemin relatif, p. ex. Projects/New note.md",
       "Complete file contents": "Contenu intégral du fichier",
       "Ask the user to choose between options when a decision, preference, or more information is needed.": "Propose des choix si une décision ou une précision est nécessaire.",
@@ -14370,7 +15420,6 @@ function createTranslations() {
       "Missing file contents. Write canceled.": "Contenu du fichier manquant. Écriture annulée.",
       "User denied write to {0}": "L’utilisateur a refusé l’écriture dans {0}",
       "Permissions changed or task stopped. Write canceled.": "Autorisations modifiées ou tâche arrêtée. Écriture annulée.",
-      "Operation stopped": "Opération arrêtée",
       "Unknown tool: {0}": "Outil inconnu : {0}",
       "Set the Claude API key in Astral settings.": "Renseignez la clé API de Claude dans les paramètres d’Astral.",
       "You are a research and engineering assistant working in the user's local workspace.": "Vous aidez à la recherche et à l’ingénierie dans l’espace local de l’utilisateur.",
@@ -14456,7 +15505,45 @@ function createTranslations() {
       "Follow Obsidian": "Langue d’Obsidian",
       "Reload Astral to apply the new language.": "Réactivez Astral pour appliquer la langue.",
       "Base URL": "URL de base",
-      "{0} API key": "Clé API {0}"
+      "{0} API key": "Clé API {0}",
+      "Access to configuration and Git folders is blocked": "Accès interdit aux dossiers de configuration et Git",
+      "Create or update a workspace file outside configuration and Git folders.": "Créer ou modifier un fichier hors des dossiers de configuration et Git.",
+      "The target changed. Review it again.": "La cible a changé. Vérifiez-la à nouveau.",
+      "Previous page": "Page précédente",
+      "Next page": "Page suivante",
+      "Review changes": "Vérifier les modifications",
+      "Keep selection and insert below": "Garder la sélection et insérer en dessous",
+      "Replace selection": "Remplacer la sélection",
+      "Apply changes": "Appliquer les modifications",
+      "Only UTF-8 text can be edited.": "Seul le texte UTF-8 peut être modifié.",
+      "Nothing to undo": "Aucune modification à annuler",
+      "Source unavailable": "Source indisponible",
+      "Change undone": "Modification annulée",
+      "Source text changed or is ambiguous. Opened the file.": "Texte modifié ou plusieurs correspondances. Fichier ouvert.",
+      "Sources for this turn · {0}": "Sources de cet échange · {0}",
+      "Related sources": "Sources associées",
+      "Questions": "Questions",
+      "Save research note": "Créer une note de recherche",
+      "No replies to save": "Aucune réponse à enregistrer",
+      "Note title": "Titre de la note",
+      "Markdown preview": "Aperçu Markdown",
+      "Create note": "Créer la note",
+      "Include replies · {0}/{1}": "Réponses à inclure · {0}/{1}",
+      "Edited draft · selection locked": "Brouillon modifié · sélection verrouillée",
+      "Session library": "Bibliothèque de sessions",
+      "Search projects, titles and saved messages": "Rechercher un projet, titre ou message enregistré",
+      "Favorites": "Favoris",
+      "Remove favorite": "Retirer des favoris",
+      "Add favorite": "Ajouter aux favoris",
+      "Chats · {0}": "Conversations · {0}",
+      "Resume session": "Reprendre la session",
+      "Switch {0} to CLI mode": "Passer {0} en mode CLI",
+      "Undo file creation?": "Annuler la création du fichier ?",
+      "Undo last Astral change": "Annuler la dernière modification d’Astral",
+      "Move the unchanged file to trash.": "Mettre le fichier inchangé à la corbeille.",
+      "Undo": "Annuler",
+      "Image exceeds 10 MiB": "L’image dépasse 10 Mio",
+      "Save this reply": "Enregistrer cette réponse"
     },
     "de": {
       "DeepSeek": "DeepSeek",
@@ -14537,7 +15624,6 @@ function createTranslations() {
       "Enter a path": "Pfad eingeben",
       "Use a relative path inside the selected workspace": "Relativen Pfad im Arbeitsbereich verwenden",
       "Path segments \".\" and \"..\" are not allowed": "Die Pfadsegmente „.“ und „..“ sind unzulässig",
-      "Direct access to .obsidian or .git is blocked": "Direktzugriff auf .obsidian und .git gesperrt",
       "The target is outside the selected workspace": "Ziel liegt außerhalb des Arbeitsbereichs",
       "Custom": "Benutzerdefiniert",
       "Synced": "Synchronisiert",
@@ -14567,7 +15653,6 @@ function createTranslations() {
       "Relative file path, e.g. Home.md": "Relativer Dateipfad, z. B. Home.md",
       "Search paths and contents of Markdown and text files in this workspace.": "Pfade und Inhalte von Markdown- und Textdateien durchsuchen.",
       "Search term": "Suchbegriff",
-      "Create or update a file in this workspace. Writes to .obsidian and .git are blocked.": "Datei erstellen oder aktualisieren. Schreibzugriff auf .obsidian und .git gesperrt.",
       "Relative path, e.g. Projects/New note.md": "Relativer Pfad, z. B. Projects/New note.md",
       "Complete file contents": "Vollständiger Dateiinhalt",
       "Ask the user to choose between options when a decision, preference, or more information is needed.": "Bei offenen Fragen oder Entscheidungen dem Nutzer Optionen anbieten.",
@@ -14896,7 +15981,6 @@ function createTranslations() {
       "Missing file contents. Write canceled.": "Dateiinhalt fehlt. Schreiben abgebrochen.",
       "User denied write to {0}": "Schreiben in {0} vom Nutzer abgelehnt",
       "Permissions changed or task stopped. Write canceled.": "Berechtigungen geändert oder Aufgabe gestoppt. Schreiben abgebrochen.",
-      "Operation stopped": "Vorgang gestoppt",
       "Unknown tool: {0}": "Unbekanntes Werkzeug: {0}",
       "Set the Claude API key in Astral settings.": "API-Schlüssel für Claude in den Astral-Einstellungen eintragen.",
       "You are a research and engineering assistant working in the user's local workspace.": "Du unterstützt Forschung und Entwicklung im lokalen Arbeitsbereich des Nutzers.",
@@ -14982,7 +16066,45 @@ function createTranslations() {
       "Follow Obsidian": "Wie Obsidian",
       "Reload Astral to apply the new language.": "Astral erneut aktivieren, um die Sprache anzuwenden.",
       "Base URL": "Basis-URL",
-      "{0} API key": "{0}-API-Schlüssel"
+      "{0} API key": "{0}-API-Schlüssel",
+      "Access to configuration and Git folders is blocked": "Kein Zugriff auf Konfigurations- und Git-Ordner",
+      "Create or update a workspace file outside configuration and Git folders.": "Datei außerhalb von Konfigurations- und Git-Ordnern erstellen oder ändern.",
+      "The target changed. Review it again.": "Das Ziel hat sich geändert. Bitte erneut prüfen.",
+      "Previous page": "Vorherige Seite",
+      "Next page": "Nächste Seite",
+      "Review changes": "Änderungen prüfen",
+      "Keep selection and insert below": "Auswahl behalten und darunter einfügen",
+      "Replace selection": "Auswahl ersetzen",
+      "Apply changes": "Änderungen übernehmen",
+      "Only UTF-8 text can be edited.": "Nur UTF-8-Text kann bearbeitet werden.",
+      "Nothing to undo": "Keine Änderungen zum Rückgängigmachen",
+      "Source unavailable": "Quelle nicht verfügbar",
+      "Change undone": "Änderung rückgängig gemacht",
+      "Source text changed or is ambiguous. Opened the file.": "Text geändert oder mehrfach vorhanden. Datei geöffnet.",
+      "Sources for this turn · {0}": "Quellen dieser Antwort · {0}",
+      "Related sources": "Verwandte Quellen",
+      "Questions": "Fragen",
+      "Save research note": "Forschungsnotiz speichern",
+      "No replies to save": "Keine Antworten zum Speichern",
+      "Note title": "Notiztitel",
+      "Markdown preview": "Markdown-Vorschau",
+      "Create note": "Notiz erstellen",
+      "Include replies · {0}/{1}": "Antworten einfügen · {0}/{1}",
+      "Edited draft · selection locked": "Entwurf bearbeitet · Auswahl gesperrt",
+      "Session library": "Sitzungsbibliothek",
+      "Search projects, titles and saved messages": "Projekte, Titel und gespeicherte Nachrichten durchsuchen",
+      "Favorites": "Favoriten",
+      "Remove favorite": "Aus Favoriten entfernen",
+      "Add favorite": "Zu Favoriten hinzufügen",
+      "Chats · {0}": "Chats · {0}",
+      "Resume session": "Sitzung fortsetzen",
+      "Switch {0} to CLI mode": "{0} in den CLI-Modus wechseln",
+      "Undo file creation?": "Dateierstellung rückgängig machen?",
+      "Undo last Astral change": "Letzte Astral-Änderung rückgängig machen",
+      "Move the unchanged file to trash.": "Unveränderte Datei in den Papierkorb verschieben.",
+      "Undo": "Rückgängig",
+      "Image exceeds 10 MiB": "Bild größer als 10 MiB",
+      "Save this reply": "Diese Antwort speichern"
     },
     "zh-Hant": {
       "\n\n[附件本地图片路径，请按需查看分析]\n{0}": "\n\n[附件本地圖片路徑，請按需檢視分析]\n{0}",
@@ -15183,7 +16305,6 @@ function createTranslations() {
       "回答保持清晰、准确、简洁；修改文件时保留既有有效内容。": "回答保持清晰、準確、簡潔；修改檔案時保留既有有效內容。",
       "图片": "圖片",
       "图片 {0} 超过 10 MB 上限": "圖片 {0} 超過 10 MB 上限",
-      "在当前工作空间中创建或更新文件（禁止写入 .obsidian 或 .git）": "在目前工作區中建立或更新檔案（禁止寫入 .obsidian 或 .git）",
       "均衡工程与检索 · Low–Extra High": "均衡工程與檢索 · Low–Extra High",
       "填入官方 API Key": "填入官方 API Key",
       "复制": "複製",
@@ -15291,7 +16412,6 @@ function createTranslations() {
       "搜索关键词不能为空": "搜尋關鍵詞不能為空",
       "搜索已停止": "搜尋已停止",
       "撤回输入框修改": "撤回輸入欄修改",
-      "操作已停止": "操作已停止",
       "支持直接 Ctrl+V 粘贴或拖拽": "支援直接 Ctrl+V 貼上或拖放",
       "文件 {0} 超过 512 KB 文本直传上限": "檔案 {0} 超過 512 KB 文字直傳上限",
       "文件不存在：{0}": "檔案不存在：{0}",
@@ -15397,7 +16517,6 @@ function createTranslations() {
       "确认写入文件": "確認寫入檔案",
       "确认提交": "確認提交",
       "禁止使用 .. 或 . 越界路径": "禁止使用 .. 或 . 越界路徑",
-      "禁止直接读写 .obsidian 或 .git 目录": "禁止直接讀寫 .obsidian 或 .git 目錄",
       "移出队列": "移出佇列",
       "移除": "移除",
       "移除图片": "移除圖片",
@@ -15516,7 +16635,46 @@ function createTranslations() {
       "默认模型": "預設模型",
       "（{0}）": "（{0}）",
       "（估算）": "（估算）",
-      "（来源：{0}{1}）": "（來源：{0}{1}）"
+      "（来源：{0}{1}）": "（來源：{0}{1}）",
+      "禁止访问配置目录和 Git 目录": "禁止存取設定目錄及 Git 目錄",
+      "在工作空间中创建或更新文件，配置目录和 Git 目录除外。": "在工作區建立或更新檔案，設定目錄及 Git 目錄除外。",
+      "目标已更改，请重新预览。": "目標已變更，請重新預覽。",
+      "上一页": "上一頁",
+      "下一页": "下一頁",
+      "预览修改": "預覽修改",
+      "保留选区并在下方插入": "保留選取內容並在下方插入",
+      "替换选区": "取代選取內容",
+      "应用修改": "套用修改",
+      "仅可编辑 UTF-8 文本。": "僅可編輯 UTF-8 文字。",
+      "没有可撤销的修改": "沒有可復原的修改",
+      "来源不可用": "來源無法使用",
+      "已撤销修改": "已復原修改",
+      "原文已变化或存在多处匹配，已打开文件。": "原文已變更或有多處符合，已開啟檔案。",
+      "本轮材料 · {0}": "本輪資料 · {0}",
+      "相关来源": "相關來源",
+      "问题索引": "問題索引",
+      "整理为研究笔记": "整理為研究筆記",
+      "暂无可保存的回复": "尚無可儲存的回覆",
+      "笔记标题": "筆記標題",
+      "Markdown 预览": "Markdown 預覽",
+      "创建笔记": "建立筆記",
+      "选入笔记 · {0}/{1}": "選入筆記 · {0}/{1}",
+      "草稿已编辑，选入范围已锁定": "草稿已編輯，選取範圍已鎖定",
+      "会话库": "工作階段庫",
+      "搜索项目、标题和已保存的消息": "搜尋專案、標題與已儲存的訊息",
+      "收藏": "收藏",
+      "取消收藏": "取消收藏",
+      "收藏会话": "加入收藏",
+      "会话 · {0}": "對話 · {0}",
+      "继续会话": "繼續工作階段",
+      "将 {0} 切换为 CLI 模式": "將 {0} 切換為 CLI 模式",
+      "撤销新建文件？": "復原新建檔案？",
+      "撤销上次 Astral 修改": "復原上次 Astral 修改",
+      "将未改变的文件移入回收站。": "將未變更的檔案移到資源回收筒。",
+      "撤销": "復原",
+      "图片超过 10 MiB": "圖片超過 10 MiB",
+      "保存此回复": "儲存此回覆"
     }
   };
 }
+})();
