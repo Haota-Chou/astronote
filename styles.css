@@ -5,7 +5,7 @@
 .mais-sel-bar,
 .mais-sel-ask-box,
 .mais-box-tip,
-.modal:has(.mais-modal) {
+.modal.mais-dialog {
   --mais-font-ui: "SF Pro Text", "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif;
   --mais-font-display: "SF Pro Display", "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", -apple-system, sans-serif;
   --mais-font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", var(--font-monospace, ui-monospace, monospace);
@@ -62,7 +62,7 @@
 .theme-light .mais-sel-bar,
 .theme-light .mais-sel-ask-box,
 .theme-light .mais-box-tip,
-.theme-light .modal:has(.mais-modal) {
+.theme-light .modal.mais-dialog {
   --mais-text: var(--text-normal, #17181c);
   --mais-text-muted: var(--text-muted, #5c606b);
   --mais-text-faint: var(--text-faint, #8c919e);
@@ -178,11 +178,15 @@
   }
 }
 
+.workspace-leaf-content .view-content.mais-root,
+.mais-root {
+  padding: 0;
+}
+
 .mais-root {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 0 !important;
   gap: 0;
   overflow: hidden;
   background: transparent;
@@ -446,7 +450,8 @@
 }
 
 .mais-messages .math-block,
-.mais-messages mjx-container[display="true"] {
+.mais-messages .MathJax[display="true"],
+.mais-messages [jax][display="true"] {
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
@@ -1665,8 +1670,8 @@
   }
 }
 
-.mais-reveal-hidden {
-  display: none !important;
+.mais-root .mais-messages .mais-reveal-hidden {
+  display: none;
 }
 
 .mais-line-enter {
@@ -3672,22 +3677,6 @@
   overflow: hidden;
   pointer-events: none;
   border-radius: inherit;
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(0, 0, 0, 0.45) 14%,
-    #000 32%,
-    #000 94%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(0, 0, 0, 0.45) 14%,
-    #000 32%,
-    #000 94%,
-    transparent 100%
-  );
 }
 
 .mais-slider-fill[data-warp="peak"] .mais-warp-stream,
@@ -3727,9 +3716,9 @@
 .mais-warp-rim {
   position: absolute;
   inset: 1px 12px 1px 8%;
-  border-radius: inherit;
-  border-top: 1px solid var(--mais-v-rim-top, rgba(233, 213, 255, 0.36));
-  border-bottom: 1px solid var(--mais-v-rim-bot, rgba(168, 85, 247, 0.22));
+  background:
+    linear-gradient(90deg, transparent, var(--mais-v-rim-top, rgba(233, 213, 255, 0.36)) 30%, transparent) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent, var(--mais-v-rim-bot, rgba(168, 85, 247, 0.22)) 30%, transparent) bottom / 100% 1px no-repeat;
 }
 
 .mais-warp-lanes {
@@ -4164,7 +4153,7 @@
 }
 
 /* Frosted Modals & Visual Folder Picker */
-.modal:has(.mais-modal) {
+.modal.mais-dialog {
   background-color: var(--mais-glass-bg-elevated);
   backdrop-filter: var(--mais-glass-blur);
   -webkit-backdrop-filter: var(--mais-glass-blur);
@@ -4174,7 +4163,7 @@
   animation: mais-modal-in 210ms cubic-bezier(0.22, 1.12, 0.36, 1);
 }
 
-.modal:has(.mais-folder-modal) {
+.modal.mais-folder-modal-dialog {
   width: min(520px, 90vw);
 }
 
@@ -4420,9 +4409,9 @@
   .mais-sel-bar.is-closing,
   .mais-sel-ask-box,
   .mais-sel-ask-box.is-closing,
-  .modal:has(.mais-modal),
-  .mais-orbit-spinner,
-  .mais-orbit-particle,
+  .modal.mais-dialog,
+  .mais-orbit-ring .mais-orbit-spinner,
+  .mais-orbit-ring .mais-orbit-particle,
   .mais-warp-stream *,
   .mais-live-dot,
   .mais-live-step-spinner,
@@ -4449,17 +4438,13 @@
 .mais-anim-paused.mais-popover .mais-orbit-spinner,
 .mais-anim-paused.mais-popover .mais-orbit-particle,
 .mais-anim-paused.mais-popover .mais-warp-stream * {
-  animation-play-state: paused !important;
+  animation-play-state: paused;
 }
 
-/* GPU-Composited Counter-Clockwise Edge Particle Orbit Light */
+/* The SVG perimeter is normalized to 100 units for any card width. */
 @keyframes mais-orbit-spin-ccw {
-  from {
-    transform: translate(-50%, -50%) rotate(360deg);
-  }
-  to {
-    transform: translate(-50%, -50%) rotate(0deg);
-  }
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 100; }
 }
 
 @keyframes mais-particle-ccw {
@@ -4579,16 +4564,14 @@
   contain: layout style;
 }
 
-.mais-orbit-border {
+.mais-orbit-card .mais-orbit-border {
   position: absolute;
   inset: 0;
-  border-radius: inherit;
-  padding: 1.6px;
-  overflow: hidden;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   pointer-events: none;
+  fill: none;
 }
 
 .mais-orbit-border.is-glow {
@@ -4621,35 +4604,29 @@
 }
 
 .mais-orbit-spinner {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: max(460px, 190%);
-  height: max(460px, 190%);
-  transform: translate(-50%, -50%) rotate(25deg);
-  background: conic-gradient(
-    transparent 0deg,
-    var(--mais-orbit-head) 10deg,
-    var(--mais-orbit-mid) 44deg,
-    var(--mais-orbit-tail) 82deg,
-    transparent 132deg,
-    transparent 180deg,
-    var(--mais-orbit-head) 190deg,
-    var(--mais-orbit-tail) 235deg,
-    transparent 278deg,
-    transparent 360deg
-  );
+  fill: none;
+  stroke-width: 1.6px;
+  stroke-linecap: round;
   animation: mais-orbit-spin-ccw var(--mais-orbit-dur, 4.2s) linear infinite;
-  will-change: transform;
 }
 
-.mais-orbit-pill > .mais-orbit-ring > .mais-orbit-border {
-  padding: 1.25px;
+.mais-orbit-spinner.is-head {
+  stroke: var(--mais-orbit-head);
+  stroke-dasharray: 3 47;
 }
 
-.mais-orbit-pill > .mais-orbit-ring .mais-orbit-spinner {
-  width: max(260px, 210%);
-  height: max(260px, 210%);
+.mais-orbit-spinner.is-mid {
+  stroke: var(--mais-orbit-mid);
+  stroke-dasharray: 0 3 7 40;
+}
+
+.mais-orbit-spinner.is-tail {
+  stroke: var(--mais-orbit-tail);
+  stroke-dasharray: 0 10 12 28;
+}
+
+.mais-orbit-pill .mais-orbit-spinner {
+  stroke-width: 1.25px;
 }
 
 .mais-orbit-particle {
@@ -4692,7 +4669,7 @@
   .mais-question-card,
   .mais-sel-bar,
   .mais-sel-ask-box,
-  .modal:has(.mais-modal) {
+  .modal.mais-dialog {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     background-color: var(--background-secondary, #1f2026);
@@ -4769,7 +4746,7 @@
   outline-offset: -2px;
 }
 
-.modal:has(.mais-review) {
+.modal.mais-review-dialog {
   width: min(680px, 94vw);
   max-height: 90vh;
 }

@@ -1,0 +1,11 @@
+{
+  "name": "multi-ai-sidebar",
+  "version": "3.5.2",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "prebuild": "node --check src/main.js",
+    "build": "node scripts/build.cjs",
+    "test": "node --test tests/astral.test.cjs"
+  }
+}

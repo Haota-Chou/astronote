@@ -1,6 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote for Obsidian
 
-简体中文 · [English](README.md)　｜　[**下载 3.5.1**](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip)　｜　[**赞助（爱发电）**](https://ifdian.net/a/apocalypse303)
+简体中文 · [English](README.md)　｜　[**在 Obsidian 中安装**](https://community.obsidian.md/plugins/multi-ai-sidebar)　｜　[3.5.2](https://github.com/Haota-Chou/astronote/releases/tag/3.5.2)　｜　[**赞助（爱发电）**](https://ifdian.net/a/apocalypse303)
 
 Astronote 是一款 **Obsidian 桌面插件**。读论文时，框出一条公式或选中一段话，向你选择的模型提问。点回复下的来源可以回到原页。需要留下结论时，预览并修改草稿，再保存成带链接的研究笔记。
 
@@ -41,7 +41,7 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 适用于 **Obsidian 桌面版**。插件清单声明最低版本为 1.5.0，已在 Windows 11、Obsidian 1.15.1 上验证加载。macOS 和 Linux 尚未实机验证。
 
-1. 下载并解压 [Astronote-3.5.1.zip](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip)。首次安装时，将整个 `multi-ai-sidebar` 文件夹复制到知识库的 `.obsidian/plugins/` 目录。如果已安装旧版，请按下方升级说明操作。
+1. 在「设置 → 第三方插件 → 浏览」中搜索 [Astronote](https://community.obsidian.md/plugins/multi-ai-sidebar)，点击「安装」。手动安装时，从 [3.5.2 发布页](https://github.com/Haota-Chou/astronote/releases/tag/3.5.2) 下载下方三个文件，放入知识库的 `.obsidian/plugins/multi-ai-sidebar/` 目录。
 2. 在「设置 → 第三方插件」刷新已安装列表并启用 **Astronote**。如果列表里没有它，重启 Obsidian，再检查下面的目录层级。
 3. 打开命令面板，搜索 **打开 Astronote 指挥台**。点击侧栏左上角选择服务，右上角齿轮进入设置。
 
@@ -63,7 +63,7 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 如需单独为当前知识库指定语言，请打开「设置 → Astronote → 界面语言」。等当前任务结束，保存未发送的草稿，再停用并重新启用 Astronote，或重启 Obsidian。已有笔记和会话保留原文。模型和 CLI 自身的输出语言由相应服务决定。
 
-**从旧版升级**　先等当前任务结束并备份 `data.json`。停用插件，只覆盖上面三个文件，再启用。沿用 `multi-ai-sidebar` 这个目录名即可保留旧设置。请勿用 GitHub 自动生成的 Source code 压缩包覆盖插件目录。
+**从旧版升级**　等当前任务结束并备份 `data.json`，在第三方插件中检查更新。手动升级时先停用插件，只覆盖上面三个文件，再启用。沿用 `multi-ai-sidebar` 目录，保留原设置和会话。
 
 ## 选一条接入路径
 
@@ -99,7 +99,7 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 检查回复是否区分了**转过的角度**和**走过的弧长**。再追问「如果曝光时间加倍呢？」。想把答案留在笔记里，先把光标放到合适的位置，再点 **插入笔记**。
 
-### 3.5.1 的可绑定命令
+### 3.5.2 的可绑定命令
 
 在「设置 → 快捷键」搜索 **Astronote**，或从命令面板直接执行。十条命令均不预设快捷键。星轨与四芒星图标同时用于功能区和侧栏标签。
 
@@ -143,6 +143,8 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 - **附带什么**　开启「附带当前笔记」会加入文件路径与前 6,000 个字符。手动引用保留最多 6,000 个字符。文本附件限 512 KiB，最多取 16,000 个字符。图片附件限 10 MiB。截图失败时会尝试提取框内文字，发送前请检查附件。
 - **本机保存什么**　插件目录的 `data.json` 含设置、工作区路径和会话，也会保存收藏信息、来源路径和定位信息，可能包括引用片段、工具参数和小图。支持 [Obsidian 密钥管理](https://docs.obsidian.md/plugins/guides/secret-storage) 时可以选择已保存的密钥。旧明文值不会自动迁移，选定有效密钥后插件才会移除旧值。旧版宿主仍可能明文保存密钥。
 - **知识库之外**　为了发现模型和恢复会话，插件会读取用户目录下的 `.codex`、`.gemini` 和 `.kimi-code` 等相关配置或日志，还可以访问你选择的外部工作区。CLI 图片和部分输出会经过系统临时目录。 打开会话库会刷新三种受支持的本机历史索引。
+- **搜索和剪贴板**　搜索工具可限定相对目录。未指定时从当前工作空间根目录搜索，最多返回 20 条结果。点击「复制」才会写入剪贴板，粘贴附件只处理你粘贴到输入框的文件。
+- **Windows CLI**　推荐直接选择 CLI 的可执行文件。批处理启动器会拒绝换行、引号和 Shell 特殊字符，遇到提示时请改用程序的 `.exe` 路径。
 
 使用 Git 同步笔记时，请忽略 `.obsidian/plugins/multi-ai-sidebar/data.json`。如果文件已被跟踪，新增忽略规则不会清除旧提交。提交问题时请勿附上密钥、会话日志或完整配置。
 
@@ -157,11 +159,12 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 ## 开发与许可
 
-源码就是可加载的 JavaScript，无需打包。使用 Node.js 24 在仓库根目录运行以下检查，测试不需要账号、密钥或真实知识库。
+在仓库根目录使用 Node.js 24 运行以下命令。构建会先检查语法和清单，再将 `src/main.js` 原样复制到根目录。测试使用模拟数据，不需要 API 密钥或真实知识库。
 
 ```sh
-node --check main.js
-node --test tests/astral.test.cjs
+npm ci
+npm run build
+npm test
 ```
 
 欢迎通过 [Issues](https://github.com/Haota-Chou/astronote/issues) 提供可复现的示例，注明系统、Obsidian 版本、插件版本、接入方式及预期行为。

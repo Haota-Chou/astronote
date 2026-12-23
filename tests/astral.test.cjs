@@ -882,7 +882,7 @@ function reviewVault() {
       entry.text = fn(entry.text);
     },
     trash: async f => storage.delete(f.path),
-    getMarkdownFiles: () => [file],
+    getRoot: () => ({ children: [file] }),
   });
   v.plugin.settings.includeActiveNote = false;
   const run = { context: v.captureTurnContext("ollama") };
@@ -950,6 +950,85 @@ test("undo trashes only the same, unchanged new file", async t => {
   created.text = "test";
   await I.undoAstralEdit(v.plugin);
   assert(!storage.has("new.md"));
+});
+
+test("scoped Markdown search skips protected directories and stops after 20 hits", async () => {
+  const { v, run } = reviewVault();
+  const folder = { path: "Research", children: [
+    { name: ".custom-settings", get children() { throw Error("protected folder"); } },
+    { name: ".obsidian", get children() { throw Error("protected folder"); } },
+    { name: ".git", get children() { throw Error("protected folder"); } },
+    { name: "image.png", extension: "png" },
+    { name: "Notes", children: Array.from({ length: 24 }, (_, n) => ({
+      name: n + ".md", extension: "md", path: "Research/Notes/" + n + ".md"
+    })) },
+  ] };
+  let reads = 0;
+  v.app.vault.getRoot = () => { throw Error("unrelated folder"); };
+  v.app.vault.getAbstractFileByPath = p => p === folder.path ? folder : null;
+  v.app.vault.cachedRead = async f => { assert.match(f.path, /^Research\/Notes\//); reads++; return "needle"; };
+  const search = folder => v.executeWorkspaceTool("search_files", { folder, query: "needle" }, run);
+  for (const invalid of ["../Research", ".git", "bad", ".custom-settings", "X:\\First"]) {
+    assert((await search(invalid)).error);
+  }
+  assert.equal(reads, 0);
+  const result = await search("Research");
+  assert.equal(result.matches.length, 20);
+  assert.equal(reads, 20);
+  assert.equal(result.matches[0].path, "Research/Notes/0.md");
+});
+
+test("search discards an in-flight result when permission is revoked", async () => {
+  const { v, run } = reviewVault();
+  v.app.vault.cachedRead = async () => { v.plugin.settings.permissionMode = "chat-only"; return "needle"; };
+  const result = await v.executeWorkspaceTool("search_files", { query: "needle" }, run);
+  assert(result.error);
+  assert(!result.matches && !run.sources?.length);
+});
+
+test("copy only reports success after the clipboard write has completed", async t => {
+  let calls = 0;
+  t.after(() => { delete ctx.navigator; });
+  assert.equal(await I.copyReply("not available"), false);
+  ctx.navigator = { clipboard: {
+    writeText: async text => { calls++; assert.equal(text, "reply"); }
+  } };
+  assert.equal(calls, 0);
+  assert.equal(await I.copyReply("reply"), true);
+  assert.equal(calls, 1);
+  ctx.navigator.clipboard.writeText = async () => { throw Error("denied"); };
+  assert.equal(await I.copyReply("denied"), false);
+});
+
+test("native CLI arguments stay literal and batch wrappers reject shell syntax", () => {
+  const args = ["one & two", "multi\nline", 'model="alpha"'];
+  const native = I.cliLaunch("X:\\Tools\\kimi.exe", args, {});
+  assert.equal(native.args, args);
+  assert.equal(native.windowsVerbatimArguments, undefined);
+  for (const value of [...args, "%PATH%", "!x!", "a|b", "<file", "a^b", "x\ry"]) {
+    assert.throws(() => I.cliLaunch("X:\\Tools\\cli.CMD", [value], {}));
+  }
+  assert.throws(() => I.cliLaunch("tools&more.bat", [], {}));
+  const plan = I.cliLaunch("X:\\Tools folder\\cli.bat", ["two words"], { SystemRoot: "C:\\Windows" });
+  assert.equal(plan.bin, "C:\\Windows\\System32\\cmd.exe");
+  assert.deepEqual([...plan.args], ["/d", "/v:off", "/s", "/c", '""X:\\Tools folder\\cli.bat" "two words""']);
+});
+
+test("the npm Codex shim uses a resolved Node executable for quoted CLI options", () => {
+  const args = ['sandbox_mode="read-only"', "-"];
+  const plan = I.cliLaunch("X:\\First\\npm\\codex.cmd", args, { APPDATA: "X:\\First" });
+  assert.equal(plan.bin, "X:\\First\\npm\\node.exe");
+  assert.equal(plan.args[0], "X:\\First\\npm\\node_modules\\@openai\\codex\\bin\\codex.js");
+  assert.deepEqual([...plan.args.slice(1)], args);
+});
+
+test("3.5.2 keeps the CSS compatibility fixes and copies the source without transformations", () => {
+  const read = file => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", file), "utf8");
+  assert.equal(read("src/main.js"), src);
+  const css = read("styles.css");
+  assert.doesNotMatch(css, /:has\(|!important|mjx-container|(?:-webkit-)?mask(?:-image|-composite)?\s*:/);
+  assert.match(css, /\.modal\.mais-review-dialog/);
+  assert.match(css, /stroke-dashoffset/);
 });
 
 test("read and search keep only real matches with page or line information", async () => {

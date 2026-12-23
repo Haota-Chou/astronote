@@ -933,6 +933,31 @@ function normalizePathForCompare(p) {
   return stripWindowsExtendedPrefix(p).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 }
 
+// Stop walking as soon as the caller has enough matches. Skip protected
+// folders before inspecting their children.
+function* markdownInFolder(folder, configDir, stopped) {
+  for (const child of folder.children) {
+    if (stopped()) return;
+    if (protectedFolder(child.name || path.basename(child.path), configDir)) continue;
+    if (Array.isArray(child.children)) {
+      yield* markdownInFolder(child, configDir, stopped);
+    } else if (child.extension?.toLowerCase() === "md") {
+      yield child;
+    }
+  }
+}
+
+async function copyReply(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    new Notice(tr("Copied to clipboard", "已复制到剪贴板"));
+    return true;
+  } catch {
+    new Notice(tr("Copy failed. Select the reply and copy it manually.", "复制失败，请选中回复后手动复制。"));
+    return false;
+  }
+}
+
 function protectedFolder(name, configDir) {
   // Also protect the stock config directory when exploring another vault as a folder.
   return /^(?:\.git|\.obsidian)$/i.test(name) ||
@@ -1499,6 +1524,29 @@ function compareDescVersionNames(a, b) {
   return String(b).localeCompare(String(a));
 }
 
+// Pass argv directly whenever possible. Only literal, individually quoted
+// arguments can go through a Windows batch file.
+function cliLaunch(bin, args, env) {
+  if (process.platform !== "win32" || !/\.(cmd|bat)$/i.test(bin)) return { bin, args };
+  const npmDir = env.APPDATA && path.join(env.APPDATA, "npm");
+  if (npmDir && path.resolve(bin).toLowerCase() === path.join(npmDir, "codex.cmd").toLowerCase()) {
+    const entry = path.join(npmDir, "node_modules", "@openai", "codex", "bin", "codex.js");
+    const node = [npmDir, ...(env.PATH || "").split(";")].filter(dir => path.isAbsolute(dir))
+      .map(dir => path.join(dir, "node.exe")).find(file => fs.existsSync(file) && fs.statSync(file).isFile());
+    if (node && fs.existsSync(entry)) return { bin: node, args: [entry, ...args] };
+  }
+  const values = [bin, ...args].map(String);
+  if (values.some(value => /[\p{Cc}"%!&|<>^()]/u.test(value))) {
+    throw new Error(tr("Unsafe batch arguments. Choose the CLI executable.", "批处理参数不安全，请选择 CLI 可执行文件。"));
+  }
+  const command = values.map(value => '"' + value + '"').join(" ");
+  return {
+    bin: path.join(env.SystemRoot || "C:\\Windows", "System32", "cmd.exe"),
+    args: ["/d", "/v:off", "/s", "/c", '"' + command + '"'],
+    windowsVerbatimArguments: true
+  };
+}
+
 function resolveCodexBinary(configuredPath) {
   const custom = (configuredPath || "").trim();
   if (custom) return custom;
@@ -1568,9 +1616,9 @@ function resolveKimiBinary(configuredPath) {
     const candidates = [
       path.join(os.homedir(), ".kimi-code", "bin", "kimi.exe"),
       path.join(os.homedir(), ".kimi-code", "kimi.exe"),
-      path.join(appData, "npm", "kimi.cmd"),
       path.join(localAppData, "Programs", "kimi", "kimi.exe"),
-      path.join(os.homedir(), ".local", "bin", "kimi.exe")
+      path.join(os.homedir(), ".local", "bin", "kimi.exe"),
+      path.join(appData, "npm", "kimi.cmd")
     ];
     for (const c of candidates) {
       if (fs.existsSync(c)) return c;
@@ -1774,7 +1822,8 @@ const WORKSPACE_TOOLS_DEF = [
       parameters: {
         type: "object",
         properties: {
-          query: { type: "string", get description() { return tr("Search term", "搜索关键词"); } }
+          query: { type: "string", get description() { return tr("Search term", "搜索关键词"); } },
+          folder: { type: "string", get description() { return tr("Optional relative folder to narrow the search.", "限定搜索范围的相对目录（可选）。"); } }
         },
         required: ["query"]
       }
@@ -3598,20 +3647,23 @@ function attachOrbitEdgeEffect(el, tone = "default", variant = "card", opts = {}
   ring.setAttribute("data-variant", variant);
   ring.setAttribute("data-orbit-speed", speedTier);
 
-  // GPU-composited border rim + soft aurora via transform rotate (zero gradient repaint per frame)
-  const borderRim = activeDocument.createElement("span");
-  borderRim.className = "mais-orbit-border";
-  const spinnerRim = activeDocument.createElement("span");
-  spinnerRim.className = "mais-orbit-spinner";
-  borderRim.appendChild(spinnerRim);
-
-  const borderGlow = activeDocument.createElement("span");
-  borderGlow.className = "mais-orbit-border is-glow";
-  const spinnerGlow = activeDocument.createElement("span");
-  spinnerGlow.className = "mais-orbit-spinner";
-  borderGlow.appendChild(spinnerGlow);
-
-  ring.append(borderRim, borderGlow);
+  // Each stroke follows the rounded edge, leaving the center transparent.
+  const svg = "http://www.w3.org/2000/svg";
+  const border = activeDocument.createElementNS(svg, "svg");
+  border.setAttribute("class", "mais-orbit-border");
+  border.setAttribute("focusable", "false");
+  for (const segment of ["head", "mid", "tail"]) {
+    const stroke = activeDocument.createElementNS(svg, "rect");
+    stroke.setAttribute("class", "mais-orbit-spinner is-" + segment);
+    stroke.setAttribute("width", "100%");
+    stroke.setAttribute("height", "100%");
+    stroke.setAttribute("rx", variant === "pill" ? "13" : "16");
+    stroke.setAttribute("pathLength", "100");
+    border.appendChild(stroke);
+  }
+  const glow = border.cloneNode(true);
+  glow.classList.add("is-glow");
+  ring.append(border, glow);
 
   const particles =
     variant === "pill"
@@ -3818,17 +3870,19 @@ async function pickFolderViaElectron(defaultPath) {
 function pickFolderViaWindowsDialog(defaultPath) {
   if (process.platform !== "win32") return Promise.resolve("");
   return new Promise((resolve) => {
-    const safeStart =
-      defaultPath && fs.existsSync(defaultPath) ? String(defaultPath).replace(/'/g, "''") : os.homedir().replace(/'/g, "''");
+    const start = defaultPath && fs.existsSync(defaultPath) ? String(defaultPath) : os.homedir();
     const psScript = [
       "Add-Type -AssemblyName System.Windows.Forms;",
       "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog;",
       tr("$dlg.Description = 'Choose a workspace folder';", "$dlg.Description = '选择工作空间文件夹';"),
       "$dlg.UseDescriptionForTitle = $true;",
-      `$dlg.SelectedPath = '${safeStart}';`,
+      "$dlg.SelectedPath = $env:ASTRONOTE_FOLDER;",
       "if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }"
     ].join(" ");
-    const child = spawn("powershell.exe", ["-NoProfile", "-STA", "-Command", psScript], { windowsHide: false });
+    const powershell = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const child = spawn(powershell, ["-NoProfile", "-STA", "-Command", psScript], {
+      env: { ...process.env, ASTRONOTE_FOLDER: start }, shell: false, windowsHide: true
+    });
     let out = "";
     child.stdout.on("data", (d) => {
       out += d.toString("utf8");
@@ -3836,6 +3890,15 @@ function pickFolderViaWindowsDialog(defaultPath) {
     child.on("close", () => resolve(out.trim()));
     child.on("error", () => resolve(""));
   });
+}
+
+function styleModal(modal, variant) {
+  modal.modalEl.addClass("mais-dialog");
+  modal.contentEl.addClass("mais-modal");
+  if (variant) {
+    modal.modalEl.addClass(variant + "-dialog");
+    modal.contentEl.addClass(variant);
+  }
 }
 
 class WorkspacePickerModal extends Modal {
@@ -3857,8 +3920,7 @@ class WorkspacePickerModal extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("mais-modal");
-    contentEl.addClass("mais-folder-modal");
+    styleModal(this, "mais-folder-modal");
     contentEl.createEl("h3", { text: tr("Choose a workspace folder", "选择工作空间文件夹") });
 
     // Quick-jump bar + Native system dialog trigger
@@ -4048,7 +4110,7 @@ class TextInputModal extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("mais-modal");
+    styleModal(this);
     contentEl.createEl("h3", { text: this.opts.title });
     if (this.opts.hint) {
       contentEl.createDiv({ cls: "mais-modal-hint", text: this.opts.hint });
@@ -4258,7 +4320,7 @@ class InsertReviewModal extends Modal {
     const keep = editorPlan(editor, "after", this.content);
     const replace = editorPlan(editor, "replace", this.content);
     let selected = keep;
-    root.addClass("mais-modal", "mais-review");
+    styleModal(this, "mais-review");
     root.createEl("h3", { text: tr("Review changes", "预览修改") });
     root.createDiv({ cls: "mais-modal-path", text: target });
     const diff = root.createDiv();
@@ -4628,7 +4690,8 @@ function renderAttachmentImage(app, parent, att) {
   if (att.source?.page) button.createSpan({ text: label });
   button.addEventListener("click", () => {
     const modal = new Modal(app);
-    modal.contentEl.addClass("mais-modal", "mais-review", "mais-image-preview");
+    styleModal(modal, "mais-review");
+    modal.contentEl.addClass("mais-image-preview");
     modal.contentEl.createEl("h3", { text: label });
     modal.contentEl.createEl("img", { attr });
     modal.open();
@@ -4722,7 +4785,7 @@ class ResearchNoteModal extends Modal {
   }
   onOpen() {
     const root = this.contentEl;
-    root.addClass("mais-modal", "mais-review");
+    styleModal(this, "mais-review");
     root.createEl("h3", { text: tr("Save research note", "整理为研究笔记") });
     if (!this.turns.length) {
       root.createDiv({ text: tr("No replies to save", "暂无可保存的回复") });
@@ -4845,7 +4908,7 @@ class SessionLibraryModal extends Modal {
   }
   onOpen() {
     const root = this.contentEl, view = this.view;
-    root.addClass("mais-modal", "mais-review");
+    styleModal(this, "mais-review");
     root.createEl("h3", { text: tr("Session library", "会话库") });
     const tools = root.createDiv({ cls: "mais-library-tools" });
     const label = tr("Search projects, titles and saved messages", "搜索项目、标题和已保存的消息");
@@ -4933,7 +4996,7 @@ class SessionLibraryModal extends Modal {
     if (changeFolder || useCli) {
       const ok = await new Promise(resolve => {
         const prompt = new Modal(this.app);
-        prompt.contentEl.addClass("mais-modal");
+        styleModal(prompt);
         prompt.contentEl.createEl("h3", { text: tr("Resume session", "继续会话") });
         prompt.contentEl.createDiv({ cls: "mais-modal-path", text: item.title });
         if (changeFolder) prompt.contentEl.createDiv({ cls: "mais-modal-path", text: tr("Workspace: {0}", "工作空间：{0}", item.cwd) });
@@ -4969,8 +5032,7 @@ class WriteApprovalModal extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("mais-modal");
-    contentEl.addClass("mais-review");
+    styleModal(this, "mais-review");
     const title = this.opts.undo
       ? this.opts.remove ? tr("Undo file creation?", "撤销新建文件？") : tr("Undo last Astronote change", "撤销上次 Astronote 修改")
       : this.opts.cli ? tr("Allow this CLI turn?", "允许本轮 CLI 运行？") : tr("Confirm file write", "确认写入文件");
@@ -8635,12 +8697,7 @@ class MultiAISidebarView extends ItemView {
       const copyIcon = copyBtn.createSpan();
       setIcon(copyIcon, "copy");
       copyBtn.createSpan({ text: tr("Copy", "复制") });
-      copyBtn.addEventListener("click", () => {
-        if (navigator && navigator.clipboard) {
-          navigator.clipboard.writeText(msg.content || "");
-          new Notice(tr("Copied to clipboard", "已复制到剪贴板"));
-        }
-      });
+      copyBtn.addEventListener("click", () => { void copyReply(msg.content || ""); });
 
       const insertBtn = actBar.createEl("button", {
         cls: "mais-action-btn",
@@ -10208,7 +10265,6 @@ class MultiAISidebarView extends ItemView {
 
   spawnCliCommand(bin, args, cwd, stdinText, onStdoutLine, onStderrLine, runCtx = null) {
     return new Promise((resolve, reject) => {
-      const useShell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
       const env = { ...process.env };
       if (process.platform === "win32") {
         const localAppData = env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
@@ -10226,10 +10282,12 @@ class MultiAISidebarView extends ItemView {
         }
         env.PATH = curParts.join(sep);
       }
-      const child = spawn(bin, args, {
+      const launch = cliLaunch(bin, args, env);
+      const child = spawn(launch.bin, launch.args, {
         cwd,
         env,
-        shell: useShell,
+        shell: false,
+        windowsVerbatimArguments: !!launch.windowsVerbatimArguments,
         windowsHide: true
       });
       if (runCtx) {
@@ -11163,14 +11221,21 @@ class MultiAISidebarView extends ItemView {
     if (name === "search_files") {
       const q = (args && args.query ? String(args.query) : "").trim().toLowerCase();
       if (!q) return { error: tr("Enter a search term", "搜索关键词不能为空") };
+      const folder = args.folder == null ? "" : String(args.folder).trim();
+      const scope = folder && folder !== "." ? resolvePathInsideRoot(workspacePath, folder, configDir) : null;
+      if (scope && !scope.ok) return { error: scope.error };
+      const interrupted = () => stopped() || permission() === "chat-only";
+      const searchStopped = () => ({ error: tr("Search stopped", "搜索已停止") });
       if (useObsidianVault) {
-        const files = this.app.vault.getMarkdownFiles();
+        const vault = this.app.vault;
+        const root = scope ? vault.getAbstractFileByPath(scope.relPath) : vault.getRoot();
+        if (!Array.isArray(root?.children)) return { error: tr("Folder not found: {0}", "目录不存在：{0}", folder) };
         const hits = [];
-        for (const f of files) {
-          if (stopped() || permission() === "chat-only") return { error: tr("Search stopped", "搜索已停止") };
+        for (const f of markdownInFolder(root, configDir, interrupted)) {
           if (f.path.split("/").some(part => protectedFolder(part, configDir))) continue;
           const titleHit = f.path.toLowerCase().includes(q);
-          const body = await this.app.vault.cachedRead(f);
+          const body = await vault.cachedRead(f);
+          if (interrupted()) return searchStopped();
           const idx = body.toLowerCase().indexOf(q);
           if (titleHit || idx >= 0) {
             const snippet =
@@ -11184,14 +11249,21 @@ class MultiAISidebarView extends ItemView {
             if (hits.length >= 20) break;
           }
         }
-        return { matches: hits };
+        return interrupted() ? searchStopped() : { matches: hits };
       }
 
+      if (scope) {
+        await verifyDiskTarget(workspacePath, scope);
+        if (!(await fs.promises.stat(scope.absPath).catch(() => null))?.isDirectory()) {
+          return { error: tr("Folder not found: {0}", "目录不存在：{0}", folder) };
+        }
+      }
       const hits = [];
       const walkSearch = async (dir, relBase, depth) => {
-        if (depth > 5 || hits.length >= 20) return;
+        if (depth > 5 || hits.length >= 20 || interrupted()) return;
         let entries = [];
         try {
+          await verifyDiskTarget(workspacePath, { absPath: dir });
           entries = await fs.promises.readdir(dir, { withFileTypes: true });
         } catch (_) {
           return;
@@ -11206,9 +11278,10 @@ class MultiAISidebarView extends ItemView {
             await walkSearch(full, rel, depth + 1);
           } else if (/\.(md|txt|py|js|ts|json|yaml|yml|toml)$/i.test(ent.name)) {
             try {
-              const st = await fs.promises.stat(full);
-              if (st.size > 512 * 1024) continue;
+              const st = await fs.promises.lstat(full);
+              if (!st.isFile() || st.size > 512 * 1024 || interrupted()) continue;
               const body = await fs.promises.readFile(full, "utf8");
+              if (interrupted()) return;
               const idx = body.toLowerCase().indexOf(q);
               if (rel.toLowerCase().includes(q) || idx >= 0) {
                 const snippet =
@@ -11224,7 +11297,7 @@ class MultiAISidebarView extends ItemView {
           }
         }
       };
-      await walkSearch(workspacePath, "", 0);
+      await walkSearch(scope?.absPath || workspacePath, scope?.relPath || "", 0);
       if (stopped() || permission() === "chat-only") return { error: tr("Search stopped", "搜索已停止") };
       return { matches: hits };
     }
@@ -13353,6 +13426,8 @@ module.exports._internals = {
   normalizeChatMath,
   parseQuestionBlocksFromText,
   extractLatestCodexTurnQuestion,
+  cliLaunch,
+  copyReply,
   resolveCodexBinary,
   resolveAgyBinary,
   resolveKimiBinary,
@@ -13400,6 +13475,9 @@ module.exports._internals = {
 function createTranslations() {
   return {
     "ja": {
+      "Unsafe batch arguments. Choose the CLI executable.": "安全でない引数です。CLI の実行ファイルを選択してください。",
+      "Copy failed. Select the reply and copy it manually.": "回答を選択して手動でコピーしてください。",
+      "Optional relative folder to narrow the search.": "検索を絞る相対フォルダー（任意）。",
       "Support Astronote": "Astronote を支援する",
       "Astronote is free and open source. Sponsorship is optional.": "Astronote は無料のオープンソースです。寄付は任意です。",
       "DeepSeek": "DeepSeek",
@@ -13968,6 +14046,9 @@ function createTranslations() {
       "Save this reply": "この回答を保存"
     },
     "ko": {
+      "Unsafe batch arguments. Choose the CLI executable.": "안전하지 않은 인수입니다. CLI 실행 파일을 선택하세요.",
+      "Copy failed. Select the reply and copy it manually.": "복사하지 못했습니다. 답변을 선택하고 직접 복사하세요.",
+      "Optional relative folder to narrow the search.": "검색 범위를 제한하는 상대 폴더(선택 사항).",
       "Support Astronote": "Astronote 후원하기",
       "Astronote is free and open source. Sponsorship is optional.": "Astronote는 무료 오픈 소스입니다. 후원은 선택 사항입니다.",
       "DeepSeek": "DeepSeek",
@@ -14536,6 +14617,9 @@ function createTranslations() {
       "Save this reply": "이 답변 저장"
     },
     "es": {
+      "Unsafe batch arguments. Choose the CLI executable.": "Argumentos de lote no seguros. Selecciona el ejecutable de la CLI.",
+      "Copy failed. Select the reply and copy it manually.": "Error al copiar. Selecciona la respuesta y cópiala manualmente.",
+      "Optional relative folder to narrow the search.": "Carpeta relativa opcional para limitar la búsqueda.",
       "Support Astronote": "Apoyar a Astronote",
       "Astronote is free and open source. Sponsorship is optional.": "Astronote es gratuito y de código abierto. Las aportaciones son voluntarias.",
       "DeepSeek": "DeepSeek",
@@ -15104,6 +15188,9 @@ function createTranslations() {
       "Save this reply": "Guardar esta respuesta"
     },
     "fr": {
+      "Unsafe batch arguments. Choose the CLI executable.": "Arguments de script dangereux. Choisissez l’exécutable de la CLI.",
+      "Copy failed. Select the reply and copy it manually.": "Échec de la copie. Sélectionnez la réponse et copiez-la manuellement.",
+      "Optional relative folder to narrow the search.": "Dossier relatif facultatif pour limiter la recherche.",
       "Support Astronote": "Soutenir Astronote",
       "Astronote is free and open source. Sponsorship is optional.": "Astronote est un logiciel libre et gratuit. Les dons sont facultatifs.",
       "DeepSeek": "DeepSeek",
@@ -15672,6 +15759,9 @@ function createTranslations() {
       "Save this reply": "Enregistrer cette réponse"
     },
     "de": {
+      "Unsafe batch arguments. Choose the CLI executable.": "Unsichere Batchargumente. Wähle die ausführbare CLI-Datei.",
+      "Copy failed. Select the reply and copy it manually.": "Kopieren fehlgeschlagen. Markiere die Antwort und kopiere sie manuell.",
+      "Optional relative folder to narrow the search.": "Optionaler relativer Ordner zum Eingrenzen der Suche.",
       "Support Astronote": "Astronote unterstützen",
       "Astronote is free and open source. Sponsorship is optional.": "Astronote ist kostenlos und quelloffen. Spenden sind freiwillig.",
       "DeepSeek": "DeepSeek",
@@ -16240,6 +16330,9 @@ function createTranslations() {
       "Save this reply": "Diese Antwort speichern"
     },
     "zh-Hant": {
+      "批处理参数不安全，请选择 CLI 可执行文件。": "批次檔參數不安全，請選擇 CLI 執行檔。",
+      "复制失败，请选中回复后手动复制。": "複製失敗，請選取回覆後手動複製。",
+      "限定搜索范围的相对目录（可选）。": "限定搜尋範圍的相對目錄（選填）。",
       "赞助 Astronote": "贊助 Astronote",
       "Astronote 免费开源，赞助完全自愿。": "Astronote 免費且開放原始碼，贊助完全自願。",
       "\n\n[附件本地图片路径，请按需查看分析]\n{0}": "\n\n[附件本地圖片路徑，請按需檢視分析]\n{0}",

@@ -1,6 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote for Obsidian
 
-English · [简体中文](README.zh-CN.md)　｜　[**Download 3.5.1**](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip)　｜　[**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
+English · [简体中文](README.zh-CN.md)　｜　[**Add to Obsidian**](https://community.obsidian.md/plugins/multi-ai-sidebar)　｜　[3.5.2](https://github.com/Haota-Chou/astronote/releases/tag/3.5.2)　｜　[**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
 
 Astronote brings your model or local CLI into **Obsidian desktop**. Select a passage or a figure in a PDF, ask a question, then jump back to the source from the reply. Review edits line by line or turn selected answers into a linked research note.
 
@@ -41,7 +41,7 @@ You can also [report a problem](https://github.com/Haota-Chou/astronote/issues) 
 
 Astronote runs on **Obsidian desktop**. The manifest declares 1.5.0 as the minimum version. Tested on Windows 11 with Obsidian 1.15.1. macOS and Linux have not been tested on hardware.
 
-1. Download and extract [Astronote-3.5.1.zip](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip). For a new installation, copy the entire `multi-ai-sidebar` folder into your vault’s `.obsidian/plugins/` directory. If you already have an earlier version, follow the upgrade steps below.
+1. Open **Settings → Community plugins → Browse**, search for [Astronote](https://community.obsidian.md/plugins/multi-ai-sidebar) and choose **Install**. For a manual installation, download the three files shown below from the [3.5.2 release](https://github.com/Haota-Chou/astronote/releases/tag/3.5.2) into `.obsidian/plugins/multi-ai-sidebar/` in your vault.
 2. Refresh **Settings → Community plugins** and enable **Astronote**. If it doesn't appear, restart Obsidian and check the directory structure below.
 3. Search the command palette for **Open Astronote sidebar**. The top-left menu switches providers. The gear opens settings.
 
@@ -63,7 +63,7 @@ By default, Astronote follows Obsidian. Traditional Chinese is selected for Taiw
 
 To choose a language for this vault, open **Settings → Astronote → Interface language**. Finish active tasks and save any drafts, then disable and re-enable Astronote or restart Obsidian. Your notes and conversation history keep their original text. The selected model or CLI controls the language of its own output.
 
-**Upgrading?** Let active tasks finish and back up `data.json`. Disable the plugin, replace only the three files above, and enable it again. Keep the directory name `multi-ai-sidebar`. Use the release ZIP for installation. GitHub’s automatic source archive has a different directory layout.
+**Upgrading?** Let active tasks finish, back up `data.json` and check for updates under Community plugins. For a manual update, disable the plugin, replace only the three files above and enable it again. Keep the directory name `multi-ai-sidebar` to retain your settings and conversations.
 
 ## Connect one provider
 
@@ -99,7 +99,7 @@ Select “Why are some star trails shorter?” in a scratch note. Click **Ask AI
 
 Check whether the answer distinguishes the angle of rotation from the distance traveled. Try “What if I double the exposure time?” as a follow-up. Move your cursor to where you want the explanation, then choose **Insert into note**.
 
-### Assignable commands in 3.5.1
+### Assignable commands in 3.5.2
 
 Search for **Astronote** under **Settings → Hotkeys** or run a command from the command palette. All ten commands are unbound by default. Look for the four-point star and orbit on the ribbon and sidebar tab.
 
@@ -143,6 +143,8 @@ New installations start in **read-only mode** with automatic note attachment off
 - **Attachments.** Enabling **Attach current note** adds the file path and the first 6,000 characters. A manual quote keeps up to 6,000 characters. Text attachments are limited to 512 KiB and 16,000 characters. Image files are limited to 10 MiB. If region capture fails, Astronote tries to extract text from the selection. Check the preview before sending.
 - **Local state.** The plugin’s `data.json` contains settings, workspace paths, favorites, source locations and conversations. It may contain excerpts, tool arguments, and small images. Where supported, select a key from [Obsidian SecretStorage](https://docs.obsidian.md/plugins/guides/secret-storage). Legacy keys stay in place until you select a valid secret. Older versions of Obsidian may store keys in plain text.
 - **Outside the vault.** To discover models and resume sessions, Astronote can read relevant configuration and logs under `.codex`, `.gemini`, and `.kimi-code` in your home directory. It can also access your selected external workspace. CLI image attachments and some output pass through the system temp directory. Opening the session library refreshes the three supported local indexes.
+- **Search and clipboard.** The search tool accepts a relative folder. Otherwise it starts at the workspace root and stops after 20 matches. Copy writes the selected reply to the clipboard on click. Pasting attachments only handles files you paste into the composer.
+- **Windows CLI.** Prefer a native executable. Batch launchers reject line breaks, quotes and shell metacharacters. If prompted, select the CLI’s `.exe` path.
 
 If you sync notes with Git, ignore `.obsidian/plugins/multi-ai-sidebar/data.json`. Adding an ignore rule does not remove an already tracked file from history. Never include API keys, session logs, or complete configuration files in an issue.
 
@@ -157,11 +159,12 @@ If you sync notes with Git, ignore `.obsidian/plugins/multi-ai-sidebar/data.json
 
 ## Development and license
 
-The JavaScript source loads directly in Obsidian. There is no build step. Run these checks from the repository root with Node.js 24. Tests use simulated files and requests and need no API key or personal vault.
+Run these commands in the repository root with Node.js 24. The build checks the syntax and manifest, then copies `src/main.js` byte for byte to the root. The tests use fixtures and require no API keys or personal vault.
 
 ```sh
-node --check main.js
-node --test tests/astral.test.cjs
+npm ci
+npm run build
+npm test
 ```
 
 [Report a reproducible issue](https://github.com/Haota-Chou/astronote/issues) with your OS, Obsidian version, plugin version, connection type, and expected behavior.
