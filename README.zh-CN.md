@@ -1,8 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote for Obsidian
 
-简体中文 · [English](README.md)　｜　[**下载 3.5.1**](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip)
-
-**Astral 已更名为 Astronote。** 沿用原来的 `multi-ai-sidebar` 目录，已有设置、会话和快捷键绑定都会保留。
+简体中文 · [English](README.md)　｜　[**下载 3.5.1**](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip)　｜　[**赞助（爱发电）**](https://ifdian.net/a/apocalypse303)
 
 Astronote 是一款 **Obsidian 桌面插件**。读论文时，框出一条公式或选中一段话，向你选择的模型提问。点回复下的来源可以回到原页。需要留下结论时，预览并修改草稿，再保存成带链接的研究笔记。
 
@@ -17,7 +15,7 @@ Astronote 是一款 **Obsidian 桌面插件**。读论文时，框出一条公�
 
 Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote 账号。赞助完全自愿，不影响任何功能。你可以通过 Ollama 使用本地模型。其他服务商可能要求登录、提供 API 密钥或付费。
 
-用着顺手的话，[请我喝杯咖啡吧](https://ifdian.net/a/apocalypse303)。爱发电主页名为 Apocalypse，赞助档位为 Mécène。
+用着顺手的话，[请我喝杯咖啡吧](https://ifdian.net/a/apocalypse303)。
 
 欢迎[反馈问题](https://github.com/Haota-Chou/astronote/issues)或参与翻译校对。提交最小复现示例前，请移除私人笔记、对话和密钥。
 
@@ -43,7 +41,7 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 适用于 **Obsidian 桌面版**。插件清单声明最低版本为 1.5.0，已在 Windows 11、Obsidian 1.15.1 上验证加载。macOS 和 Linux 尚未实机验证。
 
-1. 下载并解压 [Astronote-3.5.1.zip](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip)。首次安装时，将整个 `multi-ai-sidebar` 文件夹复制到知识库的 `.obsidian/plugins/` 目录。已安装 Astral 的用户请按下方升级说明操作。
+1. 下载并解压 [Astronote-3.5.1.zip](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip)。首次安装时，将整个 `multi-ai-sidebar` 文件夹复制到知识库的 `.obsidian/plugins/` 目录。如果已安装旧版，请按下方升级说明操作。
 2. 在「设置 → 第三方插件」刷新已安装列表并启用 **Astronote**。如果列表里没有它，重启 Obsidian，再检查下面的目录层级。
 3. 打开命令面板，搜索 **打开 Astronote 指挥台**。点击侧栏左上角选择服务，右上角齿轮进入设置。
 

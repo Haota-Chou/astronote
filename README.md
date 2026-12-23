@@ -1,8 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote for Obsidian
 
-English · [简体中文](README.zh-CN.md)　｜　[**Download 3.5.1**](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip)
-
-**Astral is now Astronote.** Keep your existing `multi-ai-sidebar` directory. Your settings, conversations and hotkey assignments carry over.
+English · [简体中文](README.zh-CN.md)　｜　[**Download 3.5.1**](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip)　｜　[**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
 
 Astronote brings your model or local CLI into **Obsidian desktop**. Select a passage or a figure in a PDF, ask a question, then jump back to the source from the reply. Review edits line by line or turn selected answers into a linked research note.
 
@@ -17,7 +15,7 @@ Astronote brings your model or local CLI into **Obsidian desktop**. Select a pas
 
 Astronote is free and open source under the [MIT license](LICENSE). You do not need an Astronote account. All features are available without a donation. You can use a local model through Ollama. Other providers may require an account, an API key or a paid plan.
 
-If Astronote has been useful, [buy me a coffee on Afdian](https://ifdian.net/a/apocalypse303). Look for the Mécène tier on the Apocalypse profile.
+If Astronote has been useful, [buy me a coffee on Afdian](https://ifdian.net/a/apocalypse303).
 
 You can also [report a problem](https://github.com/Haota-Chou/astronote/issues) with a minimal example or help review a translation. Please remove personal notes, prompts and credentials from examples.
 
@@ -43,7 +41,7 @@ You can also [report a problem](https://github.com/Haota-Chou/astronote/issues) 
 
 Astronote runs on **Obsidian desktop**. The manifest declares 1.5.0 as the minimum version. Tested on Windows 11 with Obsidian 1.15.1. macOS and Linux have not been tested on hardware.
 
-1. Download and extract [Astronote-3.5.1.zip](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip). For a new installation, copy the entire `multi-ai-sidebar` folder into your vault’s `.obsidian/plugins/` directory. If you already have Astral, follow the upgrade steps below.
+1. Download and extract [Astronote-3.5.1.zip](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip). For a new installation, copy the entire `multi-ai-sidebar` folder into your vault’s `.obsidian/plugins/` directory. If you already have an earlier version, follow the upgrade steps below.
 2. Refresh **Settings → Community plugins** and enable **Astronote**. If it doesn't appear, restart Obsidian and check the directory structure below.
 3. Search the command palette for **Open Astronote sidebar**. The top-left menu switches providers. The gear opens settings.
 
