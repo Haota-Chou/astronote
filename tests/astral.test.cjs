@@ -31,7 +31,7 @@ const mockObs = {
   getLanguage: () => "zh-CN",
   Plugin: class {},
   ItemView: class {},
-  Modal: class {},
+  Modal: class { constructor(app) { this.app = app; } },
   PluginSettingTab: class {},
   Setting: class {},
   Notice: class {},
@@ -449,6 +449,218 @@ for (const vendor of ["codex", "antigravity", "kimi", "claude"]) {
     }
   });
 }
+const claudeSid = "a760ce56-918d-43c1-b6ae-afa2bc8b9900";
+const otherSid = "f5108283-3bc2-4699-8621-01417e53b186";
+
+function claudeView() {
+  const v = getView();
+  v.plugin.settings.activeVendor = "claude";
+  v.plugin.settings.vendors.claude.mode = "cli";
+  v.plugin.settings.permissionMode = "read-only";
+  v.plugin.settings.includeActiveNote = false;
+  return v;
+}
+
+function claudeFixture(t) {
+  const original = { ...mockFs };
+  const dir = "X:\\Isolated\\projects\\X--First";
+  const file = path.join(dir, claudeSid + ".jsonl");
+  ctx.process.env.CLAUDE_CONFIG_DIR = "X:\\Isolated";
+  t.after(() => {
+    delete ctx.process.env.CLAUDE_CONFIG_DIR;
+    delete mockFs.promises;
+    delete mockFs.lstatSync;
+    Object.assign(mockFs, original);
+  });
+  const lines = [];
+  const add = (role, content, extra = {}) => lines.push(JSON.stringify({
+    sessionId: claudeSid, type: role, cwd: "X:\\First", message: { role, content }, ...extra
+  }));
+  add("user", "hidden", { isMeta: true });
+  add("user", "<command-name>/clear</command-name>");
+  add("user", I.maybeAppendCliQuestionProtocol("实验记录\n\n[Attached note]\nprivate"));
+  add("assistant", [{ type: "thinking", thinking: "secret" }, { type: "tool_use", input: "secret" }]);
+  add("user", [{ type: "tool_result", content: "secret" }, { type: "text", text: "secret" }]);
+  add("user", "other project", { sessionId: otherSid });
+  add("assistant", "subagent", { isSidechain: true });
+  add("assistant", [{ type: "text", text: "0.5 m" }, { type: "thinking", thinking: "secret" }]);
+  lines.push('{"partial":');
+  const text = () => lines.join("\r\n");
+  const entry = (name, folder) => ({ name, isDirectory: () => folder, isFile: () => !folder });
+  mockFs.promises = {
+    readdir: async p => {
+      if (p === path.dirname(dir)) return [entry(path.basename(dir), true)];
+      assert.equal(p, dir);
+      return [entry(path.basename(file), false), entry("agent-01.jsonl", false), entry("subagents", true)];
+    },
+    stat: async p => { assert.equal(p, file); return { mtimeMs: 42, size: Buffer.byteLength(text()) }; },
+    open: async p => {
+      assert.equal(p, file);
+      return { read: async (b, start, length, offset) => ({ bytesRead: Buffer.from(text()).copy(b, start, offset, offset + length) }), close: async () => {} };
+    },
+  };
+  mockFs.statSync = mockFs.lstatSync = p => ({
+    isFile: () => p === file, isDirectory: () => p === dir || p === "X:\\First",
+    mtimeMs: 42, size: Buffer.byteLength(text())
+  });
+  mockFs.existsSync = p => p === file || original.existsSync(p);
+  mockFs.readFileSync = p => { assert.equal(p, file); return text(); };
+  return { add, file };
+}
+
+function claudeResponse(onLine, session_id = claudeSid) {
+  const events = [
+    { type: "system", subtype: "init", session_id },
+    { type: "assistant", session_id, message: { role: "assistant", content: [{ type: "thinking", thinking: "secret" }] } },
+    { type: "assistant", session_id, message: { role: "assistant", content: [{ type: "text", text: "Answer" }] } },
+    { type: "result", session_id, result: "Answer", is_error: false }
+  ].map(e => JSON.stringify(e));
+  events.forEach(onLine);
+  return { stdout: events.join("\n"), stderr: "", code: 0 };
+}
+
+test("Claude Code: absent projects directory is optional", async t => {
+  const original = mockFs.promises;
+  t.after(() => { mockFs.promises = original; });
+  mockFs.promises = { readdir: async p => {
+    assert.equal(p, "X:\\FakeHome\\.claude\\projects");
+    throw Object.assign(new Error("No CLI"), { code: "ENOENT" });
+  } };
+  assert.equal((await I.scanClaudeSessions()).length, 0);
+});
+
+test("Claude Code: index, import, sync, and resume without replaying transcript text", async t => {
+  const v = claudeView();
+  const { file, add } = claudeFixture(t);
+  const calls = [];
+  v.spawnCliCommand = async (bin, args, cwd, input, onLine) => {
+    calls.push({ bin, args, cwd, input });
+    return claudeResponse(onLine);
+  };
+  await v.loadSessionList("claude");
+  assert.equal(v.claudeSessions.length, 1);
+  const [row] = I.searchSessions(I.sessionLibrary(v), "claude 实验", false);
+  assert.equal(row.meta.filePath, file);
+  assert.equal(row.title, "实验记录");
+  assert.equal(I.searchSessions(I.sessionLibrary(v), "0.5", false).length, 0);
+  await I.SessionLibraryModal.resumeSession(v, row);
+  const c = v.getCurrentConversation();
+  assert.equal(c.sourceFile, file);
+  assert.equal(c.sessionId, claudeSid);
+  assert.deepEqual(Array.from(c.messages, m => m.content), ["实验记录", "0.5 m"]);
+  assert.equal(I.searchSessions(I.sessionLibrary(v), "0.5", false).length, 1);
+  add("user", "follow-up");
+  add("assistant", "second");
+  await v.syncActiveConversationFromDisk();
+  assert.equal(c.messages.at(-1).content, "second");
+  await v.openThread("local:" + c.id);
+  assert.equal(calls.length, 0);
+  assert.equal(I.sessionLibrary(v).filter(x => x.sid === claudeSid).length, 1);
+  v.inputEl.value = "check";
+  await v.handleSend();
+  assert.equal(c.messages.at(-1).content, "Answer");
+  assert.equal(calls.length, 1);
+  const call = calls[0];
+  assert.equal(call.bin, "claude");
+  assert.equal(call.cwd, "X:\\First");
+  assert.deepEqual(Array.from(call.args.slice(-2)), ["--resume", claudeSid]);
+  assert(call.args.includes("plan"));
+  assert(call.args.includes("stream-json"));
+  assert.equal(I.stripCliInjectedFooter(call.input), "check");
+});
+
+test("Claude Code: late renames, bounded previews, and missing sources", async t => {
+  const v = claudeView();
+  const { add, file } = claudeFixture(t);
+  add("assistant", [{ type: "thinking", thinking: "x".repeat(150000) }]);
+  for (let n = 0; n < 35; n++) add("user", "question " + n);
+  add("custom-title", "", { customTitle: "Renamed project" });
+  await v.loadSessionList("claude");
+  assert.equal(v.claudeSessions[0].title, "Renamed project");
+  const messages = I.readClaudeSessionSnapshot(file, claudeSid).messages;
+  assert.equal(messages.length, 28);
+  assert.equal(messages.at(-1).content, "question 34");
+  mockFs.lstatSync = () => { throw new Error("rotated"); };
+  await assert.rejects(I.SessionLibraryModal.resumeSession(v, I.sessionLibrary(v)[0]));
+  assert.equal(v.plugin.settings.conversationsByVendor.claude.length, 0);
+});
+
+test("Claude Code: menu confirmation can cancel or switch both project and provider mode", async t => {
+  const v = claudeView(), s = v.plugin.settings;
+  claudeFixture(t);
+  s.vendors.claude.mode = "api";
+  s.activeWorkspace = "X:\\Second";
+  await v.loadSessionList("claude");
+  const buttons = [];
+  const el = { addClass: noop, createDiv: () => el, createEl: () => el, createSpan: noop,
+    addEventListener: (_, handler) => buttons.push(handler) };
+  Object.assign(mockObs.Modal.prototype, { contentEl: el, modalEl: el, open() { assert.equal(this.app, v.app); }, close() { this.onClose(); } });
+  t.after(() => { for (const name of ["contentEl", "modalEl", "open", "close"]) delete mockObs.Modal.prototype[name]; });
+  let pending = v.openThread("claude_hist:" + claudeSid);
+  await buttons[0]();
+  await pending;
+  assert.equal(s.activeWorkspace, "X:\\Second");
+  assert.equal(s.vendors.claude.mode, "api");
+  assert.equal(s.conversationsByVendor.claude.length, 0);
+  pending = v.openThread("claude_hist:" + claudeSid);
+  await buttons.at(-1)();
+  await pending;
+  assert.equal(s.activeWorkspace, "X:\\First");
+  assert.equal(s.vendors.claude.mode, "cli");
+  assert.equal(v.getCurrentConversation().sessionId, claudeSid);
+});
+
+test("Claude Code: new sessions retain their ID, reject switched projects and never fall back to API", async () => {
+  const v = claudeView(), s = v.plugin.settings, calls = [];
+  let apiCalls = 0;
+  v.runAnthropicTurn = async () => { apiCalls++; };
+  v.spawnCliCommand = async (_, args, cwd, input, onLine) => {
+    calls.push(args);
+    return claudeResponse(onLine);
+  };
+  await v.handleSend();
+  const c = v.getCurrentConversation();
+  assert.equal(c.sessionId, claudeSid);
+  assert(!calls[0].includes("--resume"));
+  v.inputEl.value = "second";
+  await v.handleSend();
+  assert.equal(calls[1].at(-1), claudeSid);
+  s.activeWorkspace = "X:\\Second";
+  v.inputEl.value = "wrong directory";
+  await v.handleSend();
+  assert.equal(calls.length, 2);
+  s.vendors.claude.mode = "api";
+  v.inputEl.value = "wrong provider";
+  await v.handleSend();
+  assert.equal(apiCalls, 0);
+  assert.equal(c.sourceCwd, "X:\\First");
+});
+
+test("Claude Code: ignore invalid paths, mismatched results and nonzero exits without retry", async t => {
+  const v = claudeView();
+  const { file } = claudeFixture(t);
+  assert.equal(I.readClaudeSessionSnapshot(file.replace("projects", "other"), claudeSid).messages.length, 0);
+  assert.equal(I.readClaudeSessionSnapshot(file, otherSid).messages.length, 0);
+  const c = v.getCurrentConversation();
+  c.sessionId = claudeSid;
+  c.sourceCwd = "X:\\First";
+  let calls = 0;
+  v.spawnCliCommand = async (_, args, cwd, input, onLine) => {
+    calls++;
+    return calls === 1 ? claudeResponse(onLine, otherSid) : { ...claudeResponse(onLine), code: 1, stderr: "mock error" };
+  };
+  for (const text of ["mismatch", "error"]) {
+    v.inputEl.value = text;
+    await v.handleSend();
+    assert(I.RUN_FAILED.test(c.messages.at(-1).content));
+    assert.equal(c.sessionId, claudeSid);
+  }
+  c.sessionId = "--continue";
+  v.inputEl.value = "invalid";
+  await v.handleSend();
+  assert.equal(calls, 2);
+});
+
 test("session list: async, limited concurrency, vendor isolation, cache and force refresh", async (t) => {
   const original = mockFs.promises;
   t.after(() => {

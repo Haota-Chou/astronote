@@ -1,7 +1,7 @@
 {
   "id": "multi-ai-sidebar",
   "name": "Astronote",
-  "version": "3.5.3",
+  "version": "3.6.0",
   "minAppVersion": "1.5.0",
   "description": "Resume local agent sessions, ask about passages and PDF figures, review edits, and save linked research notes using your CLI, model API or Ollama.",
   "author": "Haota-Chou",

@@ -22,7 +22,7 @@ English · [简体中文](README.zh-CN.md) · [**Add to Obsidian**](https://comm
 
 Open a PDF and run **Capture a region and ask AI**. Drag around the plot and its legend. Pick a model that accepts images and ask a specific question, such as “Why does only the green line drop at 30 s?”
 
-Already working in a terminal? Resume a local **Codex, Antigravity or Kimi** session from the session library. You can also connect a model API or Ollama. Astronote runs on desktop only.
+Already working in a terminal? Resume a local **Codex, Claude Code, Antigravity or Kimi** session from the session library. You can also connect a model API or Ollama. Astronote runs on desktop only.
 
 ### Check an edit before applying it
 
@@ -54,7 +54,7 @@ You can also [report a problem](https://github.com/Haota-Chou/astronote/issues) 
 
 ### Resume a project or undo changes
 
-- Open **Session library** in the header. Combine terms from project paths, provider names, titles and saved messages. Use the star to pin favorites and the folder button to group by project. The library also indexes up to 40 recent sessions each from Codex, Antigravity and Kimi. Unimported sessions are searchable by metadata only. Changing workspace or switching to CLI mode requires confirmation. Resuming sends no prompt.
+- Open **Session library** in the header. Combine terms from project paths, provider names, titles and saved messages. Use the star to pin favorites and the folder button to group by project. The library also indexes up to 40 recent sessions each from Codex, Claude Code, Antigravity and Kimi. Unimported sessions are searchable by metadata only. Changing workspace or switching to CLI mode requires confirmation. Resuming sends no prompt.
 - **Undo last Astronote change** previews the reverse diff for editor inserts, API file writes and newly created research notes. Unchanged new files can be moved to trash. Undo history is held in memory for up to eight operations, fewer for large files. Undo stops if the content changed. Reloading the plugin clears the history.
 - **Native CLI commands** follow the CLI’s own permissions. Astronote can request approval for a turn but cannot intercept or undo individual writes made by a CLI.
 
@@ -102,7 +102,7 @@ Pick one path. Astronote does not bundle a model, account, subscription, or API 
 | Provider | Connection | Local CLI history |
 | --- | --- | --- |
 | Codex | `codex` CLI | Resume supported |
-| Claude | Anthropic Messages API or `claude` CLI | No CLI import |
+| Claude | Anthropic Messages API or `claude` CLI | Resume local Claude Code sessions (3.6.0+) |
 | Gemini | Compatible API or Antigravity’s `agy` CLI | Resume `agy` sessions |
 | Kimi | Moonshot API or `kimi` CLI | Resume supported |
 | DeepSeek, GLM, MiniMax, Qwen, Doubao, Grok, OpenRouter | Provider-specific compatible APIs | Plugin conversations |
@@ -120,7 +120,7 @@ Select “Why are some star trails shorter?” in a scratch note. Click **Ask AI
 
 Check whether the answer distinguishes the angle of rotation from the distance traveled. Try “What if I double the exposure time?” as a follow-up. Move your cursor to where you want the explanation, then choose **Insert into note**.
 
-### Assignable commands in 3.5.3
+### Assignable commands
 
 Search for **Astronote** under **Settings → Hotkeys** or run a command from the command palette. All ten commands are unbound by default. Look for the four-point star and orbit on the ribbon and sidebar tab.
 
@@ -163,7 +163,8 @@ New installations start in **read-only mode** with automatic note attachment off
 - **Requests.** Astronote sends prompts and model-list requests to the configured endpoint or hands work to a local CLI. A local CLI may still contact a cloud service. API turns include up to 14 recent messages. Outside chat-only mode, the prompt includes the workspace path. Tool calls can return file contents and search results.
 - **Attachments.** Enabling **Attach current note** adds the file path and the first 6,000 characters. A manual quote keeps up to 6,000 characters. Text attachments are limited to 512 KiB and 16,000 characters. Image files are limited to 10 MiB. If region capture fails, Astronote tries to extract text from the selection. Check the preview before sending.
 - **Local state.** The plugin’s `data.json` contains settings, workspace paths, favorites, source locations and conversations. It may contain excerpts, tool arguments, and small images. Where supported, select a key from [Obsidian SecretStorage](https://docs.obsidian.md/plugins/guides/secret-storage). Legacy keys stay in place until you select a valid secret. Older versions of Obsidian may store keys in plain text.
-- **Outside the vault.** To discover models and resume sessions, Astronote can read relevant configuration and logs under `.codex`, `.gemini`, and `.kimi-code` in your home directory. It can also access your selected external workspace. CLI image attachments and some output pass through the system temp directory. Opening the session library refreshes the three supported local indexes.
+- **Claude Code (3.6.0+).** Opening the library reads excerpts from main transcripts in `~/.claude/projects/` for project paths and titles. An absolute `CLAUDE_CONFIG_DIR` overrides the parent directory. Selecting a session saves up to 28 recent text messages from the last 4 MiB in the plugin’s `data.json`. Sending a follow-up uses `claude --resume` and appends to the original session. Other providers do not require Claude Code. Claude web chats are outside the scope of this feature.
+- **Outside the vault.** To discover models and resume sessions, Astronote can read relevant configuration and logs under `.codex`, `.gemini`, and `.kimi-code` in your home directory. It can also access your selected external workspace. CLI image attachments and some output pass through the system temp directory. Opening the session library refreshes the four supported local indexes.
 - **Search and clipboard.** The search tool accepts a relative folder. Otherwise it starts at the workspace root and stops after 20 matches. Copy writes the selected reply to the clipboard on click. Pasting attachments only handles files you paste into the composer.
 - **Windows CLI.** Prefer a native executable. Batch launchers reject line breaks, quotes and shell metacharacters. If prompted, select the CLI’s `.exe` path.
 

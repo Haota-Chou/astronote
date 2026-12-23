@@ -2087,12 +2087,12 @@ function extractTextFromCodexContent(content) {
   return parts.join("\n").trim();
 }
 
-async function readHeadLines(filePath, maxBytes = 524288) {
+async function readSessionLines(filePath, maxBytes = 524288, offset = 0) {
   let handle;
   try {
     handle = await fs.promises.open(filePath, "r");
     const buf = Buffer.allocUnsafe(maxBytes);
-    const { bytesRead } = await handle.read(buf, 0, maxBytes, 0);
+    const { bytesRead } = await handle.read(buf, 0, maxBytes, offset);
     return buf.toString("utf8", 0, bytesRead).split(/\r?\n/);
   } catch (_) {
     return [];
@@ -2159,7 +2159,7 @@ async function scanCodexSessions(limit = MAX_CODEX_SESSIONS) {
   for (const f of foundFiles) {
     if (results.length >= limit) break;
 
-    const headLines = await readHeadLines(f.full, 131072);
+    const headLines = await readSessionLines(f.full, 131072);
     let sessionId = "";
     let cwd = "";
     let timestamp = "";
@@ -2197,7 +2197,7 @@ async function scanCodexSessions(limit = MAX_CODEX_SESSIONS) {
     let title = indexed && indexed.threadName ? cleanSessionTitle(indexed.threadName) : "";
 
     if (!title || !cwd || !timestamp) {
-      const lines = await readHeadLines(f.full, 524288);
+      const lines = await readSessionLines(f.full, 524288);
       for (const line of lines) {
         if (!line || !line.trim()) continue;
         let obj;
@@ -2263,8 +2263,8 @@ function readTailTextUtf8(filePath, maxBytes = 1048576) {
     try {
       const readLen = Math.min(stat.size, maxBytes);
       const buf = Buffer.allocUnsafe(readLen);
-      fs.readSync(fd, buf, 0, readLen, stat.size - readLen);
-      let str = buf.toString("utf8");
+      const bytesRead = fs.readSync(fd, buf, 0, readLen, stat.size - readLen);
+      let str = buf.toString("utf8", 0, bytesRead);
       const firstNl = str.indexOf("\n");
       if (firstNl !== -1) str = str.slice(firstNl + 1);
       return str;
@@ -3161,7 +3161,7 @@ async function scanAgySessions(limit = 30) {
     let title = "";
     let cwd = "";
     let isSubagentTranscript = false;
-    const lines = await readHeadLines(c.transcriptPath, 131072);
+    const lines = await readSessionLines(c.transcriptPath, 131072);
     for (const line of lines) {
       if (!line || !line.trim()) continue;
       try {
@@ -3214,6 +3214,104 @@ async function scanAgySessions(limit = 30) {
     });
   }
   return results;
+}
+
+const CLAUDE_SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function claudeProjectsDir() {
+  const dir = process.env.CLAUDE_CONFIG_DIR;
+  return path.join(dir && path.isAbsolute(dir) ? dir : path.join(os.homedir(), ".claude"), "projects");
+}
+
+// Only the main transcript, never nested subagent logs or a path from saved settings outside projects.
+function isClaudeTranscript(file, id) {
+  if (!file || !CLAUDE_SESSION_ID.test(id) || path.basename(file) !== id + ".jsonl") return false;
+  const folder = path.dirname(file);
+  if (path.dirname(folder) !== claudeProjectsDir()) return false;
+  try {
+    return fs.lstatSync(folder).isDirectory() && fs.lstatSync(file).isFile();
+  } catch (_) { return false; }
+}
+
+function claudeText(event) {
+  if (!event || event.isSidechain || event.isMeta || event.isCompactSummary || event.toolUseResult ||
+      !["user", "assistant"].includes(event.type) || event.message?.role !== event.type) return "";
+  const parts = event.message.content;
+  if (Array.isArray(parts) && parts.some(p => p?.type === "tool_result")) return "";
+  const text = typeof parts === "string" ? parts : Array.isArray(parts)
+    ? parts.filter(p => p?.type === "text" && typeof p.text === "string").map(p => p.text).join("\n") : "";
+  if (event.type === "assistant") return text.trim();
+  if (/^\s*<(?:local-command-|command-name>|command-message>|system-reminder>|task-notification>|teammate-message)/.test(text)) return "";
+  return stripCliInjectedFooter(text).split(/\n\n\[(?:Attached note|随消息附带的笔记)\]\r?\n/)[0].trim();
+}
+
+function* claudeEvents(lines, id) {
+  for (const line of lines) {
+    let event;
+    try { event = JSON.parse(line); } catch (_) { continue; } // A running CLI may have a partial last line.
+    if (event?.sessionId === id && !event.isSidechain) yield event;
+  }
+}
+
+async function scanClaudeSessions(limit = MAX_CODEX_SESSIONS) {
+  const root = claudeProjectsDir();
+  let projects;
+  try { projects = await fs.promises.readdir(root, { withFileTypes: true }); }
+  catch (err) { if (err.code === "ENOENT") return []; throw err; }
+  const files = [];
+  await forEachSessionFile(projects.filter(p => p.isDirectory()), async project => {
+    const dir = path.join(root, project.name);
+    let entries;
+    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); }
+    catch (_) { return; }
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
+      const id = entry.name.slice(0, -6);
+      if (CLAUDE_SESSION_ID.test(id)) files.push({ id, filePath: path.join(dir, entry.name) });
+    }
+  });
+  await forEachSessionFile(files, async file => {
+    try {
+      const { size, mtimeMs } = await fs.promises.stat(file.filePath);
+      file.size = size;
+      file.mtimeMs = mtimeMs;
+    }
+    catch (_) { file.mtimeMs = 0; }
+  });
+  files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const sessions = new Map();
+  for (const file of files) {
+    if (sessions.size >= limit) break;
+    if (!file.mtimeMs || sessions.has(file.id)) continue;
+    const chunk = 131072;
+    const head = await readSessionLines(file.filePath, chunk);
+    // Renames are appended, often well after the first turn.
+    const lines = file.size > chunk ? head.concat(await readSessionLines(file.filePath, chunk, file.size - chunk)) : head;
+    let title = "", cwd = "";
+    for (const event of claudeEvents(lines, file.id)) {
+      if (!cwd && typeof event.cwd === "string" && path.isAbsolute(event.cwd)) cwd = stripWindowsExtendedPrefix(event.cwd);
+      if (event.type === "custom-title" && typeof event.customTitle === "string") title = cleanSessionTitle(event.customTitle);
+      if (!title && event.type === "user") title = cleanSessionTitle(claudeText(event));
+    }
+    if (!cwd) continue;
+    const dateLabel = new Date(file.mtimeMs).toLocaleString(tr("en-US", "zh-CN"), {
+      month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
+    });
+    sessions.set(file.id, { id: file.id, filePath: file.filePath, mtimeMs: file.mtimeMs,
+      cwd, dateLabel, title: title || "Claude Code (" + dateLabel + ")" });
+  }
+  return [...sessions.values()];
+}
+
+function readClaudeSessionSnapshot(filePath, id) {
+  const messages = [];
+  if (!isClaudeTranscript(filePath, id)) return { messages };
+  const lines = readTailTextUtf8(filePath, 4 * 1024 * 1024).split(/\r?\n/);
+  for (const event of claudeEvents(lines, id)) {
+    const content = claudeText(event);
+    if (content) messages.push({ role: event.type, content });
+  }
+  return { messages: messages.slice(-CHAT_PAGE_SIZE) };
 }
 
 async function scanKimiSessions(limit = 30) {
@@ -4849,7 +4947,19 @@ class ResearchNoteModal extends Modal {
   onClose() { this.contentEl.empty(); }
 }
 
-const NATIVE_HISTORY = { codex: "codexSessions", antigravity: "agySessions", kimi: "kimiSessions" };
+const NATIVE_HISTORY = { codex: "codexSessions", antigravity: "agySessions", kimi: "kimiSessions", claude: "claudeSessions" };
+
+function historyPrefix(vendor) {
+  return (vendor === "antigravity" ? "agy" : vendor) + "_hist:";
+}
+
+function nativeSnapshot(view, vendor, filePath, sid) {
+  if (vendor === "codex") return readCodexSessionSnapshot(filePath, Infinity, view.codexModels, view._codexLog);
+  if (vendor === "antigravity") return readAgySessionSnapshot(filePath, CHAT_PAGE_SIZE, view.codexModels);
+  if (vendor === "kimi") return readKimiSessionSnapshot(filePath, CHAT_PAGE_SIZE, view.codexModels);
+  if (vendor === "claude") return readClaudeSessionSnapshot(filePath, sid);
+  return { messages: [] };
+}
 
 function sessionLibrary(view) {
   const { settings } = view.plugin;
@@ -4987,15 +5097,20 @@ class SessionLibraryModal extends Modal {
     input.focus();
   }
   async resume(item) {
-    const { view } = this, { plugin } = view;
+    return SessionLibraryModal.resumeSession(this.view, item, this);
+  }
+  static async resumeSession(view, item, library = null) {
+    const { plugin } = view;
     const settings = plugin.settings;
     const field = NATIVE_HISTORY[item.vendor];
     if (!item.local && (!item.meta?.filePath || !fs.existsSync(item.meta.filePath))) throw new Error(tr("Source unavailable", "来源不可用"));
     const useCli = !!(item.sid && field && !usesCli(item.vendor, settings.vendors[item.vendor]));
-    const changeFolder = !!(item.cwd && normalizePathForCompare(item.cwd) !== normalizePathForCompare(view.getActiveWorkspacePath()));
+    const changeFolder = !!(item.cwd && (item.vendor === "claude"
+      ? path.relative(view.getActiveWorkspacePath(), item.cwd) !== ""
+      : normalizePathForCompare(item.cwd) !== normalizePathForCompare(view.getActiveWorkspacePath())));
     if (changeFolder || useCli) {
       const ok = await new Promise(resolve => {
-        const prompt = new Modal(this.app);
+        const prompt = new Modal(view.app);
         styleModal(prompt);
         prompt.contentEl.createEl("h3", { text: tr("Resume session", "继续会话") });
         prompt.contentEl.createDiv({ cls: "mais-modal-path", text: item.title });
@@ -5007,17 +5122,21 @@ class SessionLibraryModal extends Modal {
         prompt.onClose = () => resolve(false);
         prompt.open();
       });
-      if (!ok || this.closed || view._closed) return;
+      if (!ok || library?.closed || view._closed) return;
       if (changeFolder && (!fs.existsSync(item.cwd) || !fs.statSync(item.cwd).isDirectory())) throw new Error(tr("Source unavailable", "来源不可用"));
     }
-    if (this.closed || view._closed) return;
+    if (library?.closed || view._closed) return;
+    let snapshot;
+    if (item.vendor === "claude" && !item.local) {
+      snapshot = readClaudeSessionSnapshot(item.meta.filePath, item.sid);
+      if (!snapshot.messages.length) throw new Error(tr("Source unavailable", "来源不可用"));
+    }
     if (!item.local && !view[field].some(m => m.id === item.sid)) view[field].push(item.meta);
     if (useCli) settings.vendors[item.vendor].mode = "cli";
     if (changeFolder) settings.activeWorkspace = item.cwd;
     settings.activeVendor = item.vendor;
-    this.close();
-    const prefix = item.vendor === "antigravity" ? "agy" : item.vendor;
-    await view.selectConversation(item.local ? "local:" + item.local.id : prefix + "_hist:" + item.sid);
+    library?.close();
+    await view.selectConversation(item.local ? "local:" + item.local.id : historyPrefix(item.vendor) + item.sid, snapshot);
   }
   onClose() { this.closed = true; window.clearTimeout(this.timer); this.contentEl.empty(); }
 }
@@ -5093,6 +5212,7 @@ class MultiAISidebarView extends ItemView {
     this.codexSessions = [];
     this.agySessions = [];
     this.kimiSessions = [];
+    this.claudeSessions = [];
     this.rootEl = null;
     this._sessionCache = new Map();
     this._sessionLoads = new Map();
@@ -6513,7 +6633,7 @@ class MultiAISidebarView extends ItemView {
       syncSortUi();
 
       let filterBtn = null;
-      if (initVendorId === "codex" || initVendorId === "kimi" || initVendorId === "antigravity") {
+      if (NATIVE_HISTORY[initVendorId]) {
         const subBar = this.createPopElement(pop, "div", "mais-pop-subbar");
         filterBtn = this.createPopElement(
           subBar,
@@ -6539,7 +6659,7 @@ class MultiAISidebarView extends ItemView {
         const wsNorm = normalizePathForCompare(activeWsPath);
 
         if (
-          (vendorId === "codex" || vendorId === "kimi") &&
+          (vendorId === "codex" || vendorId === "kimi" || vendorId === "claude") &&
           current &&
           current.sourceCwd &&
           fs.existsSync(current.sourceCwd) &&
@@ -6557,16 +6677,8 @@ class MultiAISidebarView extends ItemView {
           this.createPopElement(list, "div", "mais-pop-divider");
         }
 
-        const rawPool =
-          vendorId === "codex"
-            ? this.codexSessions
-            : vendorId === "antigravity"
-            ? this.agySessions
-            : vendorId === "kimi"
-            ? this.kimiSessions
-            : [];
-        const prefix =
-          vendorId === "codex" ? "codex_hist:" : vendorId === "antigravity" ? "agy_hist:" : "kimi_hist:";
+        const rawPool = this[NATIVE_HISTORY[vendorId]] || [];
+        const prefix = historyPrefix(vendorId);
         const onlyCurrent = Boolean(this.plugin.settings.codexOnlyCurrentWorkspace);
         const seenSid = new Set(localConvs.map((c) => (c && c.sessionId ? String(c.sessionId) : "")).filter(Boolean));
 
@@ -6642,7 +6754,7 @@ class MultiAISidebarView extends ItemView {
                   active: item.active,
                   onClick: async () => {
                     this.closePopover();
-                    await this.selectConversation(`local:${item.id}`);
+                    await this.openThread(`local:${item.id}`);
                   },
                   onDelete: async () => {
                     await this.deleteConversationById(item.id);
@@ -6656,7 +6768,7 @@ class MultiAISidebarView extends ItemView {
                   active: item.active,
                   onClick: async () => {
                     this.closePopover();
-                    await this.selectConversation(`${prefix}${item.id}`);
+                    await this.openThread(`${prefix}${item.id}`);
                   }
                 });
               }
@@ -6691,7 +6803,7 @@ class MultiAISidebarView extends ItemView {
                 active: current && c.id === current.id,
                 onClick: async () => {
                   this.closePopover();
-                  await this.selectConversation(`local:${c.id}`);
+                  await this.openThread(`local:${c.id}`);
                 },
                 onDelete: async () => {
                   await this.deleteConversationById(c.id);
@@ -6707,6 +6819,8 @@ class MultiAISidebarView extends ItemView {
                 ? tr("Local Codex history", "本机 Codex 历史")
                 : vendorId === "antigravity"
                 ? tr("Local Gemini history", "本机 Gemini 历史")
+                : vendorId === "claude"
+                ? tr("Local Claude Code history", "本机 Claude Code 历史")
                 : tr("Local Kimi history", "本机 Kimi 历史");
 
             const sessions = rawPool
@@ -6734,7 +6848,7 @@ class MultiAISidebarView extends ItemView {
                   active: current && current.sessionId === s.id,
                   onClick: async () => {
                     this.closePopover();
-                    await this.selectConversation(`${prefix}${s.id}`);
+                    await this.openThread(`${prefix}${s.id}`);
                   }
                 });
               }
@@ -7700,6 +7814,10 @@ class MultiAISidebarView extends ItemView {
 
   resolveConversationDiskTarget(vendorId, conv) {
     if (!conv || !conv.sessionId) return "";
+    if (vendorId === "claude") {
+      // Never replace older, plugin-only messages with a shorter native log.
+      return isClaudeTranscript(conv.sourceFile, conv.sessionId) ? conv.sourceFile : "";
+    }
     if (conv.sourceFile && fs.existsSync(conv.sourceFile)) {
       return conv.sourceFile;
     }
@@ -7826,7 +7944,7 @@ class MultiAISidebarView extends ItemView {
     const curConv = this.getCurrentConversation();
     if ((curConv && this.isConvBusy(curConv.id)) || this._liveSyncInFlight) return false;
     const vendorId = this.plugin.settings.activeVendor;
-    if (vendorId !== "antigravity" && vendorId !== "codex" && vendorId !== "kimi") {
+    if (!NATIVE_HISTORY[vendorId]) {
       this.externalLiveState = null;
       this.renderExternalLiveRow();
       this.syncHeaderSyncIndicators();
@@ -7862,12 +7980,7 @@ class MultiAISidebarView extends ItemView {
 
     this._liveSyncInFlight = true;
     try {
-      const snapshot =
-        vendorId === "antigravity"
-          ? readAgySessionSnapshot(targetPath, 28, this.codexModels)
-          : vendorId === "codex"
-          ? readCodexSessionSnapshot(targetPath, Infinity, this.codexModels, this._codexLog)
-          : readKimiSessionSnapshot(targetPath, 28, this.codexModels);
+      const snapshot = nativeSnapshot(this, vendorId, targetPath, conv.sessionId);
 
       this._lastDiskMtimeMs = snapshot.mtimeMs || st.mtimeMs;
       this._lastDiskSize = snapshot.size || st.size;
@@ -8061,7 +8174,8 @@ class MultiAISidebarView extends ItemView {
     const source = {
       codex: ["codexSessions", scanCodexSessions],
       antigravity: ["agySessions", scanAgySessions],
-      kimi: ["kimiSessions", scanKimiSessions]
+      kimi: ["kimiSessions", scanKimiSessions],
+      claude: ["claudeSessions", scanClaudeSessions]
     }[vendorId];
     if (!Array.isArray(source)) return;
     if (this._sessionLoads.has(vendorId)) return this._sessionLoads.get(vendorId);
@@ -8128,7 +8242,21 @@ class MultiAISidebarView extends ItemView {
     return list.find((c) => c.id === activeId) || list[0];
   }
 
-  async selectConversation(rawVal) {
+  async openThread(rawVal) {
+    // The provider menu and the library must prompt for the same Claude Code context switch.
+    if (this.plugin.settings.activeVendor === "claude") {
+      const item = sessionLibrary(this).find(row => row.vendor === "claude" &&
+        (row.local ? "local:" + row.local.id : historyPrefix("claude") + row.sid) === rawVal);
+      if (item?.sid) {
+        try { await SessionLibraryModal.resumeSession(this, item); }
+        catch (err) { new Notice(err.message); }
+        return;
+      }
+    }
+    return this.selectConversation(rawVal);
+  }
+
+  async selectConversation(rawVal, snapshot = null) {
     const vendorId = this.plugin.settings.activeVendor;
     this.stopLiveSessionSync();
     this.externalLiveState = null;
@@ -8145,32 +8273,22 @@ class MultiAISidebarView extends ItemView {
       return;
     }
 
-    if (rawVal.startsWith("codex_hist:") || rawVal.startsWith("agy_hist:") || rawVal.startsWith("kimi_hist:")) {
-      const isAgy = rawVal.startsWith("agy_hist:");
-      const isKimi = rawVal.startsWith("kimi_hist:");
-      const sid = isAgy
-        ? rawVal.slice("agy_hist:".length)
-        : isKimi
-        ? rawVal.slice("kimi_hist:".length)
-        : rawVal.slice("codex_hist:".length);
+    const prefix = historyPrefix(vendorId);
+    if (NATIVE_HISTORY[vendorId] && rawVal.startsWith(prefix)) {
+      const sid = rawVal.slice(prefix.length);
       const list = this.plugin.settings.conversationsByVendor[vendorId];
       let existing = list.find((c) => c.sessionId === sid);
       if (!existing) {
-        const pool = isAgy ? this.agySessions : isKimi ? this.kimiSessions : this.codexSessions;
-        const meta = (pool || []).find((s) => s.id === sid);
-        const snap = meta
-          ? isAgy
-            ? readAgySessionSnapshot(meta.filePath, 28, this.codexModels)
-            : isKimi
-            ? readKimiSessionSnapshot(meta.filePath, 28, this.codexModels)
-            : readCodexSessionSnapshot(meta.filePath, Infinity, this.codexModels, this._codexLog)
-          : { messages: [], telemetry: null, liveActivity: null };
+        const meta = this[NATIVE_HISTORY[vendorId]].find(s => s.id === sid);
+        if (!meta) throw new Error(tr("Source unavailable", "来源不可用"));
+        const snap = snapshot || nativeSnapshot(this, vendorId, meta.filePath, sid);
+        if (vendorId === "claude" && !snap.messages.length) throw new Error(tr("Source unavailable", "来源不可用"));
         existing = {
-          id: `${isAgy ? "agy" : isKimi ? "kimi" : "codex"}-hist-${sid}`,
-          title: meta ? meta.title : `${isAgy ? "Antigravity" : isKimi ? "Kimi" : "Codex"} (${sid.slice(0, 8)})`,
+          id: (vendorId === "antigravity" ? "agy" : vendorId) + "-hist-" + sid,
+          title: meta.title,
           sessionId: sid,
-          sourceFile: meta ? meta.filePath : "",
-          sourceCwd: meta ? meta.cwd : "",
+          sourceFile: meta.filePath,
+          sourceCwd: meta.cwd,
           telemetry: snap.telemetry || null,
           messages: snap.messages || []
         };
@@ -9720,7 +9838,7 @@ class MultiAISidebarView extends ItemView {
       return { kind: "file", name: att.name };
     });
 
-    if (!usesCli(vendorId, context.cfg)) conv.sourceCwd = context.workspacePath;
+    if (!usesCli(vendorId, context.cfg) && !(vendorId === "claude" && conv.sessionId)) conv.sourceCwd = context.workspacePath;
     conv.updatedAt = Date.now();
     conv._lastLocalErrorAt = 0;
     conv.messages.push({
@@ -10137,6 +10255,12 @@ class MultiAISidebarView extends ItemView {
       if (!isRunCurrent()) return;
       const note = await context.note;
       if (!isRunCurrent()) return;
+      if (vendorId === "claude" && conv.sessionId) {
+        if (!usesCli(vendorId, context.cfg)) throw new Error(tr("Switch {0} to CLI mode", "将 {0} 切换为 CLI 模式", "Claude"));
+        if (conv.sourceCwd && path.relative(context.workspacePath, conv.sourceCwd) !== "") {
+          throw new Error(tr("Switch to this folder · {0}", "切到当前目录 · {0}", conv.sourceCwd));
+        }
+      }
       await this.prepareTurn(vendorId, context, runCtx, effectivePrompt);
       if (!isRunCurrent()) return;
       const activeCtx = this.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" ? note : "";
@@ -10163,7 +10287,7 @@ class MultiAISidebarView extends ItemView {
         }
       } else if (vendorId === "claude") {
         if (context.cfg.mode === "cli") {
-          reply = await this.runGenericCliTurn("claude", effectivePrompt + extraAttachText + activeCtx, setLiveStatus, onStreamDelta, liveHooks);
+          reply = await this.runClaudeTurn(conv, effectivePrompt + extraAttachText + activeCtx, setLiveStatus, onStreamDelta, liveHooks);
         } else {
           reply = await this.runAnthropicTurn(conv, activeCtx, attachmentsToSend, setLiveStatus, turnStartMs, liveHooks);
         }
@@ -11035,66 +11159,65 @@ class MultiAISidebarView extends ItemView {
     };
   }
 
-  async runGenericCliTurn(vendorId, promptText, setLiveStatus = null, onStreamDelta = null, liveHooks = null) {
+  async runClaudeTurn(conv, promptText, setLiveStatus, onStreamDelta, liveHooks) {
     const { cfg, workspacePath, permissionMode } = liveHooks.runCtx.context;
-    const fallbackBin = vendorId === "claude" ? "claude" : vendorId === "antigravity" ? "agy" : "kimi";
-    const bin = (cfg.cliPath || fallbackBin).trim();
-    const cliArgs = permissionMode === "read-only" ? ["--permission-mode", "plan"] : [];
+    const bin = (cfg.cliPath || "claude").trim();
+    const args = ["--print", "--output-format", "stream-json", "--verbose"];
+    if (permissionMode === "read-only") args.push("--permission-mode", "plan");
+    const sid = conv.sessionId;
+    if (sid) {
+      if (!CLAUDE_SESSION_ID.test(sid) || (conv.sourceFile && !isClaudeTranscript(conv.sourceFile, sid))) {
+        throw new Error(tr("Source unavailable", "来源不可用"));
+      }
+      args.push("--resume", sid);
+    }
 
     if (setLiveStatus) setLiveStatus(tr("Running {0} CLI…", "正在运行 {0} CLI…", bin));
-    if (liveHooks) {
-      liveHooks.startStep({
-        id: "generic-cli",
-        kind: "command",
-        title: tr("Run {0} CLI", "运行 {0} CLI", bin),
-        detail: workspacePath
-      });
-    }
-
-    const streamLines = [];
-    let res;
+    liveHooks.startStep({
+      id: "claude-cli", kind: "command",
+      title: tr("Run {0} CLI", "运行 {0} CLI", bin), detail: workspacePath
+    });
+    let result, partial = "";
+    const onLine = line => {
+      let event;
+      try { event = JSON.parse(line); } catch (_) { return; }
+      if (!event || event.parent_tool_use_id || (sid && event.session_id && event.session_id !== sid)) return;
+      if (event.type === "result") result = event;
+      if (event.type !== "assistant") return;
+      const text = claudeText(event);
+      if (!text) return;
+      partial += (partial ? "\n\n" : "") + text;
+      if (onStreamDelta) onStreamDelta(partial);
+      if (setLiveStatus) setLiveStatus(tr("{0} CLI is responding…", "{0} CLI 正在输出…", bin));
+    };
     try {
-      res = await this.spawnCliCommand(
-        bin,
-        cliArgs,
-        workspacePath,
-        maybeAppendCliQuestionProtocol(promptText),
-        (line) => {
-          streamLines.push(line);
-          if (onStreamDelta) onStreamDelta(streamLines.join("\n"));
-          if (setLiveStatus) setLiveStatus(tr("{0} CLI is responding…", "{0} CLI 正在输出…", bin));
-        },
-        (errLine) => {
-          if (liveHooks) {
-            liveHooks.updateStep("generic-cli", { outputPreview: formatToolResultPreview(errLine) });
-          }
-        },
-        liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null
-      );
-    } catch (err) {
-      if (liveHooks) {
-        liveHooks.finishStep("generic-cli", { status: "error", outputPreview: err.message });
+      const res = await this.spawnCliCommand(bin, args, workspacePath, maybeAppendCliQuestionProtocol(promptText),
+        onLine, line => liveHooks.updateStep("claude-cli", { outputPreview: formatToolResultPreview(line) }), liveHooks.runCtx);
+      if (res.code !== 0 || result?.is_error) {
+        if (res.stderr.includes("not recognized") || res.stderr.includes("无法将")) {
+          throw new Error(tr("Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astronote.", "未检测到本机 CLI \"{0}\"。请安装官方 CLI，或在「设置 → Astronote」将 {1} 切换为 API 模式。", bin, "Claude"));
+        }
+        const reason = result?.result || result?.errors?.join?.("\n") || res.stderr.trim();
+        throw new Error(reason || tr("Process exited with code {0}", "进程退出码 {0}", res.code));
       }
-      throw new Error(
+      if (!result || !CLAUDE_SESSION_ID.test(result.session_id) || (sid && result.session_id !== sid)) {
+        throw new Error(tr("Source unavailable", "来源不可用"));
+      }
+      const content = String(result.result || partial).trim();
+      if (!content) throw new Error(tr("The provider returned an empty response", "接口返回内容为空"));
+      if (!liveHooks.runCtx.userAborted && liveHooks.runCtx.runToken !== -1) {
+        conv.sessionId = result.session_id;
+        conv.sourceCwd = workspacePath;
+      }
+      liveHooks.finishStep("claude-cli", { status: "done" });
+      return { content, reasoning: "", toolTrace: [] };
+    } catch (err) {
+      liveHooks.finishStep("claude-cli", { status: "error", outputPreview: err.message });
+      if (err.code === "ENOENT") throw new Error(
         tr("Local command \"{0}\" was not found ({1}). Install the official CLI or switch to API mode in settings.", "未找到本机命令 \"{0}\" ({1})。请先安装官方 CLI，或在设置中切换为 API 模式。", bin, err.message)
       );
+      throw err;
     }
-
-    if (liveHooks) {
-      liveHooks.finishStep("generic-cli", {
-        status: res.code === 0 || res.stdout.trim() ? "done" : "error",
-        outputPreview: res.code !== 0 ? tr("Exit code {0}", "退出码 {0}", res.code) : ""
-      });
-    }
-
-    if (res.code !== 0 && !res.stdout.trim()) {
-      const hint =
-        res.stderr.includes("not recognized") || res.stderr.includes("无法将")
-          ? tr("Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astronote.", "未检测到本机 CLI \"{0}\"。请安装官方 CLI，或在「设置 → Astronote」将 {1} 切换为 API 模式。", bin, vendorId)
-          : res.stderr.trim() || tr("Process exited with code {0}", "进程退出码 {0}", res.code);
-      throw new Error(hint);
-    }
-    return { content: res.stdout.trim() || res.stderr.trim(), reasoning: "", toolTrace: [] };
   }
 
   requestWriteConfirmation(workspacePath, relPath, content, runCtx, cli = false, before = "") {
@@ -13446,6 +13569,8 @@ module.exports._internals = {
   scanCodexSessions,
   scanAgySessions,
   scanKimiSessions,
+  scanClaudeSessions,
+  readClaudeSessionSnapshot,
   readCodexSessionMessages,
   readAgySessionMessages,
   readKimiSessionMessages,
@@ -13726,6 +13851,7 @@ function createTranslations() {
       "{0} · Messages: {1}": "{0} · メッセージ {1} 件",
       "Local Codex history": "ローカルの Codex 履歴",
       "Local Gemini history": "ローカルの Gemini 履歴",
+      "Local Claude Code history": "ローカルの Claude Code 履歴",
       "Local Kimi history": "ローカルの Kimi 履歴",
       "Current folder": "現在のフォルダー",
       "No matching chats": "一致するチャットはありません",
@@ -14297,6 +14423,7 @@ function createTranslations() {
       "{0} · Messages: {1}": "{0} · 메시지 {1}개",
       "Local Codex history": "로컬 Codex 기록",
       "Local Gemini history": "로컬 Gemini 기록",
+      "Local Claude Code history": "로컬 Claude Code 기록",
       "Local Kimi history": "로컬 Kimi 기록",
       "Current folder": "현재 폴더",
       "No matching chats": "일치하는 채팅 없음",
@@ -14868,6 +14995,7 @@ function createTranslations() {
       "{0} · Messages: {1}": "{0} · Mensajes: {1}",
       "Local Codex history": "Historial local de Codex",
       "Local Gemini history": "Historial local de Gemini",
+      "Local Claude Code history": "Historial local de Claude Code",
       "Local Kimi history": "Historial local de Kimi",
       "Current folder": "Carpeta actual",
       "No matching chats": "No hay chats coincidentes",
@@ -15439,6 +15567,7 @@ function createTranslations() {
       "{0} · Messages: {1}": "{0} · Messages : {1}",
       "Local Codex history": "Historique local de Codex",
       "Local Gemini history": "Historique local de Gemini",
+      "Local Claude Code history": "Historique local de Claude Code",
       "Local Kimi history": "Historique local de Kimi",
       "Current folder": "Dossier actif",
       "No matching chats": "Aucune discussion correspondante",
@@ -16010,6 +16139,7 @@ function createTranslations() {
       "{0} · Messages: {1}": "{0} · Nachrichten: {1}",
       "Local Codex history": "Lokaler Codex-Verlauf",
       "Local Gemini history": "Lokaler Gemini-Verlauf",
+      "Local Claude Code history": "Lokaler Claude Code-Verlauf",
       "Local Kimi history": "Lokaler Kimi-Verlauf",
       "Current folder": "Aktueller Ordner",
       "No matching chats": "Keine passenden Chats",
@@ -16684,6 +16814,7 @@ function createTranslations() {
       "本机 CLI：{0}": "本機 CLI：{0}",
       "本机 Codex 历史": "本機 Codex 歷史",
       "本机 Gemini 历史": "本機 Gemini 歷史",
+      "本机 Claude Code 历史": "本機 Claude Code 歷史",
       "本机 Kimi 历史": "本機 Kimi 歷史",
       "本机 Ollama ": "本機 Ollama ",
       "本机 agy CLI": "本機 agy CLI",
