@@ -24,7 +24,10 @@ const mockFs = {
   mkdirSync: noop,
   writeFileSync: (p, content) => mockWrites.push(p),
 };
+const testIcons = new Map();
 const mockObs = {
+  addIcon: (key, markup) => testIcons.set(key, markup),
+  removeIcon: key => testIcons.delete(key),
   getLanguage: () => "zh-CN",
   Plugin: class {},
   ItemView: class {},
@@ -816,6 +819,45 @@ test("insert keeps a selection by default, can replace, and never re-targets a s
   assert.equal(calls, 1);
 });
 
+test("multiline sources match LF, CRLF and mixed text without shifting the selection", () => {
+  for (const nl of ["\n", "\r\n"]) {
+    const part = "目标 🧭" + nl + "第二行\nend";
+    const text = "first\r\n介绍：" + part + "\r\ntrailing";
+    for (const excerpt of ["目标 🧭\n第二行\nend", "目标 🧭\r\n第二行\r\nend"]) {
+      const hit = I.locateExcerpt(text, { excerpt });
+      assert.deepEqual({ ...hit }, { line: 1, ch: 3, length: part.length });
+      const start = text.indexOf("目标");
+      assert.equal(text.slice(start, start + hit.length), part);
+    }
+  }
+  const repeated = "a\nb\nxxa\r\nb";
+  assert.equal(I.locateExcerpt(repeated, { excerpt: "a\nb" }), null);
+  const hit = I.locateExcerpt(repeated, { excerpt: "a\nb", line: 3, ch: 2 });
+  assert.deepEqual({ ...hit }, { line: 2, ch: 2, length: 4 });
+});
+
+test("external preview highlights the entire CRLF source, including its original line breaks", async t => {
+  const v = getView();
+  const element = { append() {}, createEl(tag, opts) {
+    if (tag === "mark") highlight = opts.text;
+    return element;
+  } };
+  let highlight;
+  const proto = mockObs.Modal.prototype;
+  const oldRead = mockFs.promises.readFile;
+  t.after(() => {
+    mockFs.promises.readFile = oldRead;
+    delete proto.open;
+    delete proto.contentEl;
+  });
+  proto.contentEl = element;
+  proto.open = noop;
+  mockFs.promises.readFile = async () => "before\r\n\r\nsource: first\r\nnext\r\nafter";
+  await I.revealSource(v, { external: v.getActiveWorkspacePath(), path: "sample.md",
+    line: 3, excerpt: "first\r\nnext" });
+  assert.equal(highlight, "first\r\nnext");
+});
+
 function reviewVault() {
   const v = getView(), file = { path: "sample.md", extension: "md" };
   const storage = new Map([[file.path, { file, text: "original" }]]);
@@ -1045,7 +1087,7 @@ test("export builds an outline with linked sources and excludes failures and hid
   assert(!text.includes("PRIVATE"));
   assert(!text.includes("[[b.txt"));
   assert(!/[\\/]/.test(I.safeNoteTitle("../../bad:name/hello.md")));
-  assert.equal(I.safeNoteTitle("CON.md"), "Astral");
+  assert.equal(I.safeNoteTitle("CON.md"), "Astronote");
 });
 
 test("settings cover all providers using the same searchable rows and legacy fallback", () => {
@@ -1056,4 +1098,108 @@ test("settings cover all providers using the same searchable rows and legacy fal
   assert.equal(groups.length, 13);
   assert.equal(groups.flatMap(g => g.items).length, 41);
   assert(groups.every(g => g.heading && g.items.every(i => i.name && typeof i.render === "function")));
+});
+
+// The command palette and the Hotkeys screen use the same plugin registrations.
+async function commandFixture(t) {
+  const v = getView(), plugin = v.plugin;
+  const commands = new Map(), icons = testIcons, cleanup = [];
+  t.after(() => icons.clear());
+  let ribbon, focused = 0;
+  const leaf = { view: v };
+  Object.assign(v.app.workspace, {
+    getLeavesOfType: () => [leaf], revealLeaf: async () => {}, on: noop,
+    onLayoutReady: callback => callback(),
+    getActiveViewOfType: () => ({ editor: {}, file: { extension: "md" } })
+  });
+  v.closePopover = noop;
+  v.inputEl.focus = () => focused++;
+  Object.assign(plugin, {
+    app: v.app, loadSettings: async () => {}, addSettingTab: noop,
+    registerView: noop, register: cb => cleanup.push(cb), registerEvent: noop,
+    setupSelectionToolbar: noop, setupTranslatorOverlapGuard: noop,
+    addRibbonIcon: id => { ribbon = id; },
+    addCommand: cmd => {
+      assert(!commands.has(cmd.id));
+      assert(!Object.hasOwn(cmd, "hotkeys"));
+      commands.set(cmd.id, cmd);
+    }
+  });
+  await plugin.onload();
+  return { v, plugin, ribbon, icons, cleanup, commands, focus: () => focused,
+    run: id => commands.get(id).callback() };
+}
+
+test("ten unbound commands and one shared, disposable Astronote icon", async t => {
+  const { commands, icons, cleanup, ribbon, v } = await commandFixture(t);
+  assert.equal(commands.size, 10);
+  for (const id of ["session-library", "save-research-note", "open-multi-ai-sidebar",
+    "quote-selection-to-ai", "box-select-region-to-ai", "undo-astral-change"]) assert(commands.has(id));
+  const manifest = require("../manifest.json");
+  assert.equal(manifest.id, "multi-ai-sidebar");
+  assert.equal(manifest.name, "Astronote");
+  assert.equal(v.getDisplayText(), manifest.name);
+  assert.equal(ribbon, "multi-ai-sidebar-orbit");
+  for (const id of ["open-multi-ai-sidebar", "quote-selection-to-ai", "undo-astral-change"]) {
+    assert.ok(commands.get(id).name.includes(manifest.name), id);
+  }
+  assert.equal(v.getIcon(), ribbon);
+  assert.equal(icons.size, 1);
+  assert.match(icons.get(ribbon), /currentColor/);
+  cleanup.forEach(fn => fn());
+  assert.equal(icons.size, 0);
+});
+
+test("focus keeps the current draft and new chat preserves the previous session", async t => {
+  const { v, run, focus } = await commandFixture(t);
+  const initial = v.getCurrentConversation();
+  initial.messages.push({role: "user", content: "previous"});
+  await run("focus-composer");
+  assert.equal(v.getCurrentConversation(), initial);
+  assert.equal(v.inputEl.value, "dummy prompt");
+  assert.equal(focus(), 1);
+  await run("new-chat");
+  assert.notEqual(v.getCurrentConversation().id, initial.id);
+  assert.equal(v.getCurrentConversation().messages.length, 0);
+  assert.equal(initial.messages[0].content, "previous");
+  assert.equal(focus(), 2);
+});
+
+test("latest reply opens only the review modal and ignores empty, pending and failed replies", async t => {
+  const { v, run, plugin } = await commandFixture(t);
+  const conv = v.getCurrentConversation();
+  const seen = [];
+  mockObs.Modal.prototype.open = function () { seen.push(this.content); };
+  t.after(() => { delete mockObs.Modal.prototype.open; });
+  run("preview-latest-reply");
+  conv.messages.push({role:"assistant", content:"old"}, {role:"user",content:"pending"});
+  run("preview-latest-reply");
+  conv.messages.push({role:"assistant",content:"**Run failed**: unavailable"});
+  run("preview-latest-reply");
+  conv.messages.push({role:"assistant",content:"latest",reasoning:"hidden"});
+  v.activeRunsByConv.set(conv.id, {});
+  run("preview-latest-reply");
+  v.activeRunsByConv.delete(conv.id);
+  run("preview-latest-reply");
+  v.app.workspace.getActiveViewOfType = () => ({file:{extension:"pdf"}});
+  run("preview-latest-reply");
+  assert.deepEqual(seen, ["latest"]);
+  assert(!plugin.recentEdits?.length);
+});
+
+test("stop interrupts only the active chat, even with two simultaneous generations", async t => {
+  const { v, run } = await commandFixture(t);
+  const id = v.getCurrentConversation().id;
+  v.syncBusyUiForCurrentConv = noop;
+  v.renderQueueTray = noop;
+  const current = new AbortController(), other = new AbortController();
+  v.activeRunsByConv.set("background", {abortController: other});
+  run("stop-current-generation");
+  assert.equal(other.signal.aborted, false);
+  v.activeRunsByConv.set(id,{abortController:current});
+  run("stop-current-generation");
+  assert.equal(current.signal.aborted,true);
+  assert.equal(other.signal.aborted,false);
+  assert(v.activeRunsByConv.has("background"));
+  assert(!v.activeRunsByConv.has(id));
 });

@@ -4,6 +4,8 @@
 (function () {
 const {
   ItemView,
+  addIcon,
+  removeIcon,
   getLanguage,
   loadMathJax,
   renderMath,
@@ -27,6 +29,9 @@ const os = require("os");
 const path = require("path");
 
 const VIEW_TYPE_MULTI_AI = "multi-ai-sidebar-view";
+const ASTRAL_ICON = "multi-ai-sidebar-orbit";
+const ASTRAL_SVG = `<path fill="none" stroke="currentColor" stroke-width="7.4" stroke-linecap="round" d="M64 18C80 10 92 11 95 22C99 36 85 56 66 68M36 82C20 90 8 89 5 78C1 64 15 44 34 32"/>
+<path fill="currentColor" stroke="none" d="M50 6C54 35 56 43 76 50C56 57 54 65 50 94C46 65 44 57 24 50C44 43 46 35 50 6Z"/>`;
 const MAX_TOOL_ROUNDS = 6;
 const MAX_CODEX_SESSIONS = 40;
 const CHAT_PAGE_SIZE = 28;
@@ -4448,6 +4453,9 @@ function locateExcerpt(text, source) {
   const excerpt = (source.excerpt || "").trim().replace(/\r\n/g, "\n");
   const line = Math.max(0, (source.line || 1) - 1);
   if (!excerpt) return { line, ch: 0, length: 0 };
+  // Match logical lines, but return a span in the original text's code units.
+  const original = text;
+  if (excerpt.includes("\n")) text = text.replace(/\r\n/g, "\n");
   const pos = text.indexOf(excerpt);
   if (pos < 0) return null;
   let found = pos;
@@ -4466,7 +4474,16 @@ function locateExcerpt(text, source) {
     }
   }
   const preceding = text.slice(0, found);
-  return { line: preceding.split("\n").length - 1, ch: found - preceding.lastIndexOf("\n") - 1, length: excerpt.length };
+  const startLine = preceding.split("\n").length - 1;
+  let length = excerpt.length;
+  if (text !== original) {
+    const endLine = startLine + excerpt.split("\n").length - 1;
+    const lines = original.split("\n", endLine);
+    for (let i = startLine; i < endLine; i++) {
+      if (lines[i].endsWith("\r")) length++;
+    }
+  }
+  return { line: startLine, ch: found - preceding.lastIndexOf("\n") - 1, length };
 }
 
 function sourceFromView(view, text = "") {
@@ -4692,7 +4709,7 @@ function researchMarkdown(title, turns) {
 function safeNoteTitle(value) {
   const title = String(value || "").replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, " ").replace(/\s+/g, " ")
     .trim().slice(0, 88).replace(/\.md$/i, "").replace(/^\.+|[. ]+$/g, "").trim();
-  return title && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(title) ? title : "Astral";
+  return title && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(title) ? title : "Astronote";
 }
 
 class ResearchNoteModal extends Modal {
@@ -4955,7 +4972,7 @@ class WriteApprovalModal extends Modal {
     contentEl.addClass("mais-modal");
     contentEl.addClass("mais-review");
     const title = this.opts.undo
-      ? this.opts.remove ? tr("Undo file creation?", "撤销新建文件？") : tr("Undo last Astral change", "撤销上次 Astral 修改")
+      ? this.opts.remove ? tr("Undo file creation?", "撤销新建文件？") : tr("Undo last Astronote change", "撤销上次 Astronote 修改")
       : this.opts.cli ? tr("Allow this CLI turn?", "允许本轮 CLI 运行？") : tr("Confirm file write", "确认写入文件");
     contentEl.createEl("h3", { text: title });
     contentEl.createDiv({
@@ -5114,11 +5131,11 @@ class MultiAISidebarView extends ItemView {
   }
 
   getDisplayText() {
-    return "Astral";
+    return "Astronote";
   }
 
   getIcon() {
-    return "bot";
+    return ASTRAL_ICON;
   }
 
   getVaultBasePath() {
@@ -5477,7 +5494,7 @@ class MultiAISidebarView extends ItemView {
       this.closePopover();
       new ResearchNoteModal(this.plugin, this.getCurrentConversation()).open();
     }, "mais-icon-btn", true);
-    this.undoBtnEl = astralButton(headerActions, tr("Undo last Astral change", "撤销上次 Astral 修改"), "undo-2",
+    this.undoBtnEl = astralButton(headerActions, tr("Undo last Astronote change", "撤销上次 Astronote 修改"), "undo-2",
       () => undoAstralEdit(this.plugin), "mais-icon-btn", true);
     this.undoBtnEl.classList.toggle("is-hidden", !this.plugin.recentEdits?.length);
 
@@ -8633,13 +8650,7 @@ class MultiAISidebarView extends ItemView {
       setIcon(insIcon, "corner-down-left");
       insertBtn.createSpan({ text: tr("Insert into note", "插入笔记") });
       insertBtn.addEventListener("click", () => {
-        const mdView = this.app.workspace.getActiveViewOfType(MarkdownView) ||
-          this.app.workspace.getMostRecentLeaf?.(this.app.workspace.rootSplit)?.view;
-        if (mdView?.editor && mdView.file?.extension === "md") {
-          new InsertReviewModal(this.plugin, mdView, cleanText || msg.content || "").open();
-        } else {
-          new Notice(tr("Open a Markdown note first", "请先打开一篇 Markdown 笔记"));
-        }
+        this.plugin.previewInsertion(cleanText || msg.content || "");
       });
 
       if (!isError) {
@@ -10717,7 +10728,7 @@ class MultiAISidebarView extends ItemView {
         if (ev.result.status && ev.result.status !== "SUCCESS" && !finalText) {
           const extra = errorDetail ? tr(" ({0})", "（{0}）", errorDetail) : "";
           const hint = hadSessionId
-            ? tr("\nIf this session is running on the desktop, Astral syncs its updates automatically. Start a new chat in the top right to ask independently.", "\n提示：若当前绑定会话正在桌面端运行，侧栏会自动实时同步桌面端写入内容；如需在侧栏独立发问，请点右上角「+」新建会话。")
+            ? tr("\nIf this session is running on the desktop, Astronote syncs its updates automatically. Start a new chat in the top right to ask independently.", "\n提示：若当前绑定会话正在桌面端运行，侧栏会自动实时同步桌面端写入内容；如需在侧栏独立发问，请点右上角「+」新建会话。")
             : "";
           finalText = tr("Antigravity status: {0}{1}{2}", "Antigravity 执行状态: {0}{1}{2}", ev.result.status, extra, hint);
         }
@@ -11021,7 +11032,7 @@ class MultiAISidebarView extends ItemView {
     if (res.code !== 0 && !res.stdout.trim()) {
       const hint =
         res.stderr.includes("not recognized") || res.stderr.includes("无法将")
-          ? tr("Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astral.", "未检测到本机 CLI \"{0}\"。请安装官方 CLI，或在「设置 → Astral」将 {1} 切换为 API 模式。", bin, vendorId)
+          ? tr("Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astronote.", "未检测到本机 CLI \"{0}\"。请安装官方 CLI，或在「设置 → Astronote」将 {1} 切换为 API 模式。", bin, vendorId)
           : res.stderr.trim() || tr("Process exited with code {0}", "进程退出码 {0}", res.code);
       throw new Error(hint);
     }
@@ -11238,7 +11249,7 @@ class MultiAISidebarView extends ItemView {
     const { cfg, workspacePath, profile, permissionMode: permMode } = liveHooks.runCtx.context;
     const apiKey = getVendorKey(this.app, cfg);
     if (!apiKey) {
-      throw new Error(tr("Set the Claude API key in Astral settings.", "尚未配置 Claude 的 API Key，请点右上角齿轮设置填写。"));
+      throw new Error(tr("Set the Claude API key in Astronote settings.", "尚未配置 Claude 的 API Key，请点右上角齿轮设置填写。"));
     }
 
     const baseUrl = (cfg.baseUrl || "https://api.anthropic.com/v1").replace(/\/+$/, "");
@@ -11453,7 +11464,7 @@ class MultiAISidebarView extends ItemView {
     const { cfg, workspacePath, profile, permissionMode: permMode } = liveHooks.runCtx.context;
     const apiKey = getVendorKey(this.app, cfg);
     if (!apiKey && !vendorMeta.noKeyRequired) {
-      throw new Error(tr("Set the {0} API key in Astral settings.", "尚未配置 {0} 的 API Key，请点右上角齿轮设置填写。", vendorMeta.label));
+      throw new Error(tr("Set the {0} API key in Astronote settings.", "尚未配置 {0} 的 API Key，请点右上角齿轮设置填写。", vendorMeta.label));
     }
 
     const baseUrl = (cfg.baseUrl || "").replace(/\/+$/, "");
@@ -11594,7 +11605,7 @@ class MultiAISidebarView extends ItemView {
       }
       if (vendorId === "openrouter") {
         reqHeaders["HTTP-Referer"] = "https://obsidian.md";
-        reqHeaders["X-Title"] = "Astral";
+        reqHeaders["X-Title"] = "Astronote";
       }
 
       const res = await requestUrl({
@@ -11754,13 +11765,13 @@ class MultiAISettingTab extends PluginSettingTab {
       const current = groups.at(-1);
       current.items.push({ name, aliases: [current.heading], render });
     };
-    group(tr("Astral settings", "Astral 设置"));
+    group(tr("Astronote settings", "Astronote 设置"));
 
     add(tr("Interface language", "界面语言"), setting => {
       setting
         .setDesc(tr(
-          "After changing this setting, finish active tasks and reload Astral or restart Obsidian.",
-          "修改后请等待当前任务结束，再重新启用 Astral 或重启 Obsidian。"
+          "After changing this setting, finish active tasks and reload Astronote or restart Obsidian.",
+          "修改后请等待当前任务结束，再重新启用 Astronote 或重启 Obsidian。"
         ))
         .addDropdown((d) => {
           d.addOption("auto", tr("Follow Obsidian", "跟随 Obsidian"));
@@ -11769,7 +11780,7 @@ class MultiAISettingTab extends PluginSettingTab {
             this.plugin.settings.language = value;
             await this.plugin.saveSettings();
             if (resolveLanguage(value) !== uiLanguage) {
-              new Notice(tr("Reload Astral to apply the new language.", "重新启用 Astral 后界面语言生效。"));
+              new Notice(tr("Reload Astronote to apply the new language.", "重新启用 Astronote 后界面语言生效。"));
             }
           });
         });
@@ -11948,7 +11959,7 @@ class MultiAISettingTab extends PluginSettingTab {
     if (this.app.secretStorage && typeof SecretComponent === "function" && typeof keySetting.addComponent === "function") {
       keySetting.setDesc(vcfg.apiKey && !vcfg.apiKeySecret
         ? tr("Using a legacy key. Selecting a saved secret removes the old key from plugin settings.", "正在使用旧配置。选择已保存的密钥后，将从插件配置移除旧值。")
-        : tr("Choose a secret saved in Obsidian. Astral stores only its name.", "选择 Obsidian 保存的密钥。插件只保存名称。"));
+        : tr("Choose a secret saved in Obsidian. Astronote stores only its name.", "选择 Obsidian 保存的密钥。插件只保存名称。"));
       keySetting.addComponent((el) => new SecretComponent(this.app, el)
         .setValue(vcfg.apiKeySecret || "")
         .onChange(async (name) => {
@@ -11960,7 +11971,7 @@ class MultiAISettingTab extends PluginSettingTab {
           vcfg.apiKeySecret = name || "";
           vcfg.apiKey = "";
           await this.plugin.saveSettings();
-          keySetting.setDesc(tr("Choose a secret saved in Obsidian. Astral stores only its name.", "选择 Obsidian 保存的密钥。插件只保存名称。"));
+          keySetting.setDesc(tr("Choose a secret saved in Obsidian. Astronote stores only its name.", "选择 Obsidian 保存的密钥。插件只保存名称。"));
         }));
     } else if (vcfg.apiKeySecret) {
       keySetting.setDesc(tr("Use a version of Obsidian with secret storage to read this key.", "请用支持密钥管理的 Obsidian 版本读取此密钥。"));
@@ -11988,6 +11999,8 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
     this.selPayload = null;
     this.selTimer = null;
 
+    addIcon(ASTRAL_ICON, ASTRAL_SVG);
+    this.register(() => removeIcon(ASTRAL_ICON));
     this.registerView(VIEW_TYPE_MULTI_AI, (leaf) => new MultiAISidebarView(leaf, this));
     this.updateUndo = () => {
       for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MULTI_AI)) {
@@ -11995,7 +12008,7 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
       }
     };
     this.addCommand({
-      id: "undo-astral-change", name: tr("Undo last Astral change", "撤销上次 Astral 修改"),
+      id: "undo-astral-change", name: tr("Undo last Astronote change", "撤销上次 Astronote 修改"),
       callback: () => undoAstralEdit(this).catch(error => new Notice(error.message))
     });
     this.addCommand({
@@ -12014,23 +12027,24 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
     });
 
 
-    this.addRibbonIcon("bot", tr("Open Astral", "打开 Astral"), () => {
+    this.registerConversationCommands();
+    this.addRibbonIcon(ASTRAL_ICON, tr("Open Astronote", "打开 Astronote"), () => {
       this.activateView();
     });
 
     this.addCommand({
       id: "open-multi-ai-sidebar",
-      name: tr("Open Astral sidebar", "打开 Astral 指挥台"),
+      name: tr("Open Astronote sidebar", "打开 Astronote 指挥台"),
       callback: () => this.activateView()
     });
 
     this.addCommand({
       id: "quote-selection-to-ai",
-      name: tr("Quote selection in Astral", "引用选中内容到 Astral"),
+      name: tr("Quote selection in Astronote", "引用选中内容到 Astronote"),
       callback: async () => {
         const ctx = this.captureCurrentSelectionContext();
         if (!ctx || !ctx.text) {
-          new Notice(tr("Select text in a note or an Astral conversation first", "请先在主栏或 Astral 对话中选中一段文本"));
+          new Notice(tr("Select text in a note or an Astronote conversation first", "请先在主栏或 Astronote 对话中选中一段文本"));
           return;
         }
         this.showInlineAskBox(ctx);
@@ -12151,6 +12165,67 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
     return this._pendingSave;
   }
 
+  previewInsertion(content) {
+    const workspace = this.app.workspace;
+    const target = workspace.getActiveViewOfType(MarkdownView) ||
+      workspace.getMostRecentLeaf?.(workspace.rootSplit)?.view;
+    if (!target?.editor || target.file?.extension !== "md") {
+      new Notice(tr("Open a Markdown note first", "请先打开一篇 Markdown 笔记"));
+      return;
+    }
+    new InsertReviewModal(this, target, content).open();
+  }
+
+  registerConversationCommands() {
+    const openComposer = async (create) => {
+      const view = await this.activateView();
+      if (!view) return;
+      view.closePopover();
+      if (create) await view.createNewConversation();
+      view.inputEl?.focus();
+    };
+    this.addCommand({
+      id: "new-chat", name: tr("New chat", "新建对话"),
+      callback: () => openComposer(true)
+    });
+    this.addCommand({
+      id: "focus-composer", name: tr("Focus chat input", "聚焦对话输入框"),
+      callback: () => openComposer(false)
+    });
+    this.addCommand({
+      id: "preview-latest-reply", name: tr("Preview inserting the latest reply", "预览插入最新回复"),
+      callback: () => {
+        // Keep the Markdown target and selection intact. Do not activate a leaf.
+        const view = this.app.workspace.getLeavesOfType(VIEW_TYPE_MULTI_AI)[0]?.view;
+        const vendor = this.settings.activeVendor;
+        const active = this.settings.activeConversationByVendor[vendor];
+        const saved = this.settings.conversationsByVendor[vendor] || [];
+        const conv = view instanceof MultiAISidebarView
+          ? view.getCurrentConversation() : saved.find(c => c.id === active) || saved[0];
+        const msg = conv?.messages?.at(-1);
+        const text = msg?.role === "assistant" ? String(msg.content || "") : "";
+        const clean = parseQuestionBlocksFromText(text).cleanText;
+        if (!clean.trim() || RUN_FAILED.test(text.trim()) || AGY_ERROR.test(text.trim()) ||
+            (view instanceof MultiAISidebarView && view.isConvBusy(conv.id))) {
+          new Notice(tr("No completed reply to preview", "暂无已完成的回复可预览"));
+          return;
+        }
+        this.previewInsertion(clean);
+      }
+    });
+    this.addCommand({
+      id: "stop-current-generation", name: tr("Stop current generation", "停止当前生成"),
+      callback: () => {
+        const view = this.app.workspace.getLeavesOfType(VIEW_TYPE_MULTI_AI)[0]?.view;
+        if (!(view instanceof MultiAISidebarView) || !view.isConvBusy(view.getCurrentConversation().id)) {
+          new Notice(tr("No generation in this chat", "当前对话没有正在生成的回复"));
+          return;
+        }
+        view.abortCurrentRun();
+      }
+    });
+  }
+
   async activateView() {
     const { workspace } = this.app;
     let leaf = workspace.getLeavesOfType(VIEW_TYPE_MULTI_AI)[0];
@@ -12158,7 +12233,7 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
       leaf = workspace.getRightLeaf(false);
       await leaf.setViewState({ type: VIEW_TYPE_MULTI_AI, active: true });
     }
-    workspace.revealLeaf(leaf);
+    await workspace.revealLeaf(leaf);
     return leaf && leaf.view instanceof MultiAISidebarView ? leaf.view : null;
   }
 
@@ -12223,7 +12298,7 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
       if (!rect || (rect.width === 0 && rect.height === 0)) return null;
       return {
         text,
-        sourcePath: tr("Astral chat", "Astral 对话"),
+        sourcePath: tr("Astronote chat", "Astronote 对话"),
         inAstral: true,
         containerEl: astralRoot,
         rect: {
@@ -13708,7 +13783,7 @@ function createTranslations() {
       "Gemini is responding…": "Gemini が応答中…",
       "Gemini is reasoning…": "Gemini が推論中…",
       "{0} (failed{1})": "{0}（失敗{1}）",
-      "\nIf this session is running on the desktop, Astral syncs its updates automatically. Start a new chat in the top right to ask independently.": "\nデスクトップで実行中のセッションは自動で同期されます。別の質問は右上から新しいチャットを開始してください。",
+      "\nIf this session is running on the desktop, Astronote syncs its updates automatically. Start a new chat in the top right to ask independently.": "\nデスクトップで実行中のセッションは自動で同期されます。別の質問は右上から新しいチャットを開始してください。",
       "Antigravity status: {0}{1}{2}": "Antigravity の状態: {0}{1}{2}",
       "Antigravity CLI exited with code {0}. Run agy in a terminal to sign in if necessary.": "Antigravity CLI がコード {0} で終了しました。必要なら端末で agy を実行してログインしてください。",
       "(Antigravity returned no text)": "（Antigravity からのテキストなし）",
@@ -13726,7 +13801,7 @@ function createTranslations() {
       "Run {0} CLI": "{0} CLI を実行",
       "{0} CLI is responding…": "{0} CLI が応答中…",
       "Local command \"{0}\" was not found ({1}). Install the official CLI or switch to API mode in settings.": "ローカルコマンド「{0}」が見つかりません ({1})。公式 CLI をインストールするか、設定で API モードに変更してください。",
-      "Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astral.": "「{0}」が見つかりません。CLI をインストールするか、設定 → Astral で {1} を API モードにしてください。",
+      "Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astronote.": "「{0}」が見つかりません。CLI をインストールするか、設定 → Astronote で {1} を API モードにしてください。",
       "Process exited with code {0}": "プロセスがコード {0} で終了しました",
       "Task stopped": "タスクを停止しました",
       "Chat-only mode disables workspace file tools": "チャット専用モードではファイル操作は無効です",
@@ -13738,7 +13813,7 @@ function createTranslations() {
       "User denied write to {0}": "ユーザーが {0} への書き込みを拒否しました",
       "Permissions changed or task stopped. Write canceled.": "権限変更またはタスク停止のため書き込みを中止しました",
       "Unknown tool: {0}": "不明なツール: {0}",
-      "Set the Claude API key in Astral settings.": "Astral の設定で Claude の API キーを指定してください。",
+      "Set the Claude API key in Astronote settings.": "Astronote の設定で Claude の API キーを指定してください。",
       "You are a research and engineering assistant working in the user's local workspace.": "あなたはユーザーのローカルワークスペースで働く研究・開発アシスタントです。",
       "Selected workspace: {0}": "選択中のワークスペース: {0}",
       "File access mode: {0}": "ファイル権限: {0}",
@@ -13752,11 +13827,11 @@ function createTranslations() {
       "Ask user: {0}": "ユーザーに確認: {0}",
       "Using tool: {0}…": "ツール使用中: {0}…",
       "Tool round limit reached": "ツール呼び出し回数の上限に達しました",
-      "Set the {0} API key in Astral settings.": "Astral の設定で {0} の API キーを指定してください。",
+      "Set the {0} API key in Astronote settings.": "Astronote の設定で {0} の API キーを指定してください。",
       "Use ask_user_question to present interactive choices when the user needs to decide.": "判断や確認が必要なときは ask_user_question で選択肢を提示してください。",
       "API error ({0}): {1}": "API エラー ({0}): {1}",
       "The provider returned an empty response": "プロバイダーからの応答が空です",
-      "Astral settings": "Astral 設定",
+      "Astronote settings": "Astronote 設定",
       "Codex executable path": "Codex 実行ファイルのパス",
       "On Windows, leave blank to try the npm-installed codex.exe, the VS Code extension, then codex.cmd or the system PATH.": "Windows で空欄の場合、npm 版の codex.exe、VS Code 拡張機能、codex.cmd、システムの PATH の順に探します。",
       "Detect Codex CLI automatically": "Codex CLI を自動検出",
@@ -13791,20 +13866,20 @@ function createTranslations() {
       "Model (e.g. qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)": "モデル（例: qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b）",
       "No local key required (default http://127.0.0.1:11434/v1)": "ローカルではキー不要（既定 http://127.0.0.1:11434/v1）",
       "Using a legacy key. Selecting a saved secret removes the old key from plugin settings.": "旧設定のキーを使用中です。保存済みのシークレットを選ぶと、古いキーは設定から削除されます。",
-      "Choose a secret saved in Obsidian. Astral stores only its name.": "Obsidian に保存したシークレットを選択してください。Astral は名前だけを保存します。",
+      "Choose a secret saved in Obsidian. Astronote stores only its name.": "Obsidian に保存したシークレットを選択してください。Astronote は名前だけを保存します。",
       "Could not read that secret. Previous settings retained.": "シークレットを読み取れないため以前の設定を維持しました。",
       "Use a version of Obsidian with secret storage to read this key.": "このキーにはシークレット管理対応の Obsidian が必要です。",
       "This version lacks secret storage. Your key will be saved in the plugin's data.json.": "このバージョンにはシークレット管理機能がありません。キーはプラグインの data.json に保存されます。",
       "Enter your API key": "API キーを入力",
       "Model name": "モデル名",
-      "Open Astral": "Astral を開く",
-      "Open Astral sidebar": "Astral サイドバーを開く",
-      "Quote selection in Astral": "選択範囲を Astral に引用",
-      "Select text in a note or an Astral conversation first": "先にノートか Astral の会話でテキストを選択してください",
+      "Open Astronote": "Astronote を開く",
+      "Open Astronote sidebar": "Astronote サイドバーを開く",
+      "Quote selection in Astronote": "選択範囲を Astronote に引用",
+      "Select text in a note or an Astronote conversation first": "先にノートか Astronote の会話でテキストを選択してください",
       "Capture a region and ask AI": "範囲をキャプチャして AI に質問",
       "Ask AI about selection": "選択範囲について AI に質問",
       "Quote in sidebar": "サイドバーで引用",
-      "Astral chat": "Astral のチャット",
+      "Astronote chat": "Astronote のチャット",
       "Ask AI": "AI に質問",
       "Quote": "引用",
       "Ask about the selected text…": "選択したテキストについて質問…",
@@ -13818,9 +13893,9 @@ function createTranslations() {
       "Show earlier messages ({0} remaining)": "以前のメッセージを表示（残り {0} 件）",
       " ({0})": " ({0})",
       "Interface language": "表示言語",
-      "After changing this setting, finish active tasks and reload Astral or restart Obsidian.": "変更後は実行中のタスクを終えてから、Astral を再度有効にするか Obsidian を再起動してください。",
+      "After changing this setting, finish active tasks and reload Astronote or restart Obsidian.": "変更後は実行中のタスクを終えてから、Astronote を再度有効にするか Obsidian を再起動してください。",
       "Follow Obsidian": "Obsidian に合わせる",
-      "Reload Astral to apply the new language.": "言語を適用するには Astral を再度有効にしてください。",
+      "Reload Astronote to apply the new language.": "言語を適用するには Astronote を再度有効にしてください。",
       "Base URL": "ベース URL",
       "{0} API key": "{0} API キー",
       "Access to configuration and Git folders is blocked": "設定フォルダーと Git フォルダーにはアクセスできません",
@@ -13847,6 +13922,11 @@ function createTranslations() {
       "Create note": "ノートを作成",
       "Include replies · {0}/{1}": "回答を含める · {0}/{1}",
       "Edited draft · selection locked": "下書き編集中 · 選択を固定しました",
+      "Focus chat input": "チャット入力欄にフォーカス",
+      "Preview inserting the latest reply": "最新の回答の挿入をプレビュー",
+      "No completed reply to preview": "プレビューできる回答がありません",
+      "Stop current generation": "現在の生成を停止",
+      "No generation in this chat": "このチャットで生成中の回答はありません",
       "Session library": "セッション一覧",
       "Search projects, titles and saved messages": "プロジェクト、タイトル、保存済みメッセージを検索",
       "Favorites": "お気に入り",
@@ -13856,7 +13936,7 @@ function createTranslations() {
       "Resume session": "セッションを再開",
       "Switch {0} to CLI mode": "{0} を CLI モードに切り替える",
       "Undo file creation?": "ファイルの作成を取り消しますか？",
-      "Undo last Astral change": "Astral の直前の変更を元に戻す",
+      "Undo last Astronote change": "Astronote の直前の変更を元に戻す",
       "Move the unchanged file to trash.": "変更のないファイルをゴミ箱に移動します。",
       "Undo": "元に戻す",
       "Image exceeds 10 MiB": "画像が 10 MiB を超えています",
@@ -14269,7 +14349,7 @@ function createTranslations() {
       "Gemini is responding…": "Gemini 응답 중…",
       "Gemini is reasoning…": "Gemini 추론 중…",
       "{0} (failed{1})": "{0} (실패{1})",
-      "\nIf this session is running on the desktop, Astral syncs its updates automatically. Start a new chat in the top right to ask independently.": "\n데스크톱에서 실행 중인 세션은 자동 동기화됩니다. 별도 질문은 오른쪽 위에서 새 채팅을 시작하세요.",
+      "\nIf this session is running on the desktop, Astronote syncs its updates automatically. Start a new chat in the top right to ask independently.": "\n데스크톱에서 실행 중인 세션은 자동 동기화됩니다. 별도 질문은 오른쪽 위에서 새 채팅을 시작하세요.",
       "Antigravity status: {0}{1}{2}": "Antigravity 상태: {0}{1}{2}",
       "Antigravity CLI exited with code {0}. Run agy in a terminal to sign in if necessary.": "Antigravity CLI 종료 코드 {0}. 필요하면 터미널에서 agy를 실행해 로그인하세요.",
       "(Antigravity returned no text)": "(Antigravity가 텍스트를 반환하지 않음)",
@@ -14287,7 +14367,7 @@ function createTranslations() {
       "Run {0} CLI": "{0} CLI 실행",
       "{0} CLI is responding…": "{0} CLI 응답 중…",
       "Local command \"{0}\" was not found ({1}). Install the official CLI or switch to API mode in settings.": "로컬 명령 \"{0}\"을 찾을 수 없습니다({1}). 공식 CLI를 설치하거나 설정에서 API 모드로 바꾸세요.",
-      "Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astral.": "\"{0}\"을 찾을 수 없습니다. CLI를 설치하거나 설정 → Astral에서 {1}을 API 모드로 바꾸세요.",
+      "Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astronote.": "\"{0}\"을 찾을 수 없습니다. CLI를 설치하거나 설정 → Astronote에서 {1}을 API 모드로 바꾸세요.",
       "Process exited with code {0}": "프로세스 종료 코드 {0}",
       "Task stopped": "작업 중지됨",
       "Chat-only mode disables workspace file tools": "채팅 전용 모드에서는 파일 도구가 비활성화됩니다",
@@ -14299,7 +14379,7 @@ function createTranslations() {
       "User denied write to {0}": "사용자가 {0} 쓰기를 거부했습니다",
       "Permissions changed or task stopped. Write canceled.": "권한 변경 또는 작업 중지로 쓰기가 취소되었습니다",
       "Unknown tool: {0}": "알 수 없는 도구: {0}",
-      "Set the Claude API key in Astral settings.": "Astral 설정에서 Claude API 키를 입력하세요.",
+      "Set the Claude API key in Astronote settings.": "Astronote 설정에서 Claude API 키를 입력하세요.",
       "You are a research and engineering assistant working in the user's local workspace.": "사용자의 로컬 작업 공간에서 연구 및 개발을 돕는 도우미입니다.",
       "Selected workspace: {0}": "선택한 작업 공간: {0}",
       "File access mode: {0}": "파일 접근 모드: {0}",
@@ -14313,11 +14393,11 @@ function createTranslations() {
       "Ask user: {0}": "사용자에게 질문: {0}",
       "Using tool: {0}…": "도구 사용 중: {0}…",
       "Tool round limit reached": "도구 호출 횟수 제한에 도달했습니다",
-      "Set the {0} API key in Astral settings.": "Astral 설정에서 {0} API 키를 입력하세요.",
+      "Set the {0} API key in Astronote settings.": "Astronote 설정에서 {0} API 키를 입력하세요.",
       "Use ask_user_question to present interactive choices when the user needs to decide.": "결정 또는 확인이 필요하면 ask_user_question으로 선택지를 제시하세요.",
       "API error ({0}): {1}": "API 오류 ({0}): {1}",
       "The provider returned an empty response": "제공자가 빈 응답을 반환했습니다",
-      "Astral settings": "Astral 설정",
+      "Astronote settings": "Astronote 설정",
       "Codex executable path": "Codex 실행 파일 경로",
       "On Windows, leave blank to try the npm-installed codex.exe, the VS Code extension, then codex.cmd or the system PATH.": "Windows에서 비워 두면 npm의 codex.exe, VS Code 확장, codex.cmd, 시스템 PATH 순으로 찾습니다.",
       "Detect Codex CLI automatically": "Codex CLI 자동 감지",
@@ -14352,20 +14432,20 @@ function createTranslations() {
       "Model (e.g. qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)": "모델(예: qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)",
       "No local key required (default http://127.0.0.1:11434/v1)": "로컬은 키 불필요(기본 http://127.0.0.1:11434/v1)",
       "Using a legacy key. Selecting a saved secret removes the old key from plugin settings.": "기존 키를 사용 중입니다. 저장된 비밀 키를 선택하면 플러그인 설정에서 이전 키를 제거합니다.",
-      "Choose a secret saved in Obsidian. Astral stores only its name.": "Obsidian에 저장된 비밀 키를 선택하세요. Astral은 이름만 저장합니다.",
+      "Choose a secret saved in Obsidian. Astronote stores only its name.": "Obsidian에 저장된 비밀 키를 선택하세요. Astronote은 이름만 저장합니다.",
       "Could not read that secret. Previous settings retained.": "비밀 키를 읽을 수 없어 이전 설정을 유지했습니다.",
       "Use a version of Obsidian with secret storage to read this key.": "이 키를 읽으려면 비밀 키 저장소를 지원하는 Obsidian이 필요합니다.",
       "This version lacks secret storage. Your key will be saved in the plugin's data.json.": "이 버전은 비밀 키 저장소를 지원하지 않아 키가 플러그인의 data.json에 저장됩니다.",
       "Enter your API key": "API 키 입력",
       "Model name": "모델 이름",
-      "Open Astral": "Astral 열기",
-      "Open Astral sidebar": "Astral 사이드바 열기",
-      "Quote selection in Astral": "선택 영역을 Astral에 인용",
-      "Select text in a note or an Astral conversation first": "먼저 노트나 Astral 대화에서 텍스트를 선택하세요",
+      "Open Astronote": "Astronote 열기",
+      "Open Astronote sidebar": "Astronote 사이드바 열기",
+      "Quote selection in Astronote": "선택 영역을 Astronote에 인용",
+      "Select text in a note or an Astronote conversation first": "먼저 노트나 Astronote 대화에서 텍스트를 선택하세요",
       "Capture a region and ask AI": "영역을 캡처해 AI에 질문",
       "Ask AI about selection": "선택한 내용에 대해 AI에 질문",
       "Quote in sidebar": "사이드바에 인용",
-      "Astral chat": "Astral 채팅",
+      "Astronote chat": "Astronote 채팅",
       "Ask AI": "AI에 질문",
       "Quote": "인용",
       "Ask about the selected text…": "선택한 텍스트에 대해 질문…",
@@ -14379,9 +14459,9 @@ function createTranslations() {
       "Show earlier messages ({0} remaining)": "이전 메시지 보기({0}개 남음)",
       " ({0})": " ({0})",
       "Interface language": "인터페이스 언어",
-      "After changing this setting, finish active tasks and reload Astral or restart Obsidian.": "변경 후 진행 중인 작업을 마치고 Astral을 다시 켜거나 Obsidian을 재시작하세요.",
+      "After changing this setting, finish active tasks and reload Astronote or restart Obsidian.": "변경 후 진행 중인 작업을 마치고 Astronote을 다시 켜거나 Obsidian을 재시작하세요.",
       "Follow Obsidian": "Obsidian 언어 사용",
-      "Reload Astral to apply the new language.": "새 언어를 적용하려면 Astral을 다시 켜세요.",
+      "Reload Astronote to apply the new language.": "새 언어를 적용하려면 Astronote을 다시 켜세요.",
       "Base URL": "기본 URL",
       "{0} API key": "{0} API 키",
       "Access to configuration and Git folders is blocked": "설정 폴더 및 Git 폴더에 접근할 수 없습니다",
@@ -14408,6 +14488,11 @@ function createTranslations() {
       "Create note": "노트 만들기",
       "Include replies · {0}/{1}": "포함할 답변 · {0}/{1}",
       "Edited draft · selection locked": "초안 편집됨 · 선택 잠김",
+      "Focus chat input": "채팅 입력란에 포커스",
+      "Preview inserting the latest reply": "최근 답변 삽입 미리 보기",
+      "No completed reply to preview": "미리 볼 완료된 답변이 없습니다",
+      "Stop current generation": "현재 생성 중지",
+      "No generation in this chat": "이 채팅에서 생성 중인 답변이 없습니다",
       "Session library": "세션 보관함",
       "Search projects, titles and saved messages": "프로젝트, 제목 및 저장된 메시지 검색",
       "Favorites": "즐겨찾기",
@@ -14417,7 +14502,7 @@ function createTranslations() {
       "Resume session": "세션 재개",
       "Switch {0} to CLI mode": "{0}을(를) CLI 모드로 전환",
       "Undo file creation?": "파일 생성을 취소할까요?",
-      "Undo last Astral change": "마지막 Astral 변경 취소",
+      "Undo last Astronote change": "마지막 Astronote 변경 취소",
       "Move the unchanged file to trash.": "수정되지 않은 파일을 휴지통으로 이동합니다.",
       "Undo": "실행 취소",
       "Image exceeds 10 MiB": "이미지가 10 MiB를 초과합니다",
@@ -14830,7 +14915,7 @@ function createTranslations() {
       "Gemini is responding…": "Gemini está respondiendo…",
       "Gemini is reasoning…": "Gemini está razonando…",
       "{0} (failed{1})": "{0} (fallo{1})",
-      "\nIf this session is running on the desktop, Astral syncs its updates automatically. Start a new chat in the top right to ask independently.": "\nAstral sincroniza automáticamente las sesiones activas del escritorio. Para preguntar por separado, abre un chat arriba a la derecha.",
+      "\nIf this session is running on the desktop, Astronote syncs its updates automatically. Start a new chat in the top right to ask independently.": "\nAstral sincroniza automáticamente las sesiones activas del escritorio. Para preguntar por separado, abre un chat arriba a la derecha.",
       "Antigravity status: {0}{1}{2}": "Estado de Antigravity: {0}{1}{2}",
       "Antigravity CLI exited with code {0}. Run agy in a terminal to sign in if necessary.": "Antigravity CLI terminó con código {0}. Si es necesario, ejecuta agy en la terminal para iniciar sesión.",
       "(Antigravity returned no text)": "(Antigravity no devolvió texto)",
@@ -14848,7 +14933,7 @@ function createTranslations() {
       "Run {0} CLI": "Ejecutar CLI de {0}",
       "{0} CLI is responding…": "{0} CLI está respondiendo…",
       "Local command \"{0}\" was not found ({1}). Install the official CLI or switch to API mode in settings.": "No se encontró el comando local «{0}» ({1}). Instala la CLI oficial o usa el modo API en los ajustes.",
-      "Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astral.": "No se encontró «{0}». Instala la CLI o cambia {1} al modo API en Ajustes → Astral.",
+      "Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astronote.": "No se encontró «{0}». Instala la CLI o cambia {1} al modo API en Ajustes → Astronote.",
       "Process exited with code {0}": "El proceso terminó con código {0}",
       "Task stopped": "Tarea detenida",
       "Chat-only mode disables workspace file tools": "El modo Solo chat desactiva las herramientas de archivos",
@@ -14860,7 +14945,7 @@ function createTranslations() {
       "User denied write to {0}": "El usuario rechazó escribir en {0}",
       "Permissions changed or task stopped. Write canceled.": "Permisos modificados o tarea detenida. Escritura cancelada.",
       "Unknown tool: {0}": "Herramienta desconocida: {0}",
-      "Set the Claude API key in Astral settings.": "Configura la clave API de Claude en los ajustes de Astral.",
+      "Set the Claude API key in Astronote settings.": "Configura la clave API de Claude en los ajustes de Astronote.",
       "You are a research and engineering assistant working in the user's local workspace.": "Eres un asistente de investigación e ingeniería en el espacio local del usuario.",
       "Selected workspace: {0}": "Espacio seleccionado: {0}",
       "File access mode: {0}": "Modo de acceso a archivos: {0}",
@@ -14874,11 +14959,11 @@ function createTranslations() {
       "Ask user: {0}": "Preguntar al usuario: {0}",
       "Using tool: {0}…": "Usando herramienta: {0}…",
       "Tool round limit reached": "Se alcanzó el límite de rondas de herramientas",
-      "Set the {0} API key in Astral settings.": "Configura la clave API de {0} en los ajustes de Astral.",
+      "Set the {0} API key in Astronote settings.": "Configura la clave API de {0} en los ajustes de Astronote.",
       "Use ask_user_question to present interactive choices when the user needs to decide.": "Usa ask_user_question para ofrecer opciones cuando haga falta decidir o confirmar.",
       "API error ({0}): {1}": "Error de API ({0}): {1}",
       "The provider returned an empty response": "El proveedor devolvió una respuesta vacía",
-      "Astral settings": "Ajustes de Astral",
+      "Astronote settings": "Ajustes de Astronote",
       "Codex executable path": "Ruta del ejecutable de Codex",
       "On Windows, leave blank to try the npm-installed codex.exe, the VS Code extension, then codex.cmd or the system PATH.": "En Windows, deja el campo vacío para buscar en orden codex.exe de npm, la extensión de VS Code, codex.cmd y el PATH del sistema.",
       "Detect Codex CLI automatically": "Detectar Codex CLI automáticamente",
@@ -14913,20 +14998,20 @@ function createTranslations() {
       "Model (e.g. qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)": "Modelo (p. ej. qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)",
       "No local key required (default http://127.0.0.1:11434/v1)": "Sin clave en local (por defecto http://127.0.0.1:11434/v1)",
       "Using a legacy key. Selecting a saved secret removes the old key from plugin settings.": "Se usa una clave anterior. Al elegir un secreto guardado se elimina la clave antigua de los ajustes.",
-      "Choose a secret saved in Obsidian. Astral stores only its name.": "Elige un secreto guardado en Obsidian. Astral solo guarda el nombre.",
+      "Choose a secret saved in Obsidian. Astronote stores only its name.": "Elige un secreto guardado en Obsidian. Astronote solo guarda el nombre.",
       "Could not read that secret. Previous settings retained.": "No se pudo leer el secreto. Se mantienen los ajustes anteriores.",
       "Use a version of Obsidian with secret storage to read this key.": "Usa una versión de Obsidian compatible con el almacén de secretos para leer esta clave.",
       "This version lacks secret storage. Your key will be saved in the plugin's data.json.": "Esta versión no tiene almacén de secretos. La clave se guardará en data.json del complemento.",
       "Enter your API key": "Introduce tu clave API",
       "Model name": "Nombre del modelo",
-      "Open Astral": "Abrir Astral",
-      "Open Astral sidebar": "Abrir barra lateral de Astral",
-      "Quote selection in Astral": "Citar selección en Astral",
-      "Select text in a note or an Astral conversation first": "Primero selecciona texto en una nota o en un chat de Astral",
+      "Open Astronote": "Abrir Astronote",
+      "Open Astronote sidebar": "Abrir barra lateral de Astronote",
+      "Quote selection in Astronote": "Citar selección en Astronote",
+      "Select text in a note or an Astronote conversation first": "Primero selecciona texto en una nota o en un chat de Astronote",
       "Capture a region and ask AI": "Capturar un área y preguntar a la IA",
       "Ask AI about selection": "Preguntar a la IA sobre la selección",
       "Quote in sidebar": "Citar en la barra lateral",
-      "Astral chat": "Chat de Astral",
+      "Astronote chat": "Chat de Astronote",
       "Ask AI": "Preguntar a la IA",
       "Quote": "Citar",
       "Ask about the selected text…": "Pregunta sobre el texto seleccionado…",
@@ -14940,9 +15025,9 @@ function createTranslations() {
       "Show earlier messages ({0} remaining)": "Ver mensajes anteriores (quedan {0})",
       " ({0})": " ({0})",
       "Interface language": "Idioma de la interfaz",
-      "After changing this setting, finish active tasks and reload Astral or restart Obsidian.": "Tras cambiar el idioma, termina las tareas activas y vuelve a activar Astral o reinicia Obsidian.",
+      "After changing this setting, finish active tasks and reload Astronote or restart Obsidian.": "Tras cambiar el idioma, termina las tareas activas y vuelve a activar Astronote o reinicia Obsidian.",
       "Follow Obsidian": "Usar idioma de Obsidian",
-      "Reload Astral to apply the new language.": "Vuelve a activar Astral para aplicar el idioma.",
+      "Reload Astronote to apply the new language.": "Vuelve a activar Astronote para aplicar el idioma.",
       "Base URL": "URL base",
       "{0} API key": "Clave API de {0}",
       "Access to configuration and Git folders is blocked": "Acceso bloqueado a carpetas de configuración y Git",
@@ -14969,6 +15054,11 @@ function createTranslations() {
       "Create note": "Crear nota",
       "Include replies · {0}/{1}": "Incluir respuestas · {0}/{1}",
       "Edited draft · selection locked": "Borrador editado · selección bloqueada",
+      "Focus chat input": "Enfocar el campo de mensaje",
+      "Preview inserting the latest reply": "Previsualizar la inserción de la última respuesta",
+      "No completed reply to preview": "No hay una respuesta completa para previsualizar",
+      "Stop current generation": "Detener la generación actual",
+      "No generation in this chat": "No se está generando ninguna respuesta en este chat",
       "Session library": "Biblioteca de sesiones",
       "Search projects, titles and saved messages": "Buscar proyectos, títulos y mensajes guardados",
       "Favorites": "Favoritos",
@@ -14978,7 +15068,7 @@ function createTranslations() {
       "Resume session": "Reanudar sesión",
       "Switch {0} to CLI mode": "Cambiar {0} al modo CLI",
       "Undo file creation?": "¿Deshacer la creación del archivo?",
-      "Undo last Astral change": "Deshacer el último cambio de Astral",
+      "Undo last Astronote change": "Deshacer el último cambio de Astronote",
       "Move the unchanged file to trash.": "Mover a la papelera el archivo sin cambios.",
       "Undo": "Deshacer",
       "Image exceeds 10 MiB": "La imagen supera los 10 MiB",
@@ -15391,7 +15481,7 @@ function createTranslations() {
       "Gemini is responding…": "Gemini répond…",
       "Gemini is reasoning…": "Gemini réfléchit…",
       "{0} (failed{1})": "{0} (échec{1})",
-      "\nIf this session is running on the desktop, Astral syncs its updates automatically. Start a new chat in the top right to ask independently.": "\nAstral synchronise les sessions actives du bureau. Pour une question distincte, ouvrez une discussion en haut à droite.",
+      "\nIf this session is running on the desktop, Astronote syncs its updates automatically. Start a new chat in the top right to ask independently.": "\nAstral synchronise les sessions actives du bureau. Pour une question distincte, ouvrez une discussion en haut à droite.",
       "Antigravity status: {0}{1}{2}": "État d’Antigravity : {0}{1}{2}",
       "Antigravity CLI exited with code {0}. Run agy in a terminal to sign in if necessary.": "Antigravity CLI s’est arrêtée avec le code {0}. Si nécessaire, lancez agy dans un terminal pour vous connecter.",
       "(Antigravity returned no text)": "(Antigravity n’a renvoyé aucun texte)",
@@ -15409,7 +15499,7 @@ function createTranslations() {
       "Run {0} CLI": "Exécuter la CLI {0}",
       "{0} CLI is responding…": "{0} CLI répond…",
       "Local command \"{0}\" was not found ({1}). Install the official CLI or switch to API mode in settings.": "Commande locale « {0} » introuvable ({1}). Installez la CLI officielle ou passez en mode API dans les paramètres.",
-      "Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astral.": "« {0} » introuvable. Installez la CLI ou passez {1} en mode API dans Paramètres → Astral.",
+      "Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astronote.": "« {0} » introuvable. Installez la CLI ou passez {1} en mode API dans Paramètres → Astronote.",
       "Process exited with code {0}": "Processus terminé avec le code {0}",
       "Task stopped": "Tâche arrêtée",
       "Chat-only mode disables workspace file tools": "Le mode Chat seul désactive les outils de fichiers",
@@ -15421,7 +15511,7 @@ function createTranslations() {
       "User denied write to {0}": "L’utilisateur a refusé l’écriture dans {0}",
       "Permissions changed or task stopped. Write canceled.": "Autorisations modifiées ou tâche arrêtée. Écriture annulée.",
       "Unknown tool: {0}": "Outil inconnu : {0}",
-      "Set the Claude API key in Astral settings.": "Renseignez la clé API de Claude dans les paramètres d’Astral.",
+      "Set the Claude API key in Astronote settings.": "Renseignez la clé API de Claude dans les paramètres d’Astronote.",
       "You are a research and engineering assistant working in the user's local workspace.": "Vous aidez à la recherche et à l’ingénierie dans l’espace local de l’utilisateur.",
       "Selected workspace: {0}": "Espace sélectionné : {0}",
       "File access mode: {0}": "Accès aux fichiers : {0}",
@@ -15435,11 +15525,11 @@ function createTranslations() {
       "Ask user: {0}": "Demander à l’utilisateur : {0}",
       "Using tool: {0}…": "Outil en cours : {0}…",
       "Tool round limit reached": "Limite de tours d’outils atteinte",
-      "Set the {0} API key in Astral settings.": "Renseignez la clé API de {0} dans les paramètres d’Astral.",
+      "Set the {0} API key in Astronote settings.": "Renseignez la clé API de {0} dans les paramètres d’Astronote.",
       "Use ask_user_question to present interactive choices when the user needs to decide.": "Utilisez ask_user_question pour proposer des choix si une décision ou une confirmation est nécessaire.",
       "API error ({0}): {1}": "Erreur API ({0}) : {1}",
       "The provider returned an empty response": "Le fournisseur a renvoyé une réponse vide",
-      "Astral settings": "Paramètres d’Astral",
+      "Astronote settings": "Paramètres d’Astronote",
       "Codex executable path": "Chemin de l’exécutable Codex",
       "On Windows, leave blank to try the npm-installed codex.exe, the VS Code extension, then codex.cmd or the system PATH.": "Sous Windows, laissez vide pour essayer codex.exe installé via npm, l’extension VS Code, codex.cmd puis le PATH système.",
       "Detect Codex CLI automatically": "Détecter automatiquement Codex CLI",
@@ -15474,20 +15564,20 @@ function createTranslations() {
       "Model (e.g. qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)": "Modèle (p. ex. qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)",
       "No local key required (default http://127.0.0.1:11434/v1)": "Aucune clé en local (par défaut http://127.0.0.1:11434/v1)",
       "Using a legacy key. Selecting a saved secret removes the old key from plugin settings.": "Une ancienne clé est utilisée. Choisir un secret enregistré la retire des paramètres de l’extension.",
-      "Choose a secret saved in Obsidian. Astral stores only its name.": "Choisissez un secret enregistré dans Obsidian. Astral ne conserve que son nom.",
+      "Choose a secret saved in Obsidian. Astronote stores only its name.": "Choisissez un secret enregistré dans Obsidian. Astronote ne conserve que son nom.",
       "Could not read that secret. Previous settings retained.": "Secret illisible. Les paramètres précédents sont conservés.",
       "Use a version of Obsidian with secret storage to read this key.": "Cette clé nécessite une version d’Obsidian compatible avec le stockage des secrets.",
       "This version lacks secret storage. Your key will be saved in the plugin's data.json.": "Cette version ne gère pas les secrets. La clé sera enregistrée dans le fichier data.json de l’extension.",
       "Enter your API key": "Saisissez votre clé API",
       "Model name": "Nom du modèle",
-      "Open Astral": "Ouvrir Astral",
-      "Open Astral sidebar": "Ouvrir la barre latérale Astral",
-      "Quote selection in Astral": "Citer la sélection dans Astral",
-      "Select text in a note or an Astral conversation first": "Sélectionnez du texte dans une note ou une discussion Astral",
+      "Open Astronote": "Ouvrir Astronote",
+      "Open Astronote sidebar": "Ouvrir la barre latérale Astronote",
+      "Quote selection in Astronote": "Citer la sélection dans Astronote",
+      "Select text in a note or an Astronote conversation first": "Sélectionnez du texte dans une note ou une discussion Astronote",
       "Capture a region and ask AI": "Capturer une zone et interroger l’IA",
       "Ask AI about selection": "Interroger l’IA sur la sélection",
       "Quote in sidebar": "Citer dans la barre latérale",
-      "Astral chat": "Discussion Astral",
+      "Astronote chat": "Discussion Astronote",
       "Ask AI": "Interroger l’IA",
       "Quote": "Citer",
       "Ask about the selected text…": "Posez une question sur le texte sélectionné…",
@@ -15501,9 +15591,9 @@ function createTranslations() {
       "Show earlier messages ({0} remaining)": "Voir les messages précédents ({0} restants)",
       " ({0})": " ({0})",
       "Interface language": "Langue de l’interface",
-      "After changing this setting, finish active tasks and reload Astral or restart Obsidian.": "Après modification, terminez les tâches en cours, puis réactivez Astral ou redémarrez Obsidian.",
+      "After changing this setting, finish active tasks and reload Astronote or restart Obsidian.": "Après modification, terminez les tâches en cours, puis réactivez Astronote ou redémarrez Obsidian.",
       "Follow Obsidian": "Langue d’Obsidian",
-      "Reload Astral to apply the new language.": "Réactivez Astral pour appliquer la langue.",
+      "Reload Astronote to apply the new language.": "Réactivez Astronote pour appliquer la langue.",
       "Base URL": "URL de base",
       "{0} API key": "Clé API {0}",
       "Access to configuration and Git folders is blocked": "Accès interdit aux dossiers de configuration et Git",
@@ -15530,6 +15620,11 @@ function createTranslations() {
       "Create note": "Créer la note",
       "Include replies · {0}/{1}": "Réponses à inclure · {0}/{1}",
       "Edited draft · selection locked": "Brouillon modifié · sélection verrouillée",
+      "Focus chat input": "Activer le champ de saisie",
+      "Preview inserting the latest reply": "Prévisualiser l’insertion de la dernière réponse",
+      "No completed reply to preview": "Aucune réponse complète à prévisualiser",
+      "Stop current generation": "Arrêter la génération en cours",
+      "No generation in this chat": "Aucune génération en cours dans cette discussion",
       "Session library": "Bibliothèque de sessions",
       "Search projects, titles and saved messages": "Rechercher un projet, titre ou message enregistré",
       "Favorites": "Favoris",
@@ -15539,7 +15634,7 @@ function createTranslations() {
       "Resume session": "Reprendre la session",
       "Switch {0} to CLI mode": "Passer {0} en mode CLI",
       "Undo file creation?": "Annuler la création du fichier ?",
-      "Undo last Astral change": "Annuler la dernière modification d’Astral",
+      "Undo last Astronote change": "Annuler la dernière modification d’Astronote",
       "Move the unchanged file to trash.": "Mettre le fichier inchangé à la corbeille.",
       "Undo": "Annuler",
       "Image exceeds 10 MiB": "L’image dépasse 10 Mio",
@@ -15952,7 +16047,7 @@ function createTranslations() {
       "Gemini is responding…": "Gemini antwortet…",
       "Gemini is reasoning…": "Gemini denkt nach…",
       "{0} (failed{1})": "{0} (Fehler{1})",
-      "\nIf this session is running on the desktop, Astral syncs its updates automatically. Start a new chat in the top right to ask independently.": "\nAktive Desktop-Sitzungen werden automatisch synchronisiert. Für separate Fragen oben rechts einen neuen Chat starten.",
+      "\nIf this session is running on the desktop, Astronote syncs its updates automatically. Start a new chat in the top right to ask independently.": "\nAktive Desktop-Sitzungen werden automatisch synchronisiert. Für separate Fragen oben rechts einen neuen Chat starten.",
       "Antigravity status: {0}{1}{2}": "Antigravity-Status: {0}{1}{2}",
       "Antigravity CLI exited with code {0}. Run agy in a terminal to sign in if necessary.": "Antigravity-CLI mit Code {0} beendet. Bei Bedarf agy im Terminal starten und anmelden.",
       "(Antigravity returned no text)": "(Antigravity hat keinen Text zurückgegeben)",
@@ -15970,7 +16065,7 @@ function createTranslations() {
       "Run {0} CLI": "{0}-CLI starten",
       "{0} CLI is responding…": "{0} CLI antwortet…",
       "Local command \"{0}\" was not found ({1}). Install the official CLI or switch to API mode in settings.": "Lokaler Befehl „{0}“ nicht gefunden ({1}). Offizielle CLI installieren oder in den Einstellungen zur API wechseln.",
-      "Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astral.": "„{0}“ nicht gefunden. CLI installieren oder {1} unter Einstellungen → Astral auf API umstellen.",
+      "Could not find \"{0}\". Install the CLI or switch {1} to API mode in Settings → Astronote.": "„{0}“ nicht gefunden. CLI installieren oder {1} unter Einstellungen → Astronote auf API umstellen.",
       "Process exited with code {0}": "Prozess mit Code {0} beendet",
       "Task stopped": "Aufgabe gestoppt",
       "Chat-only mode disables workspace file tools": "Im Modus „Nur Chat“ sind Dateiwerkzeuge deaktiviert",
@@ -15982,7 +16077,7 @@ function createTranslations() {
       "User denied write to {0}": "Schreiben in {0} vom Nutzer abgelehnt",
       "Permissions changed or task stopped. Write canceled.": "Berechtigungen geändert oder Aufgabe gestoppt. Schreiben abgebrochen.",
       "Unknown tool: {0}": "Unbekanntes Werkzeug: {0}",
-      "Set the Claude API key in Astral settings.": "API-Schlüssel für Claude in den Astral-Einstellungen eintragen.",
+      "Set the Claude API key in Astronote settings.": "API-Schlüssel für Claude in den Astronote-Einstellungen eintragen.",
       "You are a research and engineering assistant working in the user's local workspace.": "Du unterstützt Forschung und Entwicklung im lokalen Arbeitsbereich des Nutzers.",
       "Selected workspace: {0}": "Gewählter Arbeitsbereich: {0}",
       "File access mode: {0}": "Dateizugriff: {0}",
@@ -15996,11 +16091,11 @@ function createTranslations() {
       "Ask user: {0}": "Nutzer fragen: {0}",
       "Using tool: {0}…": "Werkzeug aktiv: {0}…",
       "Tool round limit reached": "Maximale Zahl der Werkzeugrunden erreicht",
-      "Set the {0} API key in Astral settings.": "API-Schlüssel für {0} in den Astral-Einstellungen eintragen.",
+      "Set the {0} API key in Astronote settings.": "API-Schlüssel für {0} in den Astronote-Einstellungen eintragen.",
       "Use ask_user_question to present interactive choices when the user needs to decide.": "Bei Entscheidungen oder Rückfragen mit ask_user_question Auswahlmöglichkeiten anbieten.",
       "API error ({0}): {1}": "API-Fehler ({0}): {1}",
       "The provider returned an empty response": "Der Anbieter hat eine leere Antwort gesendet",
-      "Astral settings": "Astral-Einstellungen",
+      "Astronote settings": "Astronote-Einstellungen",
       "Codex executable path": "Pfad zur Codex-Programmdatei",
       "On Windows, leave blank to try the npm-installed codex.exe, the VS Code extension, then codex.cmd or the system PATH.": "Unter Windows leer lassen, um nacheinander die npm-Version von codex.exe, die VS-Code-Erweiterung, codex.cmd und den Systempfad zu prüfen.",
       "Detect Codex CLI automatically": "Codex CLI automatisch erkennen",
@@ -16035,20 +16130,20 @@ function createTranslations() {
       "Model (e.g. qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)": "Modell (z. B. qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)",
       "No local key required (default http://127.0.0.1:11434/v1)": "Lokal kein Schlüssel nötig (Standard http://127.0.0.1:11434/v1)",
       "Using a legacy key. Selecting a saved secret removes the old key from plugin settings.": "Ein alter Schlüssel ist aktiv. Die Auswahl eines gespeicherten Schlüssels entfernt den alten aus den Plugin-Einstellungen.",
-      "Choose a secret saved in Obsidian. Astral stores only its name.": "In Obsidian gespeicherten Schlüssel wählen. Astral speichert nur den Namen.",
+      "Choose a secret saved in Obsidian. Astronote stores only its name.": "In Obsidian gespeicherten Schlüssel wählen. Astronote speichert nur den Namen.",
       "Could not read that secret. Previous settings retained.": "Schlüssel nicht lesbar. Bisherige Einstellungen bleiben erhalten.",
       "Use a version of Obsidian with secret storage to read this key.": "Zum Lesen dieses Schlüssels ist eine Obsidian-Version mit Schlüsselspeicher nötig.",
       "This version lacks secret storage. Your key will be saved in the plugin's data.json.": "Diese Version hat keinen Schlüsselspeicher. Der Schlüssel wird in der data.json des Plugins gespeichert.",
       "Enter your API key": "API-Schlüssel eingeben",
       "Model name": "Modellname",
-      "Open Astral": "Astral öffnen",
-      "Open Astral sidebar": "Astral-Seitenleiste öffnen",
-      "Quote selection in Astral": "Auswahl in Astral zitieren",
-      "Select text in a note or an Astral conversation first": "Zuerst Text in einer Notiz oder einem Astral-Chat markieren",
+      "Open Astronote": "Astronote öffnen",
+      "Open Astronote sidebar": "Astronote-Seitenleiste öffnen",
+      "Quote selection in Astronote": "Auswahl in Astronote zitieren",
+      "Select text in a note or an Astronote conversation first": "Zuerst Text in einer Notiz oder einem Astronote-Chat markieren",
       "Capture a region and ask AI": "Bereich aufnehmen und KI fragen",
       "Ask AI about selection": "KI zur Auswahl fragen",
       "Quote in sidebar": "In Seitenleiste zitieren",
-      "Astral chat": "Astral-Chat",
+      "Astronote chat": "Astronote-Chat",
       "Ask AI": "KI fragen",
       "Quote": "Zitieren",
       "Ask about the selected text…": "Frage zum markierten Text…",
@@ -16062,9 +16157,9 @@ function createTranslations() {
       "Show earlier messages ({0} remaining)": "Ältere Nachrichten anzeigen (noch {0})",
       " ({0})": " ({0})",
       "Interface language": "Sprache der Oberfläche",
-      "After changing this setting, finish active tasks and reload Astral or restart Obsidian.": "Nach der Änderung laufende Aufgaben abschließen und Astral erneut aktivieren oder Obsidian neu starten.",
+      "After changing this setting, finish active tasks and reload Astronote or restart Obsidian.": "Nach der Änderung laufende Aufgaben abschließen und Astronote erneut aktivieren oder Obsidian neu starten.",
       "Follow Obsidian": "Wie Obsidian",
-      "Reload Astral to apply the new language.": "Astral erneut aktivieren, um die Sprache anzuwenden.",
+      "Reload Astronote to apply the new language.": "Astronote erneut aktivieren, um die Sprache anzuwenden.",
       "Base URL": "Basis-URL",
       "{0} API key": "{0}-API-Schlüssel",
       "Access to configuration and Git folders is blocked": "Kein Zugriff auf Konfigurations- und Git-Ordner",
@@ -16091,6 +16186,11 @@ function createTranslations() {
       "Create note": "Notiz erstellen",
       "Include replies · {0}/{1}": "Antworten einfügen · {0}/{1}",
       "Edited draft · selection locked": "Entwurf bearbeitet · Auswahl gesperrt",
+      "Focus chat input": "Eingabefeld fokussieren",
+      "Preview inserting the latest reply": "Einfügen der letzten Antwort in der Vorschau anzeigen",
+      "No completed reply to preview": "Keine vollständige Antwort für die Vorschau vorhanden",
+      "Stop current generation": "Aktuelle Generierung stoppen",
+      "No generation in this chat": "In diesem Chat wird gerade keine Antwort generiert",
       "Session library": "Sitzungsbibliothek",
       "Search projects, titles and saved messages": "Projekte, Titel und gespeicherte Nachrichten durchsuchen",
       "Favorites": "Favoriten",
@@ -16100,7 +16200,7 @@ function createTranslations() {
       "Resume session": "Sitzung fortsetzen",
       "Switch {0} to CLI mode": "{0} in den CLI-Modus wechseln",
       "Undo file creation?": "Dateierstellung rückgängig machen?",
-      "Undo last Astral change": "Letzte Astral-Änderung rückgängig machen",
+      "Undo last Astronote change": "Letzte Astronote-Änderung rückgängig machen",
       "Move the unchanged file to trash.": "Unveränderte Datei in den Papierkorb verschieben.",
       "Undo": "Rückgängig",
       "Image exceeds 10 MiB": "Bild größer als 10 MiB",
@@ -16144,8 +16244,8 @@ function createTranslations() {
       "Antigravity CLI 已连接": "Antigravity CLI 已連線",
       "Antigravity CLI 退出码 {0}（若未登录请先在终端运行 agy 完成登录）": "Antigravity CLI 退出碼 {0}（若未登入請先在終端執行 agy 完成登入）",
       "Antigravity 执行状态: {0}{1}{2}": "Antigravity 執行狀態: {0}{1}{2}",
-      "Astral 对话": "Astral 對話",
-      "Astral 设置": "Astral 設定",
+      "Astronote 对话": "Astronote 對話",
+      "Astronote 设置": "Astronote 設定",
       "Claude API 错误 ({0}): {1}": "Claude API 錯誤 ({0}): {1}",
       "Codex 会话已连接": "Codex 工作階段已連線",
       "Codex 命令路径": "Codex 命令路徑",
@@ -16258,7 +16358,7 @@ function createTranslations() {
       "使用 CLI 的编辑模式，执行范围由 CLI 自身控制": "使用 CLI 的編輯模式，執行範圍由 CLI 自身控制",
       "使用此模型": "使用此模型",
       "例如 gpt-6.2-astra / deepseek-reasoner / glm-4.7": "例如 gpt-6.2-astra / deepseek-reasoner / glm-4.7",
-      "修改后请等待当前任务结束，再重新启用 Astral 或重启 Obsidian。": "修改後請等待目前任務結束，再重新啟用 Astral 或重啟 Obsidian。",
+      "修改后请等待当前任务结束，再重新启用 Astronote 或重启 Obsidian。": "修改後請等待目前任務結束，再重新啟用 Astronote 或重啟 Obsidian。",
       "修改文件": "修改檔案",
       "修改文件：{0}": "修改檔案：{0}",
       "停止当前任务": "停止目前任務",
@@ -16354,7 +16454,7 @@ function createTranslations() {
       "开启快速模式 ({0})": "開啟快速模式 ({0})",
       "引用": "引用",
       "引用到 AI 侧栏": "引用到 AI 側邊欄",
-      "引用选中内容到 Astral": "引用選取內容到 Astral",
+      "引用选中内容到 Astronote": "引用選取內容到 Astronote",
       "引用：{0}": "引用：{0}",
       "当前 · {0}": "目前 · {0}",
       "当前为只读模式，禁止写入文件": "目前為唯讀模式，禁止寫入檔案",
@@ -16382,8 +16482,8 @@ function createTranslations() {
       "总结当前笔记要点": "總結目前筆記要點",
       "恢复当前厂家默认配置": "恢復目前供應商預設設定",
       "截图.png": "螢幕擷取.png",
-      "打开 Astral": "開啟 Astral",
-      "打开 Astral 指挥台": "開啟 Astral 側邊欄",
+      "打开 Astronote": "開啟 Astronote",
+      "打开 Astronote 指挥台": "開啟 Astronote 側邊欄",
       "打开 Windows 原生文件夹选择对话框": "開啟 Windows 原生資料夾選擇對話方塊",
       "打开设置": "開啟設定",
       "打断当前并立即插入执行": "打斷目前並立即插入執行",
@@ -16442,7 +16542,7 @@ function createTranslations() {
       "未命名会话 ({0})": "未命名工作階段 ({0})",
       "未在本机 Ollama 发现已下载模型": "未在本機 Ollama 發現已下載模型",
       "未找到本机命令 \"{0}\" ({1})。请先安装官方 CLI，或在设置中切换为 API 模式。": "未找到本機命令 \"{0}\" ({1})。請先安裝官方 CLI，或在設定中切換為 API 模式。",
-      "未检测到本机 CLI \"{0}\"。请安装官方 CLI，或在「设置 → Astral」将 {1} 切换为 API 模式。": "未檢測到本機 CLI \"{0}\"。請安裝官方 CLI，或在「設定 → Astral」將 {1} 切換為 API 模式。",
+      "未检测到本机 CLI \"{0}\"。请安装官方 CLI，或在「设置 → Astronote」将 {1} 切换为 API 模式。": "未檢測到本機 CLI \"{0}\"。請安裝官方 CLI，或在「設定 → Astronote」將 {1} 切換為 API 模式。",
       "未知工具：{0}": "未知工具：{0}",
       "本地": "本地",
       "本地会话刷新失败，已保留原有列表。": "本地工作階段重新整理失敗，已保留原有列表。",
@@ -16554,7 +16654,7 @@ function createTranslations() {
       "要向用户确认的问题": "要向使用者確認的問題",
       "计划模式": "規劃模式",
       "询问 AI": "詢問 AI",
-      "请先在主栏或 Astral 对话中选中一段文本": "請先在主欄或 Astral 對話中選取一段文字",
+      "请先在主栏或 Astronote 对话中选中一段文本": "請先在主欄或 Astronote 對話中選取一段文字",
       "请先在设置中填写 {0} 的 API Key": "請先在設定中填寫 {0} 的 API Key",
       "请先打开一篇 Markdown 笔记": "請先開啟一篇 Markdown 筆記",
       "请在下方交互卡片中选择：": "請在下方互動卡片中選擇：",
@@ -16609,7 +16709,7 @@ function createTranslations() {
       "逐题选择 · 点确认提交": "逐題選擇 · 點確認提交",
       "通用旗舰 · 可开关思考": "通用旗艦 · 可開關思考",
       "速度与智能最佳均衡 · 1M": "速度與智慧最佳均衡 · 1M",
-      "重新启用 Astral 后界面语言生效。": "請重新啟用 Astral 以套用新的語言。",
+      "重新启用 Astronote 后界面语言生效。": "請重新啟用 Astronote 以套用新的語言。",
       "针对「{0}」，我的选择是：{1}": "針對「{0}」，我的選擇是：{1}",
       "针对以上 {0} 个问题，我的选择如下：\n{1}": "針對以上 {0} 個問題，我的選擇如下：\n{1}",
       "针对这段选定内容提问…": "針對這段選定內容提問…",
@@ -16660,6 +16760,11 @@ function createTranslations() {
       "创建笔记": "建立筆記",
       "选入笔记 · {0}/{1}": "選入筆記 · {0}/{1}",
       "草稿已编辑，选入范围已锁定": "草稿已編輯，選取範圍已鎖定",
+      "聚焦对话输入框": "聚焦對話輸入框",
+      "预览插入最新回复": "預覽插入最新回覆",
+      "暂无已完成的回复可预览": "尚無已完成的回覆可供預覽",
+      "停止当前生成": "停止目前的生成",
+      "当前对话没有正在生成的回复": "目前沒有正在產生的回覆",
       "会话库": "工作階段庫",
       "搜索项目、标题和已保存的消息": "搜尋專案、標題與已儲存的訊息",
       "收藏": "收藏",
@@ -16669,7 +16774,7 @@ function createTranslations() {
       "继续会话": "繼續工作階段",
       "将 {0} 切换为 CLI 模式": "將 {0} 切換為 CLI 模式",
       "撤销新建文件？": "復原新建檔案？",
-      "撤销上次 Astral 修改": "復原上次 Astral 修改",
+      "撤销上次 Astronote 修改": "復原上次 Astronote 修改",
       "将未改变的文件移入回收站。": "將未變更的檔案移到資源回收筒。",
       "撤销": "復原",
       "图片超过 10 MiB": "圖片超過 10 MiB",
