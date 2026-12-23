@@ -1,15 +1,36 @@
-# <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote for Obsidian
+# <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote
 
-English · [简体中文](README.zh-CN.md)　｜　[**Add to Obsidian**](https://community.obsidian.md/plugins/multi-ai-sidebar)　｜　[3.5.3](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3)　｜　[**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
+English · [简体中文](README.zh-CN.md) · [**Add to Obsidian**](https://community.obsidian.md/plugins/multi-ai-sidebar) · [15-second demo](docs/images/en-demo.gif) · [Manual install · 3.5.3](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) · [**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
 
-Astronote brings your model or local CLI into **Obsidian desktop**. Select a passage or a figure in a PDF, ask a question, then jump back to the source from the reply. Review edits line by line or turn selected answers into a linked research note.
+**Ask about a PDF figure in Obsidian desktop, then click the reply’s source to find the figure again.** Save the answers you want to keep as a Markdown note linked to the original page. Review changes line by line before editing an existing note.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/en-dark.png">
-  <img src="docs/images/en-light.png" alt="A sample note asks why star trails differ in length. The Astronote sidebar uses a spinning record to explain the effect." width="100%">
+  <img src="docs/images/en-light.png" alt="A position error plot highlighted in a PDF beside a reply explaining why only the green line drops at 30 seconds. The source links back to page 1." width="100%">
 </picture>
 
-*This example shows the 3.3.0 sidebar. Version 3.4.0 adds the session library, research notes and undo controls to the header.*
+*Clicking “GNSS.pdf · p. 1” under the reply briefly highlights the selected area. The demo uses simulated data and a sample reply.*
+
+<details>
+<summary>Watch the full workflow in 15 seconds</summary>
+
+![Select a PDF graph, ask a question, return to the figure, then edit and save a linked note.](docs/images/en-demo.gif)
+
+</details>
+
+## Try it with a figure
+
+Open a PDF and run **Capture a region and ask AI**. Drag around the plot and its legend. Pick a model that accepts images and ask a specific question, such as “Why does only the green line drop at 30 s?”
+
+Already working in a terminal? Resume a local **Codex, Antigravity or Kimi** session from the session library. You can also connect a model API or Ollama. Astronote runs on desktop only.
+
+### Check an edit before applying it
+
+Suppose your note says both curves return to zero. Select the sentence, click **Insert into note** under the reply and choose **Replace selection**. The preview shows the original in red and the proposed text in green. Cancel to keep your note as it was.
+
+<img src="docs/images/en-review.png" alt="The review dialog compares the original sentence with a proposed explanation and offers Cancel and Apply changes." width="680">
+
+This preview covers edits made through the plugin. Files edited directly by an external CLI follow that tool’s permission settings.
 
 ## Cost and support
 
@@ -41,7 +62,7 @@ You can also [report a problem](https://github.com/Haota-Chou/astronote/issues) 
 
 Astronote runs on **Obsidian desktop**. The manifest declares 1.5.0 as the minimum version. Tested on Windows 11 with Obsidian 1.15.1. macOS and Linux have not been tested on hardware.
 
-1. Open **Settings → Community plugins → Browse**, search for [Astronote](https://community.obsidian.md/plugins/multi-ai-sidebar) and choose **Install**. For a manual installation, download the three files shown below from the [3.5.3 release](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) into `.obsidian/plugins/multi-ai-sidebar/` in your vault.
+1. Choose **Add to Obsidian** on the [community page](https://community.obsidian.md/plugins/multi-ai-sidebar) or find Astronote in **Settings → Community plugins → Browse**. If the listing is missing, download the three files shown below from the [3.5.3 release](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) into `.obsidian/plugins/multi-ai-sidebar/` in your vault.
 2. Refresh **Settings → Community plugins** and enable **Astronote**. If it doesn't appear, restart Obsidian and check the directory structure below.
 3. Search the command palette for **Open Astronote sidebar**. The top-left menu switches providers. The gear opens settings.
 

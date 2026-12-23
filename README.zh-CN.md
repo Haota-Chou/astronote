@@ -1,15 +1,36 @@
-# <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote for Obsidian
+# <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote
 
-简体中文 · [English](README.md)　｜　[**在 Obsidian 中安装**](https://community.obsidian.md/plugins/multi-ai-sidebar)　｜　[3.5.3](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3)　｜　[**赞助（爱发电）**](https://ifdian.net/a/apocalypse303)
+简体中文 · [English](README.md) · [**在 Obsidian 中安装**](https://community.obsidian.md/plugins/multi-ai-sidebar) · [看 15 秒演示](docs/images/zh-demo.gif) · [手动安装 3.5.3](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) · [**爱发电赞助**](https://ifdian.net/a/apocalypse303)
 
-Astronote 是一款 **Obsidian 桌面插件**。读论文时，框出一条公式或选中一段话，向你选择的模型提问。点回复下的来源可以回到原页。需要留下结论时，预览并修改草稿，再保存成带链接的研究笔记。
+**在 Obsidian 桌面版里框选 PDF 图表提问，点一下来源就能回到原图。** 挑出值得保留的回答，存成带原文页码链接的 Markdown 笔记。要改已有笔记，可以先逐行预览。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/zh-dark.png">
-  <img src="docs/images/zh-light.png" alt="左侧选中关于北天极和星轨的问题，右侧 Astronote 用旋转的唱片解释，再准备追问曝光时间的影响。" width="100%">
+  <img src="docs/images/zh-light.png" alt="左侧 PDF 高亮定位误差图，右侧回答解释为什么 30 秒后只有绿线下降。点 GNSS.pdf 的页码可回到图中。" width="100%">
 </picture>
 
-*示例展示 3.3.0 的对话界面。3.4.0 在顶部增加了会话库、研究笔记和撤销入口。*
+*点击回复下的「GNSS.pdf · p. 1」，原图会短暂高亮。演示使用模拟数据和示例回复。*
+
+<details>
+<summary>看完整操作 · 从一张图到一篇笔记（15 秒）</summary>
+
+![框选 PDF 曲线图，提问，点来源回到图中，编辑草稿并保存研究笔记](docs/images/zh-demo.gif)
+
+</details>
+
+## 先试一张图
+
+先选一个支持图片的模型。打开 PDF，运行「框选区域截图并询问 AI」，把曲线和图例一起框进去。比如上图，可以问「为什么 30 秒后只有绿线降下来了？」
+
+Astronote 仅支持桌面版。你可以接入模型 API 或 Ollama，也可以在会话库中继续本机的 **Codex、Antigravity 或 Kimi** 对话。
+
+### 改笔记前，先看改动
+
+比如，原笔记写着「两条曲线都回到零」。选中这句话，点击回复下的「插入笔记」，选择「替换选区」。红色是原文，绿色是拟写入的内容。点击取消，原文保留。
+
+<img src="docs/images/zh-review.png" alt="修改预览显示将删除的一行和拟替换的解释，下方可取消或应用修改。" width="680">
+
+这项预览适用于插件内的笔记编辑。外部 CLI 自己执行的文件操作遵循该工具的权限设置。
 
 ## 费用与支持
 
@@ -41,7 +62,7 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 适用于 **Obsidian 桌面版**。插件清单声明最低版本为 1.5.0，已在 Windows 11、Obsidian 1.15.1 上验证加载。macOS 和 Linux 尚未实机验证。
 
-1. 在「设置 → 第三方插件 → 浏览」中搜索 [Astronote](https://community.obsidian.md/plugins/multi-ai-sidebar)，点击「安装」。手动安装时，从 [3.5.3 发布页](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) 下载下方三个文件，放入知识库的 `.obsidian/plugins/multi-ai-sidebar/` 目录。
+1. 打开 [Astronote 社区页](https://community.obsidian.md/plugins/multi-ai-sidebar)，点击 **Add to Obsidian**，或在「设置 → 第三方插件 → 浏览」搜索 Astronote 并安装。若暂时搜不到，可从 [3.5.3 发布页](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) 下载下方三个文件，放入知识库的 `.obsidian/plugins/multi-ai-sidebar/` 目录。
 2. 在「设置 → 第三方插件」刷新已安装列表并启用 **Astronote**。如果列表里没有它，重启 Obsidian，再检查下面的目录层级。
 3. 打开命令面板，搜索 **打开 Astronote 指挥台**。点击侧栏左上角选择服务，右上角齿轮进入设置。
 
