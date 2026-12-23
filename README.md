@@ -1,36 +1,76 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote
 
-English · [简体中文](README.zh-CN.md) · [**Add to Obsidian**](https://community.obsidian.md/plugins/multi-ai-sidebar) · [15-second demo](docs/images/en-demo.gif) · [Manual install · 3.5.3](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) · [**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
+English · [简体中文](README.zh-CN.md) · [**Add to Obsidian**](https://community.obsidian.md/plugins/multi-ai-sidebar) · [Manual install · 3.5.3](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) · [**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
 
-**Ask about a PDF figure in Obsidian desktop, then click the reply’s source to find the figure again.** Save the answers you want to keep as a Markdown note linked to the original page. Review changes line by line before editing an existing note.
+**Work on your notes in Obsidian desktop with local AI agents, hosted models or Ollama.**
+
+Astronote brings your command-line sessions and model conversations into the sidebar. Pick up a discussion you started in the terminal, check it against your notes, then save selected exchanges as Markdown with links back to the sources. Choose any one of these connections to get started.
+
+- **Local agents** — Use an existing Codex, Claude Code, Antigravity or Kimi CLI installation.
+- **Model APIs** — Connect Claude, Gemini, DeepSeek, Qwen, OpenRouter or another supported provider. Models with tool support can search, read and edit files within the permissions you grant.
+- **Local models** — Connect to Ollama and choose a model you have downloaded.
+
+## Pick up a project in the session library
+
+Suppose you analyzed two field trials with Codex. A few days later, while writing the report, you need to check which samples were excluded. Open the **Session library**, find the project and resume the original conversation with its context intact.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en-sessions-dark.png">
+  <img src="docs/images/en-sessions-light.png" alt="Five sample conversations with Codex, DeepSeek, Ollama, Kimi and Qwen grouped under Field trials and Literature review." width="680">
+</picture>
+
+*Sample sessions. Use the folder button to group them by project and the star to mark favorites. Each conversation keeps its own context.*
+
+- **Find and resume a session.** Combine keywords from project paths, providers, titles and saved messages. Sessions you have yet to import are searchable by metadata only. Astronote asks before switching workspaces or entering CLI mode. Opening a session sends no prompt.
+- **Work in parallel.** Several sessions can run at once. Press `Enter` during a task to queue a follow-up in the same session. The message keeps the note context, model and workspace you selected, even if you switch notes.
+- **Version support.** [Release 3.5.3](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) can resume local Codex, Antigravity and Kimi CLI sessions and start chats with Claude Code. The 3.6.0 source adds Claude Code history import. The library indexes up to 40 recent sessions per supported CLI.
+
+## Turn a discussion into a research note
+
+Suppose your draft says “The error was lower on the second run.” Select the sentence, choose **Quote** and ask a model with tool support to check the original records.
+
+> Compare the two notes in the Field trials folder. List the sampling rate, time range and exclusion criteria for each run. Mark missing details as “not recorded” and cite the relevant note.
+
+1. **Check the evidence.** Expand the sources under the reply. A note link takes you back to the quoted passage. A magnifying glass marks a search hit. If the trials excluded different samples, you can qualify the comparison in your report.
+2. **Revise the passage.** Choose **Insert into note** to keep the selection and add the reply below it. Or choose **Replace selection** and review the changes line by line. Reopen the preview if the original text changes.
+3. **Save a separate note.** Use the notebook icon in the header or **Save this reply**. Pick the exchanges to keep, then edit the Markdown draft with its question index and source links. Astronote assembles it locally without another model request.
+
+Editing the draft locks the selection of exchanges to preserve your changes. The new note goes in your default notes folder. Astronote adds a number if the name is taken.
+
+<details>
+<summary>Preview an edit and see what you can undo</summary>
+
+The original text appears in red and the proposed revision in green. API writes in confirmation mode also show the complete diff, with pagination for long files.
+
+<img src="docs/images/en-review.png" alt="The review dialog compares the original sentence with a proposed explanation and offers Cancel and Apply changes." width="680">
+
+**Undo last Astronote change** previews the reverse diff for editor inserts, API file writes and new research notes. An unchanged new file can be moved to trash. Undo stops if the file has changed. History stays in memory for up to eight operations, fewer for large files, and clears when the plugin reloads.
+
+A CLI controls its own file operations. Astronote cannot intercept or undo individual edits made directly by a CLI.
+
+</details>
+
+<details>
+<summary>Reading a paper? Return from a reply to the original PDF figure (15-second demo)</summary>
+
+Select a model that accepts images. Run **Capture a region and ask AI**, draw around a figure or equation on one page and click the thumbnail to check the attachment. Click the page link under the reply to return to the PDF. Astronote briefly highlights the region when coordinates are available.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/en-dark.png">
   <img src="docs/images/en-light.png" alt="A position error plot highlighted in a PDF beside a reply explaining why only the green line drops at 30 seconds. The source links back to page 1." width="100%">
 </picture>
 
-*Clicking “GNSS.pdf · p. 1” under the reply briefly highlights the selected area. The demo uses simulated data and a sample reply.*
-
-<details>
-<summary>Watch the full workflow in 15 seconds</summary>
-
 ![Select a PDF graph, ask a question, return to the figure, then edit and save a linked note.](docs/images/en-demo.gif)
+
+The demo uses simulated data and a sample reply. Selections across pages, embedded views and incomplete renders may yield only an image or text. PDF links in saved notes open the page. Region coordinates use percentages of page width and height from the upper left.
 
 </details>
 
-## Try it with a figure
+## What the model can access
 
-Open a PDF and run **Capture a region and ask AI**. Drag around the plot and its legend. Pick a model that accepts images and ask a specific question, such as “Why does only the green line drop at 30 s?”
-
-Already working in a terminal? Resume a local **Codex, Claude Code, Antigravity or Kimi** session from the session library. You can also connect a model API or Ollama. Astronote runs on desktop only.
-
-### Check an edit before applying it
-
-Suppose your note says both curves return to zero. Select the sentence, click **Insert into note** under the reply and choose **Replace selection**. The preview shows the original in red and the proposed text in green. Cancel to keep your note as it was.
-
-<img src="docs/images/en-review.png" alt="The review dialog compares the original sentence with a proposed explanation and offers Cancel and Apply changes." width="680">
-
-This preview covers edits made through the plugin. Files edited directly by an external CLI follow that tool’s permission settings.
+- **Model API or Ollama.** Astronote checks permissions before running tools to list folders, search, read or write files. A model can also ask you a question. Each turn is limited to six model requests.
+- **Local CLI.** Astronote passes the prompt and selected context to the CLI and displays its progress. The CLI uses its own permissions and may contact a cloud service.
+- **Sources.** Links reflect manual quotes, the attached active note and successful API file tool results. Use them to verify claims against the original material. External files open as previews in the matching workspace.
 
 ## Cost and support
 
@@ -39,24 +79,6 @@ Astronote is free and open source under the [MIT license](LICENSE). You do not n
 If Astronote has been useful, [buy me a coffee on Afdian](https://ifdian.net/a/apocalypse303).
 
 You can also [report a problem](https://github.com/Haota-Chou/astronote/issues) with a minimal example or help review a translation. Please remove personal notes, prompts and credentials from examples.
-
-## How Astronote works
-
-- **With a model API or Ollama**, Astronote runs the tool loop. A model that supports tool calls can ask to list folders, search text, read files, write changes, or ask you a question. Astronote checks the selected permission, runs allowed tools, and returns their results to the model. Each turn is limited to six model requests.
-- **With a local CLI**, Astronote sends the prompt and selected context to Codex, Claude, Antigravity, or Kimi. The CLI runs the agent and enforces its own permissions. Astronote displays progress and can resume supported local sessions.
-
-## From a passage to a research note
-
-1. **Quote a passage or capture a PDF figure.** Select text and choose **Quote**, or run **Capture a region and ask AI** from the command palette. Draw within one PDF page. Click the thumbnail to check the full attachment before sending it to a model that accepts images. Astronote records the file, page and region when available. A selection across pages, an embedded view or an incomplete render may yield just an image or text.
-2. **Check the sources for a turn.** Expand the list under a reply. Select a note to find a passage, or a PDF to return to its page and briefly highlight the region. A magnifying glass marks a search hit. The list records manual quotes, the attached active note and successful API file tool results. It does not verify individual claims. External files open as previews in the matching workspace.
-3. **Review edits.** Choose **Insert into note** to keep selected text and insert below it, or explicitly choose to replace it. Inspect the line changes before applying or canceling. API writes in confirmation mode also show the full paginated diff. Reopen the preview if the target changed.
-4. **Save a research note.** Use the notebook icon in the header or **Save this reply**. Select the turns to include, check the outline and source links, then edit the Markdown draft. Editing locks the selection to preserve your changes. The new note uses the default notes folder and takes a numbered suffix if its name is taken. This local conversion makes no additional model request. PDF links open the page. Region coordinates use percentages of page width and height from the upper left.
-
-### Resume a project or undo changes
-
-- Open **Session library** in the header. Combine terms from project paths, provider names, titles and saved messages. Use the star to pin favorites and the folder button to group by project. The library also indexes up to 40 recent sessions each from Codex, Claude Code, Antigravity and Kimi. Unimported sessions are searchable by metadata only. Changing workspace or switching to CLI mode requires confirmation. Resuming sends no prompt.
-- **Undo last Astronote change** previews the reverse diff for editor inserts, API file writes and newly created research notes. Unchanged new files can be moved to trash. Undo history is held in memory for up to eight operations, fewer for large files. Undo stops if the content changed. Reloading the plugin clears the history.
-- **Native CLI commands** follow the CLI’s own permissions. Astronote can request approval for a turn but cannot intercept or undo individual writes made by a CLI.
 
 ## Install or update
 
@@ -112,7 +134,7 @@ Image input, tool calls, reasoning controls, and fast mode depend on the model a
 
 </details>
 
-### Try a first question
+### Try it with a scratch note
 
 Select “Why are some star trails shorter?” in a scratch note. Click **Ask AI** and enter this prompt.
 
@@ -164,7 +186,7 @@ New installations start in **read-only mode** with automatic note attachment off
 - **Attachments.** Enabling **Attach current note** adds the file path and the first 6,000 characters. A manual quote keeps up to 6,000 characters. Text attachments are limited to 512 KiB and 16,000 characters. Image files are limited to 10 MiB. If region capture fails, Astronote tries to extract text from the selection. Check the preview before sending.
 - **Local state.** The plugin’s `data.json` contains settings, workspace paths, favorites, source locations and conversations. It may contain excerpts, tool arguments, and small images. Where supported, select a key from [Obsidian SecretStorage](https://docs.obsidian.md/plugins/guides/secret-storage). Legacy keys stay in place until you select a valid secret. Older versions of Obsidian may store keys in plain text.
 - **Claude Code (3.6.0+).** Opening the library reads excerpts from main transcripts in `~/.claude/projects/` for project paths and titles. An absolute `CLAUDE_CONFIG_DIR` overrides the parent directory. Selecting a session saves up to 28 recent text messages from the last 4 MiB in the plugin’s `data.json`. Sending a follow-up uses `claude --resume` and appends to the original session. Other providers do not require Claude Code. Claude web chats are outside the scope of this feature.
-- **Outside the vault.** To discover models and resume sessions, Astronote can read relevant configuration and logs under `.codex`, `.gemini`, and `.kimi-code` in your home directory. It can also access your selected external workspace. CLI image attachments and some output pass through the system temp directory. Opening the session library refreshes the four supported local indexes.
+- **Outside the vault.** To discover models and resume sessions, Astronote can read relevant configuration and logs under `.codex`, `.gemini`, and `.kimi-code` in your home directory. It can also access your selected external workspace. CLI image attachments and some output pass through the system temp directory. Opening the session library refreshes the local indexes supported by your version.
 - **Search and clipboard.** The search tool accepts a relative folder. Otherwise it starts at the workspace root and stops after 20 matches. Copy writes the selected reply to the clipboard on click. Pasting attachments only handles files you paste into the composer.
 - **Windows CLI.** Prefer a native executable. Batch launchers reject line breaks, quotes and shell metacharacters. If prompted, select the CLI’s `.exe` path.
 
