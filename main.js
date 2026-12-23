@@ -11740,6 +11740,17 @@ class MultiAISidebarView extends ItemView {
   }
 }
 
+// Only the publisher can configure a sponsorship link, via the release manifest.
+function sponsorshipPage(value) {
+  if (typeof value !== "string") return null;
+  try {
+    const page = new URL(value);
+    return page.protocol === "https:" && !page.username && !page.password ? page : null;
+  } catch {
+    return null;
+  }
+}
+
 class MultiAISettingTab extends PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
@@ -11922,6 +11933,18 @@ class MultiAISettingTab extends PluginSettingTab {
     // 12. Ollama (本机离线)
     group(tr("12. Ollama (local)", "12. Ollama (本机离线)"));
     this.addApiSettings(add, "ollama", tr("API key (optional for local use)", "API Key（本机运行可留空）"), tr("Model (e.g. qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b)", "Model（如 qwen3:32b / deepseek-r1:14b / llama4:scout / gemma3:27b）"), tr("No local key required (default http://127.0.0.1:11434/v1)", "本机无需填写 Key（默认 http://127.0.0.1:11434/v1）"));
+    const page = sponsorshipPage(this.plugin.manifest?.fundingUrl);
+    if (page) {
+      group(tr("Project", "项目"));
+      add(tr("Support Astronote", "赞助 Astronote"), setting => {
+        setting.setDesc(tr("Astronote is free and open source. Sponsorship is optional.", "Astronote 免费开源，赞助完全自愿。"));
+        setting.controlEl.createEl("a", {
+          text: page.hostname,
+          cls: "external-link",
+          attr: { href: page.href, target: "_blank", rel: "noopener noreferrer" }
+        });
+      });
+    }
     return groups;
   }
 
@@ -13377,6 +13400,8 @@ module.exports._internals = {
 function createTranslations() {
   return {
     "ja": {
+      "Support Astronote": "Astronote を支援する",
+      "Astronote is free and open source. Sponsorship is optional.": "Astronote は無料のオープンソースです。寄付は任意です。",
       "DeepSeek": "DeepSeek",
       "GLM (Z.ai)": "GLM (Z.ai)",
       "MiniMax": "MiniMax",
@@ -13943,6 +13968,8 @@ function createTranslations() {
       "Save this reply": "この回答を保存"
     },
     "ko": {
+      "Support Astronote": "Astronote 후원하기",
+      "Astronote is free and open source. Sponsorship is optional.": "Astronote는 무료 오픈 소스입니다. 후원은 선택 사항입니다.",
       "DeepSeek": "DeepSeek",
       "GLM (Z.ai)": "GLM (Z.ai)",
       "MiniMax": "MiniMax",
@@ -14509,6 +14536,8 @@ function createTranslations() {
       "Save this reply": "이 답변 저장"
     },
     "es": {
+      "Support Astronote": "Apoyar a Astronote",
+      "Astronote is free and open source. Sponsorship is optional.": "Astronote es gratuito y de código abierto. Las aportaciones son voluntarias.",
       "DeepSeek": "DeepSeek",
       "GLM (Z.ai)": "GLM (Z.ai)",
       "MiniMax": "MiniMax",
@@ -15075,6 +15104,8 @@ function createTranslations() {
       "Save this reply": "Guardar esta respuesta"
     },
     "fr": {
+      "Support Astronote": "Soutenir Astronote",
+      "Astronote is free and open source. Sponsorship is optional.": "Astronote est un logiciel libre et gratuit. Les dons sont facultatifs.",
       "DeepSeek": "DeepSeek",
       "GLM (Z.ai)": "GLM (Z.ai)",
       "MiniMax": "MiniMax",
@@ -15641,6 +15672,8 @@ function createTranslations() {
       "Save this reply": "Enregistrer cette réponse"
     },
     "de": {
+      "Support Astronote": "Astronote unterstützen",
+      "Astronote is free and open source. Sponsorship is optional.": "Astronote ist kostenlos und quelloffen. Spenden sind freiwillig.",
       "DeepSeek": "DeepSeek",
       "GLM (Z.ai)": "GLM (Z.ai)",
       "MiniMax": "MiniMax",
@@ -16207,6 +16240,8 @@ function createTranslations() {
       "Save this reply": "Diese Antwort speichern"
     },
     "zh-Hant": {
+      "赞助 Astronote": "贊助 Astronote",
+      "Astronote 免费开源，赞助完全自愿。": "Astronote 免費且開放原始碼，贊助完全自願。",
       "\n\n[附件本地图片路径，请按需查看分析]\n{0}": "\n\n[附件本地圖片路徑，請按需檢視分析]\n{0}",
       "\n\n[附件本地图片路径，请按需读取分析]\n{0}": "\n\n[附件本地圖片路徑，請按需讀取分析]\n{0}",
       "\n\n[随消息附带的笔记]\n路径: {0}\n内容:\n```markdown\n{1}\n```": "\n\n[隨訊息附帶的筆記]\n路徑: {0}\n內容:\n```markdown\n{1}\n```",

@@ -65,6 +65,7 @@ const ctx = {
   clearInterval,
   TextEncoder,
   TextDecoder,
+  URL,
 };
 vm.createContext(ctx);
 vm.runInContext(src, ctx, { timeout: 1500, filename: "main.js" });
@@ -1098,6 +1099,60 @@ test("settings cover all providers using the same searchable rows and legacy fal
   assert.equal(groups.length, 13);
   assert.equal(groups.flatMap(g => g.items).length, 41);
   assert(groups.every(g => g.heading && g.items.every(i => i.name && typeof i.render === "function")));
+});
+
+test("sponsorship stays hidden without a valid, publisher-supplied HTTPS link", () => {
+  const { plugin, local } = localizedPlugin("en");
+  plugin.settings = local.mergeSettings({});
+  plugin.settings.fundingUrl = "https://example.org/ignored";
+  const tab = new local.MultiAISettingTab({}, plugin);
+  for (const fundingUrl of [undefined, null, "", {}, "not a URL", "javascript:void(0)",
+    "http://example.org/unsafe", "https://name:password@example.org"]) {
+    plugin.manifest = { fundingUrl };
+    assert.equal(tab.getSettingDefinitions().length, 13);
+  }
+});
+
+test("one optional sponsor link renders in every language without changing the vault settings", () => {
+  const fundingUrl = "https://example.org/support";
+  for (const code of Object.keys(languageSamples)) {
+    const { plugin, local } = localizedPlugin(code);
+    plugin.manifest = { fundingUrl };
+    plugin.settings = local.mergeSettings({});
+    const before = JSON.stringify(plugin.settings);
+    const tab = new local.MultiAISettingTab({}, plugin);
+    const groups = tab.getSettingDefinitions();
+    assert.equal(groups.length, 14);
+    const group = groups.at(-1);
+    assert.equal(group.items.length, 1);
+    const item = group.items[0];
+    assert.match(item.name, /Astronote/);
+    const links = [];
+    item.render({
+      setDesc: text => assert.match(text, /Astronote/),
+      controlEl: { createEl: (tag, opts) => links.push([tag, opts]) }
+    });
+    assert.equal(links.length, 1);
+    const [[tag, link]] = links;
+    assert.equal(tag, "a");
+    assert.equal(link.text, "example.org");
+    assert.equal(link.attr.href, fundingUrl);
+    assert.equal(link.attr.target, "_blank");
+    assert.equal(link.attr.rel, "noopener noreferrer");
+    assert.equal(JSON.stringify(plugin.settings), before);
+  }
+});
+
+test("the shipped sponsor link points to the public creator profile", () => {
+  const { plugin, local } = localizedPlugin("zh");
+  plugin.manifest = require("../manifest.json");
+  plugin.settings = local.mergeSettings({});
+  const tab = new local.MultiAISettingTab({}, plugin);
+  const row = tab.getSettingDefinitions().at(-1).items[0];
+  assert.equal(row.name, "赞助 Astronote");
+  const hrefs = [];
+  row.render({ setDesc: noop, controlEl: { createEl: (tag, opts) => hrefs.push(opts.attr.href) } });
+  assert.deepEqual(hrefs, ["https://ifdian.net/a/apocalypse303"]);
 });
 
 // The command palette and the Hotkeys screen use the same plugin registrations.

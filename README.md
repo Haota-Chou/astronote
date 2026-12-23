@@ -1,6 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote for Obsidian
 
-English · [简体中文](README.zh-CN.md)　｜　[**Download 3.5.0**](https://github.com/Haota-Chou/astronote/releases/download/3.5.0/Astronote-3.5.0.zip)
+English · [简体中文](README.zh-CN.md)　｜　[**Download 3.5.1**](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip)
 
 **Astral is now Astronote.** Keep your existing `multi-ai-sidebar` directory. Your settings, conversations and hotkey assignments carry over.
 
@@ -12,6 +12,14 @@ Astronote brings your model or local CLI into **Obsidian desktop**. Select a pas
 </picture>
 
 *This example shows the 3.3.0 sidebar. Version 3.4.0 adds the session library, research notes and undo controls to the header.*
+
+## Cost and support
+
+Astronote is free and open source under the [MIT license](LICENSE). You do not need an Astronote account. All features are available without a donation. You can use a local model through Ollama. Other providers may require an account, an API key or a paid plan.
+
+If Astronote has been useful, [buy me a coffee on Afdian](https://ifdian.net/a/apocalypse303). Look for the Mécène tier on the Apocalypse profile.
+
+You can also [report a problem](https://github.com/Haota-Chou/astronote/issues) with a minimal example or help review a translation. Please remove personal notes, prompts and credentials from examples.
 
 ## How Astronote works
 
@@ -35,7 +43,7 @@ Astronote brings your model or local CLI into **Obsidian desktop**. Select a pas
 
 Astronote runs on **Obsidian desktop**. The manifest declares 1.5.0 as the minimum version. Tested on Windows 11 with Obsidian 1.15.1. macOS and Linux have not been tested on hardware.
 
-1. Download and extract [Astronote-3.5.0.zip](https://github.com/Haota-Chou/astronote/releases/download/3.5.0/Astronote-3.5.0.zip). For a new installation, copy the entire `multi-ai-sidebar` folder into your vault’s `.obsidian/plugins/` directory. If you already have Astral, follow the upgrade steps below.
+1. Download and extract [Astronote-3.5.1.zip](https://github.com/Haota-Chou/astronote/releases/download/3.5.1/Astronote-3.5.1.zip). For a new installation, copy the entire `multi-ai-sidebar` folder into your vault’s `.obsidian/plugins/` directory. If you already have Astral, follow the upgrade steps below.
 2. Refresh **Settings → Community plugins** and enable **Astronote**. If it doesn't appear, restart Obsidian and check the directory structure below.
 3. Search the command palette for **Open Astronote sidebar**. The top-left menu switches providers. The gear opens settings.
 
@@ -93,7 +101,7 @@ Select “Why are some star trails shorter?” in a scratch note. Click **Ask AI
 
 Check whether the answer distinguishes the angle of rotation from the distance traveled. Try “What if I double the exposure time?” as a follow-up. Move your cursor to where you want the explanation, then choose **Insert into note**.
 
-### Assignable commands in 3.5.0
+### Assignable commands in 3.5.1
 
 Search for **Astronote** under **Settings → Hotkeys** or run a command from the command palette. All ten commands are unbound by default. Look for the four-point star and orbit on the ribbon and sidebar tab.
 
