@@ -1,6 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote
 
-简体中文 · [English](README.md) · [**在 Obsidian 中安装**](https://community.obsidian.md/plugins/multi-ai-sidebar) · [手动安装 3.5.3](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) · [**爱发电赞助**](https://ifdian.net/a/apocalypse303)
+简体中文 · [English](README.md) · [**在 Obsidian 中安装**](https://community.obsidian.md/plugins/multi-ai-sidebar) · [手动安装 3.6.0](https://github.com/Haota-Chou/astronote/releases/tag/3.6.0) · [**爱发电赞助**](https://ifdian.net/a/apocalypse303)
 
 **在 Obsidian 桌面版中，直接使用本机 AI Agent 和多种模型处理笔记。**
 
@@ -23,7 +23,7 @@
 
 - **查找和续聊**　用空格组合项目路径、服务名、标题和已保存消息中的关键词。未导入的会话仅检索标题、目录等信息。切换工作目录或进入 CLI 模式前会先请你确认，打开会话本身不会发送消息。
 - **并行与排队**　多个会话可以并行运行。同一会话中，任务进行时按 `Enter` 可将追问加入队列。切换笔记后，排队的消息仍保留提交时的笔记、模型和工作区。
-- **版本说明**　[3.5.3 发布版](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) 可从本机历史继续 Codex、Antigravity 和 Kimi CLI 会话，也能调用 Claude Code。Claude Code 的历史导入在 3.6.0 源码中加入。会话库为每种受支持的 CLI 索引最近最多 40 条记录。
+- **本机会话历史**　支持导入并继续 Codex、Claude Code、Antigravity 和 Kimi CLI 的本机会话。会话库为每种 CLI 索引最近最多 40 条记录。
 
 ## 从原始记录到研究笔记
 
@@ -84,7 +84,7 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 适用于 **Obsidian 桌面版**。插件清单声明最低版本为 1.5.0，已在 Windows 11、Obsidian 1.15.1 上验证加载。macOS 和 Linux 尚未实机验证。
 
-1. 打开 [Astronote 社区页](https://community.obsidian.md/plugins/multi-ai-sidebar)，点击 **Add to Obsidian**，或在「设置 → 第三方插件 → 浏览」搜索 Astronote 并安装。若暂时搜不到，可从 [3.5.3 发布页](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) 下载下方三个文件，放入知识库的 `.obsidian/plugins/multi-ai-sidebar/` 目录。
+1. 打开 [Astronote 社区页](https://community.obsidian.md/plugins/multi-ai-sidebar)，点击 **Add to Obsidian**，或在「设置 → 第三方插件 → 浏览」搜索 Astronote 并安装。若暂时搜不到，可从 [3.6.0 发布页](https://github.com/Haota-Chou/astronote/releases/tag/3.6.0) 下载下方三个文件，放入知识库的 `.obsidian/plugins/multi-ai-sidebar/` 目录。
 2. 在「设置 → 第三方插件」刷新已安装列表并启用 **Astronote**。如果列表里没有它，重启 Obsidian，再检查下面的目录层级。
 3. 打开命令面板，搜索 **打开 Astronote 指挥台**。点击侧栏左上角选择服务，右上角齿轮进入设置。
 

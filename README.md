@@ -1,6 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote
 
-English · [简体中文](README.zh-CN.md) · [**Add to Obsidian**](https://community.obsidian.md/plugins/multi-ai-sidebar) · [Manual install · 3.5.3](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) · [**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
+English · [简体中文](README.zh-CN.md) · [**Add to Obsidian**](https://community.obsidian.md/plugins/multi-ai-sidebar) · [Manual install · 3.6.0](https://github.com/Haota-Chou/astronote/releases/tag/3.6.0) · [**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
 
 **Work on your notes in Obsidian desktop with local AI agents, hosted models or Ollama.**
 
@@ -23,7 +23,7 @@ Suppose you analyzed two field trials with Codex. A few days later, while writin
 
 - **Find and resume a session.** Combine keywords from project paths, providers, titles and saved messages. Sessions you have yet to import are searchable by metadata only. Astronote asks before switching workspaces or entering CLI mode. Opening a session sends no prompt.
 - **Work in parallel.** Several sessions can run at once. Press `Enter` during a task to queue a follow-up in the same session. The message keeps the note context, model and workspace you selected, even if you switch notes.
-- **Version support.** [Release 3.5.3](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) can resume local Codex, Antigravity and Kimi CLI sessions and start chats with Claude Code. The 3.6.0 source adds Claude Code history import. The library indexes up to 40 recent sessions per supported CLI.
+- **Local session history.** Resume conversations from Codex, Claude Code, Antigravity, or Kimi CLI. The library indexes up to 40 recent sessions per CLI.
 
 ## Turn a discussion into a research note
 
@@ -84,7 +84,7 @@ You can also [report a problem](https://github.com/Haota-Chou/astronote/issues) 
 
 Astronote runs on **Obsidian desktop**. The manifest declares 1.5.0 as the minimum version. Tested on Windows 11 with Obsidian 1.15.1. macOS and Linux have not been tested on hardware.
 
-1. Choose **Add to Obsidian** on the [community page](https://community.obsidian.md/plugins/multi-ai-sidebar) or find Astronote in **Settings → Community plugins → Browse**. If the listing is missing, download the three files shown below from the [3.5.3 release](https://github.com/Haota-Chou/astronote/releases/tag/3.5.3) into `.obsidian/plugins/multi-ai-sidebar/` in your vault.
+1. Choose **Add to Obsidian** on the [community page](https://community.obsidian.md/plugins/multi-ai-sidebar) or find Astronote in **Settings → Community plugins → Browse**. If the listing is missing, download the three files shown below from the [3.6.0 release](https://github.com/Haota-Chou/astronote/releases/tag/3.6.0) into `.obsidian/plugins/multi-ai-sidebar/` in your vault.
 2. Refresh **Settings → Community plugins** and enable **Astronote**. If it doesn't appear, restart Obsidian and check the directory structure below.
 3. Search the command palette for **Open Astronote sidebar**. The top-left menu switches providers. The gear opens settings.
 
