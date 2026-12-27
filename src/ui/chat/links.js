@@ -1,0 +1,95 @@
+"use strict";
+
+const path = require("path");
+const { Keymap, Notice } = require("obsidian");
+const { protectedFolder } = require("../../core/paths.js");
+const { tr } = require("../../i18n/index.js");
+
+// MarkdownRenderer already decodes internal links. Desktop paths, on the other
+// hand, are rendered as external URIs even when they point into this vault.
+function documentTarget(app, raw, sourcePath, internal) {
+  const { vault, metadataCache } = app;
+  const hash = raw.indexOf("#");
+  const decode = value => internal ? value : decodeURIComponent(value);
+  let name = decode(hash < 0 ? raw : raw.slice(0, hash)).replace(/\\/g, "/");
+  let subpath = hash < 0 ? "" : decode(raw.slice(hash));
+  if (/[\0\r\n]/.test(name + subpath)) return null;
+  const location = name.match(/\.md:(\d+)(?::\d+)?$/i);
+  if (location) name = name.slice(0, location.index + 3);
+  const fileUri = /^file:/i.test(name);
+  if (fileUri) {
+    if (!/^file:\/\/\/(?!\/)/i.test(name)) return null;
+    name = name.slice(7);
+  }
+  if (/^\/[a-z]:\//i.test(name)) name = name.slice(1);
+  const blocked = p => p.split("/").some(part => protectedFolder(part, vault.configDir));
+  if (blocked(name) || name.startsWith("//")) return null;
+
+  let file;
+  if (fileUri || path.isAbsolute(name) || /^[a-z]:\//i.test(name)) {
+    const root = vault.adapter?.getBasePath?.() || vault.adapter?.basePath;
+    if (!root || !path.isAbsolute(name) || name.split("/").includes("..")) return null;
+    const rel = path.relative(root, name).replace(/\\/g, "/");
+    if (!rel || path.isAbsolute(rel) || /^\.{2}(?:\/|$)/.test(rel) || rel.includes(":")) return null;
+    file = vault.getAbstractFileByPath(rel);
+  } else {
+    if (!internal || name.includes(":")) return null;
+    const relative = /^\.{1,2}\//.test(name);
+    if (relative) {
+      if (!sourcePath) return null;
+      name = path.posix.join(path.posix.dirname(sourcePath), name);
+    }
+    if (name.split("/").includes("..")) return null;
+    if (!name) file = sourcePath && vault.getAbstractFileByPath(sourcePath);
+    else if (relative || name.includes("/")) {
+      file = vault.getAbstractFileByPath(name) || vault.getAbstractFileByPath(name + ".md");
+    } else {
+      file = metadataCache.getFirstLinkpathDest(name, sourcePath) || vault.getAbstractFileByPath(name);
+    }
+  }
+
+  // Open a concrete, already indexed document. Following arbitrary link text
+  // could create a missing note or hand unsupported files to an external app.
+  if (!file || file.children || blocked(file.path) || vault.getAbstractFileByPath(file.path) !== file ||
+      !/^(md|pdf|canvas|png|jpe?g|gif|webp|bmp|avif)$/i.test(file.extension)) return null;
+  if (subpath === "#") subpath = "";
+  if (file.extension.toLowerCase() === "pdf" && subpath) {
+    const page = subpath.match(/^#page=([1-9]\d*)(?:&.*)?$/);
+    if (!page || !Number.isSafeInteger(Number(page[1]))) return null;
+  }
+  // Preserve a real heading named L42 if the note has one.
+  const marker = /^#L([1-9]\d*)$/i.exec(subpath);
+  if (marker && file.extension.toLowerCase() === "md" &&
+      !metadataCache.getFileCache?.(file)?.headings?.some(h => h.heading === subpath.slice(1))) subpath = "";
+  const line = Number(location?.[1] || marker?.[1]);
+  const eState = !subpath && Number.isSafeInteger(line) && line > 0 ? { line: line - 1 } : { subpath };
+  return { file, eState };
+}
+
+function bindReplyLinks(app, body, sourcePath) {
+  const follow = async event => {
+    if (event.defaultPrevented || (event.type === "auxclick" ? event.button !== 1 : event.button !== 0)) return;
+    const link = event.target.closest?.("a[href]");
+    if (!link) return;
+    const internal = link.getAttribute("data-href");
+    const href = internal ?? link.getAttribute("href");
+    if (!href || (internal == null && !/^(?:file:|[a-z]:(?:[\\/]|%5c|%2f)|[\\/])/i.test(href))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    try {
+      const target = documentTarget(app, href, sourcePath, internal != null);
+      if (target) {
+        const mode = event.button === 1 ? "tab" : Keymap.isModEvent(event);
+        await app.workspace.getLeaf(mode).openFile(target.file, { active: true, eState: target.eState });
+        return;
+      }
+    } catch (_) {
+      // Malformed URI, a deleted target, or a view that failed to open.
+    }
+    new Notice(tr("Cannot open this document. Check its path in this vault.", "无法打开文档，请检查它在当前库中的路径。"));
+  };
+  body.addEventListener("click", follow, true);
+  body.addEventListener("auxclick", follow, true);
+}
+
+module.exports = { bindReplyLinks };

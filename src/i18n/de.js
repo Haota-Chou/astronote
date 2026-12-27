@@ -554,6 +554,7 @@ const dictionaryde = {
   "Apply changes": "Änderungen übernehmen",
   "Only UTF-8 text can be edited.": "Nur UTF-8-Text kann bearbeitet werden.",
   "Nothing to undo": "Keine Änderungen zum Rückgängigmachen",
+  "Cannot open this document. Check its path in this vault.": "Dokument kann nicht geöffnet werden. Prüfe den Pfad in diesem Vault.",
   "Source unavailable": "Quelle nicht verfügbar",
   "Change undone": "Änderung rückgängig gemacht",
   "Source text changed or is ambiguous. Opened the file.": "Text geändert oder mehrfach vorhanden. Datei geöffnet.",

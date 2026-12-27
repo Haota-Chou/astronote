@@ -28,6 +28,7 @@ const { getVendorCatalog, resolveActiveModelProfile, resolveModelContextWindow }
 const { buildAgyArgs, buildCodexArgs, buildKimiArgs } = require("./providers/arguments.js");
 const { getAgentToolsForPermissionMode, getToolsForPermissionMode } = require("./core/tools.js");
 const { normalizeQuestionSpec, parseQuestionBlocksFromText } = require("./core/questions.js");
+const { bindReplyLinks } = require("./ui/chat/links.js");
 const { normalizeChatMath } = require("./ui/chat/text.js");
 const { cliLaunch, resolveAgyBinary, resolveCodexBinary, resolveKimiBinary } = require("./infrastructure/cli/launch.js");
 const { copyReply } = require("./ui/clipboard.js");
@@ -92,6 +93,7 @@ module.exports._internals = {
   getToolsForPermissionMode,
   getAgentToolsForPermissionMode,
   normalizeQuestionSpec,
+  bindReplyLinks,
   normalizeChatMath,
   parseQuestionBlocksFromText,
   extractLatestCodexTurnQuestion,

@@ -10,6 +10,7 @@ const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { CHAT_PAGE_SIZE } = require("../../constants.js");
 const { normalizeChatMath, renderPlainChatText } = require("./text.js");
 const { parseQuestionBlocksFromText } = require("../../core/questions.js");
+const { bindReplyLinks } = require("./links.js");
 const { copyReply } = require("../clipboard.js");
 const { astralButton } = require("../shared/controls.js");
 const { ResearchNoteModal } = require("../modal/research.js");
@@ -179,6 +180,7 @@ const chatMessagesMethods = {
       const questionSpec = msg.questionSpec || textQuestionSpec;
 
       const bodyEl = wrap.createDiv({ cls: "mais-msg-body" });
+      bindReplyLinks(this.app, bodyEl, activeFile?.path || "");
       const markdown = normalizeChatMath(cleanText || msg.content || "");
       pending.push(MarkdownRenderer.render(this.app, markdown, bodyEl, sourcePath, this)
         .catch(() => bodyEl.setText(cleanText || msg.content || "")));

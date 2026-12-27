@@ -554,6 +554,7 @@ const dictionaryfr = {
   "Apply changes": "Appliquer les modifications",
   "Only UTF-8 text can be edited.": "Seul le texte UTF-8 peut être modifié.",
   "Nothing to undo": "Aucune modification à annuler",
+  "Cannot open this document. Check its path in this vault.": "Impossible d’ouvrir le document. Vérifiez son chemin dans ce coffre.",
   "Source unavailable": "Source indisponible",
   "Change undone": "Modification annulée",
   "Source text changed or is ambiguous. Opened the file.": "Texte modifié ou plusieurs correspondances. Fichier ouvert.",

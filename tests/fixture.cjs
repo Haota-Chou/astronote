@@ -26,6 +26,7 @@ const mockFs = {
 };
 const testIcons = new Map();
 const mockObs = {
+  Keymap: { isModEvent: ev => ev.ctrlKey || ev.metaKey ? "tab" : false },
   MarkdownRenderer: { render: async () => {} },
   setIcon: noop,
   addIcon: (key, markup) => testIcons.set(key, markup),

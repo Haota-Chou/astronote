@@ -554,6 +554,7 @@ const dictionaryja = {
   "Apply changes": "変更を適用",
   "Only UTF-8 text can be edited.": "UTF-8 テキストのみ編集できます。",
   "Nothing to undo": "元に戻せる変更がありません",
+  "Cannot open this document. Check its path in this vault.": "ドキュメントを開けません。この保管庫内のパスを確認してください。",
   "Source unavailable": "出典を開けません",
   "Change undone": "変更を元に戻しました",
   "Source text changed or is ambiguous. Opened the file.": "原文が変わったか、複数の一致があります。ファイルを開きました。",
