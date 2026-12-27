@@ -4,6 +4,7 @@ const { tr } = require("../../i18n/index.js");
 const { changedFileError } = require("../../core/review/changes.js");
 const { openMarkdown } = require("../editor.js");
 const fs = require("fs");
+const { replaceExternal } = require("./external.js");
 const path = require("path");
 const { rememberEdit } = require("../../core/review/history.js");
 
@@ -30,9 +31,7 @@ async function replaceReviewedText(app, edit, expected, next, allowed) {
     return next;
   };
   if (edit.external) {
-    guard(await fs.promises.readFile(edit.external, "utf8"));
-    await fs.promises.writeFile(edit.external, next, "utf8");
-    return;
+    return replaceExternal(edit.external, expected, next, allowed);
   }
   const file = edit.file;
   if (!file || file.path !== edit.target || app.vault.getAbstractFileByPath(edit.target) !== file) throw changedFileError();

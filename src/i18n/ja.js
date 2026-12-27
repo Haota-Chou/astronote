@@ -2,6 +2,8 @@
 
 
 const dictionaryja = {
+  "Cannot safely replace this file. The original is unchanged.": "安全に置換できないため元のファイルを保持しました。",
+  "File changed. Check the recovered copy in {0}.": "競合が発生しました。{0} に保管した元のファイルを確認してください。",
   "Unsafe batch arguments. Choose the CLI executable.": "安全でない引数です。CLI の実行ファイルを選択してください。",
   "Copy failed. Select the reply and copy it manually.": "回答を選択して手動でコピーしてください。",
   "Optional relative folder to narrow the search.": "検索を絞る相対フォルダー（任意）。",

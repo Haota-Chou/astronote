@@ -2,6 +2,8 @@
 
 
 const dictionaryfr = {
+  "Cannot safely replace this file. The original is unchanged.": "Remplacement sécurisé impossible. Le fichier d’origine est intact.",
+  "File changed. Check the recovered copy in {0}.": "Conflit de fichier. Vérifiez la copie dans {0}.",
   "Unsafe batch arguments. Choose the CLI executable.": "Arguments de script dangereux. Choisissez l’exécutable de la CLI.",
   "Copy failed. Select the reply and copy it manually.": "Échec de la copie. Sélectionnez la réponse et copiez-la manuellement.",
   "Optional relative folder to narrow the search.": "Dossier relatif facultatif pour limiter la recherche.",

@@ -10,7 +10,7 @@ const src = require("node:fs").readFileSync(
 );
 const noop = () => {},
   fakeElement = () => ({ createDiv: fakeElement });
-const state = { note: "A", config: "", request: null };
+const state = { note: "A", config: "", request: null, notices: [] };
 const mockReads = [],
   mockWrites = [];
 const mockFs = {
@@ -34,7 +34,7 @@ const mockObs = {
   Modal: class { constructor(app) { this.app = app; } },
   PluginSettingTab: class {},
   Setting: class {},
-  Notice: class {},
+  Notice: class { constructor(message) { state.notices.push(message); } },
   normalizePath: (s) => s,
   requestUrl: (opts) => state.request(opts),
 };
@@ -117,11 +117,21 @@ const toolsCall = (op) =>
     ],
   });
 
+mockFs.constants = { W_OK: 2 };
 mockFs.promises = {
+  lstat: async () => ({ isFile: () => true, mode: 0o644, nlink: 1, ino: 1, dev: 1 }),
+  access: async () => {},
+  mkdtemp: async prefix => prefix + "sample",
+  rename: async () => {},
+  unlink: async () => {},
+  rmdir: async () => {},
+  link: async (from, to) => {
+    if (path.basename(to) !== "probe") mockFs.writeFileSync(to);
+  },
   realpath: async (p) => path.resolve(p),
   mkdir: async () => {},
   readFile: async (p) => mockFs.readFileSync(p),
-  writeFile: async (p) => mockFs.writeFileSync(p),
+  writeFile: async p => { if (path.basename(p) !== "replacement") mockFs.writeFileSync(p); },
 };
 const { test } = require("node:test");
 const wait = (t) => new Promise((r) => setTimeout(r, t));

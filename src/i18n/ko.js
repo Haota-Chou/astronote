@@ -2,6 +2,8 @@
 
 
 const dictionaryko = {
+  "Cannot safely replace this file. The original is unchanged.": "안전하게 바꿀 수 없어 원본을 유지했습니다.",
+  "File changed. Check the recovered copy in {0}.": "파일 충돌이 발생했습니다. {0}에 보관한 원본을 확인하세요.",
   "Unsafe batch arguments. Choose the CLI executable.": "안전하지 않은 인수입니다. CLI 실행 파일을 선택하세요.",
   "Copy failed. Select the reply and copy it manually.": "복사하지 못했습니다. 답변을 선택하고 직접 복사하세요.",
   "Optional relative folder to narrow the search.": "검색 범위를 제한하는 상대 폴더(선택 사항).",

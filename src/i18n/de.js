@@ -2,6 +2,8 @@
 
 
 const dictionaryde = {
+  "Cannot safely replace this file. The original is unchanged.": "Sicheres Ersetzen nicht möglich. Das Original ist unverändert.",
+  "File changed. Check the recovered copy in {0}.": "Dateikonflikt. Prüfen Sie die Kopie in {0}.",
   "Unsafe batch arguments. Choose the CLI executable.": "Unsichere Batchargumente. Wähle die ausführbare CLI-Datei.",
   "Copy failed. Select the reply and copy it manually.": "Kopieren fehlgeschlagen. Markiere die Antwort und kopiere sie manuell.",
   "Optional relative folder to narrow the search.": "Optionaler relativer Ordner zum Eingrenzen der Suche.",

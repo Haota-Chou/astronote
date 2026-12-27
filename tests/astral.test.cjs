@@ -5,5 +5,6 @@ require("./cases/turns.cjs");
 require("./cases/sessions.cjs");
 require("./cases/language.cjs");
 require("./cases/review.cjs");
+require("./cases/external-commit.cjs");
 require("./cases/sources.cjs");
 require("./cases/commands.cjs");

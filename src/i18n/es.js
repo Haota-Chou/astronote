@@ -2,6 +2,8 @@
 
 
 const dictionaryes = {
+  "Cannot safely replace this file. The original is unchanged.": "No se puede sustituir el archivo de forma segura. Se conserva el original.",
+  "File changed. Check the recovered copy in {0}.": "Conflicto de archivo. Comprueba la copia en {0}.",
   "Unsafe batch arguments. Choose the CLI executable.": "Argumentos de lote no seguros. Selecciona el ejecutable de la CLI.",
   "Copy failed. Select the reply and copy it manually.": "Error al copiar. Selecciona la respuesta y cópiala manualmente.",
   "Optional relative folder to narrow the search.": "Carpeta relativa opcional para limitar la búsqueda.",

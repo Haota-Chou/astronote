@@ -26,7 +26,7 @@ function* markdownInFolder(folder, configDir, stopped) {
 
 function protectedFolder(name, configDir) {
   // Also protect the stock config directory when exploring another vault as a folder.
-  return /^(?:\.git|\.obsidian)$/i.test(name) ||
+  return /^(?:\.git|\.obsidian|\.astronote-edit-[\w-]{6})$/i.test(name) ||
     Boolean(configDir && String(name).toLowerCase() === configDir.toLowerCase());
 }
 
