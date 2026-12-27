@@ -14,13 +14,30 @@ async function loadSettings(plugin) {
   setLanguage(plugin.settings.language);
 }
 
+const NOTICE_MS = 10000;
+
+// Queue recovery and retrying a save require different actions. Keep at
+// most one visible notice of each kind per plugin, including across views.
+function showSaveNotice(plugin, message, draft = false) {
+  const key = draft ? "_draftNotice" : "_saveNotice";
+  const previous = plugin[key];
+  if (previous && previous.noticeEl?.isConnected !== false && Date.now() < plugin[key + "Until"]) return;
+  plugin[key] = new Notice(message, NOTICE_MS);
+  plugin[key + "Until"] = Date.now() + NOTICE_MS;
+}
+
+function clearSaveNotice(plugin, draft = false) {
+  const key = draft ? "_draftNotice" : "_saveNotice";
+  const previous = plugin[key];
+  if (!previous) return;
+  plugin[key] = null;
+  try { previous.hide?.(); } catch (_) { /* The host may have detached the notice. */ }
+}
+
 function setSaveStatus(plugin, unverified) {
   if (Boolean(plugin._saveUnverified) === unverified) return;
   plugin._saveUnverified = unverified;
-  if (!unverified && plugin._saveNotice) {
-    plugin._saveNotice.hide?.();
-    plugin._saveNotice = null;
-  }
+  if (!unverified) clearSaveNotice(plugin);
   for (const update of plugin._saveStatusListeners || []) {
     try {
       update(unverified);
@@ -71,18 +88,16 @@ async function saveViewState(plugin) {
     await plugin.saveSettings();
     return true;
   } catch (error) {
-    if (!plugin._saveNotice) {
-      plugin._saveNotice = new Notice(tr("Changes not saved. Copy important text before closing.", "更改未保存，关闭前请先复制重要内容。"), 10000);
-    }
+    showSaveNotice(plugin, tr("Changes not saved. Copy important text before closing.", "更改未保存，关闭前请先复制重要内容。"));
     return false;
   }
 }
 
-function reportSaveFailure(beforeSend) {
+function reportSaveFailure(plugin, beforeSend) {
   const message = beforeSend
     ? tr("Could not save. Nothing sent. Your draft is in the paused queue.", "保存失败，消息未发送。草稿已留在暂停的队列中。")
     : tr("Could not save this conversation. Copy it before closing. No request was repeated.", "会话保存失败，请在关闭前复制内容。没有重复发送请求。");
-  new Notice(message, 10000);
+  showSaveNotice(plugin, message, beforeSend);
 }
 
-module.exports = { saveViewState, reportSaveFailure, mergeSettings, deduplicateLocalConversations, loadSettings, saveSettings };
+module.exports = { clearSaveNotice, saveViewState, reportSaveFailure, mergeSettings, deduplicateLocalConversations, loadSettings, saveSettings };

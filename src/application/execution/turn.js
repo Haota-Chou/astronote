@@ -13,7 +13,7 @@ const { attachmentSource, recordSource, uniqueSources } = require("../../core/so
 const { releaseRun } = require("./lifecycle.js");
 const { dispatchTurn } = require("./dispatch.js");
 const { createQuestionPresenter } = require("./present-question.js");
-const { reportSaveFailure } = require("../../infrastructure/storage/settings.js");
+const { clearSaveNotice, reportSaveFailure } = require("../../infrastructure/storage/settings.js");
 
 async function executeTurnPayload(view, payload, renderStreamText) {
   if (!payload || view._closed) return;
@@ -135,6 +135,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     runToken,
     question,
     markDispatched() {
+      if (payload.id && question._pendingDispatch) clearSaveNotice(view.plugin, true);
       delete question._pendingDispatch;
       runCtx.restoreDraft = null;
     },
@@ -156,7 +157,9 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       // Correct any in-flight save that already serialized the provisional question.
       if (correctStorage) {
         void view.plugin.saveSettings({ draft: draftOnly }).catch(() => {
-          if (!draftOnly) reportSaveFailure(!payload.answerTo);
+          // persist already warned for a rejected send. A cancellation can
+          // start a corrective write independently and still needs a warning.
+          if (!draftOnly && !saveFailed) reportSaveFailure(view.plugin, !payload.answerTo);
         });
       }
     },
@@ -199,7 +202,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       saveFailed = true;
       if (beforeSend) runCtx.restoreDraft?.(true, draftOnly);
       if (isRunCurrent() && view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
-      reportSaveFailure(beforeSend && !payload.answerTo);
+      reportSaveFailure(view.plugin, beforeSend && !payload.answerTo);
       return false;
     }
   }
