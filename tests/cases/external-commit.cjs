@@ -134,6 +134,11 @@ test("a late edit through an old handle remains recoverable after publication", 
     if (path.basename(name) === "original") edit();
     return fs.promises.unlink(name);
   };
+  // Finish the late edit immediately before the first directory move.
+  disk.rename = async (from, to) => {
+    if (from === to) edit();
+    return fs.promises.rename(from, to);
+  };
   trash.beforeMove = edit;
   const result = await write();
   if (!edited) fs.closeSync(fd);
@@ -339,4 +344,42 @@ test("an exception while undoing an external creation is actionable and does not
   });
   assert.equal(read(), next);
   assert.equal(view.plugin.recentEdits.length, 1);
+});
+
+test("a Windows directory in use is retained without entering the interactive trash service", async t => {
+  const { trash, disk, root, write, read, next, before } = diskFixture(t);
+  const move = disk.rename;
+  let probes = 0;
+  disk.rename = async (from, to) => {
+    if (from !== to) return move(from, to);
+    probes++;
+    throw Object.assign(new Error("directory in use"), { code: "EPERM" });
+  };
+  assert.equal((await write()).status, "updated");
+  assert.equal(probes, 1);
+  assert.equal(trash.items.length, 0);
+  assert.equal(read(), next);
+  const folder = fs.readdirSync(root).find(s => s.startsWith(".astronote-edit-"));
+  assert.equal(fs.readFileSync(path.join(root, folder, "original"), "utf8"), before);
+});
+
+test("an open handle prevents creation undo until the file can be archived", async t => {
+  const { trash, disk, target, write, read, next, api, view } = diskFixture(t);
+  fs.unlinkSync(target);
+  assert.equal((await write()).status, "created");
+  api.WriteApprovalModal.prototype.open = function () { this.opts.onResolve(true); };
+  const move = disk.rename;
+  disk.rename = async (from, to) => {
+    if (from === to) throw Object.assign(new Error("in use"), { code: "EBUSY" });
+    return move(from, to);
+  };
+  await assert.rejects(api.undoAstralEdit(view.plugin), /回收站/);
+  assert.equal(trash.items.length, 0);
+  assert.equal(read(), next);
+  assert.equal(view.plugin.recentEdits.length, 1);
+  disk.rename = move;
+  await api.undoAstralEdit(view.plugin);
+  assert.equal(view.plugin.recentEdits.length, 0);
+  assert.equal(fs.existsSync(target), false);
+  assert.equal(fs.readFileSync(path.join(trash.items[0], "original"), "utf8"), next);
 });

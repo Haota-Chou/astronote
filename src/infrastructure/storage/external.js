@@ -78,6 +78,10 @@ async function archive(dir) {
     : null;
   const shell = typeof host?.trashItem === "function" ? host : electron.shell;
   if (typeof shell?.trashItem !== "function") throw new Error(tr("Source unavailable", "来源不可用"));
+  // On Windows an open child can make a directory move fail. Test the
+  // directory with a same-name rename first, without changing its path.
+  // Avoid asking Explorer to elevate for a busy backup.
+  if (process.platform === "win32") await fs.promises.rename(dir, dir);
   await shell.trashItem(dir);
   // A resolved no-op must not consume the undo record.
   try {
