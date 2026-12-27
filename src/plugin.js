@@ -124,17 +124,25 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
 
     this.addSettingTab(new MultiAISettingTab(this.app, this));
 
-    this.app.workspace.onLayoutReady(() => {
-      if (this.app.workspace.getLeavesOfType(VIEW_TYPE_MULTI_AI).length === 0) {
-        const rightLeaf = this.app.workspace.getRightLeaf(false);
-        if (rightLeaf) {
-          rightLeaf.setViewState({ type: VIEW_TYPE_MULTI_AI, active: false });
-        }
-      }
+    // During plugin enablement a restored leaf can still report "empty" at
+    // onLayoutReady. Let the host finish restoring it before creating a tab.
+    this._unloading = false;
+    const ready = new Promise(resolve => {
+      this.app.workspace.onLayoutReady(() => window.setTimeout(resolve, 0));
+    });
+    this._sidebarReady = ready;
+    void ready.then(() => {
+      if (this._sidebarReady === ready) return this.ensureSidebarLeaf(false);
+    }).catch(() => {
+      // The ribbon and palette can retry a failed initial open.
+      if (!this._unloading) console.warn("Astronote: could not open the sidebar at startup.");
     });
   }
 
   onunload() {
+    this._unloading = true;
+    this._sidebarReady = null;
+    this._sidebarOpening = null;
     this.hideSelectionUi({ immediate: true });
     if (this.selRepositionTimer) {
       window.clearTimeout(this.selRepositionTimer);
@@ -237,15 +245,35 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
     });
   }
 
-  async activateView() {
+  async ensureSidebarLeaf(active) {
+    if (this._unloading) return null;
+    if (this._sidebarOpening) return this._sidebarOpening;
     const { workspace } = this.app;
-    let leaf = workspace.getLeavesOfType(VIEW_TYPE_MULTI_AI)[0];
-    if (!leaf) {
-      leaf = workspace.getRightLeaf(false);
-      await leaf.setViewState({ type: VIEW_TYPE_MULTI_AI, active: true });
-    }
-    await workspace.revealLeaf(leaf);
-    return leaf && leaf.view instanceof MultiAISidebarView ? leaf.view : null;
+    const existing = workspace.getLeavesOfType(VIEW_TYPE_MULTI_AI)[0];
+    if (existing) return existing;
+    // Coalesce startup, hotkey and ribbon requests without retaining a leaf.
+    const opening = Promise.resolve().then(async () => {
+      if (this._unloading || this._sidebarOpening !== opening) return null;
+      const restored = workspace.getLeavesOfType(VIEW_TYPE_MULTI_AI)[0];
+      if (restored) return restored;
+      const leaf = workspace.getRightLeaf(false);
+      if (!leaf) return null;
+      await leaf.setViewState({ type: VIEW_TYPE_MULTI_AI, active });
+      return leaf;
+    });
+    this._sidebarOpening = opening;
+    try { return await opening; }
+    finally { if (this._sidebarOpening === opening) this._sidebarOpening = null; }
+  }
+
+  async activateView() {
+    const ready = this._sidebarReady;
+    await ready;
+    if (this._unloading || ready !== this._sidebarReady) return null;
+    const leaf = await this.ensureSidebarLeaf(true);
+    if (!leaf || this._unloading || ready !== this._sidebarReady) return null;
+    await this.app.workspace.revealLeaf(leaf);
+    return !this._unloading && ready === this._sidebarReady && leaf.view instanceof MultiAISidebarView ? leaf.view : null;
   }
 
   loadSettings(...args) { return loadSettings(this, ...args); }

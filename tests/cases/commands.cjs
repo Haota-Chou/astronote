@@ -173,3 +173,68 @@ test("stop interrupts only the active chat, even with two simultaneous generatio
   assert(v.activeRunsByConv.has("background"));
   assert(!v.activeRunsByConv.has(id));
 });
+
+test("a layout placeholder restored after onLayoutReady is reused without forcing a new sidebar", async t => {
+  let restored = false, created = 0;
+  const { v, plugin } = await commandFixture(t);
+  const leaf = { view: v };
+  Object.assign(v.app.workspace, {
+    getLeavesOfType: () => restored ? [leaf] : [],
+    getRightLeaf: () => { created++; return null; }
+  });
+  const opened = plugin.activateView();
+  await Promise.resolve();
+  assert.equal(created, 0);
+  restored = true;
+  assert.equal(await opened, v);
+  assert.equal(created, 0);
+});
+
+test("concurrent startup and explicit opens share one creation, even before the new view is indexed", async t => {
+  const { v, plugin } = await commandFixture(t);
+  const actions = [];
+  let finish;
+  const leaf = {
+    view: v,
+    setViewState: async opts => {
+      actions.push(["create", opts.active]);
+      await new Promise(resolve => { finish = resolve; });
+    }
+  };
+  Object.assign(v.app.workspace, {
+    getLeavesOfType: () => [],
+    getRightLeaf: () => leaf,
+    revealLeaf: async target => { assert.equal(target, leaf); actions.push(["show"]); }
+  });
+  const one = plugin.activateView(), two = plugin.activateView();
+  await plugin._sidebarReady;
+  await Promise.resolve();
+  assert.deepEqual(actions, [["create", false]]);
+  finish();
+  assert.equal(await one, v);
+  assert.equal(await two, v);
+  assert.equal(actions.filter(([action]) => action === "create").length, 1);
+  assert.equal(plugin._sidebarOpening, null);
+});
+
+test("a failed or unavailable right sidebar is retryable and an unloading view is not revealed", async t => {
+  const { v, plugin } = await commandFixture(t);
+  await plugin._sidebarReady;
+  const workspace = v.app.workspace;
+  workspace.getLeavesOfType = () => [];
+  workspace.getRightLeaf = () => null;
+  assert.equal(await plugin.activateView(), null);
+  const leaf = { view: v, setViewState: async () => { throw new Error("host refused to open"); } };
+  workspace.getRightLeaf = () => leaf;
+  await assert.rejects(plugin.activateView(), /host refused/);
+  assert.equal(plugin._sidebarOpening, null);
+  leaf.setViewState = async opts => { assert.equal(opts.active, true); };
+  assert.equal(await plugin.activateView(), v);
+  workspace.revealLeaf = () => assert.fail("revealed after unload");
+  leaf.setViewState = async () => {
+    plugin.hideSelectionUi = noop;
+    plugin.onunload();
+  };
+  assert.equal(await plugin.activateView(), null);
+  assert.equal(await plugin.activateView(), null);
+});
