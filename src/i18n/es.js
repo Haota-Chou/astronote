@@ -575,6 +575,7 @@ const dictionaryes = {
   "Open to the right": "Abrir a la derecha",
   "Copy internal link": "Copiar enlace interno",
   "Could not copy this link.": "No se pudo copiar el enlace.",
+  "Table": "Tabla",
   "Source unavailable": "Fuente no disponible",
   "Change undone": "Cambio deshecho",
   "Source text changed or is ambiguous. Opened the file.": "El texto cambió o hay varias coincidencias. Se abrió el archivo.",

@@ -16,6 +16,7 @@ require("./cases/review.cjs");
 require("./cases/external-commit.cjs");
 require("./cases/sources.cjs");
 require("./cases/reply-links.cjs");
+require("./cases/reading.cjs");
 require("./cases/starters.cjs");
 require("./cases/note-mentions.cjs");
 require("./cases/note-drop.cjs");

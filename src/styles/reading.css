@@ -1,0 +1,119 @@
+/* Prose in the panel is smaller than a full note. Keep the theme hue while
+   giving links enough contrast on the sidebar background. */
+.mais-msg-body a.internal-link,
+.mais-msg-body a.external-link {
+  color: color-mix(in srgb, var(--text-accent) 73%, var(--text-normal));
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 58%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  overflow-wrap: anywhere;
+}
+.mais-msg-body a.internal-link:hover,
+.mais-msg-body a.external-link:hover {
+  text-decoration-color: currentColor;
+}
+.mais-msg-body a:focus-visible,
+.mais-reading-table:focus-visible,
+.mais-code-sample > code:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+.mais-msg-body > :is(h1, h2, h3, h4):first-child { margin-block-start: 0; }
+.mais-msg-body > :is(h1, h2, h3, h4) {
+  line-height: 1.42;
+  margin-block-end: 0.55em;
+}
+.mais-msg-body > :is(h1, h2, h3, h4) + p { margin-block-start: 0; }
+
+.mais-reading-table,
+.mais-msg-body pre.mais-code-sample {
+  --reading-rule: color-mix(in srgb, var(--text-normal) 10%, transparent);
+  --reading-head: color-mix(in srgb, var(--text-normal) 5%, var(--background-primary));
+  background: var(--background-primary);
+  border: 1px solid var(--reading-rule);
+  border-radius: 8px;
+  margin: 0.9em 0;
+  max-width: 100%;
+}
+.mais-reading-table,
+.mais-code-sample > code {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+.mais-reading-table > table {
+  min-width: 100%;
+  margin: 0;
+  border-spacing: 0;
+  border-collapse: separate;
+  font: 12.5px/1.55 var(--font-interface);
+  font-variant-numeric: tabular-nums;
+}
+.mais-reading-table.is-wide > table { width: max-content; }
+.mais-reading-table :is(th, td) {
+  border: none;
+  padding: 7px 10px;
+  min-width: 4.2em;
+  max-width: 19em;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.mais-reading-table th {
+  background-color: var(--reading-head);
+  font-weight: 600;
+}
+.mais-reading-table td { border-top: 1px solid var(--reading-rule); }
+.mais-reading-table.is-wide :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  max-width: 7.4em;
+  border-right: 1px solid var(--reading-rule);
+  box-shadow: 6px 0 7px -7px color-mix(in srgb, var(--text-normal) 35%, transparent);
+}
+.mais-reading-table.is-wide td:first-child { background-color: var(--background-primary); }
+
+.mais-msg-body pre.mais-code-sample {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+.mais-code-sample::before {
+  content: attr(data-language);
+  display: block;
+  background-color: var(--reading-head);
+  border-bottom: 1px solid var(--reading-rule);
+  padding: 0 35px 0 11px;
+  font: 12px/30px var(--font-interface);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mais-msg-body pre.mais-code-sample > code {
+  display: block;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  padding: 10px 11px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.mais-msg-body pre.mais-code-sample button.copy-code-button {
+  position: absolute;
+  inset: 2px 4px auto auto;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 5px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 27px;
+  height: 26px;
+  padding: 0;
+  cursor: pointer;
+}
+.mais-msg-body pre.mais-code-sample button.copy-code-button:hover { background: var(--background-modifier-hover); }
+.mais-code-sample button.copy-code-button svg { width: 14px; height: 14px; }

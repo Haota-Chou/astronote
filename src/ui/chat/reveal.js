@@ -41,7 +41,7 @@ function collectMarkdownRevealUnits(bodyEl) {
       const items = Array.from(child.children || []).filter((li) => (li.tagName || "").toUpperCase() === "LI");
       if (items.length > 0) units.push(...items);
       else units.push(child);
-    } else if (tag === "TABLE") {
+    } else if (tag === "TABLE" || child.classList?.contains("mais-reading-table")) {
       const rows = Array.from(child.querySelectorAll("thead > tr, tbody > tr, tr"));
       if (rows.length > 0) units.push(...rows);
       else units.push(child);

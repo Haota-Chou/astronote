@@ -11,6 +11,7 @@ const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { ASTRAL_ICON, CHAT_PAGE_SIZE } = require("../../constants.js");
 const { normalizeChatMath, renderPlainChatText } = require("./text.js");
 const { parseQuestionBlocksFromText } = require("../../core/questions.js");
+const { prepareReadingBlocks } = require("./reading.js");
 const { bindReplyLinks, replyOrigin } = require("./links.js");
 const { copyReply } = require("../clipboard.js");
 const { astralButton } = require("../shared/controls.js");
@@ -202,7 +203,7 @@ const chatMessagesMethods = {
       bindReplyLinks(this, bodyEl, sourcePath);
       const markdown = normalizeChatMath(cleanText || msg.content || "");
       pending.push(MarkdownRenderer.render(this.app, markdown, bodyEl, sourcePath || tr("Home.md", "主页.md"), this)
-        .catch(() => bodyEl.setText(cleanText || msg.content || "")));
+        .then(() => prepareReadingBlocks(bodyEl), () => bodyEl.setText(cleanText || msg.content || "")));
 
       let qCardEl = null;
       if (questionSpec && idx === total - 1 && !msg.questionAnswered && !convBusy) {

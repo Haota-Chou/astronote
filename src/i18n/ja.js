@@ -575,6 +575,7 @@ const dictionaryja = {
   "Open to the right": "右側で開く",
   "Copy internal link": "内部リンクをコピー",
   "Could not copy this link.": "リンクをコピーできませんでした。",
+  "Table": "表",
   "Source unavailable": "出典を開けません",
   "Change undone": "変更を元に戻しました",
   "Source text changed or is ambiguous. Opened the file.": "原文が変わったか、複数の一致があります。ファイルを開きました。",

@@ -575,6 +575,7 @@ const dictionaryfr = {
   "Open to the right": "Ouvrir à droite",
   "Copy internal link": "Copier le lien interne",
   "Could not copy this link.": "Impossible de copier ce lien.",
+  "Table": "Tableau",
   "Source unavailable": "Source indisponible",
   "Change undone": "Modification annulée",
   "Source text changed or is ambiguous. Opened the file.": "Texte modifié ou plusieurs correspondances. Fichier ouvert.",

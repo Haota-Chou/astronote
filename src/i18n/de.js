@@ -575,6 +575,7 @@ const dictionaryde = {
   "Open to the right": "Rechts öffnen",
   "Copy internal link": "Internen Link kopieren",
   "Could not copy this link.": "Der Link konnte nicht kopiert werden.",
+  "Table": "Tabelle",
   "Source unavailable": "Quelle nicht verfügbar",
   "Change undone": "Änderung rückgängig gemacht",
   "Source text changed or is ambiguous. Opened the file.": "Text geändert oder mehrfach vorhanden. Datei geöffnet.",

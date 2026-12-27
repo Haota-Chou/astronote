@@ -575,6 +575,7 @@ const dictionaryko = {
   "Open to the right": "오른쪽에 열기",
   "Copy internal link": "내부 링크 복사",
   "Could not copy this link.": "링크를 복사할 수 없습니다.",
+  "Table": "표",
   "Source unavailable": "출처를 열 수 없습니다",
   "Change undone": "변경 사항을 취소했습니다",
   "Source text changed or is ambiguous. Opened the file.": "원문이 바뀌었거나 여러 곳에서 일치해 파일을 열었습니다.",
