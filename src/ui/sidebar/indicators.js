@@ -238,6 +238,7 @@ const sidebarIndicatorsMethods = {
 
   setBusy(busy) {
     this.isBusy = busy;
+    this.composerCardEl?.classList.toggle("is-queueing", busy);
     if (this.stopBtnEl) {
       this.stopBtnEl.classList.toggle("is-hidden", !busy);
     }

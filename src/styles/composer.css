@@ -516,10 +516,10 @@
 
 /* Leave a readable model label when stop, interrupt and queue are visible. */
 @container (max-width: 320px) {
-  .mais-composer-bar:has(.mais-send-circle.is-queue) {
+  .mais-composer-card.is-queueing .mais-composer-bar {
     flex-wrap: wrap;
   }
-  .mais-composer-bar:has(.mais-send-circle.is-queue) .mais-composer-left {
+  .mais-composer-card.is-queueing .mais-composer-bar .mais-composer-left {
     flex-basis: 115px;
   }
   .mais-composer-right {
