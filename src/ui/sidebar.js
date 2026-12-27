@@ -69,6 +69,7 @@ const { sidebarIndicatorsMethods } = require("./sidebar/indicators.js");
 const { chatExternalMethods } = require("./chat/external.js");
 const { chatQuestionsMethods } = require("./chat/questions.js");
 const { chatMessagesMethods } = require("./chat/messages.js");
+const { releaseDraftNotice } = require("../infrastructure/storage/settings.js");
 const { sidebarQueueMethods } = require("./sidebar/queue.js");
 const { chatLiveMethods } = require("./chat/live.js");
 const { reviewApprovalMethods } = require("./review/approval.js");
@@ -248,6 +249,9 @@ class MultiAISidebarView extends ItemView {
       this.queueDrainTimersByConv.clear();
     }
     this.abortCurrentRun({ fromClose: true });
+    for (const queue of this.messageQueuesByConv.values()) {
+      for (const item of queue) releaseDraftNotice(this.plugin, item.draftToken);
+    }
     this.contentEl.empty();
   }
 

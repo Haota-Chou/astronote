@@ -329,6 +329,7 @@ const dictionaryde = {
   "Answer each question, then confirm": "Alle Fragen beantworten und bestätigen",
   "Select one or more, then confirm": "Mindestens eine Option wählen und bestätigen",
   "Click to submit": "Zum Senden klicken",
+  "Click to send with note": "Mit Notiz senden",
   "Confirmed: {0}": "Bestätigt: {0}",
   "Confirm choices": "Auswahl bestätigen",
   "Answered {0} / {1}": "Beantwortet: {0} / {1}",

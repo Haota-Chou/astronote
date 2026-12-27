@@ -329,6 +329,7 @@ const dictionaryko = {
   "Answer each question, then confirm": "각 질문에 답한 후 확인하세요",
   "Select one or more, then confirm": "하나 이상 선택하고 확인하세요",
   "Click to submit": "클릭하여 제출",
+  "Click to send with note": "메모도 함께 전송",
   "Confirmed: {0}": "확인됨: {0}",
   "Confirm choices": "선택 확인",
   "Answered {0} / {1}": "응답 {0} / {1}",

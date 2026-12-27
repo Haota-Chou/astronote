@@ -40,7 +40,10 @@ const chatQuestionsMethods = {
     });
 
     const selectionsByGroup = questionList.map((_, i) => new Set(previous?.groups[i]));
+    let submitted = false;
     const finishCard = (summaryText, payload) => {
+      if (submitted) return;
+      submitted = true;
       // The view can re-render while persistence or approval is pending.
       if (draftKey) drafts.set(draftKey, {
         groups: selectionsByGroup.map(group => Array.from(group)),
@@ -87,6 +90,8 @@ const chatQuestionsMethods = {
         if (singleMulti && hintPill && hintPill.isConnected) {
           hintPill.setText(count > 0 ? tr("Selected: {0}", "已选 {0} 项", count) : tr("Select one or more, then confirm", "可多选 · 点确认提交"));
           hintPill.classList.toggle("is-active", count > 0);
+        } else if (!singleMulti && hintPill?.isConnected) {
+          hintPill.setText(note ? tr("Click to send with note", "点选时一并提交补充") : tr("Click to submit", "点选即可提交"));
         }
       }
     };
@@ -140,7 +145,9 @@ const chatQuestionsMethods = {
 
         btn.addEventListener("click", () => {
           if (!isMultiGroup && !multi) {
-            finishCard(label, { skipped: false, selected: [label], note: "" });
+            selectedSet.clear();
+            selectedSet.add(label);
+            doSubmit();
             return;
           }
           if (!multi) {

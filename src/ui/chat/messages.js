@@ -201,7 +201,7 @@ const chatMessagesMethods = {
             } catch (error) {
               msg.questionAnswered = false;
               delete msg.questionAnswerSummary;
-              reportSaveFailure(this.plugin, false);
+              reportSaveFailure(this.plugin);
               if (this.isViewingConv(conv.id, vendorId)) await this.renderMessages();
             }
             this.renderQueueTray();

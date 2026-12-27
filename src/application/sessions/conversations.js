@@ -1,6 +1,6 @@
 "use strict";
 
-const { saveViewState } = require("../../infrastructure/storage/settings.js");
+const { releaseDraftNotice, saveViewState } = require("../../infrastructure/storage/settings.js");
 const { UNTITLED_SESSION, tr } = require("../../i18n/index.js");
 const { readCodexConfigDefaults, readCodexModelsCatalog } = require("../../providers/codex/catalog.js");
 const { scanCodexSessions } = require("../../providers/codex/history.js");
@@ -201,7 +201,10 @@ async function deleteConversationById(view, targetId) {
     view.plugin.settings.favoriteSessions = view.plugin.settings.favoriteSessions.filter(f =>
       f.vendor !== vendorId || (f.localId !== targetId && (!removed.sessionId || f.sid !== removed.sessionId)));
   }
-  if (targetId && view.messageQueuesByConv) view.messageQueuesByConv.delete(targetId);
+  if (targetId && view.messageQueuesByConv) {
+    for (const item of view.messageQueuesByConv.get(targetId) || []) releaseDraftNotice(view.plugin, item.draftToken);
+    view.messageQueuesByConv.delete(targetId);
+  }
   if (targetId && view.queuePausedByConv) view.queuePausedByConv.delete(targetId);
   view.ensureDefaultConversation(vendorId);
   await saveViewState(view.plugin);

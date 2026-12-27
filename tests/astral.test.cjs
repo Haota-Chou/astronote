@@ -8,6 +8,7 @@ require("./cases/session-guards.cjs");
 require("./cases/storage-failure.cjs");
 require("./cases/verified-save.cjs");
 require("./cases/save-notices.cjs");
+require("./cases/recovery-boundaries.cjs");
 require("./cases/unconfirmed.cjs");
 require("./cases/sessions.cjs");
 require("./cases/language.cjs");

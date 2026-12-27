@@ -13,7 +13,7 @@ const { attachmentSource, recordSource, uniqueSources } = require("../../core/so
 const { releaseRun } = require("./lifecycle.js");
 const { dispatchTurn } = require("./dispatch.js");
 const { createQuestionPresenter } = require("./present-question.js");
-const { clearSaveNotice, reportSaveFailure } = require("../../infrastructure/storage/settings.js");
+const { releaseDraftNotice, reportSaveFailure } = require("../../infrastructure/storage/settings.js");
 
 async function executeTurnPayload(view, payload, renderStreamText) {
   if (!payload || view._closed) return;
@@ -23,7 +23,10 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const conv = convList.find((c) => c.id === payload.convId);
   if (!conv) return;
   const context = payload.context || view.captureTurnContext(vendorId);
+  // Preserve identity across retries, including drafts without an initial queue id.
+  const draftToken = payload.draftToken || Symbol("draft");
   const queueItem = () => ({
+    draftToken,
     id: payload.id || `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     convId: conv.id,
     vendorId,
@@ -135,7 +138,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     runToken,
     question,
     markDispatched() {
-      if (payload.id && question._pendingDispatch) clearSaveNotice(view.plugin, true);
+      if (question._pendingDispatch) releaseDraftNotice(view.plugin, draftToken);
       delete question._pendingDispatch;
       runCtx.restoreDraft = null;
     },
@@ -159,7 +162,10 @@ async function executeTurnPayload(view, payload, renderStreamText) {
         void view.plugin.saveSettings({ draft: draftOnly }).catch(() => {
           // persist already warned for a rejected send. A cancellation can
           // start a corrective write independently and still needs a warning.
-          if (!draftOnly && !saveFailed) reportSaveFailure(view.plugin, !payload.answerTo);
+          if (!draftOnly && !saveFailed) {
+            const queued = !view._closed && view.messageQueuesByConv?.get(conv.id)?.some(item => item.draftToken === draftToken);
+            reportSaveFailure(view.plugin, queued ? draftToken : null);
+          }
         });
       }
     },
@@ -202,7 +208,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       saveFailed = true;
       if (beforeSend) runCtx.restoreDraft?.(true, draftOnly);
       if (isRunCurrent() && view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
-      reportSaveFailure(view.plugin, beforeSend && !payload.answerTo);
+      reportSaveFailure(view.plugin, beforeSend && !payload.answerTo ? draftToken : null);
       return false;
     }
   }

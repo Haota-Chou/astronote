@@ -18,12 +18,16 @@ const NOTICE_MS = 10000;
 
 // Queue recovery and retrying a save require different actions. Keep at
 // most one visible notice of each kind per plugin, including across views.
-function showSaveNotice(plugin, message, draft = false) {
-  const key = draft ? "_draftNotice" : "_saveNotice";
+function showSaveNotice(plugin, message, draftToken = null) {
+  const key = draftToken ? "_draftNotice" : "_saveNotice";
   const previous = plugin[key];
-  if (previous && previous.noticeEl?.isConnected !== false && Date.now() < plugin[key + "Until"]) return;
-  plugin[key] = new Notice(message, NOTICE_MS);
-  plugin[key + "Until"] = Date.now() + NOTICE_MS;
+  if (!previous || previous.noticeEl?.isConnected === false || Date.now() >= plugin[key + "Until"]) {
+    plugin[key] = new Notice(message, NOTICE_MS);
+    plugin[key + "Until"] = Date.now() + NOTICE_MS;
+    if (draftToken) plugin._draftNoticeTokens = new Set();
+  }
+  // Track only opaque identities, never hold a view, prompt or attachment.
+  if (draftToken) plugin._draftNoticeTokens.add(draftToken);
 }
 
 function clearSaveNotice(plugin, draft = false) {
@@ -32,6 +36,11 @@ function clearSaveNotice(plugin, draft = false) {
   if (!previous) return;
   plugin[key] = null;
   try { previous.hide?.(); } catch (_) { /* The host may have detached the notice. */ }
+}
+
+function releaseDraftNotice(plugin, token) {
+  const tokens = plugin._draftNoticeTokens;
+  if (token && tokens?.delete(token) && tokens.size === 0) clearSaveNotice(plugin, true);
 }
 
 function setSaveStatus(plugin, unverified) {
@@ -51,15 +60,19 @@ function setSaveStatus(plugin, unverified) {
 async function writeSnapshot(plugin, draftOnly) {
   // A host can resolve saveData even when Windows denies the write. Keep
   // readback in the same serial slot and compare against its own JSON payload.
+  let awaitingReadback = false;
   try {
     const snapshot = JSON.stringify(plugin.settings);
     await plugin.saveData(JSON.parse(snapshot));
+    awaitingReadback = true;
     const saved = await plugin.loadData();
+    awaitingReadback = saved == null;
     if (JSON.stringify(saved) !== snapshot) throw new Error("Astronote: save verification failed");
     setSaveStatus(plugin, false);
   } catch (error) {
-    // A rolled-back draft lives only in its queue. Retry save cannot send or store it.
-    if (!draftOnly) setSaveStatus(plugin, true);
+    // A failed read may leave a provisional question on disk. Keep the
+    // status until a verified write, even if the corrective write fails.
+    if (!draftOnly || awaitingReadback) setSaveStatus(plugin, true);
     throw error;
   }
 }
@@ -93,11 +106,11 @@ async function saveViewState(plugin) {
   }
 }
 
-function reportSaveFailure(plugin, beforeSend) {
-  const message = beforeSend
+function reportSaveFailure(plugin, draftToken = null) {
+  const message = draftToken
     ? tr("Could not save. Nothing sent. Your draft is in the paused queue.", "保存失败，消息未发送。草稿已留在暂停的队列中。")
     : tr("Could not save this conversation. Copy it before closing. No request was repeated.", "会话保存失败，请在关闭前复制内容。没有重复发送请求。");
-  showSaveNotice(plugin, message, beforeSend);
+  showSaveNotice(plugin, message, draftToken);
 }
 
-module.exports = { clearSaveNotice, saveViewState, reportSaveFailure, mergeSettings, deduplicateLocalConversations, loadSettings, saveSettings };
+module.exports = { releaseDraftNotice, saveViewState, reportSaveFailure, mergeSettings, deduplicateLocalConversations, loadSettings, saveSettings };

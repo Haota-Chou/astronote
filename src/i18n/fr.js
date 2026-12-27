@@ -329,6 +329,7 @@ const dictionaryfr = {
   "Answer each question, then confirm": "Répondez à chaque question, puis confirmez",
   "Select one or more, then confirm": "Sélectionnez un ou plusieurs choix, puis confirmez",
   "Click to submit": "Cliquez pour envoyer",
+  "Click to send with note": "Envoyer avec la note",
   "Confirmed: {0}": "Confirmé : {0}",
   "Confirm choices": "Confirmer les choix",
   "Answered {0} / {1}": "Réponses : {0} / {1}",

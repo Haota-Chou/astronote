@@ -329,6 +329,7 @@ const dictionaryja = {
   "Answer each question, then confirm": "各質問に答えてから確定してください",
   "Select one or more, then confirm": "1 つ以上選んで確定してください",
   "Click to submit": "クリックで送信",
+  "Click to send with note": "補足も一緒に送信",
   "Confirmed: {0}": "確定済み: {0}",
   "Confirm choices": "選択を確認",
   "Answered {0} / {1}": "回答済み {0} / {1}",

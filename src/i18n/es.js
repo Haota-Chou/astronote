@@ -329,6 +329,7 @@ const dictionaryes = {
   "Answer each question, then confirm": "Responde a cada pregunta y confirma",
   "Select one or more, then confirm": "Elige una o más y confirma",
   "Click to submit": "Haz clic para enviar",
+  "Click to send with note": "Enviar con la nota",
   "Confirmed: {0}": "Confirmado: {0}",
   "Confirm choices": "Confirmar selección",
   "Answered {0} / {1}": "Respuestas: {0} / {1}",

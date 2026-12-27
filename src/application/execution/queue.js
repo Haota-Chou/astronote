@@ -1,5 +1,6 @@
 "use strict";
 
+const { releaseDraftNotice } = require("../../infrastructure/storage/settings.js");
 const { releaseRun } = require("./lifecycle.js");
 const { tr } = require("../../i18n/index.js");
 const { parseQuestionBlocksFromText } = require("../../core/questions.js");
@@ -95,6 +96,7 @@ function removeQueuedItem(view, convId, itemId) {
   const queue = view.getQueueForConv(convId);
   const idx = queue.findIndex((item) => item.id === itemId);
   if (idx < 0) return;
+  releaseDraftNotice(view.plugin, queue[idx].draftToken);
   queue.splice(idx, 1);
   if (queue.length === 0 && view.queuePausedByConv) {
     view.queuePausedByConv.delete(convId);
@@ -117,6 +119,7 @@ function editQueuedItem(view, convId, itemId) {
   const idx = queue.findIndex((item) => item.id === itemId);
   if (idx < 0) return;
   const [item] = queue.splice(idx, 1);
+  releaseDraftNotice(view.plugin, item.draftToken);
   if (queue.length === 0 && view.queuePausedByConv) {
     view.queuePausedByConv.delete(convId);
   }
@@ -137,6 +140,7 @@ function editQueuedItem(view, convId, itemId) {
 
 function clearQueueForConv(view, convId) {
   const queue = view.getQueueForConv(convId);
+  for (const item of queue) releaseDraftNotice(view.plugin, item.draftToken);
   queue.length = 0;
   if (view.queuePausedByConv) view.queuePausedByConv.delete(convId);
   view.renderQueueTray();
