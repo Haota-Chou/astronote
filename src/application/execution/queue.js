@@ -175,6 +175,7 @@ async function interruptAndRunPayload(view, payload) {
 
     const prevConv = runCtx.conv || view.getCurrentConversation();
     if (prevConv && !unsent) {
+      payload.hasInterruption = true;
       prevConv.updatedAt = Date.now();
       prevConv.messages.push({
         role: "assistant",

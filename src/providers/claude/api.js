@@ -37,7 +37,8 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
 
   // Keep local failure diagnostics out of subsequent requests to the provider.
   const historySlice = conv.messages.slice(-14).filter(m =>
-    m.role !== "assistant" || !RUN_FAILED.test(String(m.content || "")));
+    (!m._pendingDispatch || m === liveHooks.runCtx.question) &&
+    (m.role !== "assistant" || !RUN_FAILED.test(String(m.content || ""))));
   const apiMessages = historySlice.map((m, idx) => {
     const isLastUser = idx === historySlice.length - 1 && m.role === "user";
     if (!isLastUser) {
@@ -106,6 +107,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     if (permMode !== "chat-only" && restrictPermission(permMode, view.plugin.settings.permissionMode) === "chat-only") {
       throw new Error(tr("Permissions changed. Run canceled.", "权限已更改，已取消运行。"));
     }
+    liveHooks.runCtx.markDispatched?.();
     const res = await requestUrl({
       url: `${baseUrl}/messages`,
       method: "POST",

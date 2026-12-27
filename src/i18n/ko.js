@@ -2,6 +2,7 @@
 
 
 const dictionaryko = {
+  "Delivery unconfirmed. Copy the text before closing.": "전송을 확인하지 못했습니다. 닫기 전에 내용을 복사하세요.",
   "Could not move the file to the system trash. The file was restored. Retry Undo.": "휴지통으로 이동하지 못했습니다. 파일을 원래 위치에 복원했습니다. 실행 취소를 다시 시도하세요.",
   "File updated. The backup could not be moved to the system trash. Check {0}.": "파일을 업데이트했습니다. 백업을 휴지통으로 이동하지 못했습니다. {0}을 확인하세요.",
   "Queued drafts are only in memory. Keep this sidebar open.": "대기 중인 초안은 메모리에만 있습니다. 사이드바를 닫지 마세요.",

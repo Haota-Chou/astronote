@@ -1,5 +1,6 @@
 "use strict";
 
+const { Notice } = require("obsidian");
 const { AGY_ERROR, NEW_CHAT, tr } = require("../../i18n/index.js");
 const { usesCli } = require("../../core/permissions.js");
 const { buildTurnTelemetry, estimateTokensFromText } = require("../../core/telemetry.js");
@@ -65,7 +66,12 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const question = {
     role: "user",
     content: effectivePrompt,
-    attachments: storedAttachments
+    attachments: storedAttachments,
+    // Until the provider starts, a saved prompt is not confirmed history.
+    _pendingDispatch: {
+      version: 1, answer: Boolean(payload.answerTo),
+      ...(conv.title !== original.title ? { previousTitle: original.title, provisionalTitle: conv.title } : {})
+    }
   };
   conv.messages.push(question);
   const staged = Object.fromEntries(Object.keys(original).map(key => [key, conv[key]]));
@@ -127,8 +133,13 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     context,
     conv,
     runToken,
+    question,
+    markDispatched() {
+      delete question._pendingDispatch;
+      runCtx.restoreDraft = null;
+    },
     // Only an unsent question can roll back. Never rewind later edits to the conversation.
-    restoreDraft(correctStorage = false) {
+    restoreDraft(correctStorage = false, draftOnly = false) {
       runCtx.restoreDraft = null;
       const index = conv.messages.indexOf(question);
       if (index >= 0) conv.messages.splice(index, 1);
@@ -143,7 +154,11 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       }
       if (view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
       // Correct any in-flight save that already serialized the provisional question.
-      if (correctStorage) void view.plugin.saveSettings().catch(() => reportSaveFailure(!payload.answerTo));
+      if (correctStorage) {
+        void view.plugin.saveSettings({ draft: draftOnly }).catch(() => {
+          if (!draftOnly) reportSaveFailure(!payload.answerTo);
+        });
+      }
     },
     userAborted: false,
     child: null,
@@ -175,13 +190,14 @@ async function executeTurnPayload(view, payload, renderStreamText) {
 
   let saveFailed = false;
   async function persist(beforeSend = false) {
+    const draftOnly = beforeSend && !payload.answerTo && !payload.hasInterruption;
     try {
-      await view.plugin.saveSettings({ draft: beforeSend && !payload.answerTo });
+      await view.plugin.saveSettings({ draft: draftOnly });
       return true;
     } catch (error) {
       if (beforeSend && !isRunCurrent()) return false;
       saveFailed = true;
-      if (beforeSend) runCtx.restoreDraft?.(error?.unreadableAfterWrite === true);
+      if (beforeSend) runCtx.restoreDraft?.(true, draftOnly);
       if (isRunCurrent() && view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
       reportSaveFailure(beforeSend && !payload.answerTo);
       return false;
@@ -355,13 +371,14 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     const activeCtx = view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" ? note : "";
     runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
     if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath });
-    runCtx.restoreDraft = null;
+    if (usesCli(vendorId, context.cfg)) runCtx.markDispatched();
     const reply = await dispatchTurn(view, {
       conv, vendorId, context, attachmentsToSend, effectivePrompt, activeCtx,
       runToken, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks
     });
     if (!isRunCurrent()) return;
 
+    runCtx.markDispatched();
     const turnEndMs = Date.now();
     if (!reply.telemetry) {
       const outTok = estimateTokensFromText(reply.content || "");
@@ -408,8 +425,15 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   } catch (err) {
     if (!isRunCurrent()) return;
     // Preflight failures (including a declined CLI prompt) never reached a provider.
+    const retryCard = Boolean(payload.answerTo && runCtx.restoreDraft);
     runCtx.restoreDraft?.();
     const msg = err && err.message ? err.message : String(err);
+    if (retryCard) {
+      // Keep the question last so the editor can be restored with its draft.
+      new Notice(tr("**Run failed**: {0}", "**执行失败**：{0}", msg));
+      await persist();
+      return;
+    }
     conv._lastLocalErrorAt = Date.now();
     conv.messages.push({
       role: "assistant",

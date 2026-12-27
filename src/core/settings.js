@@ -169,6 +169,34 @@ const RETIRED_MODEL_MIGRATIONS = {
   antigravity: { "gemini-2.5-flash": "gemini-4-neon" }
 };
 
+// A process may exit during approval or after a write whose acknowledgement
+// failed. Keep the unconfirmed text available locally without sending it in
+// future turns, adding it to the queue, or serializing it a second time.
+function isolateUnconfirmed(conv) {
+  const held = [];
+  const confirmed = [];
+  for (const message of conv.messages) {
+    const marker = message?._pendingDispatch;
+    if (message?.role !== "user" || marker?.version !== 1) {
+      confirmed.push(message);
+      continue;
+    }
+    held.push(message);
+    if (typeof marker.previousTitle === "string" && conv.title === marker.provisionalTitle) {
+      conv.title = marker.previousTitle;
+    }
+    if (marker.answer && confirmed.at(-1)?.role === "assistant") {
+      const prior = { ...confirmed.pop(), questionAnswered: false };
+      delete prior.questionAnswerSummary;
+      confirmed.push(prior);
+    }
+  }
+  if (held.length) {
+    conv.messages = confirmed;
+    Object.defineProperty(conv, "_unconfirmed", { value: held, enumerable: false });
+  }
+}
+
 function mergeSettings(saved, exists) {
   const base = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
   if (!saved || typeof saved !== "object") return base;
@@ -228,6 +256,7 @@ function mergeSettings(saved, exists) {
     for (const k of Object.keys(base.conversationsByVendor)) {
       if (Array.isArray(saved.conversationsByVendor[k])) {
         base.conversationsByVendor[k] = deduplicateLocalConversations(saved.conversationsByVendor[k], exists);
+        for (const conv of base.conversationsByVendor[k]) isolateUnconfirmed(conv);
       }
     }
   }

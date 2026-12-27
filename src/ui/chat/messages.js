@@ -57,6 +57,16 @@ const chatMessagesMethods = {
     const vendorMeta = getVendorMeta(vendorId);
     const cfg = this.plugin.settings.vendors[vendorId] || {};
     const conv = this.getCurrentConversation();
+    if (!opts.earlier && conv?._unconfirmed?.length) {
+      const recovery = container.createEl("details", { cls: "mais-trace" });
+      recovery.createEl("summary", { text: tr("Delivery unconfirmed. Copy the text before closing.", "发送状态未确认，关闭前请复制原文。") });
+      for (const held of conv._unconfirmed) {
+        recovery.createEl("pre", { text: held.content || "" });
+        for (const item of held.attachments || []) {
+          if (item?.kind === "quote") recovery.createEl("pre", { text: item.text || "" });
+        }
+      }
+    }
     const runCtx = conv ? this.getRunForConv(conv.id) : null;
     const convBusy = Boolean(runCtx || (this.isBusy && conv && this._activeRunConvId === conv.id));
     const activeFile = this.app.workspace.getActiveFile();
@@ -187,6 +197,7 @@ const chatMessagesMethods = {
           if (ans.skipped || !this.inputEl) {
             try {
               await this.plugin.saveSettings();
+              this._questionDrafts?.delete(msg);
             } catch (error) {
               msg.questionAnswered = false;
               delete msg.questionAnswerSummary;
@@ -202,7 +213,8 @@ const chatMessagesMethods = {
             ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", questionSpec.questions.length, answerText)
             : tr("For “{0}”, my choice is {1}", "针对「{0}」，我的选择是：{1}", questionSpec.question, answerText);
           await this.executeTurnPayload({ convId: conv.id, vendorId, rawPrompt: followUp, context: replyContext, answerTo: msg });
-        });
+          if (msg.questionAnswered) this._questionDrafts?.delete(msg);
+        }, msg);
       } else if (questionSpec && msg.questionAnswered && msg.questionAnswerSummary) {
         const ansCard = wrap.createDiv({ cls: "mais-question-card is-answered" });
         const doneRow = ansCard.createDiv({ cls: "mais-q-done" });

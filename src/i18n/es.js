@@ -2,6 +2,7 @@
 
 
 const dictionaryes = {
+  "Delivery unconfirmed. Copy the text before closing.": "Envío sin confirmar. Copia el texto antes de cerrar.",
   "Could not move the file to the system trash. The file was restored. Retry Undo.": "No se pudo mover el archivo a la papelera. Se restauró en su ubicación original. Vuelve a deshacer.",
   "File updated. The backup could not be moved to the system trash. Check {0}.": "Archivo actualizado. No se pudo mover la copia de seguridad a la papelera. Revisa {0}.",
   "Queued drafts are only in memory. Keep this sidebar open.": "Los borradores en cola solo están en memoria. Mantén abierto el panel.",

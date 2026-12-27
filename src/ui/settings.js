@@ -54,7 +54,7 @@ class MultiAISettingTab extends PluginSettingTab {
           for (const [code, label] of Object.entries(UI_LANGUAGES)) d.addOption(code, label);
           d.setValue(this.plugin.settings.language).onChange(async (value) => {
             this.plugin.settings.language = value;
-            await saveViewState(this.plugin);
+            if (!await saveViewState(this.plugin)) return;
             if (resolveLanguage(value) !== getCurrentLanguage()) {
               new Notice(tr("Reload Astronote to apply the new language.", "重新启用 Astronote 后界面语言生效。"));
             }

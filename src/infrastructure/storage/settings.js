@@ -37,17 +37,7 @@ async function writeSnapshot(plugin, draftOnly) {
   try {
     const snapshot = JSON.stringify(plugin.settings);
     await plugin.saveData(JSON.parse(snapshot));
-    let saved;
-    try {
-      saved = await plugin.loadData();
-      if (!saved) throw new Error("No saved settings");
-    } catch (cause) {
-      // The host may already have written a provisional question. The sender
-      // must remove it from storage as well as from the in-memory history.
-      const failure = new Error("Astronote: cannot read saved settings", { cause });
-      failure.unreadableAfterWrite = true;
-      throw failure;
-    }
+    const saved = await plugin.loadData();
     if (JSON.stringify(saved) !== snapshot) throw new Error("Astronote: save verification failed");
     setSaveStatus(plugin, false);
   } catch (error) {

@@ -42,7 +42,8 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
 
   // Keep local failure diagnostics out of subsequent requests to the provider.
   const historySlice = conv.messages.slice(-14).filter(m =>
-    m.role !== "assistant" || !RUN_FAILED.test(String(m.content || "")));
+    (!m._pendingDispatch || m === liveHooks.runCtx.question) &&
+    (m.role !== "assistant" || !RUN_FAILED.test(String(m.content || ""))));
   const apiMessages = [{ role: "system", content: sysPrompt }];
   historySlice.forEach((m, idx) => {
     const isLastUser = idx === historySlice.length - 1 && m.role === "user";
@@ -176,6 +177,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       delete body.tools;
       delete body.tool_choice;
     }
+    liveHooks.runCtx.markDispatched?.();
     const res = await requestUrl({
       url: `${baseUrl}/chat/completions`,
       method: "POST",

@@ -16,7 +16,9 @@ const chatQuestionsMethods = {
     renderBodyFn(body);
   },
 
-  renderQuestionCardElement(parentEl, spec, onSubmit) {
+  renderQuestionCardElement(parentEl, spec, onSubmit, draftKey = null) {
+    const drafts = this._questionDrafts ||= new WeakMap();
+    const previous = draftKey && drafts.get(draftKey);
     const rawList = Array.isArray(spec && spec.questions) && spec.questions.length > 0 ? spec.questions : [spec];
     const questionList = rawList.filter((q) => q && Array.isArray(q.options) && q.options.length > 0);
     const isMultiGroup = questionList.length > 1;
@@ -37,8 +39,13 @@ const chatQuestionsMethods = {
       text: isMultiGroup ? tr("Answer each question, then confirm", "逐题选择 · 点确认提交") : singleMulti ? tr("Select one or more, then confirm", "可多选 · 点确认提交") : tr("Click to submit", "点选即可提交")
     });
 
-    const selectionsByGroup = questionList.map(() => new Set());
+    const selectionsByGroup = questionList.map((_, i) => new Set(previous?.groups[i]));
     const finishCard = (summaryText, payload) => {
+      // The view can re-render while persistence or approval is pending.
+      if (draftKey) drafts.set(draftKey, {
+        groups: selectionsByGroup.map(group => Array.from(group)),
+        note: customInput?.value || ""
+      });
       card.empty();
       card.addClass("is-answered");
       const doneRow = card.createDiv({ cls: "mais-q-done" });
@@ -129,6 +136,7 @@ const chatQuestionsMethods = {
         const trail = btn.createSpan({ cls: "mais-q-trail" });
         setIcon(trail, multi || isMultiGroup ? "check" : "chevron-right");
         groupButtons.push(btn);
+        if (selectedSet.has(label)) btn.addClass("is-selected");
 
         btn.addEventListener("click", () => {
           if (!isMultiGroup && !multi) {
@@ -161,6 +169,7 @@ const chatQuestionsMethods = {
       attr: { type: "text", placeholder: tr("Add your own answer (Enter to submit)…", "输入自定义补充或其它想法（Enter 提交）…") }
     });
 
+    if (previous) customInput.value = previous.note;
     const actions = footer.createDiv({ cls: "mais-q-actions" });
     const skipBtn = actions.createEl("button", {
       cls: "mais-q-btn mais-q-btn-ghost",
