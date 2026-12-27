@@ -76,17 +76,16 @@ function bindReplyLinks(app, body, sourcePath) {
     if (!href || (internal == null && !/^(?:file:|[a-z]:(?:[\\/]|%5c|%2f)|[\\/])/i.test(href))) return;
     event.preventDefault();
     event.stopPropagation();
+    const unavailable = () => new Notice(tr("Cannot open this document. Check its path in this vault.", "无法打开文档，请检查它在当前库中的路径。"));
     try {
       const target = documentTarget(app, href, sourcePath, internal != null);
-      if (target) {
-        const mode = event.button === 1 ? "tab" : Keymap.isModEvent(event);
-        await app.workspace.getLeaf(mode).openFile(target.file, { active: true, eState: target.eState });
-        return;
-      }
+      if (!target) return unavailable();
+      const mode = event.button === 1 ? "tab" : Keymap.isModEvent(event);
+      await app.workspace.getLeaf(mode).openFile(target.file, { active: true, eState: target.eState });
     } catch (_) {
       // Malformed URI, a deleted target, or a view that failed to open.
+      unavailable();
     }
-    new Notice(tr("Cannot open this document. Check its path in this vault.", "无法打开文档，请检查它在当前库中的路径。"));
   };
   body.addEventListener("click", follow, true);
   body.addEventListener("auxclick", follow, true);

@@ -26,7 +26,7 @@ function example() {
     });
     return prevented;
   }
-  return { files, actions, click };
+  return { app, files, actions, click };
 }
 
 test("reply links use the rendered note as origin and preserve headings, blocks and PDF pages", async () => {
@@ -89,4 +89,15 @@ test("reply file locations use one-based line numbers and preserve an actual L-n
   assert.equal(actions[1].opts.eState.line, 41);
   await click("Notes/Start.md#L10");
   assert.equal(actions[2].opts.eState.subpath, "#L10");
+});
+
+test("host failures after resolution show a notice without retrying or leaking host details", async () => {
+  const { app, click } = example();
+  let attempts = 0;
+  app.workspace.getLeaf = () => ({ async openFile() { attempts++; throw Error("private-host-path"); } });
+  const count = state.notices.length;
+  assert.equal(await click("Manual.pdf"), true);
+  assert.equal(attempts, 1);
+  assert.equal(state.notices.length, count + 1);
+  assert.doesNotMatch(state.notices.at(-1), /private-host-path/);
 });
