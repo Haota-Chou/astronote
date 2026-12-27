@@ -2,15 +2,16 @@
 
 const { reportSaveFailure } = require("../../infrastructure/storage/settings.js");
 const { RUN_FAILED, tr } = require("../../i18n/index.js");
-const { renderAttachmentImage, renderSources } = require("../sources/reveal.js");
+const { quoteDocument, sourceLabel } = require("../../core/sources.js");
+const { renderAttachmentImage, renderSources, sourceButton } = require("../sources/reveal.js");
 const { MarkdownRenderer, setIcon } = require("obsidian");
 const { getVendorMeta } = require("../../core/models/vendors.js");
 const path = require("path");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
-const { CHAT_PAGE_SIZE } = require("../../constants.js");
+const { ASTRAL_ICON, CHAT_PAGE_SIZE } = require("../../constants.js");
 const { normalizeChatMath, renderPlainChatText } = require("./text.js");
 const { parseQuestionBlocksFromText } = require("../../core/questions.js");
-const { bindReplyLinks } = require("./links.js");
+const { bindReplyLinks, replyOrigin } = require("./links.js");
 const { copyReply } = require("../clipboard.js");
 const { astralButton } = require("../shared/controls.js");
 const { ResearchNoteModal } = require("../modal/research.js");
@@ -20,8 +21,15 @@ const chatMessagesMethods = {
   renderUserAttachments(parentEl, attachments) {
     if (!Array.isArray(attachments) || attachments.length === 0) return;
     const row = parentEl.createDiv({ cls: "mais-msg-atts" });
-    for (const att of attachments) {
-      if (att.kind === "image" && att.dataUrl) {
+    const sources = attachments.map(att => quoteDocument(att, this.app.vault.configDir));
+    for (const [index, att] of attachments.entries()) {
+      const source = sources[index];
+      if (source) {
+        const label = sourceLabel(source, sources);
+        const excerpt = (source.excerpt || "").replace(/\s+/g, " ").trim().slice(0, 32);
+        sourceButton(this, row, source, excerpt ? label + " · " + excerpt : label,
+          source.page ? "book-open" : "quote", "mais-msg-att-pill");
+      } else if (att.kind === "image" && att.dataUrl) {
         const imgBox = row.createDiv({ cls: "mais-msg-thumb", attr: { title: att.name || tr("Image", "图片") } });
         renderAttachmentImage(this.app, imgBox, att);
       } else {
@@ -71,12 +79,12 @@ const chatMessagesMethods = {
     const runCtx = conv ? this.getRunForConv(conv.id) : null;
     const convBusy = Boolean(runCtx || (this.isBusy && conv && this._activeRunConvId === conv.id));
     const activeFile = this.app.workspace.getActiveFile();
-    const sourcePath = activeFile ? activeFile.path : tr("Home.md", "主页.md");
+    const activePath = activeFile?.path || "";
 
     if ((!conv.messages || conv.messages.length === 0) && !convBusy) {
       const empty = container.createDiv({ cls: "mais-empty" });
       const mark = empty.createDiv({ cls: "mais-empty-mark" });
-      setIcon(mark, vendorId === "codex" ? "terminal" : "sparkles");
+      setIcon(mark, ASTRAL_ICON);
 
       empty.createDiv({ cls: "mais-empty-title", text: tr("What would you like to work on?", "今天想处理什么？") });
       const wsName = path.basename(this.getActiveWorkspacePath()) || this.getActiveWorkspacePath();
@@ -105,17 +113,19 @@ const chatMessagesMethods = {
       }
 
       const starters = [
-        { prompt: tr("Summarize this note", "总结当前笔记要点"), needsNote: true },
-        { prompt: tr("Review style and structure", "润色并检查结构"), needsNote: true },
-        { prompt: tr("Explore the workspace", "浏览工作空间目录"), needsNote: false }
+        { icon: "file-text", prompt: tr("Summarize this note", "总结当前笔记要点"), needsNote: true },
+        { icon: "pen-line", prompt: tr("Review style and structure", "润色并检查结构"), needsNote: true },
+        { icon: "folder-open", prompt: tr("Explore the workspace", "浏览工作空间目录"), needsNote: false }
       ];
       const starterList = empty.createDiv({ cls: "mais-starter-list" });
-      for (const { prompt, needsNote } of starters) {
+      for (const { prompt, needsNote, icon } of starters) {
         const chip = starterList.createEl("button", {
           cls: "mais-starter-chip",
-          attr: { type: "button" },
-          text: prompt
+          attr: { type: "button" }
         });
+        setIcon(chip.createSpan({ cls: "mais-starter-icon", attr: { "aria-hidden": "true" } }), icon);
+        chip.createSpan({ cls: "mais-starter-text", text: prompt });
+        setIcon(chip.createSpan({ cls: "mais-starter-tail", attr: { "aria-hidden": "true" } }), "arrow-up-left");
         chip.addEventListener("click", () => this.stageStarter(prompt, needsNote));
       }
       return;
@@ -144,11 +154,20 @@ const chatMessagesMethods = {
       });
     }
     const pending = [];
+    let sourcePath = activePath;
+    // A paginated slice may begin in the middle of a turn.
+    for (let i = start - 1; i >= 0; i--) {
+      if (conv.messages[i]?.role === "user") {
+        sourcePath = replyOrigin(this.app.vault, conv.messages[i].attachments, activePath);
+        break;
+      }
+    }
     let revealLast;
     for (let idx = start; idx < end; idx++) {
       const msg = conv.messages[idx];
       if (msg.role === "user") {
         const uWrap = page.createDiv({ cls: "mais-msg-user" });
+        sourcePath = replyOrigin(this.app.vault, msg.attachments, activePath);
         this.renderUserAttachments(uWrap, msg.attachments);
         if (msg.content) {
           pending.push(renderPlainChatText(uWrap.createDiv({ cls: "mais-msg-user-text" }), msg.content));
@@ -179,9 +198,9 @@ const chatMessagesMethods = {
       const questionSpec = msg.questionSpec || textQuestionSpec;
 
       const bodyEl = wrap.createDiv({ cls: "mais-msg-body" });
-      bindReplyLinks(this, bodyEl, activeFile?.path || "");
+      bindReplyLinks(this, bodyEl, sourcePath);
       const markdown = normalizeChatMath(cleanText || msg.content || "");
-      pending.push(MarkdownRenderer.render(this.app, markdown, bodyEl, sourcePath, this)
+      pending.push(MarkdownRenderer.render(this.app, markdown, bodyEl, sourcePath || tr("Home.md", "主页.md"), this)
         .catch(() => bodyEl.setText(cleanText || msg.content || "")));
 
       let qCardEl = null;

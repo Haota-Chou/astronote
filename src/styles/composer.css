@@ -11,13 +11,10 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background-color: var(--mais-glass-bg-subtle);
-  border: 1px solid var(--mais-glass-border);
+  min-height: 20px;
+  padding: 0 4px;
   font-family: var(--mais-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--mais-text-muted);
   min-width: 0;
@@ -73,8 +70,10 @@
   color: var(--mais-danger);
 }
 
+.mais-telemetry-bar:not(.has-speed) :is(.mais-tele-sep, .mais-tele-speeds) { display: none; }
+
 .mais-tele-ctx-detail {
-  color: var(--mais-text-faint);
+  color: var(--mais-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -165,17 +164,16 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  background-color: var(--mais-glass-bg-elevated);
-  backdrop-filter: var(--mais-glass-blur);
-  -webkit-backdrop-filter: var(--mais-glass-blur);
-  border: 1px solid var(--mais-glass-border);
-  border-radius: 18px;
-  box-shadow: var(--mais-glass-composer-shadow);
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 14px;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 5%);
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .mais-composer-card:focus-within {
-  border-color: var(--mais-glass-border-strong);
+  border-color: color-mix(in srgb, var(--interactive-accent) 60%, var(--background-modifier-border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 9%, transparent);
 }
 
 .mais-hidden-file-input {
@@ -205,6 +203,9 @@
 
 .mais-context-row {
   display: flex;
+  max-height: clamp(76px, 20vh, 142px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
@@ -220,7 +221,7 @@
   align-items: center;
   gap: 5px;
   max-width: 100%;
-  height: 23px;
+  height: 25px;
   padding: 0 6px 0 8px;
   border-radius: 7px;
   background-color: var(--mais-glass-bg-subtle);
@@ -276,9 +277,30 @@
   min-width: 0;
 }
 
+.mais-root button.mais-note-chip-name {
+  display: block;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 3px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mais-root button.mais-note-chip-name:hover {
+  color: var(--text-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .mais-root button.mais-note-chip-close {
-  width: 15px;
-  height: 15px;
+  width: 20px;
+  height: 20px;
+  margin-inline-end: -3px;
   padding: 0;
   border: none;
   border-radius: 4px;
@@ -361,7 +383,7 @@
 }
 
 .mais-root textarea.mais-textarea::placeholder {
-  color: var(--mais-text-faint);
+  color: var(--mais-text-muted);
 }
 
 .mais-root textarea.mais-textarea:focus {
@@ -490,6 +512,19 @@
   align-items: center;
   gap: 3px;
   flex: 0 0 auto;
+}
+
+/* Leave a readable model label when stop, interrupt and queue are visible. */
+@container (max-width: 320px) {
+  .mais-composer-bar:has(.mais-send-circle.is-queue) {
+    flex-wrap: wrap;
+  }
+  .mais-composer-bar:has(.mais-send-circle.is-queue) .mais-composer-left {
+    flex-basis: 115px;
+  }
+  .mais-composer-right {
+    margin-inline-start: auto;
+  }
 }
 
 .mais-root button.mais-attach-btn.is-active {

@@ -167,3 +167,62 @@ test("third-party, missing or unfamiliar hover DOM falls back to the native view
   const link = { contains: () => false, getAttribute: () => "Notes/Start" };
   listeners.mouseover({ target: { closest: () => link } });
 });
+
+test("only a user-quoted vault document can change the base for relative reply links", () => {
+  const { app: { vault } } = example();
+  const name = "Notes/实验 手册.md";
+  const quote = { kind: "quote", sourcePath: name, source: { path: name } };
+  const base = (items, active = "Notes/Start.md") => I.replyOrigin(vault, items, active);
+  assert.equal(base([quote]), name);
+  assert.equal(base([quote, quote]), name);
+  assert.equal(base([quote, { kind: "file", name: "Example.md" }]), name);
+  assert.equal(base([]), "Notes/Start.md");
+  assert.equal(base(undefined, ""), "");
+  assert.equal(base([{...quote, source: {path: name, external: "X:\\First"}}]), "Notes/Start.md");
+  assert.equal(base([{...quote, source: null}]), "Notes/Start.md");
+  assert.equal(base([{kind:"quote",source:{path:"config/Hidden.md"}}]), "Notes/Start.md");
+  assert.equal(base([{kind:"quote",source:{path:"Manual.pdf",page:2}}]), "Notes/Start.md");
+  assert.equal(base([{kind:"quote",source:{path:"Missing.md"}}]), "");
+  const other = {kind:"quote",source:{path:"Notes/Start.md"}};
+  assert.equal(base([quote,other],"Sibling.md"),"");
+  assert.equal(base([quote,other],"Notes/Start.md"),"Notes/Start.md");
+});
+
+test("a saved quote can link to its exact note or PDF page but never promotes guessed paths", () => {
+  const doc = att => I.quoteDocument({kind:"quote",...att}, "Config");
+  const source = {path:"Notes/Start.md",excerpt:"Header",line:1};
+  assert.equal(doc({source}),source);
+  assert.equal(doc({sourcePath:source.path}),null);
+  assert.equal(doc({source,sourcePath:"Other.md"}),null);
+  assert.equal(doc({kind:"file",source}),null);
+  assert.equal(doc({source:{...source,external:"X:\\First"}}),null);
+  assert.equal(doc({source:{path:"Bare.pdf"}}),null);
+  assert.equal(doc({source:{path:"Manual.pdf",page:4}}).page,4);
+  for(const path of [".obsidian/a.md","Config/b.md","../Test.md","/share.md","file:////share","tool.exe"]){
+    assert.equal(doc({source:{path}}),null,path);
+  }
+});
+
+test("revealing an existing note activates the right leaf without stealing a newer selection", async () => {
+  for (const moved of ["none","other","reused"]) {
+    const { app, files } = example();
+    const note = files.get("Notes/Start.md");
+    const target = { view: {file: note} };
+    const sidebar = {};
+    app.workspace.activeLeaf = sidebar;
+    app.workspace.getLeavesOfType = () => [target];
+    app.workspace.revealLeaf = async leaf => {
+      assert.equal(leaf, target);
+      if (moved === "other") app.workspace.activeLeaf = {};
+      if (moved === "reused") leaf.view.file = files.get("Notes/实验 手册.md");
+    };
+    let focused = 0;
+    app.workspace.setActiveLeaf = (leaf, opts) => {
+      assert.equal(leaf, target);
+      assert.equal(opts.focus,true);
+      focused++;
+    };
+    await I.revealSource({app},{path:note.path});
+    assert.equal(focused,moved === "none" ? 1 : 0);
+  }
+});

@@ -28,7 +28,7 @@ const { getVendorCatalog, resolveActiveModelProfile, resolveModelContextWindow }
 const { buildAgyArgs, buildCodexArgs, buildKimiArgs } = require("./providers/arguments.js");
 const { getAgentToolsForPermissionMode, getToolsForPermissionMode } = require("./core/tools.js");
 const { normalizeQuestionSpec, parseQuestionBlocksFromText } = require("./core/questions.js");
-const { bindReplyLinks } = require("./ui/chat/links.js");
+const { bindReplyLinks, replyOrigin } = require("./ui/chat/links.js");
 const { normalizeChatMath } = require("./ui/chat/text.js");
 const { cliLaunch, resolveAgyBinary, resolveCodexBinary, resolveKimiBinary } = require("./infrastructure/cli/launch.js");
 const { copyReply } = require("./ui/clipboard.js");
@@ -66,7 +66,7 @@ const { applyEditorPlan, editorPlan, lineChanges } = require("./core/review/chan
 const { replaceReviewedText } = require("./infrastructure/storage/workspace.js");
 const { undoAstralEdit } = require("./ui/review/undo.js");
 const { rememberEdit } = require("./core/review/history.js");
-const { attachmentSource, locateExcerpt, sourceLabel, uniqueSources } = require("./core/sources.js");
+const { attachmentSource, quoteDocument, locateExcerpt, sourceLabel, uniqueSources } = require("./core/sources.js");
 const { regionSource } = require("./ui/sources/selection.js");
 const { markdownSource, researchMarkdown, researchTurns, safeNoteTitle } = require("./core/notes.js");
 const { revealSource } = require("./ui/sources/reveal.js");
@@ -95,7 +95,7 @@ module.exports._internals = {
   getAgentToolsForPermissionMode,
   normalizeQuestionSpec,
   indexNotes, notePickerContext, readNoteQuote,
-  bindReplyLinks,
+  bindReplyLinks, replyOrigin, quoteDocument,
   normalizeChatMath,
   parseQuestionBlocksFromText,
   extractLatestCodexTurnQuestion,

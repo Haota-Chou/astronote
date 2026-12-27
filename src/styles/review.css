@@ -29,8 +29,7 @@
   .mais-header {
     flex-wrap: wrap;
     height: auto;
-    padding: 5px 8px;
-    border-radius: 14px;
+    padding: 6px 0;
   }
   .mais-header .mais-header-left {
     flex-basis: 100%;

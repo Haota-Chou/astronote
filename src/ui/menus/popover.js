@@ -193,14 +193,15 @@ const menusPopoverMethods = {
     return el;
   },
 
-  createPopItem(listEl, { title, sub, icon, customIconEl, badge, active, danger, onClick, onDelete }) {
+  createPopItem(listEl, { title, sub, icon, customIconEl, badge, active, danger, disabled, onClick, onDelete }) {
     const row = this.createPopElement(
       listEl,
       "div",
       `mais-pop-item${active ? " is-active" : ""}${danger ? " is-danger" : ""}`
     );
     row.setAttribute("role", "button");
-    row.tabIndex = 0;
+    row.tabIndex = disabled ? -1 : 0;
+    if (disabled) row.setAttribute("aria-disabled", "true");
 
     if (customIconEl) {
       const iconEl = this.createPopElement(row, "span", "mais-pop-item-icon mais-pop-brand-icon");
@@ -238,12 +239,12 @@ const menusPopoverMethods = {
     }
 
     row.addEventListener("click", () => {
-      if (onClick) onClick();
+      if (!disabled && onClick) onClick();
     });
     row.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" || ev.key === " ") {
         ev.preventDefault();
-        if (onClick) onClick();
+        if (!disabled && onClick) onClick();
       }
     });
     return row;

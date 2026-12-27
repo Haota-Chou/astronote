@@ -1,5 +1,7 @@
 "use strict";
 
+const { previewNote } = require("../chat/preview.js");
+const { allowedNote } = require("../../core/note-mentions.js");
 const { locateExcerpt, sourceLabel, uniqueSources, validBox, validSource } = require("../../core/sources.js");
 const { tr } = require("../../i18n/index.js");
 const { resolvePathInsideRoot } = require("../../infrastructure/paths.js");
@@ -72,11 +74,16 @@ async function revealSource(view, s) {
     }
     return;
   }
+  const activeAtClick = workspace.activeLeaf;
   const needsSelection = Boolean(s.excerpt || s.line);
   const leaf = workspace.getLeavesOfType("markdown").find(l => l.view.file === file &&
     (!needsSelection || l.view.getMode?.() !== "preview")) || workspace.getLeaf("tab");
   if (leaf.view.file !== file) await leaf.openFile(file, needsSelection ? { state: { mode: "source" } } : {});
   await workspace.revealLeaf(leaf);
+  // Revealing an already loaded tab can leave getActiveFile() pointing at
+  // the previous document while focus remains in the sidebar.
+  if (leaf.view.file !== file || (workspace.activeLeaf !== activeAtClick && workspace.activeLeaf !== leaf)) return;
+  workspace.setActiveLeaf?.(leaf, { focus: true });
   const editor = leaf.view.editor;
   if (!needsSelection || !editor || leaf.view.file !== file) return;
   const pos = locateExcerpt(editor.getValue(), s);
@@ -110,6 +117,21 @@ function renderAttachmentImage(app, parent, att) {
   });
 }
 
+function sourceButton(view, parent, s, label, icon, cls) {
+  const button = astralButton(parent, label, icon, () => revealSource(view, s), cls);
+  button.title = [s.path, s.excerpt || ""].filter(Boolean).join("\n");
+  if (!s.external && /\.md$/i.test(s.path) && !s.path.includes("#")) {
+    button.addEventListener("mouseover", event => {
+      if (button.contains(event.relatedTarget)) return;
+      const { vault } = view.app;
+      const file = vault.getAbstractFileByPath(s.path);
+      if (!allowedNote(file, vault.configDir) || file.path !== s.path) return;
+      previewNote(view, event, button, file, "", s.path);
+    });
+  }
+  return button;
+}
+
 function renderSources(view, parent, sources) {
   const unique = uniqueSources(sources || []);
   if (!unique.length) return;
@@ -118,10 +140,9 @@ function renderSources(view, parent, sources) {
   area.createEl("summary", { text: tr("Sources for this turn · {0}", "本轮材料 · {0}", unique.length) });
   const links = area.createDiv({ cls: "mais-source-links" });
   for (const s of unique) {
-    const button = astralButton(links, sourceLabel(s, unique), s.page ? "book-open" : s.search ? "search" : "file-text",
-      () => revealSource(view, s), "mais-source-link");
-    button.title = [s.path, s.excerpt || ""].filter(Boolean).join("\n");
+    sourceButton(view, links, s, sourceLabel(s, unique),
+      s.page ? "book-open" : s.search ? "search" : "file-text", "mais-source-link");
   }
 }
 
-module.exports = { cropPdfPage, renderAttachmentImage, renderSources, revealSource };
+module.exports = { cropPdfPage, renderAttachmentImage, renderSources, revealSource, sourceButton };

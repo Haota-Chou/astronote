@@ -194,21 +194,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Concentric Liquid-Glass Top Capsule Header */
+/* Keep the toolbar in line with Obsidian's pane header. */
 .mais-header {
-  height: 42px;
-  margin: 8px 10px 4px 10px;
-  padding: 0 7px;
+  height: 44px;
+  margin: 0 10px 4px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  border-radius: 999px;
-  background-color: var(--mais-glass-bg);
-  backdrop-filter: var(--mais-glass-blur);
-  -webkit-backdrop-filter: var(--mais-glass-blur);
-  border: 1px solid var(--mais-glass-border);
-  box-shadow: var(--mais-glass-composer-shadow), var(--mais-glass-specular);
+  border-bottom: 1px solid var(--background-modifier-border);
   flex-shrink: 0;
   z-index: 2;
 }

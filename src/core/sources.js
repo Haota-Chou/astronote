@@ -1,6 +1,7 @@
 "use strict";
 
 const path = require("path");
+const { protectedFolder } = require("./paths.js");
 
 // Only attach locations supplied by the editor, PDF viewer or a successful file tool.
 // Model-generated paths are never promoted to source buttons.
@@ -24,6 +25,18 @@ function recordSource(run, source) {
   if (!validSource(source)) return;
   const refs = run.sources || (run.sources = []);
   if (refs.length < 160) refs.push(source);
+}
+
+// Only open a quote that already carries a location from the host. Other
+// pasted text stays text, even if its display label resembles a path.
+function quoteDocument(att, configDir) {
+  const s = att?.source;
+  if (att?.kind !== "quote" || !validSource(s) || s.external ||
+      (att.sourcePath && att.sourcePath !== s.path) ||
+      s.path.split(/[\\/]/).some(part => protectedFolder(part, configDir))) return null;
+  if (/\.md$/i.test(s.path)) return s;
+  if (/\.pdf$/i.test(s.path) && Number.isSafeInteger(s.page) && s.page > 0 && !s.path.includes("#")) return s;
+  return null;
 }
 
 function attachmentSource(att) {
@@ -94,6 +107,7 @@ function validBox(box) {
 module.exports = {
   attachmentSource,
   locateExcerpt,
+  quoteDocument,
   recordSource,
   sourceLabel,
   uniqueSources,

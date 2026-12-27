@@ -279,7 +279,8 @@ const sidebarShellMethods = {
       cls: "mais-textarea",
       attr: {
         rows: "2",
-        placeholder: tr("Ask a question, paste an image, or drop a file…", "输入指令，或直接粘贴图片 / 拖拽文件（Enter 发送）…")
+        "aria-label": tr("Ask a question, paste an image, or drop a file…", "输入指令，或直接粘贴图片 / 拖拽文件（Enter 发送）…"),
+        placeholder: tr("Ask a question or type @ to quote a note…", "输入问题，@ 引用笔记…")
       }
     });
     this.inputEl.addEventListener("input", (ev) => {
@@ -377,7 +378,7 @@ const sidebarShellMethods = {
 
     this.attachBtnEl = composerRight.createEl("button", {
       cls: "mais-icon-btn mais-attach-btn",
-      attr: { type: "button", title: tr("Attach an image, file, or the current note", "上传图片/文件或附带当前笔记"), "aria-label": tr("Add attachment", "添加附件") }
+      attr: { type: "button", title: tr("Add a note, file, or image", "添加笔记、文件或图片"), "aria-label": tr("Add attachment", "添加附件") }
     });
     setIcon(this.attachBtnEl, "paperclip");
     this.attachBtnEl.addEventListener("click", (ev) => {

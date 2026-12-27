@@ -3,8 +3,26 @@
 const path = require("path");
 const { Keymap, Notice } = require("obsidian");
 const { previewNote } = require("./preview.js");
+const { quoteDocument } = require("../../core/sources.js");
+const { allowedNote } = require("../../core/note-mentions.js");
 const { protectedFolder } = require("../../core/paths.js");
 const { tr } = require("../../i18n/index.js");
+
+// The active editor can change while a reply is running or history is
+// reopening. Keep relative links anchored to the user's explicit note.
+function replyOrigin(vault, attachments, activePath) {
+  if (!Array.isArray(attachments) || !attachments.length) return activePath;
+  const notes = new Set();
+  for (const att of attachments) {
+    const source = quoteDocument(att, vault.configDir);
+    if (source && /\.md$/i.test(source.path)) notes.add(source.path);
+  }
+  if (!notes.size) return activePath;
+  if (notes.size > 1) return notes.has(activePath) ? activePath : "";
+  const [name] = notes;
+  const file = vault.getAbstractFileByPath(name);
+  return file?.path === name && allowedNote(file, vault.configDir) ? name : "";
+}
 
 // MarkdownRenderer already decodes internal links. Desktop paths, on the other
 // hand, are rendered as external URIs even when they point into this vault.
@@ -101,4 +119,4 @@ function bindReplyLinks(view, body, sourcePath) {
   body.addEventListener("auxclick", follow, true);
 }
 
-module.exports = { bindReplyLinks };
+module.exports = { bindReplyLinks, replyOrigin };

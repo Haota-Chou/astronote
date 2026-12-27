@@ -4,8 +4,8 @@ const { openNotePicker } = require("./note-picker.js");
 const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { tr } = require("../../i18n/index.js");
 const { Notice, setIcon } = require("obsidian");
-const { renderAttachmentImage } = require("../sources/reveal.js");
-const { sourceLabel } = require("../../core/sources.js");
+const { renderAttachmentImage, sourceButton } = require("../sources/reveal.js");
+const { quoteDocument, sourceLabel } = require("../../core/sources.js");
 const path = require("path");
 
 const sidebarComposerMethods = {
@@ -246,27 +246,38 @@ const sidebarComposerMethods = {
         placement: "top",
         align: "right",
         minWidth: 210,
-        maxWidth: 256,
-        maxHeight: 280,
+        maxWidth: 288,
+        maxHeight: 320,
+        popoverClass: "mais-attach-panel",
         boundsEl: this.rootEl || this.contentEl
       },
       (pop) => {
       const list = this.createPopElement(pop, "div", "mais-pop-list");
       const activeFile = this.app.workspace.getActiveFile();
-      const noteSub = activeFile ? activeFile.name : tr("No note open", "当前无打开的笔记");
+      const current = activeFile?.extension?.toLowerCase() === "md" ? activeFile : null;
+      const paused = this.plugin.settings.permissionMode === "chat-only";
+      const enabled = Boolean(this.plugin.settings.includeActiveNote);
+      const hint = paused
+        ? enabled ? tr("Paused in chat only · Click to turn off", "纯聊天已暂停，点击可关闭自动附带")
+          : tr("Chat only allows manual quotes", "纯聊天仅支持手动引用")
+        : current ? tr("Send the path and first 6,000 characters · {0}", "发送路径和前 6,000 字 · {0}", current.name)
+          : tr("No note open", "当前无打开的笔记");
 
-      this.createPopItem(list, {
-        title: tr("Attach current note", "附带当前笔记"),
-        sub: activeFile ? tr("{0} · Send the path and first 6,000 characters", "{0} · 发送路径和前 6,000 字符", noteSub) : noteSub,
+      const automatic = this.createPopItem(list, {
+        title: tr("Auto-attach current note", "自动附带当前笔记"),
+        sub: hint,
         icon: "file-text",
-        active: Boolean(this.plugin.settings.includeActiveNote),
+        active: enabled && !paused,
+        disabled: paused && !enabled,
         onClick: async () => {
+          if (this.plugin.settings.permissionMode === "chat-only" && !this.plugin.settings.includeActiveNote) return;
           this.plugin.settings.includeActiveNote = !this.plugin.settings.includeActiveNote;
-          await saveViewState(this.plugin);
-          this.renderContextRow();
           this.closePopover();
+          this.renderContextRow();
+          await saveViewState(this.plugin);
         }
       });
+      automatic.setAttribute("aria-pressed", String(enabled));
 
       this.createPopItem(list, {
         title: tr("Quote a vault note", "引用库内笔记"),
@@ -305,6 +316,8 @@ const sidebarComposerMethods = {
     if (!this.contextRowEl || !this.attachBtnEl) return;
     const enabled = this.plugin.settings.includeActiveNote && this.plugin.settings.permissionMode !== "chat-only";
     this.attachBtnEl.classList.toggle("is-active", enabled || this.pendingAttachments.length > 0);
+    const previousCount = this.contextRowEl.childElementCount;
+    const previousTop = this.contextRowEl.scrollTop;
     this.contextRowEl.empty();
 
     const activeFile = this.app.workspace.getActiveFile();
@@ -334,7 +347,7 @@ const sidebarComposerMethods = {
       chip.createSpan({ cls: "mais-note-chip-name", text: activeFile.name });
       const closeBtn = chip.createEl("button", {
         cls: "mais-note-chip-close",
-        attr: { type: "button", title: tr("Exclude this note for this turn", "本轮不附带当前笔记"), "aria-label": tr("Remove current note", "移除当前笔记") }
+        attr: { type: "button", title: tr("Turn off automatic note attachment", "关闭自动附带笔记"), "aria-label": tr("Remove current note", "移除当前笔记") }
       });
       setIcon(closeBtn, "x");
       closeBtn.addEventListener("click", async (ev) => {
@@ -365,16 +378,18 @@ const sidebarComposerMethods = {
         });
       } else {
         const isQuote = att.kind === "quote";
+        const source = quoteDocument(att, this.app.vault.configDir);
         const chip = this.contextRowEl.createDiv({
           cls: isQuote ? "mais-note-chip mais-quote-chip" : "mais-note-chip mais-att-chip",
-          attr: { title: att.vaultNote ? att.sourcePath : isQuote ? att.text : att.name }
+          attr: { title: source ? source.path : isQuote ? att.text : att.name }
         });
         const iconSpan = chip.createSpan({ cls: "mais-note-chip-icon" });
         setIcon(iconSpan, isQuote ? "quote" : "file-code");
         const label = att.vaultNote ? sourceLabel(att.source, sources) : isQuote
           ? `${att.sourcePath ? `${att.source ? sourceLabel(att.source) : path.basename(att.sourcePath)}：` : ""}${att.text.replace(/\s+/g, " ").slice(0, 24)}`
           : att.name;
-        chip.createSpan({ cls: "mais-note-chip-name", text: label });
+        if (source) sourceButton(this, chip, source, label, null, "mais-note-chip-name");
+        else chip.createSpan({ cls: "mais-note-chip-name", text: label });
         const rmBtn = chip.createEl("button", {
           cls: "mais-note-chip-close",
           attr: { type: "button", title: tr("Remove attachment", "移除附件"), "aria-label": tr("Remove attachment", "移除附件") }
@@ -388,6 +403,9 @@ const sidebarComposerMethods = {
       }
     }
 
+    // Keep the newest attachment and its remove button in view.
+    this.contextRowEl.scrollTop = this.contextRowEl.childElementCount > previousCount
+      ? this.contextRowEl.scrollHeight : previousTop;
     this.autoResizeTextarea();
   },
 
@@ -424,7 +442,7 @@ const sidebarComposerMethods = {
       const text = await this.app.vault.cachedRead(file);
       if (this._starterDraft !== draft || file.path !== sourcePath || this.suggestedNote() !== file) return;
       if (!text.trim()) return new Notice(missing);
-      this.addQuoteAttachment({ text, sourcePath, source: { path: sourcePath } });
+      this.addQuoteAttachment({ text, sourcePath, source: { path: sourcePath }, vaultNote: true });
     } catch (_) {
       if (!this._closed && this._starterDraft === draft) new Notice(missing);
     }

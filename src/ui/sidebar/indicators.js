@@ -227,6 +227,7 @@ const sidebarIndicatorsMethods = {
       const prefix = tele.estimated && ctxUsed > 0 ? "~" : "";
       this.teleCtxDetailEl.setText(`${prefix}${formatCompactCount(ctxUsed)}/${formatCompactCount(ctxMax)}`);
     }
+    this.teleBarEl.classList.toggle("has-speed", tele.inTokPerSec > 0 || tele.outTokPerSec > 0);
     if (this.teleInSpeedEl) {
       this.teleInSpeedEl.setText(formatTokenSpeed(tele.inTokPerSec));
     }
@@ -266,7 +267,7 @@ const sidebarIndicatorsMethods = {
         "placeholder",
         busy
           ? tr("Running · Enter to queue, Ctrl+Enter to interrupt…", "任务执行中：Enter 加入队列 · Ctrl+Enter 立即插入执行…")
-          : tr("Ask a question, paste an image, or drop a file…", "输入指令，或直接粘贴图片 / 拖拽文件（Enter 发送）…")
+          : tr("Ask a question or type @ to quote a note…", "输入问题，@ 引用笔记…")
       );
     }
     this.renderQueueTray();

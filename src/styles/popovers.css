@@ -415,3 +415,32 @@
   min-width: 0;
   max-width: none;
 }
+
+.mais-attach-panel .mais-pop-item {
+  flex: none;
+}
+
+.mais-attach-panel .mais-pop-item[aria-disabled="true"] {
+  color: var(--text-muted);
+  background: transparent;
+  cursor: default;
+}
+
+.mais-attach-panel .mais-pop-item[aria-disabled="true"] .mais-pop-item-title {
+  color: var(--text-muted);
+}
+
+.mais-attach-panel :is(.mais-pop-item-title, .mais-pop-item-sub) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.mais-attach-panel .mais-pop-item-sub {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.mais-attach-panel .mais-pop-item:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
