@@ -555,6 +555,8 @@ const dictionaryes = {
   "Only UTF-8 text can be edited.": "Solo se puede editar texto UTF-8.",
   "Nothing to undo": "No hay cambios que deshacer",
   "Cannot open this document. Check its path in this vault.": "No se puede abrir el documento. Comprueba su ruta en esta bóveda.",
+  "Quote {0}": "Citar {0}",
+  "Up to 6,000 characters. Sent quotes stay in this chat.": "Hasta 6000 caracteres. Las citas enviadas quedan en el chat.",
   "Source unavailable": "Fuente no disponible",
   "Change undone": "Cambio deshecho",
   "Source text changed or is ambiguous. Opened the file.": "El texto cambió o hay varias coincidencias. Se abrió el archivo.",

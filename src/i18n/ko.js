@@ -555,6 +555,8 @@ const dictionaryko = {
   "Only UTF-8 text can be edited.": "UTF-8 텍스트만 편집할 수 있습니다.",
   "Nothing to undo": "실행 취소할 변경 사항 없음",
   "Cannot open this document. Check its path in this vault.": "문서를 열 수 없습니다. 현재 보관함의 경로를 확인하세요.",
+  "Quote {0}": "{0} 인용",
+  "Up to 6,000 characters. Sent quotes stay in this chat.": "최대 6,000자까지 인용하며 전송 후 이 대화에 남습니다.",
   "Source unavailable": "출처를 열 수 없습니다",
   "Change undone": "변경 사항을 취소했습니다",
   "Source text changed or is ambiguous. Opened the file.": "원문이 바뀌었거나 여러 곳에서 일치해 파일을 열었습니다.",

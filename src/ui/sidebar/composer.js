@@ -300,7 +300,14 @@ const sidebarComposerMethods = {
 
     const activeFile = this.app.workspace.getActiveFile();
     const hasNote = enabled && activeFile?.extension === "md";
+    if (!this.inputEl?.value.trim()) this._starterDraft = null;
     if (!hasNote && this.pendingAttachments.length === 0) {
+      const suggested = this.suggestedNote();
+      if (suggested) {
+        this.renderStarterSuggestion(suggested);
+        this.autoResizeTextarea();
+        return;
+      }
       this.contextRowEl.addClass("is-hidden");
       this.autoResizeTextarea();
       return;
@@ -372,6 +379,67 @@ const sidebarComposerMethods = {
     }
 
     this.autoResizeTextarea();
+  },
+
+  stageStarter(prompt, needsNote) {
+    const conv = this.getCurrentConversation();
+    if (!this.inputEl || !conv || this.isConvBusy(conv.id)) return;
+    const current = this.inputEl.value;
+    const previous = this._starterDraft;
+    const base = previous?.conv === conv && previous.value === current ? previous.base : current;
+    const value = base ? base + (base.endsWith("\n") ? "" : "\n") + prompt : prompt;
+    this._starterDraft = { conv, base, value, needsNote };
+    this.inputEl.value = value;
+    this.resetInputHistoryNav();
+    this.renderContextRow();
+    this.autoResizeTextarea();
+    this.inputEl.focus();
+  },
+
+  suggestedNote() {
+    const draft = this._starterDraft;
+    if (this._closed || !draft?.needsNote || !this.inputEl?.value.trim() || this.pendingAttachments.length ||
+        this.plugin.settings.includeActiveNote || this.plugin.settings.permissionMode === "chat-only" ||
+        this.getCurrentConversation() !== draft.conv || this.isConvBusy(draft.conv.id)) return null;
+    const file = this.app.workspace.getActiveFile();
+    return file?.extension === "md" ? file : null;
+  },
+
+  async quoteSuggestedNote(file) {
+    if (!file || file !== this.suggestedNote()) return;
+    const draft = this._starterDraft;
+    const sourcePath = file.path;
+    const missing = tr("Source unavailable", "来源不可用");
+    try {
+      const text = await this.app.vault.cachedRead(file);
+      if (this._starterDraft !== draft || file.path !== sourcePath || this.suggestedNote() !== file) return;
+      if (!text.trim()) return new Notice(missing);
+      this.addQuoteAttachment({ text, sourcePath, source: { path: sourcePath } });
+    } catch (_) {
+      if (!this._closed && this._starterDraft === draft) new Notice(missing);
+    }
+  },
+
+  renderStarterSuggestion(file) {
+    const row = this.contextRowEl;
+    row.removeClass("is-hidden");
+    const label = tr("Quote {0}", "引用 {0}", file.name);
+    const action = row.createEl("button", {
+      cls: "mais-note-chip mais-starter-quote",
+      attr: { type: "button", title: file.path, "aria-label": label }
+    });
+    setIcon(action.createSpan({ cls: "mais-note-chip-icon" }), "plus");
+    action.createSpan({ cls: "mais-note-chip-name", text: label });
+    row.createDiv({
+      cls: "mais-starter-caption",
+      text: tr("Up to 6,000 characters. Sent quotes stay in this chat.", "引用前 6,000 字，发送后保存在会话里")
+    });
+    action.addEventListener("click", async () => {
+      if (action.disabled) return;
+      action.disabled = true;
+      try { await this.quoteSuggestedNote(file); }
+      finally { action.disabled = false; }
+    });
   },
 
   async handleSend() {

@@ -244,6 +244,7 @@ const sidebarShellMethods = {
       }
     });
     this.inputEl.addEventListener("input", () => {
+      if (this._starterDraft && !this.inputEl.value.trim()) this.renderContextRow();
       this.resetInputHistoryNav();
       this.autoResizeTextarea();
     });

@@ -29,6 +29,7 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
 
     addIcon(ASTRAL_ICON, ASTRAL_SVG);
     this.register(() => removeIcon(ASTRAL_ICON));
+    this.registerHoverLinkSource(this.manifest.id, { display: this.manifest.name, defaultMod: true });
     this.registerView(VIEW_TYPE_MULTI_AI, (leaf) => new MultiAISidebarView(leaf, this));
     this.updateUndo = () => {
       for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_MULTI_AI)) {

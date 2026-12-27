@@ -555,6 +555,8 @@ const dictionaryde = {
   "Only UTF-8 text can be edited.": "Nur UTF-8-Text kann bearbeitet werden.",
   "Nothing to undo": "Keine Änderungen zum Rückgängigmachen",
   "Cannot open this document. Check its path in this vault.": "Dokument kann nicht geöffnet werden. Prüfe den Pfad in diesem Vault.",
+  "Quote {0}": "{0} zitieren",
+  "Up to 6,000 characters. Sent quotes stay in this chat.": "Bis zu 6.000 Zeichen. Gesendete Zitate bleiben in diesem Chat.",
   "Source unavailable": "Quelle nicht verfügbar",
   "Change undone": "Änderung rückgängig gemacht",
   "Source text changed or is ambiguous. Opened the file.": "Text geändert oder mehrfach vorhanden. Datei geöffnet.",

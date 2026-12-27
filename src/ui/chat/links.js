@@ -66,7 +66,19 @@ function documentTarget(app, raw, sourcePath, internal) {
   return { file, eState };
 }
 
-function bindReplyLinks(app, body, sourcePath) {
+function bindReplyLinks(view, body, sourcePath) {
+  const { app } = view;
+  // Let the core Page preview plugin apply its own modifier and enablement settings.
+  body.addEventListener("mouseover", event => {
+    const link = event.target.closest?.("a.internal-link[data-href]");
+    if (!link || link.contains(event.relatedTarget)) return;
+    const target = documentTarget(app, link.getAttribute("data-href"), sourcePath, true);
+    if (target?.file.extension.toLowerCase() !== "md" || target.file.path.includes("#")) return;
+    app.workspace.trigger("hover-link", {
+      event, source: view.plugin.manifest.id, hoverParent: view, targetEl: link,
+      linktext: target.file.path + (target.eState.subpath || ""), sourcePath
+    });
+  });
   const follow = async event => {
     if (event.defaultPrevented || (event.type === "auxclick" ? event.button !== 1 : event.button !== 0)) return;
     const link = event.target.closest?.("a[href]");

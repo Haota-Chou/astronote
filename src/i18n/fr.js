@@ -555,6 +555,8 @@ const dictionaryfr = {
   "Only UTF-8 text can be edited.": "Seul le texte UTF-8 peut être modifié.",
   "Nothing to undo": "Aucune modification à annuler",
   "Cannot open this document. Check its path in this vault.": "Impossible d’ouvrir le document. Vérifiez son chemin dans ce coffre.",
+  "Quote {0}": "Citer {0}",
+  "Up to 6,000 characters. Sent quotes stay in this chat.": "6 000 caractères maximum. Les citations envoyées restent dans la conversation.",
   "Source unavailable": "Source indisponible",
   "Change undone": "Modification annulée",
   "Source text changed or is ambiguous. Opened the file.": "Texte modifié ou plusieurs correspondances. Fichier ouvert.",

@@ -16,7 +16,7 @@ function example() {
   };
   const listeners = {};
   const body = { addEventListener: (type, fn) => { listeners[type] = fn; } };
-  I.bindReplyLinks(app, body, "Notes/Start.md");
+  I.bindReplyLinks({ app, plugin: { manifest: { id: "multi-ai-sidebar" } } }, body, "Notes/Start.md");
   async function click(href, options = {}) {
     const link = { getAttribute: k => k === "href" || (k === "data-href" && !options.external) ? href : null };
     let prevented = false;
@@ -26,7 +26,7 @@ function example() {
     });
     return prevented;
   }
-  return { app, files, actions, click };
+  return { app, files, actions, click, listeners };
 }
 
 test("reply links use the rendered note as origin and preserve headings, blocks and PDF pages", async () => {
@@ -100,4 +100,16 @@ test("host failures after resolution show a notice without retrying or leaking h
   assert.equal(attempts, 1);
   assert.equal(state.notices.length, count + 1);
   assert.doesNotMatch(state.notices.at(-1), /private-host-path/);
+});
+
+test("only existing Markdown notes are sent to the native Page preview handler", () => {
+  const { app, listeners, actions } = example();
+  const events = [];
+  app.workspace.trigger = (name, payload) => events.push([name, payload.source, payload.linktext]);
+  for (const href of ["Notes/实验 手册#步骤", "Hidden", "Manual.pdf", "DoesNotExist", "../Outside.md"]) {
+    const link = { contains: () => false, getAttribute: () => href };
+    listeners.mouseover({ target: { closest: () => link } });
+  }
+  assert.deepEqual(events, [["hover-link", "multi-ai-sidebar", "Notes/实验 手册.md#步骤"]]);
+  assert.equal(actions.length, 0);
 });

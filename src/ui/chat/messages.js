@@ -104,20 +104,19 @@ const chatMessagesMethods = {
         });
       }
 
-      const starters = [tr("Summarize this note", "总结当前笔记要点"), tr("Review style and structure", "润色并检查结构"), tr("Explore the workspace", "浏览工作空间目录")];
+      const starters = [
+        { prompt: tr("Summarize this note", "总结当前笔记要点"), needsNote: true },
+        { prompt: tr("Review style and structure", "润色并检查结构"), needsNote: true },
+        { prompt: tr("Explore the workspace", "浏览工作空间目录"), needsNote: false }
+      ];
       const starterList = empty.createDiv({ cls: "mais-starter-list" });
-      for (const prompt of starters) {
+      for (const { prompt, needsNote } of starters) {
         const chip = starterList.createEl("button", {
           cls: "mais-starter-chip",
           attr: { type: "button" },
           text: prompt
         });
-        chip.addEventListener("click", () => {
-          if (!this.inputEl || this.isConvBusy(this.getCurrentConversation().id)) return;
-          this.inputEl.value = prompt;
-          this.autoResizeTextarea();
-          this.handleSend();
-        });
+        chip.addEventListener("click", () => this.stageStarter(prompt, needsNote));
       }
       return;
     }
@@ -180,7 +179,7 @@ const chatMessagesMethods = {
       const questionSpec = msg.questionSpec || textQuestionSpec;
 
       const bodyEl = wrap.createDiv({ cls: "mais-msg-body" });
-      bindReplyLinks(this.app, bodyEl, activeFile?.path || "");
+      bindReplyLinks(this, bodyEl, activeFile?.path || "");
       const markdown = normalizeChatMath(cleanText || msg.content || "");
       pending.push(MarkdownRenderer.render(this.app, markdown, bodyEl, sourcePath, this)
         .catch(() => bodyEl.setText(cleanText || msg.content || "")));
