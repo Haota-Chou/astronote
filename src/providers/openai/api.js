@@ -1,6 +1,7 @@
 "use strict";
 
 const { getVendorMeta } = require("../../core/models/vendors.js");
+const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { tr } = require("../../i18n/index.js");
 const { getAgentToolsForPermissionMode } = require("../../core/tools.js");
@@ -72,6 +73,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     view.activeAbort = controller;
   }
 
+  let deniedWriteOnly = false;
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
     const roundStepId = `oai-round-${round}`;
@@ -163,6 +165,15 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       reqHeaders["X-Title"] = "Astronote";
     }
 
+    if (permMode !== "chat-only" && restrictPermission(permMode, view.plugin.settings.permissionMode) === "chat-only") {
+      const message = tr("Permissions changed. Run canceled.", "权限已更改，已取消运行。");
+      // A refused first write can be acknowledged without replaying the private
+      // system prompt, notes, transcript, tool parameters or file contents.
+      if (round !== 1 || !deniedWriteOnly) throw new Error(message);
+      body.messages = [{ role: "user", content: message }];
+      delete body.tools;
+      delete body.tool_choice;
+    }
     const res = await requestUrl({
       url: `${baseUrl}/chat/completions`,
       method: "POST",
@@ -275,6 +286,8 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
           });
         }
         const result = await view.executeWorkspaceTool(fnName, fnArgs, runCtx);
+        deniedWriteOnly = round === 0 && fnName === "write_file" && Boolean(result.error) &&
+          apiMessages.at(-1)?.tool_calls?.length === 1;
         if (liveHooks) {
           liveHooks.finishStep(stepId, {
             status: result && result.error ? "error" : "done",

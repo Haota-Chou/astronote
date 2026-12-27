@@ -1,5 +1,6 @@
 "use strict";
 
+const { reportSaveFailure } = require("../../infrastructure/storage/settings.js");
 const { RUN_FAILED, tr } = require("../../i18n/index.js");
 const { renderAttachmentImage, renderSources } = require("../sources/reveal.js");
 const { MarkdownRenderer, setIcon } = require("obsidian");
@@ -175,23 +176,32 @@ const chatMessagesMethods = {
       let qCardEl = null;
       if (questionSpec && idx === total - 1 && !msg.questionAnswered && !convBusy) {
         qCardEl = this.renderQuestionCardElement(wrap, questionSpec, async (ans) => {
+          if (this._closed || msg.questionAnswered || conv.messages.at(-1) !== msg ||
+              !this.isViewingConv(conv.id, vendorId) || this.isConvBusy(conv.id)) return;
           msg.questionAnswered = true;
           const isMultiQ = Array.isArray(questionSpec.questions) && questionSpec.questions.length > 1;
           const answerText = isMultiQ
             ? [ans.selected.join("；"), ans.note].filter(Boolean).join("；")
             : [ans.selected.join("、"), ans.note].filter(Boolean).join(" · ");
           msg.questionAnswerSummary = ans.skipped ? tr("Skipped", "已跳过") : answerText;
-          if (this.queuePausedByConv) this.queuePausedByConv.delete(conv.id);
-          const replyContext = ans.skipped ? null : this.captureTurnContext(vendorId);
-          await this.plugin.saveSettings();
           if (ans.skipped || !this.inputEl) {
+            try {
+              await this.plugin.saveSettings();
+            } catch (error) {
+              msg.questionAnswered = false;
+              delete msg.questionAnswerSummary;
+              reportSaveFailure(false);
+              if (this.isViewingConv(conv.id, vendorId)) await this.renderMessages();
+            }
             this.renderQueueTray();
             return;
           }
+          // Reserve the answer synchronously. One save covers both the card and its reply.
+          const replyContext = this.captureTurnContext(vendorId);
           const followUp = isMultiQ
             ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", questionSpec.questions.length, answerText)
             : tr("For “{0}”, my choice is {1}", "针对「{0}」，我的选择是：{1}", questionSpec.question, answerText);
-          await this.executeTurnPayload({ convId: conv.id, vendorId, rawPrompt: followUp, context: replyContext });
+          await this.executeTurnPayload({ convId: conv.id, vendorId, rawPrompt: followUp, context: replyContext, answerTo: msg });
         });
       } else if (questionSpec && msg.questionAnswered && msg.questionAnswerSummary) {
         const ansCard = wrap.createDiv({ cls: "mais-question-card is-answered" });

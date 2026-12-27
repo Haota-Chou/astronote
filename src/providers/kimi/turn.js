@@ -141,6 +141,12 @@ async function runKimiTurn(view, conv, promptText, imagePaths, setLiveStatus, on
   if (liveHooks?.isCurrent && !liveHooks.isCurrent()) return;
   const endMs = Date.now();
   const content = textChunks.join("").trim();
+  if (content && res.code !== 0) {
+    return {
+      content: tr("**Run failed**: {0}", "**执行失败**：{0}", tr("Kimi CLI exited with code {0}", "Kimi CLI 退出码 {0}", res.code)) + "\n\n" + content,
+      isErrorReply: true, reasoning: reasoningParts.join("\n"), toolTrace: trace
+    };
+  }
   if (!content) {
     const errText = (res.stderr || res.stdout || "").trim();
     if (/login|unauthorized|auth|credential/i.test(errText)) {

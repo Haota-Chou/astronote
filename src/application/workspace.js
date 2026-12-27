@@ -24,6 +24,9 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
     return { error: tr("Read-only mode blocks file writes", "当前为只读模式，禁止写入文件") };
   }
 
+  const cannotRead = () => stopped() || permission() === "chat-only";
+  const denied = () => ({ error: tr("Permissions changed. Run canceled.", "权限已更改，已取消运行。") });
+
   if (name === "list_files") {
     const folderArg = (args && args.folder ? String(args.folder) : "").trim();
     if (folderArg) {
@@ -57,7 +60,7 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
           type: e.isDirectory() ? "folder" : "file"
         }))
         .slice(0, 120);
-      return { entries };
+      return cannotRead() ? denied() : { entries };
     }
 
     if (useObsidianVault) {
@@ -81,7 +84,7 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
         type: e.isDirectory() ? "folder" : "file"
       }))
       .slice(0, 120);
-    return { entries };
+    return cannotRead() ? denied() : { entries };
   }
 
   if (name === "read_file") {
@@ -93,6 +96,7 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
         return { error: tr("File not found: {0}", "文件不存在：{0}", check.relPath) };
       }
       const text = await view.app.vault.cachedRead(file);
+      if (cannotRead()) return denied();
       recordSource(runCtx, { path: file.path });
       return {
         path: file.path,
@@ -104,6 +108,7 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
     }
     await verifyDiskTarget(workspacePath, check);
     const text = await fs.promises.readFile(check.absPath, "utf8");
+    if (cannotRead()) return denied();
     recordSource(runCtx, { path: check.relPath, external: workspacePath });
     return {
       path: check.relPath,
@@ -117,7 +122,7 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
     const folder = args.folder == null ? "" : String(args.folder).trim();
     const scope = folder && folder !== "." ? resolvePathInsideRoot(workspacePath, folder, configDir) : null;
     if (scope && !scope.ok) return { error: scope.error };
-    const interrupted = () => stopped() || permission() === "chat-only";
+    const interrupted = cannotRead;
     const searchStopped = () => ({ error: tr("Search stopped", "搜索已停止") });
     if (useObsidianVault) {
       const vault = view.app.vault;

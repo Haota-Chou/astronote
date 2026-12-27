@@ -1,5 +1,6 @@
 "use strict";
 
+const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { tr } = require("../../i18n/index.js");
 const { getAgentToolsForPermissionMode } = require("../../core/tools.js");
@@ -100,6 +101,9 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       body.tools = anthropicTools;
     }
 
+    if (permMode !== "chat-only" && restrictPermission(permMode, view.plugin.settings.permissionMode) === "chat-only") {
+      throw new Error(tr("Permissions changed. Run canceled.", "权限已更改，已取消运行。"));
+    }
     const res = await requestUrl({
       url: `${baseUrl}/messages`,
       method: "POST",

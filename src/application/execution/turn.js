@@ -135,10 +135,15 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       for (const [key, value] of Object.entries(original)) {
         if (conv[key] === staged[key]) conv[key] = value;
       }
-      view.getQueueForConv(conv.id).unshift(queueItem());
-      view.queuePausedByConv.set(conv.id, true);
+      if (payload.answerTo) {
+        payload.answerTo.questionAnswered = false;
+        delete payload.answerTo.questionAnswerSummary;
+      } else {
+        view.getQueueForConv(conv.id).unshift(queueItem());
+      }
+      if (view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
       // Correct any in-flight save that already serialized the provisional question.
-      if (correctStorage) void view.plugin.saveSettings().catch(() => reportSaveFailure(true));
+      if (correctStorage) void view.plugin.saveSettings().catch(() => reportSaveFailure(!payload.answerTo));
     },
     userAborted: false,
     child: null,
@@ -178,7 +183,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       saveFailed = true;
       if (beforeSend) runCtx.restoreDraft?.();
       if (view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
-      reportSaveFailure(beforeSend);
+      reportSaveFailure(beforeSend && !payload.answerTo);
       return false;
     }
   }

@@ -103,7 +103,6 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
         });
 
         view.syncBusyUiForCurrentConv();
-        if (!await persist()) return;
 
         const followUpText = isMultiQ
           ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", spec.questions.length, answerText)
@@ -112,6 +111,7 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
           convId: conv.id,
           context,
           vendorId,
+          answerTo: conv.messages.at(-1),
           rawPrompt: followUpText,
           effectivePrompt: followUpText,
           attachments: []

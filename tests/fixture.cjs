@@ -26,6 +26,8 @@ const mockFs = {
 };
 const testIcons = new Map();
 const mockObs = {
+  MarkdownRenderer: { render: async () => {} },
+  setIcon: noop,
   addIcon: (key, markup) => testIcons.set(key, markup),
   removeIcon: key => testIcons.delete(key),
   getLanguage: () => "zh-CN",

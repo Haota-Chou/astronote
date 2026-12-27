@@ -181,6 +181,12 @@ async function runAgyTurn(view, conv, promptText, imagePaths, setLiveStatus, onS
   if (liveHooks?.isCurrent && !liveHooks.isCurrent()) return;
   const endMs = Date.now();
   const content = (finalText || deltaText).trim();
+  if (content && res.code !== 0) {
+    return {
+      content: tr("**Run failed**: {0}", "**执行失败**：{0}", tr("Process exited with code {0}", "进程退出码 {0}", res.code)) + "\n\n" + content,
+      isErrorReply: true, reasoning: reasoningParts.join("\n"), toolTrace: trace
+    };
+  }
 
   let telemetry = null;
   if (conv.sessionId) {

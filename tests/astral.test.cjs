@@ -4,6 +4,7 @@
 require("./cases/turns.cjs");
 require("./cases/lifecycle.cjs");
 require("./cases/dispatch-races.cjs");
+require("./cases/session-guards.cjs");
 require("./cases/storage-failure.cjs");
 require("./cases/sessions.cjs");
 require("./cases/language.cjs");

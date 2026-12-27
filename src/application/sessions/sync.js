@@ -41,43 +41,38 @@ function resolveConversationDiskTarget(view, vendorId, conv) {
 
 function reconcileMessagesFromSnapshot(view, conv, snapshotMessages) {
   const prevMsgs = Array.isArray(conv.messages) ? conv.messages : [];
-  const answeredByQuestion = new Map();
-  // Preserve per-turn evidence across native history refreshes. When duplicates
-  // cannot be aligned safely, leave them unmarked instead of citing another turn.
+  // Native logs may lag, rotate or consist of a trailing page. Only extend a
+  // known sequence. Unmatched history must never delete plugin-only messages.
   const key = m => m?.role + "\n" + String(m?.content || "").trim();
-  const appendOnly = prevMsgs.length <= snapshotMessages.length &&
-    prevMsgs.every((msg, i) => key(msg) === key(snapshotMessages[i]));
-  const byText = new Map(), counts = new Map(), consumed = new Map();
-  for (const msg of snapshotMessages) counts.set(key(msg), (counts.get(key(msg)) || 0) + 1);
-
-  for (const pm of prevMsgs) {
-    if (!pm) continue;
-    if (pm.questionSpec && pm.questionAnswered) {
-      answeredByQuestion.set(pm.questionSpec.question, {
-        questionAnswered: true,
-        questionAnswerSummary: pm.questionAnswerSummary || ""
-      });
+  const before = prevMsgs.map(key);
+  const incoming = snapshotMessages.map(key);
+  if (!incoming.length) return;
+  let offset = 0;
+  const matches = start => incoming.every((value, i) =>
+    start + i >= before.length || before[start + i] === value);
+  if (before.length && !matches(0)) {
+    // Require a unique turn boundary, not a repeated one-word assistant reply.
+    const candidates = [];
+    for (let i = Math.max(1, before.length - incoming.length + 1); i < before.length - 1; i++) {
+      if (before[i] === incoming[0] && matches(i)) candidates.push(i);
     }
-    const k = key(pm);
-    if (!byText.has(k)) byText.set(k, []);
-    byText.get(k).push(pm);
+    if (candidates.length !== 1) return;
+    offset = candidates[0];
   }
-
-  conv.messages = snapshotMessages.map((sm, i) => {
-    const copy = { ...sm };
-    const k = key(sm), matches = byText.get(k);
-    const index = consumed.get(k) || 0;
-    const previous = appendOnly ? prevMsgs[i] : matches?.length === counts.get(k) ? matches[index] : null;
-    consumed.set(k, index + 1);
-    if (copy.role === "assistant" && previous?.sources?.length && !copy.sources) copy.sources = previous.sources;
-    if (copy.role === "user" && previous?.attachments?.length && !copy.attachments) copy.attachments = previous.attachments;
-    if (copy.questionSpec && answeredByQuestion.has(copy.questionSpec.question)) {
-      const savedAns = answeredByQuestion.get(copy.questionSpec.question);
-      copy.questionAnswered = savedAns.questionAnswered;
-      copy.questionAnswerSummary = savedAns.questionAnswerSummary;
+  if (offset + incoming.length < before.length) return;
+  const aligned = snapshotMessages.map((sm, i) => {
+    const previous = prevMsgs[offset + i];
+    if (!previous) return { ...sm };
+    const copy = { ...previous, ...sm };
+    if (previous.sources?.length && !sm.sources?.length) copy.sources = previous.sources;
+    if (previous.attachments?.length && !sm.attachments?.length) copy.attachments = previous.attachments;
+    if (previous.questionAnswered && previous.questionSpec?.question === copy.questionSpec?.question) {
+      copy.questionAnswered = true;
+      copy.questionAnswerSummary = previous.questionAnswerSummary || "";
     }
     return copy;
   });
+  conv.messages = prevMsgs.slice(0, offset).concat(aligned);
 }
 
 async function syncActiveConversationFromDisk(view, { force = false, notify = false, animateNew = !force } = {}) {
