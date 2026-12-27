@@ -68,7 +68,7 @@
   outline-offset: -2px;
 }
 
-.modal.mais-dialog.mais-review-dialog {
+.modal.mais-review-dialog {
   width: min(680px, 94vw);
   max-height: 90vh;
   border-radius: 13px;
