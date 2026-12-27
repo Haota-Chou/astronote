@@ -1,5 +1,6 @@
 "use strict";
 
+const { bindComposerDrop } = require("./drop.js");
 const { handleMentionInput } = require("./note-picker.js");
 const { Scope, setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
@@ -254,24 +255,7 @@ const sidebarShellMethods = {
       }
     });
 
-    this.composerCardEl.addEventListener("dragover", (ev) => {
-      if (ev.dataTransfer && (ev.dataTransfer.types.includes("Files") || ev.dataTransfer.files.length > 0)) {
-        ev.preventDefault();
-        this.composerCardEl.addClass("is-dragover");
-      }
-    });
-    this.composerCardEl.addEventListener("dragleave", (ev) => {
-      if (!this.composerCardEl.contains(ev.relatedTarget)) {
-        this.composerCardEl.removeClass("is-dragover");
-      }
-    });
-    this.composerCardEl.addEventListener("drop", async (ev) => {
-      this.composerCardEl.removeClass("is-dragover");
-      if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length > 0) {
-        ev.preventDefault();
-        await this.addAttachmentFiles(ev.dataTransfer.files);
-      }
-    });
+    bindComposerDrop(this);
 
     this.contextRowEl = this.composerCardEl.createDiv({ cls: "mais-context-row is-hidden" });
 

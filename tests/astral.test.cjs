@@ -18,6 +18,7 @@ require("./cases/sources.cjs");
 require("./cases/reply-links.cjs");
 require("./cases/starters.cjs");
 require("./cases/note-mentions.cjs");
+require("./cases/note-drop.cjs");
 require("./cases/composer-drafts.cjs");
 require("./cases/selection-ask.cjs");
 require("./cases/commands.cjs");

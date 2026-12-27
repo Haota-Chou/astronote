@@ -184,7 +184,7 @@
   display: none;
   position: absolute;
   inset: 0;
-  z-index: 6;
+  z-index: 7;
   border-radius: 17px;
   background-color: var(--mais-glass-bg-elevated);
   backdrop-filter: blur(16px);
@@ -199,6 +199,28 @@
 
 .mais-composer-card.is-dragover .mais-drop-overlay {
   display: flex;
+}
+
+.mais-drop-overlay.is-vault-note {
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 16px;
+  border: 1px dashed var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 6%, var(--background-primary));
+  border-radius: inherit;
+  font: 12px/1.4 var(--font-interface);
+  color: var(--text-muted);
+}
+.mais-drop-overlay.is-vault-note > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mais-drop-overlay.is-vault-note > span:first-child {
+  color: var(--text-normal);
+  font-size: 14px;
+  font-weight: 550;
 }
 
 .mais-context-row {

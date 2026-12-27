@@ -74,13 +74,16 @@ function notePickerContext(view) {
   };
 }
 
-function selectable(view, { file, path }) {
-  const { vault, workspace } = view.app;
+function isNoteAttached(view, path) {
   const { permissionMode, includeActiveNote } = view.plugin.settings;
+  return (permissionMode !== "chat-only" && includeActiveNote && view.app.workspace.getActiveFile()?.path === path) ||
+    view.pendingAttachments.some(a => a.vaultNote && a.sourcePath === path);
+}
+
+function selectable(view, { file, path }) {
+  const { vault } = view.app;
   return file.path === path && allowedNote(file, vault.configDir) &&
-    vault.getAbstractFileByPath(path) === file &&
-    !(permissionMode !== "chat-only" && includeActiveNote && workspace.getActiveFile()?.path === path) &&
-    !view.pendingAttachments.some(a => a.vaultNote && a.sourcePath === path);
+    vault.getAbstractFileByPath(path) === file && !isNoteAttached(view, path);
 }
 
 // Only a deliberate choice starts a read. Revalidate both the file identity
@@ -95,4 +98,4 @@ async function readNoteQuote(view, note, current) {
   return { text, sourcePath: note.path, source: { path: note.path }, vaultNote: true };
 }
 
-module.exports = { indexNotes, notePickerContext, readNoteQuote };
+module.exports = { indexNotes, isNoteAttached, notePickerContext, readNoteQuote };
