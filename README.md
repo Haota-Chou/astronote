@@ -204,6 +204,16 @@ If you sync notes with Git, ignore `.obsidian/plugins/multi-ai-sidebar/data.json
 | Could not save a reply | Copy the reply before closing. Astronote keeps it in the conversation and does not resend the request. |
 | External file conflict | Compare the current file with the preview. If the error names an `.astronote-edit-…` directory beside it, preserve the `original` file there until you have compared both copies. |
 
+### Recover an interrupted external edit
+
+Astronote stages changes beside the external file. The filesystem must support hard links. A successful replacement sends the displaced file and its name record to the system trash. If that fails, keep the protected folder named in the notice. An editor writing through an older handle can update that backup. Check it before emptying the trash. Direct operations by other programs and vault edits use different paths.
+
+After an unexpected exit, stop all writers and back up both the working file and its `.astronote-edit-…` folder. From the repository root, run `node scripts/recover.cjs "<folder>"` to inspect the recorded name and status. Confirm the folder belongs to this edit. The command leaves files unchanged by default.
+
+- Use `--restore` only if the target is absent and `hasOriginal` is true. It restores a copy and keeps the backup.
+- When `canFinish` is true, `--finish` removes the redundant staging link after verifying file identity. It does not replace the target.
+- If two different versions exist, compare them before deciding what to keep. Recovery never merges versions automatically.
+
 ## Development and license
 
 Use Node.js 24 in the repository root. Edit modules under [src](src/), starting at [main.js](src/main.js). The build checks the manifest and syntax, bundles the CommonJS modules into `main.js` and assembles `styles.css` in [stylesheet order](src/styles/order.json). The check command compares both generated files with a fresh build in memory. Tests use fixtures and temporary files. No API keys or personal vault are needed.
