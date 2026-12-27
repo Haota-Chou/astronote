@@ -2,6 +2,7 @@
 
 
 const dictionaryfr = {
+  "Queued drafts are only in memory. Keep this sidebar open.": "Les brouillons en attente restent en mémoire. Gardez le panneau ouvert.",
   "Retry save": "Réessayer d’enregistrer",
   "Changes not saved. Copy important text before closing.": "Modifications non enregistrées. Copiez le texte important avant de fermer.",
   "Still unsaved. Check disk space and write access.": "Échec de l’enregistrement. Vérifiez l’espace disque et les droits d’écriture.",

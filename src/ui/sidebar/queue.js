@@ -52,6 +52,12 @@ const sidebarQueueMethods = {
       this.clearQueueForConv(convId);
     });
 
+    if (isPaused) {
+      this.queueTrayEl.createDiv({
+        cls: "mais-queue-title mais-queue-memory", attr: { role: "status" },
+        text: tr("Queued drafts are only in memory. Keep this sidebar open.", "排队草稿仅保存在内存中，请保持侧栏打开。")
+      });
+    }
     const listEl = this.queueTrayEl.createDiv({ cls: "mais-queue-list" });
     items.forEach((item, idx) => {
       const row = listEl.createDiv({ cls: "mais-queue-item" });

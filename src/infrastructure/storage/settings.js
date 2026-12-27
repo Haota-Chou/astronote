@@ -31,7 +31,7 @@ function setSaveStatus(plugin, unverified) {
   }
 }
 
-async function writeSnapshot(plugin) {
+async function writeSnapshot(plugin, draftOnly) {
   // A host can resolve saveData even when Windows denies the write. Keep
   // readback in the same serial slot and compare against its own JSON payload.
   try {
@@ -51,20 +51,25 @@ async function writeSnapshot(plugin) {
     if (JSON.stringify(saved) !== snapshot) throw new Error("Astronote: save verification failed");
     setSaveStatus(plugin, false);
   } catch (error) {
-    setSaveStatus(plugin, true);
+    // A rolled-back draft lives only in its queue. Retry save cannot send or store it.
+    if (!draftOnly) setSaveStatus(plugin, true);
     throw error;
   }
 }
 
-function saveSettings(plugin) {
+function saveSettings(plugin, { draft = false } = {}) {
   // Serialize writes and coalesce bursts without dropping changes made mid-save.
   if (!plugin._pendingSave) {
     const previous = plugin._saveTail || Promise.resolve();
+    plugin._pendingDraftOnly = draft;
     plugin._pendingSave = previous.then(async () => {
       plugin._pendingSave = null;
-      await writeSnapshot(plugin);
+      await writeSnapshot(plugin, plugin._pendingDraftOnly);
     });
     plugin._saveTail = plugin._pendingSave.catch(() => {});
+  } else if (!draft) {
+    // A coalesced reply or settings write also needs the persistent warning.
+    plugin._pendingDraftOnly = false;
   }
   return plugin._pendingSave;
 }

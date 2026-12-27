@@ -176,7 +176,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   let saveFailed = false;
   async function persist(beforeSend = false) {
     try {
-      await view.plugin.saveSettings();
+      await view.plugin.saveSettings({ draft: beforeSend && !payload.answerTo });
       return true;
     } catch (error) {
       if (beforeSend && !isRunCurrent()) return false;

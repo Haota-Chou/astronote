@@ -2,6 +2,7 @@
 
 
 const dictionaryes = {
+  "Queued drafts are only in memory. Keep this sidebar open.": "Los borradores en cola solo están en memoria. Mantén abierto el panel.",
   "Retry save": "Reintentar guardado",
   "Changes not saved. Copy important text before closing.": "Cambios sin guardar. Copia el texto importante antes de cerrar.",
   "Still unsaved. Check disk space and write access.": "Sigue sin guardarse. Comprueba el espacio en disco y los permisos de escritura.",

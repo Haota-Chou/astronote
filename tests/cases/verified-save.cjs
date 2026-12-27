@@ -21,6 +21,7 @@ test("a fulfilled write with stale data holds the entire draft until explicit re
   await v.handleSend();
   assert.equal(calls.length, 0);
   assert.equal(v.queuePausedByConv.get(id), true);
+  assert.ok(!p._saveUnverified);
   assert.equal(v.getQueueForConv(id)[0].attachments[0].text, "preserve this quote");
   assert.deepEqual(Array.from(v.getCurrentConversation().messages), []);
   store.writable = true;
@@ -118,4 +119,18 @@ test("creating a conversation during a disk lock keeps the selected chat and dis
   store.writable = true;
   await p.saveSettings();
   assert.equal((await p.loadData()).activeConversationByVendor.ollama, rendered.at(-1));
+});
+
+test("coalescing a draft with another change keeps the save warning on failure", async () => {
+  const p = getView().plugin, store = memoryStore(p);
+  store.writable = false;
+  p.settings.language = "en";
+  const draft = p.saveSettings({ draft: true });
+  const other = p.saveSettings();
+  await assert.rejects(draft);
+  await assert.rejects(other);
+  assert.equal(store.writes, 1);
+  assert.equal(p._saveUnverified, true);
+  await assert.rejects(p.saveSettings({ draft: true }));
+  assert.equal(p._saveUnverified, true);
 });

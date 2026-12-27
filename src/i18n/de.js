@@ -2,6 +2,7 @@
 
 
 const dictionaryde = {
+  "Queued drafts are only in memory. Keep this sidebar open.": "Entwürfe in der Warteschlange sind nur im Arbeitsspeicher. Seitenleiste offen lassen.",
   "Retry save": "Erneut speichern",
   "Changes not saved. Copy important text before closing.": "Änderungen nicht gespeichert. Wichtige Texte vor dem Schließen kopieren.",
   "Still unsaved. Check disk space and write access.": "Noch nicht gespeichert. Speicherplatz und Schreibrechte prüfen.",

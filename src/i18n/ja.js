@@ -2,6 +2,7 @@
 
 
 const dictionaryja = {
+  "Queued drafts are only in memory. Keep this sidebar open.": "待機中の下書きはメモリ内だけにあります。サイドバーを閉じないでください。",
   "Retry save": "保存を再試行",
   "Changes not saved. Copy important text before closing.": "変更は未保存です。閉じる前に必要な内容をコピーしてください。",
   "Still unsaved. Check disk space and write access.": "まだ保存できません。空き容量と書き込み権限を確認してください。",
