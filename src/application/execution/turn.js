@@ -182,7 +182,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       if (beforeSend && !isRunCurrent()) return false;
       saveFailed = true;
       if (beforeSend) runCtx.restoreDraft?.();
-      if (view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
+      if (isRunCurrent() && view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
       reportSaveFailure(beforeSend && !payload.answerTo);
       return false;
     }
@@ -407,7 +407,8 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     await persist();
   } catch (err) {
     if (!isRunCurrent()) return;
-    runCtx.restoreDraft = null;
+    // Preflight failures (including a declined CLI prompt) never reached a provider.
+    runCtx.restoreDraft?.();
     const msg = err && err.message ? err.message : String(err);
     conv._lastLocalErrorAt = Date.now();
     conv.messages.push({

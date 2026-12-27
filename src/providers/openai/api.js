@@ -3,7 +3,7 @@
 const { getVendorMeta } = require("../../core/models/vendors.js");
 const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
-const { tr } = require("../../i18n/index.js");
+const { tr, RUN_FAILED } = require("../../i18n/index.js");
 const { getAgentToolsForPermissionMode } = require("../../core/tools.js");
 const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 const { requestUrl } = require("obsidian");
@@ -40,7 +40,9 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     .filter(Boolean)
     .join("\n");
 
-  const historySlice = conv.messages.slice(-14);
+  // Keep local failure diagnostics out of subsequent requests to the provider.
+  const historySlice = conv.messages.slice(-14).filter(m =>
+    m.role !== "assistant" || !RUN_FAILED.test(String(m.content || "")));
   const apiMessages = [{ role: "system", content: sysPrompt }];
   historySlice.forEach((m, idx) => {
     const isLastUser = idx === historySlice.length - 1 && m.role === "user";
