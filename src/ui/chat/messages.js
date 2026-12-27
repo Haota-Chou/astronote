@@ -1,0 +1,312 @@
+"use strict";
+
+const { RUN_FAILED, tr } = require("../../i18n/index.js");
+const { renderAttachmentImage, renderSources } = require("../sources/reveal.js");
+const { MarkdownRenderer, setIcon } = require("obsidian");
+const { getVendorMeta } = require("../../core/models/vendors.js");
+const path = require("path");
+const { getVendorKey } = require("../../infrastructure/credentials.js");
+const { CHAT_PAGE_SIZE } = require("../../constants.js");
+const { normalizeChatMath, renderPlainChatText } = require("./text.js");
+const { parseQuestionBlocksFromText } = require("../../core/questions.js");
+const { copyReply } = require("../clipboard.js");
+const { astralButton } = require("../shared/controls.js");
+const { ResearchNoteModal } = require("../modal/research.js");
+const { formatCompactCount, formatTokenSpeed } = require("../../core/telemetry.js");
+
+const chatMessagesMethods = {
+  renderUserAttachments(parentEl, attachments) {
+    if (!Array.isArray(attachments) || attachments.length === 0) return;
+    const row = parentEl.createDiv({ cls: "mais-msg-atts" });
+    for (const att of attachments) {
+      if (att.kind === "image" && att.dataUrl) {
+        const imgBox = row.createDiv({ cls: "mais-msg-thumb", attr: { title: att.name || tr("Image", "图片") } });
+        renderAttachmentImage(this.app, imgBox, att);
+      } else {
+        const chip = row.createDiv({ cls: "mais-msg-att-pill" });
+        const icon = chip.createSpan({ cls: "mais-note-chip-icon" });
+        setIcon(icon, att.kind === "quote" ? "quote" : att.kind === "image" ? "image" : "file-code");
+        const label =
+          att.kind === "quote"
+            ? tr("Quote: {0}", "引用：{0}", (att.text || "").replace(/\s+/g, " ").slice(0, 32))
+            : att.name || tr("Attachment", "附件");
+        chip.createSpan({ text: label });
+      }
+    }
+  },
+
+  async renderMessages(opts = {}) {
+    const container = this.messagesEl;
+    if (!container) return;
+    const page = opts.earlier ? container.ownerDocument.createElement("div") : container;
+    this.cancelProgressiveReveal();
+    const preserveScroll = Boolean(opts && opts.preserveScroll);
+    const animateLastAssistant = Boolean(opts && opts.animateLastAssistant);
+    const prevScrollTop = container.scrollTop;
+    const prevScrollHeight = container.scrollHeight;
+    const wasNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 90;
+
+    const renderSeq = (this._renderSeq = (this._renderSeq || 0) + 1);
+    if (!opts.earlier) {
+      this._externalLiveRowEl = null;
+      container.empty();
+    }
+
+    const vendorId = this.plugin.settings.activeVendor;
+    const vendorMeta = getVendorMeta(vendorId);
+    const cfg = this.plugin.settings.vendors[vendorId] || {};
+    const conv = this.getCurrentConversation();
+    const runCtx = conv ? this.getRunForConv(conv.id) : null;
+    const convBusy = Boolean(runCtx || (this.isBusy && conv && this._activeRunConvId === conv.id));
+    const activeFile = this.app.workspace.getActiveFile();
+    const sourcePath = activeFile ? activeFile.path : tr("Home.md", "主页.md");
+
+    if ((!conv.messages || conv.messages.length === 0) && !convBusy) {
+      const empty = container.createDiv({ cls: "mais-empty" });
+      const mark = empty.createDiv({ cls: "mais-empty-mark" });
+      setIcon(mark, vendorId === "codex" ? "terminal" : "sparkles");
+
+      empty.createDiv({ cls: "mais-empty-title", text: tr("What would you like to work on?", "今天想处理什么？") });
+      const wsName = path.basename(this.getActiveWorkspacePath()) || this.getActiveWorkspacePath();
+      const subParts = [`${vendorMeta.shortLabel || vendorMeta.label}`, wsName];
+      if (conv.sessionId) subParts.push(`Session ${conv.sessionId.slice(0, 8)}`);
+      empty.createDiv({ cls: "mais-empty-sub", text: subParts.join(" · ") });
+
+      const needsApiKey =
+        !vendorMeta.noKeyRequired &&
+        (vendorMeta.modeType === "api" || (vendorMeta.modeType === "hybrid" && cfg.mode !== "cli")) &&
+        !getVendorKey(this.app, cfg);
+      if (needsApiKey) {
+        const hintEl = empty.createDiv({ cls: "mais-empty-hint" });
+        hintEl.createSpan({ text: tr("This provider needs an API key.", "尚未配置当前厂家 API Key。") });
+        const cfgBtn = hintEl.createEl("button", {
+          cls: "mais-inline-link",
+          attr: { type: "button" },
+          text: tr("Open settings", "打开设置")
+        });
+        cfgBtn.addEventListener("click", () => {
+          if (this.app.setting) {
+            this.app.setting.open();
+            this.app.setting.openTabById(this.plugin.manifest.id);
+          }
+        });
+      }
+
+      const starters = [tr("Summarize this note", "总结当前笔记要点"), tr("Review style and structure", "润色并检查结构"), tr("Explore the workspace", "浏览工作空间目录")];
+      const starterList = empty.createDiv({ cls: "mais-starter-list" });
+      for (const prompt of starters) {
+        const chip = starterList.createEl("button", {
+          cls: "mais-starter-chip",
+          attr: { type: "button" },
+          text: prompt
+        });
+        chip.addEventListener("click", () => {
+          if (!this.inputEl || this.isConvBusy(this.getCurrentConversation().id)) return;
+          this.inputEl.value = prompt;
+          this.autoResizeTextarea();
+          this.handleSend();
+        });
+      }
+      return;
+    }
+
+    const total = conv.messages.length;
+    if (this._historyConvId !== conv.id) {
+      this._historyConvId = conv.id;
+      this._visibleMessages = CHAT_PAGE_SIZE;
+    }
+    const end = opts.before ?? total;
+    const start = Math.max(0, total - this._visibleMessages);
+    let earlier;
+    if (start > 0) {
+      earlier = page.createEl("button", {
+        cls: "mais-starter-chip mais-earlier",
+        text: tr("Show earlier messages ({0} remaining)", "查看更早的消息（还有 {0} 条）", start),
+        attr: { type: "button" }
+      });
+      earlier.disabled = true;
+      earlier.addEventListener("click", () => {
+        if (renderSeq !== this._renderSeq) return;
+        earlier.disabled = true;
+        this._visibleMessages += CHAT_PAGE_SIZE;
+        void this.renderMessages({ earlier, before: start });
+      });
+    }
+    const pending = [];
+    let revealLast;
+    for (let idx = start; idx < end; idx++) {
+      const msg = conv.messages[idx];
+      if (msg.role === "user") {
+        const uWrap = page.createDiv({ cls: "mais-msg-user" });
+        this.renderUserAttachments(uWrap, msg.attachments);
+        if (msg.content) {
+          pending.push(renderPlainChatText(uWrap.createDiv({ cls: "mais-msg-user-text" }), msg.content));
+        }
+        continue;
+      }
+
+      const isError = typeof msg.content === "string" && RUN_FAILED.test(msg.content);
+      const wrap = page.createDiv({
+        cls: isError ? "mais-msg-assistant mais-msg-error" : "mais-msg-assistant"
+      });
+
+      if (msg.reasoning) {
+        this.createTraceBlock(wrap, "brain", tr("Reasoning", "已思考"), (body) => {
+          body.createDiv({ cls: "mais-reasoning-body", text: msg.reasoning });
+        });
+      }
+
+      if (Array.isArray(msg.toolTrace) && msg.toolTrace.length > 0) {
+        this.createTraceBlock(wrap, "wrench", tr("Workspace · Steps: {0}", "工作空间操作 · {0} 步", msg.toolTrace.length), (body) => {
+          for (const t of msg.toolTrace) {
+            body.createDiv({ cls: "mais-trace-item", text: t });
+          }
+        });
+      }
+
+      const { cleanText, questionSpec: textQuestionSpec } = parseQuestionBlocksFromText(msg.content || "");
+      const questionSpec = msg.questionSpec || textQuestionSpec;
+
+      const bodyEl = wrap.createDiv({ cls: "mais-msg-body" });
+      const markdown = normalizeChatMath(cleanText || msg.content || "");
+      pending.push(MarkdownRenderer.render(this.app, markdown, bodyEl, sourcePath, this)
+        .catch(() => bodyEl.setText(cleanText || msg.content || "")));
+
+      let qCardEl = null;
+      if (questionSpec && idx === total - 1 && !msg.questionAnswered && !convBusy) {
+        qCardEl = this.renderQuestionCardElement(wrap, questionSpec, async (ans) => {
+          msg.questionAnswered = true;
+          const isMultiQ = Array.isArray(questionSpec.questions) && questionSpec.questions.length > 1;
+          const answerText = isMultiQ
+            ? [ans.selected.join("；"), ans.note].filter(Boolean).join("；")
+            : [ans.selected.join("、"), ans.note].filter(Boolean).join(" · ");
+          msg.questionAnswerSummary = ans.skipped ? tr("Skipped", "已跳过") : answerText;
+          if (this.queuePausedByConv) this.queuePausedByConv.delete(conv.id);
+          const replyContext = ans.skipped ? null : this.captureTurnContext(vendorId);
+          await this.plugin.saveSettings();
+          if (ans.skipped || !this.inputEl) {
+            this.renderQueueTray();
+            return;
+          }
+          const followUp = isMultiQ
+            ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", questionSpec.questions.length, answerText)
+            : tr("For “{0}”, my choice is {1}", "针对「{0}」，我的选择是：{1}", questionSpec.question, answerText);
+          await this.executeTurnPayload({ convId: conv.id, vendorId, rawPrompt: followUp, context: replyContext });
+        });
+      } else if (questionSpec && msg.questionAnswered && msg.questionAnswerSummary) {
+        const ansCard = wrap.createDiv({ cls: "mais-question-card is-answered" });
+        const doneRow = ansCard.createDiv({ cls: "mais-q-done" });
+        const dIcon = doneRow.createSpan({ cls: "mais-q-done-icon" });
+        setIcon(dIcon, "check-circle-2");
+        const doneBody = doneRow.createDiv({ cls: "mais-q-done-body" });
+        doneBody.createSpan({ cls: "mais-q-done-q", text: questionSpec.question || tr("Confirmed", "已确认") });
+        doneBody.createSpan({
+          cls: "mais-q-done-pill",
+          text: msg.questionAnswerSummary.replace(/^(?:已选择|已回答)：\s*/, "")
+        });
+        qCardEl = ansCard;
+      }
+
+      if (!isError) renderSources(this, wrap, msg.sources);
+      const actBar = wrap.createDiv({ cls: "mais-msg-actions" });
+
+      const copyBtn = actBar.createEl("button", {
+        cls: "mais-action-btn",
+        attr: { type: "button", title: tr("Copy response", "复制回复内容") }
+      });
+      const copyIcon = copyBtn.createSpan();
+      setIcon(copyIcon, "copy");
+      copyBtn.createSpan({ text: tr("Copy", "复制") });
+      copyBtn.addEventListener("click", () => { void copyReply(msg.content || ""); });
+
+      const insertBtn = actBar.createEl("button", {
+        cls: "mais-action-btn",
+        attr: { type: "button", title: tr("Insert at the cursor in the current note", "插入到当前笔记光标处") }
+      });
+      const insIcon = insertBtn.createSpan();
+      setIcon(insIcon, "corner-down-left");
+      insertBtn.createSpan({ text: tr("Insert into note", "插入笔记") });
+      insertBtn.addEventListener("click", () => {
+        this.plugin.previewInsertion(cleanText || msg.content || "");
+      });
+
+      if (!isError) {
+        astralButton(actBar, tr("Save this reply", "保存此回复"), "file-plus",
+          () => new ResearchNoteModal(this.plugin, conv, idx).open(), "mais-action-btn", true);
+      }
+
+      if (msg.telemetry) {
+        const tm = msg.telemetry;
+        const metricParts = [];
+        if (tm.ctxUsed > 0) metricParts.push(`↑${formatCompactCount(tm.ctxUsed)}`);
+        if (tm.outputTokens > 0) metricParts.push(`↓${formatCompactCount(tm.outputTokens)}`);
+        if (tm.outTokPerSec > 0) metricParts.push(formatTokenSpeed(tm.outTokPerSec));
+        if (tm.durationSec > 0) metricParts.push(`${Number(tm.durationSec).toFixed(1)}s`);
+        if (metricParts.length > 0) {
+          actBar.createSpan({
+            cls: "mais-msg-metrics",
+            text: metricParts.join(" · "),
+            attr: {
+              title: tr("Context: {0} / {1} ({2}%)\nInput: {3} · Output: {4}", "上下文: {0} / {1} ({2}%)\n输入速度: {3} · 输出速度: {4}", Number(tm.ctxUsed || 0).toLocaleString(), Number(tm.ctxMax || 0).toLocaleString(), Number(tm.ctxPct || 0).toFixed(1), formatTokenSpeed(tm.inTokPerSec), formatTokenSpeed(tm.outTokPerSec))
+            }
+          });
+        }
+      }
+
+      if (animateLastAssistant && idx === total - 1 && !isError && !convBusy) {
+        const deferred = [qCardEl, actBar].filter(Boolean);
+        revealLast = () => this.startProgressiveReveal(
+          wrap,
+          bodyEl,
+          cleanText || msg.content || "",
+          deferred,
+          container,
+          !preserveScroll || wasNearBottom
+        );
+      }
+    }
+
+    await Promise.all(pending);
+    if (renderSeq !== this._renderSeq) return;
+    if (earlier) earlier.disabled = false;
+    if (opts.earlier) {
+      opts.earlier.replaceWith(...page.childNodes);
+      container.scrollTop = prevScrollTop + container.scrollHeight - prevScrollHeight;
+      return;
+    }
+    if (revealLast) revealLast();
+    if (this.externalLiveState && this.externalLiveState.active && !convBusy) {
+      this.renderExternalLiveRow();
+    }
+
+    if (runCtx) {
+      if (runCtx.livePanelEl) {
+        container.appendChild(runCtx.livePanelEl);
+      }
+      if (runCtx.liveStreamEl) {
+        container.appendChild(runCtx.liveStreamEl);
+      }
+      if (runCtx.questionCardEl) {
+        container.appendChild(runCtx.questionCardEl);
+      }
+    } else if (this.isBusy && this._activeRunConvId === conv.id) {
+      if (this._activeLivePanelEl) {
+        container.appendChild(this._activeLivePanelEl);
+      }
+      if (this._activeLiveStreamEl) {
+        container.appendChild(this._activeLiveStreamEl);
+      }
+      if (this._activeQuestionCardEl) {
+        container.appendChild(this._activeQuestionCardEl);
+      }
+    }
+
+    if (!preserveScroll || wasNearBottom) {
+      container.scrollTop = container.scrollHeight;
+    } else {
+      container.scrollTop = prevScrollTop;
+    }
+  }
+};
+
+module.exports = { chatMessagesMethods };

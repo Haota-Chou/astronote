@@ -1,0 +1,677 @@
+/* Jewel-Like Frosted Slider Card · Multi-Vendor Brand Palettes */
+:where(.mais-root, .mais-popover, .mais-orbit-card, .mais-slider-card, .mais-model-pill-state) {
+  --mais-v-accent: #c084fc;
+  --mais-v-accent-glow: rgba(192, 132, 252, 0.42);
+  --mais-v-card-inset: rgba(139, 92, 246, 0.16);
+  --mais-v-track-bg: #120824;
+  --mais-v-track-border: rgba(168, 85, 247, 0.48);
+  --mais-v-track-glow: rgba(139, 92, 246, 0.34);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(76, 29, 149, 0.78), rgba(139, 92, 246, 0.90));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #5b21b6, #8b5cf6);
+  --mais-v-fill-max: linear-gradient(90deg, #4c1d95 0%, #7c3aed 55%, #a855f7 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(34, 16, 68, 0.88) 0%, #4c1d95 45%, #6d28d9 78%, #8b5cf6 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #130926 0%, #241047 16%, #3b1775 34%, #5b21b6 54%, #7c3aed 74%, #a855f7 89%, #d8b4fe 96%, #f5ebff 100%);
+  --mais-v-fill-top-edge: rgba(255, 255, 255, 0.44);
+  --mais-v-fill-bot-edge: var(--mais-v-track-border);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(245, 235, 255, 0.90) 0%, rgba(168, 85, 247, 0.62) 34%, rgba(109, 40, 217, 0.24) 68%, transparent 100%);
+  --mais-v-rim-top: rgba(255, 255, 255, 0.34);
+  --mais-v-rim-bot: var(--mais-v-track-border);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(192, 132, 252, 0.62) 28%, rgba(237, 224, 255, 0.94) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-streak-bright-glow: var(--mais-v-accent-glow);
+  --mais-v-streak-mid-glow: var(--mais-v-accent-glow);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #f3e8ff 100%);
+  --mais-v-thumb-halo: rgba(168, 85, 247, 0.72);
+  --mais-v-orbit-head: rgba(233, 213, 255, 0.98);
+  --mais-v-orbit-mid: rgba(168, 85, 247, 0.90);
+  --mais-v-orbit-tail: rgba(99, 102, 241, 0.58);
+  --mais-v-orbit-glow: rgba(168, 85, 247, 0.78);
+  --mais-v-orbit-alt: #c084fc;
+}
+
+:where(.theme-light) :where(.mais-root, .mais-popover, .mais-orbit-card, .mais-slider-card, .mais-model-pill-state) {
+  --mais-v-accent: #7c3aed;
+  --mais-v-accent-glow: rgba(124, 58, 237, 0.24);
+  --mais-v-card-inset: rgba(124, 58, 237, 0.08);
+  --mais-v-track-bg: #1f0e3d;
+  --mais-v-track-border: rgba(124, 58, 237, 0.48);
+  --mais-v-track-glow: rgba(124, 58, 237, 0.22);
+  --mais-v-fill-peak: linear-gradient(90deg, #220d46 0%, #431884 24%, #6d28d9 54%, #8b5cf6 78%, #c084fc 92%, #f3e8ff 100%);
+  --mais-v-orbit-head: rgba(124, 58, 237, 0.94);
+  --mais-v-orbit-mid: rgba(147, 51, 234, 0.76);
+  --mais-v-orbit-tail: rgba(99, 102, 241, 0.46);
+  --mais-v-orbit-glow: rgba(124, 58, 237, 0.56);
+  --mais-v-orbit-alt: #9333ea;
+}
+
+/* 1. Codex / GPT — Original Cosmic Purple (Zero Red) */
+[data-vendor="codex"] {
+  --mais-v-accent: #c084fc;
+  --mais-v-accent-glow: rgba(192, 132, 252, 0.44);
+  --mais-v-card-inset: rgba(139, 92, 246, 0.16);
+  --mais-v-track-bg: #120824;
+  --mais-v-track-border: rgba(168, 85, 247, 0.50);
+  --mais-v-track-glow: rgba(139, 92, 246, 0.34);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(76, 29, 149, 0.78), rgba(139, 92, 246, 0.90));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #5b21b6, #8b5cf6);
+  --mais-v-fill-max: linear-gradient(90deg, #4c1d95 0%, #7c3aed 55%, #a855f7 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(34, 16, 68, 0.88) 0%, #4c1d95 45%, #6d28d9 78%, #8b5cf6 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #130926 0%, #241047 16%, #3b1775 34%, #5b21b6 54%, #7c3aed 74%, #a855f7 89%, #d8b4fe 96%, #f5ebff 100%);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(245, 235, 255, 0.90) 0%, rgba(168, 85, 247, 0.62) 34%, rgba(109, 40, 217, 0.24) 68%, transparent 100%);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(192, 132, 252, 0.62) 28%, rgba(237, 224, 255, 0.94) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #f3e8ff 100%);
+  --mais-v-thumb-halo: rgba(168, 85, 247, 0.72);
+  --mais-v-orbit-head: rgba(233, 213, 255, 0.98);
+  --mais-v-orbit-mid: rgba(168, 85, 247, 0.92);
+  --mais-v-orbit-tail: rgba(99, 102, 241, 0.58);
+  --mais-v-orbit-glow: rgba(168, 85, 247, 0.80);
+  --mais-v-orbit-alt: #c084fc;
+}
+
+.theme-light [data-vendor="codex"] {
+  --mais-v-accent: #7c3aed;
+  --mais-v-track-bg: #1f0e3d;
+  --mais-v-track-border: rgba(124, 58, 237, 0.50);
+  --mais-v-track-glow: rgba(124, 58, 237, 0.22);
+  --mais-v-fill-peak: linear-gradient(90deg, #220d46 0%, #431884 24%, #6d28d9 54%, #8b5cf6 78%, #c084fc 92%, #f3e8ff 100%);
+  --mais-v-orbit-head: rgba(124, 58, 237, 0.94);
+  --mais-v-orbit-mid: rgba(147, 51, 234, 0.76);
+  --mais-v-orbit-tail: rgba(99, 102, 241, 0.46);
+  --mais-v-orbit-glow: rgba(124, 58, 237, 0.56);
+  --mais-v-orbit-alt: #9333ea;
+}
+
+/* 2. Gemini (Antigravity) — Sapphire-Indigo-Cyan Prism on Minimal/Low/Med/High */
+[data-vendor="antigravity"] {
+  --mais-v-accent: #60a5fa;
+  --mais-v-accent-glow: rgba(96, 165, 250, 0.42);
+  --mais-v-card-inset: rgba(59, 130, 246, 0.16);
+  --mais-v-track-bg: #071226;
+  --mais-v-track-border: rgba(59, 130, 246, 0.48);
+  --mais-v-track-glow: rgba(59, 130, 246, 0.34);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(29, 78, 216, 0.80), rgba(99, 102, 241, 0.92));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #1d4ed8, #6366f1);
+  --mais-v-fill-max: linear-gradient(90deg, #1d4ed8 0%, #3b82f6 55%, #38bdf8 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(13, 28, 64, 0.88) 0%, #1d4ed8 46%, #3b82f6 80%, #6366f1 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #071226 0%, #0e2450 18%, #1d4ed8 42%, #3b82f6 66%, #6366f1 84%, #93c5fd 95%, #e0f2fe 100%);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(224, 242, 254, 0.90) 0%, rgba(59, 130, 246, 0.62) 34%, rgba(30, 64, 175, 0.24) 68%, transparent 100%);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(96, 165, 250, 0.62) 28%, rgba(219, 234, 254, 0.94) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #e0f2fe 100%);
+  --mais-v-thumb-halo: rgba(59, 130, 246, 0.72);
+  --mais-v-orbit-head: rgba(191, 219, 254, 0.98);
+  --mais-v-orbit-mid: rgba(59, 130, 246, 0.90);
+  --mais-v-orbit-tail: rgba(129, 140, 248, 0.60);
+  --mais-v-orbit-glow: rgba(59, 130, 246, 0.78);
+  --mais-v-orbit-alt: #38bdf8;
+}
+
+.theme-light [data-vendor="antigravity"] {
+  --mais-v-accent: #2563eb;
+  --mais-v-track-bg: #0c1f40;
+  --mais-v-track-border: rgba(37, 99, 235, 0.48);
+  --mais-v-track-glow: rgba(37, 99, 235, 0.22);
+  --mais-v-fill-peak: linear-gradient(90deg, #0c1f40 0%, #1e3a8a 24%, #2563eb 54%, #3b82f6 78%, #93c5fd 92%, #e0f2fe 100%);
+  --mais-v-orbit-head: rgba(37, 99, 235, 0.94);
+  --mais-v-orbit-mid: rgba(79, 70, 229, 0.76);
+  --mais-v-orbit-tail: rgba(14, 165, 233, 0.46);
+  --mais-v-orbit-glow: rgba(37, 99, 235, 0.56);
+  --mais-v-orbit-alt: #2563eb;
+}
+
+/* 2b. Gemini Peak XHigh — Exclusive Crimson-Ruby Hyperspace (The ONLY red accent across all vendors) */
+[data-vendor="antigravity"][data-gemini-crimson="true"] {
+  --mais-v-accent: #f45b84;
+  --mais-v-accent-glow: rgba(244, 91, 132, 0.42);
+  --mais-v-card-inset: rgba(166, 33, 71, 0.18);
+  --mais-v-track-bg: #14070d;
+  --mais-v-track-border: rgba(217, 56, 108, 0.46);
+  --mais-v-track-glow: rgba(184, 34, 82, 0.32);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(42, 12, 34, 0.86) 0%, #581c4a 42%, #861957 76%, #c0266a 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #1a060f 0%, #2a0916 14%, #4d0d28 30%, #711038 48%, #911543 66%, #b82252 84%, #e64672 95%, #ffd4e2 100%);
+  --mais-v-fill-top-edge: rgba(255, 224, 236, 0.52);
+  --mais-v-fill-bot-edge: rgba(217, 56, 108, 0.30);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(255, 240, 246, 0.90) 0%, rgba(244, 71, 122, 0.62) 32%, rgba(166, 33, 71, 0.24) 68%, transparent 100%);
+  --mais-v-rim-top: rgba(255, 198, 220, 0.36);
+  --mais-v-rim-bot: rgba(244, 63, 114, 0.22);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(244, 114, 152, 0.62) 28%, rgba(255, 214, 230, 0.94) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-streak-soft: linear-gradient(90deg, transparent 0%, rgba(217, 70, 120, 0.45) 35%, rgba(255, 196, 218, 0.82) 85%, transparent 100%);
+  --mais-v-streak-bright-glow: rgba(255, 196, 220, 0.85);
+  --mais-v-streak-mid-glow: rgba(244, 91, 132, 0.65);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #ffeaf1 100%);
+  --mais-v-thumb-halo: rgba(225, 39, 98, 0.72);
+  --mais-v-orbit-head: rgba(255, 228, 238, 0.98);
+  --mais-v-orbit-mid: rgba(244, 63, 114, 0.90);
+  --mais-v-orbit-tail: rgba(159, 18, 57, 0.58);
+  --mais-v-orbit-glow: rgba(244, 63, 114, 0.78);
+  --mais-v-orbit-alt: #fb7185;
+}
+
+.theme-light [data-vendor="antigravity"][data-gemini-crimson="true"] {
+  --mais-v-accent: #d92662;
+  --mais-v-card-inset: rgba(217, 38, 98, 0.08);
+  --mais-v-track-bg: #240915;
+  --mais-v-track-border: rgba(217, 38, 98, 0.48);
+  --mais-v-track-glow: rgba(217, 38, 98, 0.22);
+  --mais-v-fill-peak: linear-gradient(90deg, #350b1c 0%, #5c1030 22%, #881442 46%, #b11a51 68%, #dc2e65 88%, #ffe0ea 100%);
+  --mais-v-orbit-head: rgba(217, 38, 98, 0.94);
+  --mais-v-orbit-mid: rgba(244, 63, 114, 0.76);
+  --mais-v-orbit-tail: rgba(190, 24, 93, 0.44);
+  --mais-v-orbit-glow: rgba(217, 38, 98, 0.56);
+  --mais-v-orbit-alt: #e11d48;
+}
+
+/* 3. Claude (Anthropic) — Warm Terracotta / Burnt Amber-Bronze */
+[data-vendor="claude"] {
+  --mais-v-accent: #e5906a;
+  --mais-v-accent-glow: rgba(217, 119, 87, 0.42);
+  --mais-v-card-inset: rgba(217, 119, 87, 0.16);
+  --mais-v-track-bg: #1c1009;
+  --mais-v-track-border: rgba(217, 119, 87, 0.48);
+  --mais-v-track-glow: rgba(217, 119, 87, 0.30);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(146, 64, 14, 0.80), rgba(217, 119, 87, 0.92));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #9a3412, #d97757);
+  --mais-v-fill-max: linear-gradient(90deg, #7c2d12 0%, #c25934 55%, #e5906a 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(50, 24, 12, 0.88) 0%, #7c2d12 46%, #b4532b 80%, #d97757 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #1f110a 0%, #422011 18%, #70331b 38%, #9c4724 58%, #d97757 82%, #f2b494 94%, #fff0e6 100%);
+  --mais-v-fill-top-edge: rgba(255, 232, 214, 0.50);
+  --mais-v-fill-bot-edge: rgba(217, 119, 87, 0.28);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(255, 240, 230, 0.90) 0%, rgba(217, 119, 87, 0.62) 34%, rgba(154, 52, 18, 0.24) 68%, transparent 100%);
+  --mais-v-rim-top: rgba(255, 226, 204, 0.38);
+  --mais-v-rim-bot: rgba(217, 119, 87, 0.24);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(229, 144, 106, 0.62) 28%, rgba(255, 224, 200, 0.94) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-streak-soft: linear-gradient(90deg, transparent 0%, rgba(180, 83, 45, 0.45) 35%, rgba(254, 215, 188, 0.82) 85%, transparent 100%);
+  --mais-v-streak-bright-glow: rgba(255, 224, 200, 0.85);
+  --mais-v-streak-mid-glow: rgba(229, 144, 106, 0.65);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #ffedd5 100%);
+  --mais-v-thumb-halo: rgba(217, 119, 87, 0.72);
+  --mais-v-orbit-head: rgba(255, 231, 214, 0.98);
+  --mais-v-orbit-mid: rgba(217, 119, 87, 0.90);
+  --mais-v-orbit-tail: rgba(180, 83, 45, 0.56);
+  --mais-v-orbit-glow: rgba(217, 119, 87, 0.76);
+  --mais-v-orbit-alt: #f59e0b;
+}
+
+.theme-light [data-vendor="claude"] {
+  --mais-v-accent: #c25934;
+  --mais-v-track-bg: #29140a;
+  --mais-v-track-border: rgba(194, 89, 52, 0.48);
+  --mais-v-fill-peak: linear-gradient(90deg, #2b150b 0%, #5c2b16 24%, #9c4724 54%, #d97757 82%, #fed7aa 96%, #fff7ed 100%);
+  --mais-v-orbit-head: rgba(194, 89, 52, 0.94);
+  --mais-v-orbit-mid: rgba(217, 119, 87, 0.78);
+  --mais-v-orbit-tail: rgba(217, 119, 6, 0.44);
+  --mais-v-orbit-glow: rgba(194, 89, 52, 0.54);
+  --mais-v-orbit-alt: #d97706;
+}
+
+/* 4. Kimi (Moonshot) — Moonlit Sky-Azure */
+[data-vendor="kimi"] {
+  --mais-v-accent: #38bdf8;
+  --mais-v-accent-glow: rgba(56, 189, 248, 0.42);
+  --mais-v-card-inset: rgba(23, 131, 255, 0.16);
+  --mais-v-track-bg: #061526;
+  --mais-v-track-border: rgba(56, 189, 248, 0.48);
+  --mais-v-track-glow: rgba(23, 131, 255, 0.32);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(12, 74, 110, 0.80), rgba(23, 131, 255, 0.92));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #0369a1, #1783ff);
+  --mais-v-fill-max: linear-gradient(90deg, #075985 0%, #1783ff 55%, #38bdf8 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(6, 21, 38, 0.88) 0%, #0c4a6e 46%, #0284c7 80%, #1783ff 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #061526 0%, #092c54 20%, #0e63c9 52%, #1783ff 78%, #7dd3fc 94%, #e0f2fe 100%);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(224, 242, 254, 0.92) 0%, rgba(56, 189, 248, 0.62) 34%, rgba(23, 131, 255, 0.24) 68%, transparent 100%);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.65) 28%, rgba(224, 242, 254, 0.95) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #e0f2fe 100%);
+  --mais-v-thumb-halo: rgba(56, 189, 248, 0.72);
+  --mais-v-orbit-head: rgba(186, 230, 253, 0.98);
+  --mais-v-orbit-mid: rgba(23, 131, 255, 0.90);
+  --mais-v-orbit-tail: rgba(56, 189, 248, 0.56);
+  --mais-v-orbit-glow: rgba(56, 189, 248, 0.78);
+  --mais-v-orbit-alt: #7dd3fc;
+}
+
+.theme-light [data-vendor="kimi"] {
+  --mais-v-accent: #0284c7;
+  --mais-v-orbit-head: rgba(2, 132, 199, 0.94);
+  --mais-v-orbit-mid: rgba(23, 131, 255, 0.76);
+  --mais-v-orbit-glow: rgba(2, 132, 199, 0.56);
+  --mais-v-orbit-alt: #0ea5e9;
+}
+
+/* 5. DeepSeek — Whale Cobalt Blue */
+[data-vendor="deepseek"] {
+  --mais-v-accent: #6e8bff;
+  --mais-v-accent-glow: rgba(77, 107, 254, 0.42);
+  --mais-v-card-inset: rgba(77, 107, 254, 0.16);
+  --mais-v-track-bg: #090f29;
+  --mais-v-track-border: rgba(77, 107, 254, 0.50);
+  --mais-v-track-glow: rgba(77, 107, 254, 0.34);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(30, 58, 138, 0.80), rgba(77, 107, 254, 0.92));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #2b44b8, #4d6bfe);
+  --mais-v-fill-max: linear-gradient(90deg, #1e3a8a 0%, #4d6bfe 55%, #818cf8 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(9, 15, 41, 0.88) 0%, #172870 46%, #2c46c7 80%, #4d6bfe 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #090f29 0%, #172870 20%, #2c46c7 50%, #4d6bfe 78%, #9bb0ff 94%, #e6ecff 100%);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(230, 236, 255, 0.92) 0%, rgba(77, 107, 254, 0.64) 34%, rgba(44, 70, 199, 0.24) 68%, transparent 100%);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(110, 139, 255, 0.64) 28%, rgba(224, 231, 255, 0.95) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #e6ecff 100%);
+  --mais-v-thumb-halo: rgba(77, 107, 254, 0.74);
+  --mais-v-orbit-head: rgba(219, 228, 255, 0.98);
+  --mais-v-orbit-mid: rgba(77, 107, 254, 0.92);
+  --mais-v-orbit-tail: rgba(99, 102, 241, 0.58);
+  --mais-v-orbit-glow: rgba(77, 107, 254, 0.80);
+  --mais-v-orbit-alt: #93c5fd;
+}
+
+.theme-light [data-vendor="deepseek"] {
+  --mais-v-accent: #3b57e6;
+  --mais-v-orbit-head: rgba(59, 87, 230, 0.94);
+  --mais-v-orbit-mid: rgba(77, 107, 254, 0.76);
+  --mais-v-orbit-glow: rgba(59, 87, 230, 0.56);
+  --mais-v-orbit-alt: #4d6bfe;
+}
+
+/* 6. GLM (Zhipu AI) — Ultramarine Electric Indigo */
+[data-vendor="glm"] {
+  --mais-v-accent: #6382ff;
+  --mais-v-accent-glow: rgba(56, 89, 255, 0.42);
+  --mais-v-card-inset: rgba(56, 89, 255, 0.16);
+  --mais-v-track-bg: #080d28;
+  --mais-v-track-border: rgba(56, 89, 255, 0.48);
+  --mais-v-track-glow: rgba(56, 89, 255, 0.34);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(22, 35, 110, 0.82), rgba(56, 89, 255, 0.92));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #283fd1, #3859ff);
+  --mais-v-fill-max: linear-gradient(90deg, #1e319c 0%, #3859ff 55%, #60a5fa 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(8, 13, 40, 0.88) 0%, #16236e 46%, #283fd1 80%, #3859ff 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #080d28 0%, #16236e 20%, #283fd1 50%, #3859ff 78%, #93a8ff 94%, #e5ebff 100%);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(229, 235, 255, 0.92) 0%, rgba(56, 89, 255, 0.64) 34%, rgba(40, 63, 209, 0.24) 68%, transparent 100%);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(99, 130, 255, 0.64) 28%, rgba(224, 231, 255, 0.95) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #e5ebff 100%);
+  --mais-v-thumb-halo: rgba(56, 89, 255, 0.72);
+  --mais-v-orbit-head: rgba(214, 224, 255, 0.98);
+  --mais-v-orbit-mid: rgba(56, 89, 255, 0.90);
+  --mais-v-orbit-tail: rgba(96, 165, 250, 0.56);
+  --mais-v-orbit-glow: rgba(56, 89, 255, 0.78);
+  --mais-v-orbit-alt: #60a5fa;
+}
+
+.theme-light [data-vendor="glm"] {
+  --mais-v-accent: #2b48e0;
+  --mais-v-orbit-head: rgba(43, 72, 224, 0.94);
+  --mais-v-orbit-mid: rgba(56, 89, 255, 0.76);
+  --mais-v-orbit-glow: rgba(43, 72, 224, 0.56);
+  --mais-v-orbit-alt: #3b82f6;
+}
+
+/* 7. MiniMax — Sunset Amber-Gold */
+[data-vendor="minimax"] {
+  --mais-v-accent: #fbbf24;
+  --mais-v-accent-glow: rgba(245, 158, 11, 0.42);
+  --mais-v-card-inset: rgba(245, 158, 11, 0.16);
+  --mais-v-track-bg: #1f1405;
+  --mais-v-track-border: rgba(245, 158, 11, 0.48);
+  --mais-v-track-glow: rgba(245, 158, 11, 0.30);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(146, 64, 14, 0.80), rgba(245, 158, 11, 0.92));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #b45309, #f59e0b);
+  --mais-v-fill-max: linear-gradient(90deg, #92400e 0%, #f59e0b 55%, #fcd34d 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(31, 20, 5, 0.88) 0%, #78350f 46%, #b45309 80%, #f59e0b 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #1f1405 0%, #5c3608 20%, #b45309 50%, #f59e0b 78%, #fcd34d 94%, #fef3c7 100%);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(254, 243, 199, 0.92) 0%, rgba(245, 158, 11, 0.62) 34%, rgba(180, 83, 9, 0.24) 68%, transparent 100%);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(251, 191, 36, 0.64) 28%, rgba(254, 243, 199, 0.95) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #fef3c7 100%);
+  --mais-v-thumb-halo: rgba(245, 158, 11, 0.72);
+  --mais-v-orbit-head: rgba(254, 240, 138, 0.98);
+  --mais-v-orbit-mid: rgba(245, 158, 11, 0.90);
+  --mais-v-orbit-tail: rgba(251, 146, 60, 0.56);
+  --mais-v-orbit-glow: rgba(245, 158, 11, 0.78);
+  --mais-v-orbit-alt: #fb923c;
+}
+
+.theme-light [data-vendor="minimax"] {
+  --mais-v-accent: #d97706;
+  --mais-v-orbit-head: rgba(217, 119, 6, 0.94);
+  --mais-v-orbit-mid: rgba(245, 158, 11, 0.76);
+  --mais-v-orbit-glow: rgba(217, 119, 6, 0.54);
+  --mais-v-orbit-alt: #ea580c;
+}
+
+/* 8. Qwen (Alibaba) — Imperial Periwinkle-Indigo */
+[data-vendor="qwen"] {
+  --mais-v-accent: #8b87ff;
+  --mais-v-accent-glow: rgba(97, 92, 237, 0.42);
+  --mais-v-card-inset: rgba(97, 92, 237, 0.16);
+  --mais-v-track-bg: #0f0d2b;
+  --mais-v-track-border: rgba(97, 92, 237, 0.50);
+  --mais-v-track-glow: rgba(97, 92, 237, 0.34);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(49, 46, 129, 0.80), rgba(97, 92, 237, 0.92));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #433dc9, #615ced);
+  --mais-v-fill-max: linear-gradient(90deg, #3730a3 0%, #615ced 55%, #a78bfa 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(15, 13, 43, 0.88) 0%, #262273 46%, #433dc9 80%, #615ced 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #0f0d2b 0%, #262273 20%, #433dc9 50%, #615ced 78%, #a5a2ff 94%, #ecebff 100%);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(236, 235, 255, 0.92) 0%, rgba(97, 92, 237, 0.64) 34%, rgba(67, 61, 201, 0.24) 68%, transparent 100%);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(139, 135, 255, 0.64) 28%, rgba(236, 235, 255, 0.95) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #ecebff 100%);
+  --mais-v-thumb-halo: rgba(97, 92, 237, 0.72);
+  --mais-v-orbit-head: rgba(224, 222, 255, 0.98);
+  --mais-v-orbit-mid: rgba(97, 92, 237, 0.92);
+  --mais-v-orbit-tail: rgba(167, 139, 250, 0.58);
+  --mais-v-orbit-glow: rgba(97, 92, 237, 0.78);
+  --mais-v-orbit-alt: #a78bfa;
+}
+
+.theme-light [data-vendor="qwen"] {
+  --mais-v-accent: #4f46e5;
+  --mais-v-orbit-head: rgba(79, 70, 229, 0.94);
+  --mais-v-orbit-mid: rgba(97, 92, 237, 0.76);
+  --mais-v-orbit-glow: rgba(79, 70, 229, 0.56);
+  --mais-v-orbit-alt: #6366f1;
+}
+
+/* 9. Doubao (ByteDance) — Luminous Cyan-Teal */
+[data-vendor="doubao"] {
+  --mais-v-accent: #22d3ee;
+  --mais-v-accent-glow: rgba(6, 182, 212, 0.42);
+  --mais-v-card-inset: rgba(6, 182, 212, 0.16);
+  --mais-v-track-bg: #051a20;
+  --mais-v-track-border: rgba(34, 211, 238, 0.48);
+  --mais-v-track-glow: rgba(6, 182, 212, 0.32);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(21, 94, 117, 0.80), rgba(6, 182, 212, 0.92));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #0e7490, #06b6d4);
+  --mais-v-fill-max: linear-gradient(90deg, #155e75 0%, #06b6d4 55%, #2dd4bf 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(5, 26, 32, 0.88) 0%, #0a4654 46%, #088299 80%, #06b6d4 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #051a20 0%, #0a4654 20%, #088299 50%, #06b6d4 78%, #67e8f9 94%, #ecfeff 100%);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(236, 254, 255, 0.92) 0%, rgba(6, 182, 212, 0.62) 34%, rgba(8, 130, 153, 0.24) 68%, transparent 100%);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(34, 211, 238, 0.64) 28%, rgba(207, 250, 254, 0.95) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #ecfeff 100%);
+  --mais-v-thumb-halo: rgba(6, 182, 212, 0.72);
+  --mais-v-orbit-head: rgba(165, 243, 252, 0.98);
+  --mais-v-orbit-mid: rgba(6, 182, 212, 0.90);
+  --mais-v-orbit-tail: rgba(45, 212, 191, 0.56);
+  --mais-v-orbit-glow: rgba(6, 182, 212, 0.78);
+  --mais-v-orbit-alt: #2dd4bf;
+}
+
+.theme-light [data-vendor="doubao"] {
+  --mais-v-accent: #0891b2;
+  --mais-v-orbit-head: rgba(8, 145, 178, 0.94);
+  --mais-v-orbit-mid: rgba(6, 182, 212, 0.76);
+  --mais-v-orbit-glow: rgba(8, 145, 178, 0.54);
+  --mais-v-orbit-alt: #0d9488;
+}
+
+/* 10. Grok (xAI) — Titanium Silver / White Plasma */
+[data-vendor="grok"] {
+  --mais-v-accent: #e2e8f0;
+  --mais-v-accent-glow: rgba(226, 232, 240, 0.38);
+  --mais-v-card-inset: rgba(148, 163, 184, 0.16);
+  --mais-v-track-bg: #12141a;
+  --mais-v-track-border: rgba(203, 213, 225, 0.44);
+  --mais-v-track-glow: rgba(148, 163, 184, 0.30);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(71, 85, 105, 0.80), rgba(148, 163, 184, 0.92));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #475569, #94a3b8);
+  --mais-v-fill-max: linear-gradient(90deg, #334155 0%, #64748b 55%, #cbd5e1 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(18, 20, 26, 0.88) 0%, #272b36 46%, #4b5263 80%, #8b94a8 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #12141a 0%, #272b36 20%, #4b5263 50%, #8b94a8 78%, #cbd5e1 94%, #ffffff 100%);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(255, 255, 255, 0.92) 0%, rgba(148, 163, 184, 0.58) 34%, rgba(71, 85, 105, 0.24) 68%, transparent 100%);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(148, 163, 184, 0.62) 28%, rgba(241, 245, 249, 0.95) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #f1f5f9 100%);
+  --mais-v-thumb-halo: rgba(203, 213, 225, 0.72);
+  --mais-v-orbit-head: rgba(248, 250, 252, 0.98);
+  --mais-v-orbit-mid: rgba(148, 163, 184, 0.88);
+  --mais-v-orbit-tail: rgba(100, 116, 139, 0.54);
+  --mais-v-orbit-glow: rgba(203, 213, 225, 0.72);
+  --mais-v-orbit-alt: #e2e8f0;
+}
+
+.theme-light [data-vendor="grok"] {
+  --mais-v-accent: #334155;
+  --mais-v-orbit-head: rgba(51, 65, 85, 0.92);
+  --mais-v-orbit-mid: rgba(100, 116, 139, 0.74);
+  --mais-v-orbit-glow: rgba(71, 85, 105, 0.48);
+  --mais-v-orbit-alt: #475569;
+}
+
+/* 11. OpenRouter — Emerald Matrix Green */
+[data-vendor="openrouter"] {
+  --mais-v-accent: #34d399;
+  --mais-v-accent-glow: rgba(16, 185, 129, 0.42);
+  --mais-v-card-inset: rgba(16, 185, 129, 0.16);
+  --mais-v-track-bg: #061c15;
+  --mais-v-track-border: rgba(52, 211, 153, 0.48);
+  --mais-v-track-glow: rgba(16, 185, 129, 0.32);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(6, 95, 70, 0.80), rgba(16, 185, 129, 0.92));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #047857, #10b981);
+  --mais-v-fill-max: linear-gradient(90deg, #065f46 0%, #10b981 55%, #34d399 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(6, 28, 21, 0.88) 0%, #0c4a36 46%, #057a55 80%, #10b981 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #061c15 0%, #0c4a36 20%, #057a55 50%, #10b981 78%, #6ee7b7 94%, #d1fae5 100%);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(209, 250, 229, 0.92) 0%, rgba(16, 185, 129, 0.62) 34%, rgba(5, 122, 85, 0.24) 68%, transparent 100%);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(52, 211, 153, 0.64) 28%, rgba(209, 250, 229, 0.95) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #d1fae5 100%);
+  --mais-v-thumb-halo: rgba(16, 185, 129, 0.72);
+  --mais-v-orbit-head: rgba(167, 243, 208, 0.98);
+  --mais-v-orbit-mid: rgba(16, 185, 129, 0.90);
+  --mais-v-orbit-tail: rgba(52, 211, 153, 0.56);
+  --mais-v-orbit-glow: rgba(16, 185, 129, 0.78);
+  --mais-v-orbit-alt: #34d399;
+}
+
+.theme-light [data-vendor="openrouter"] {
+  --mais-v-accent: #059669;
+  --mais-v-orbit-head: rgba(5, 150, 105, 0.94);
+  --mais-v-orbit-mid: rgba(16, 185, 129, 0.76);
+  --mais-v-orbit-glow: rgba(5, 150, 105, 0.54);
+  --mais-v-orbit-alt: #10b981;
+}
+
+/* 12. Ollama (Local) — Warm Champagne-Alabaster */
+[data-vendor="ollama"] {
+  --mais-v-accent: #e6ccb2;
+  --mais-v-accent-glow: rgba(221, 184, 146, 0.40);
+  --mais-v-card-inset: rgba(176, 137, 104, 0.16);
+  --mais-v-track-bg: #1a140f;
+  --mais-v-track-border: rgba(221, 184, 146, 0.46);
+  --mais-v-track-glow: rgba(176, 137, 104, 0.30);
+  --mais-v-fill-high: linear-gradient(90deg, rgba(127, 94, 67, 0.80), rgba(176, 137, 104, 0.92));
+  --mais-v-fill-xhigh: linear-gradient(90deg, #7f5e43, #b08968);
+  --mais-v-fill-max: linear-gradient(90deg, #6b4e38 0%, #b08968 55%, #ddb892 100%);
+  --mais-v-fill-warm: linear-gradient(90deg, rgba(26, 20, 15, 0.88) 0%, #473628 46%, #7f5e43 80%, #b08968 100%);
+  --mais-v-fill-peak: linear-gradient(90deg, #1a140f 0%, #473628 20%, #7f5e43 50%, #b08968 78%, #ddb892 94%, #faf0e6 100%);
+  --mais-v-wake-bg: radial-gradient(ellipse at 92% 50%, rgba(250, 240, 230, 0.92) 0%, rgba(221, 184, 146, 0.60) 34%, rgba(127, 94, 67, 0.24) 68%, transparent 100%);
+  --mais-v-streak: linear-gradient(90deg, transparent 0%, rgba(221, 184, 146, 0.62) 28%, rgba(250, 240, 230, 0.95) 76%, #ffffff 92%, transparent 100%);
+  --mais-v-thumb-bg: radial-gradient(circle at 42% 38%, #ffffff 0%, #ffffff 74%, #faf0e6 100%);
+  --mais-v-thumb-halo: rgba(221, 184, 146, 0.70);
+  --mais-v-orbit-head: rgba(250, 240, 230, 0.98);
+  --mais-v-orbit-mid: rgba(221, 184, 146, 0.88);
+  --mais-v-orbit-tail: rgba(176, 137, 104, 0.54);
+  --mais-v-orbit-glow: rgba(221, 184, 146, 0.72);
+  --mais-v-orbit-alt: #ddb892;
+}
+
+.theme-light [data-vendor="ollama"] {
+  --mais-v-accent: #9c6644;
+  --mais-v-orbit-head: rgba(156, 102, 68, 0.94);
+  --mais-v-orbit-mid: rgba(176, 137, 104, 0.76);
+  --mais-v-orbit-glow: rgba(156, 102, 68, 0.50);
+  --mais-v-orbit-alt: #b08968;
+}
+
+.mais-slider-card {
+  width: 100%;
+  padding: 10px 12px 9px 12px;
+  display: flex;
+  flex-direction: column;
+  border-radius: inherit;
+  transition: box-shadow 200ms ease;
+}
+
+.mais-slider-card[data-warp="peak"] {
+  box-shadow: inset 0 0 26px var(--mais-v-card-inset, rgba(139, 92, 246, 0.16));
+}
+
+.theme-light .mais-slider-card[data-warp="peak"] {
+  box-shadow: inset 0 0 22px var(--mais-v-card-inset, rgba(124, 58, 237, 0.08));
+}
+
+.mais-slider-head {
+  display: grid;
+  grid-template-columns: 24px 1fr 24px;
+  align-items: center;
+  gap: 4px;
+}
+
+.mais-slider-spacer {
+  width: 24px;
+  height: 24px;
+}
+
+.mais-popover button.mais-slider-icon-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mais-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 90ms ease;
+}
+
+.mais-popover button.mais-slider-icon-btn:hover {
+  background-color: var(--mais-glass-hover);
+  border-color: var(--mais-glass-border);
+  color: var(--mais-text);
+}
+
+.mais-popover button.mais-slider-icon-btn:active {
+  transform: scale(0.95);
+}
+
+.mais-popover button.mais-fast-toggle.is-active {
+  color: var(--mais-bolt);
+  background-color: rgba(245, 185, 66, 0.16);
+  border-color: rgba(245, 185, 66, 0.30);
+}
+
+.mais-slider-icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mais-slider-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+  gap: 0;
+}
+
+.mais-slider-effort {
+  font-family: var(--mais-font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.mais-popover button.mais-slider-model-link {
+  height: 19px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mais-text-muted);
+  font-size: 11.5px;
+  font-family: var(--mais-font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  max-width: 100%;
+  box-shadow: none;
+}
+
+.mais-popover button.mais-slider-model-link:hover {
+  background-color: var(--mais-glass-hover);
+  color: var(--mais-text);
+}
+
+.mais-slider-model-link span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mais-slider-track {
+  position: relative;
+  height: 28px;
+  margin-top: 9px;
+  border-radius: 999px;
+  background-color: var(--mais-glass-bg-subtle);
+  border: 1px solid var(--mais-glass-border);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  touch-action: none;
+  overflow: hidden;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 220ms ease;
+}
+
+.theme-light .mais-slider-track {
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.10);
+}
+
+.mais-slider-track[data-warp="peak"] {
+  background-color: var(--mais-v-track-bg, #120824);
+  border-color: var(--mais-v-track-border, rgba(168, 85, 247, 0.48));
+  box-shadow:
+    inset 0 1px 4px rgba(0, 0, 0, 0.65),
+    0 0 18px var(--mais-v-track-glow, rgba(139, 92, 246, 0.34));
+}
+
+.theme-light .mais-slider-track[data-warp="peak"] {
+  background-color: var(--mais-v-track-bg, #1f0e3d);
+  border-color: var(--mais-v-track-border, rgba(124, 58, 237, 0.48));
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.35),
+    0 0 14px var(--mais-v-track-glow, rgba(124, 58, 237, 0.22));
+}
+
+.mais-slider-track:focus-visible {
+  outline: 1.5px solid var(--mais-glass-border-strong);
+  outline-offset: 2px;
+}
+
+.mais-slider-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  transition: width 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  background: linear-gradient(90deg, rgba(161, 161, 170, 0.42), rgba(228, 228, 231, 0.72));
+}
+
+.mais-slider-fill[data-tone="muted"] {
+  background: linear-gradient(90deg, rgba(140, 145, 158, 0.25), rgba(140, 145, 158, 0.45));
+}
+
+.mais-slider-fill[data-tone="low"] {
+  background: linear-gradient(90deg, rgba(100, 116, 139, 0.60), rgba(148, 163, 184, 0.85));
+}
+
+.mais-slider-fill[data-tone="medium"] {
+  background: linear-gradient(90deg, rgba(71, 85, 105, 0.75), rgba(99, 102, 241, 0.85));
+}
+
+.mais-slider-fill[data-tone="high"] {
+  background: var(--mais-v-fill-high, linear-gradient(90deg, rgba(59, 130, 246, 0.82), rgba(99, 102, 241, 0.92)));
+}
+
+.mais-slider-fill[data-tone="xhigh"] {
+  background: var(--mais-v-fill-xhigh, linear-gradient(90deg, #5b21b6, #8b5cf6));
+}
+
+.mais-slider-fill[data-tone="max"] {
+  background: var(--mais-v-fill-max, linear-gradient(90deg, #4c1d95 0%, #7c3aed 55%, #a855f7 100%));
+}

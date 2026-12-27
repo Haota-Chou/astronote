@@ -1,0 +1,106 @@
+"use strict";
+
+const { tr } = require("../i18n/index.js");
+const { PERMISSION_MODES } = require("./models/vendors.js");
+
+const WORKSPACE_TOOLS_DEF = [
+  {
+    type: "function",
+    function: {
+      name: "list_files",
+      get description() { return tr("List files and subdirectories in a workspace folder. Defaults to the workspace root.", "列出当前工作空间指定目录下的文件与子目录（默认列出根目录）"); },
+      parameters: {
+        type: "object",
+        properties: {
+          folder: { type: "string", get description() { return tr("Relative directory path. Use an empty string for the workspace root.", "工作空间内相对目录路径，空字符串表示根目录"); } }
+        }
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_file",
+      get description() { return tr("Read the contents of a Markdown or text file in the workspace.", "读取当前工作空间中指定 Markdown 或文本文件的内容"); },
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string", get description() { return tr("Relative file path, e.g. Home.md", "工作空间内相对文件路径，如 主页.md"); } }
+        },
+        required: ["path"]
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "search_files",
+      get description() { return tr("Search paths and contents of Markdown and text files in this workspace.", "按关键词搜索当前工作空间中的所有文本/Markdown 文件路径与内容"); },
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string", get description() { return tr("Search term", "搜索关键词"); } },
+          folder: { type: "string", get description() { return tr("Optional relative folder to narrow the search.", "限定搜索范围的相对目录（可选）。"); } }
+        },
+        required: ["query"]
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "write_file",
+      get description() { return tr("Create or update a workspace file outside configuration and Git folders.", "在工作空间中创建或更新文件，配置目录和 Git 目录除外。"); },
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string", get description() { return tr("Relative path, e.g. Projects/New note.md", "目标相对路径，如 30-知识库/新笔记.md"); } },
+          content: { type: "string", get description() { return tr("Complete file contents", "完整文件内容"); } }
+        },
+        required: ["path", "content"]
+      }
+    }
+  }
+];
+
+const ASK_USER_QUESTION_TOOL = {
+  type: "function",
+  function: {
+    name: "ask_user_question",
+    get description() { return tr("Ask the user to choose between options when a decision, preference, or more information is needed.", "当存在方案分支、偏好取舍或信息不足时，向用户展示可点击的交互式选项卡片获取回答。"); },
+    parameters: {
+      type: "object",
+      properties: {
+        question: { type: "string", get description() { return tr("Question for the user", "要向用户确认的问题"); } },
+        multi_select: { type: "boolean", get description() { return tr("Allow multiple selections. Defaults to false.", "是否允许多选，默认 false"); } },
+        options: {
+          type: "array",
+          get description() { return tr("Two to six selectable options", "2 到 6 个可点击候选项"); },
+          items: {
+            type: "object",
+            properties: {
+              label: { type: "string", get description() { return tr("Short option label", "选项短标题"); } },
+              description: { type: "string", get description() { return tr("Optional details", "补充说明（可选）"); } }
+            },
+            required: ["label"]
+          }
+        }
+      },
+      required: ["question", "options"]
+    }
+  }
+};
+
+function getToolsForPermissionMode(permissionMode) {
+  if (permissionMode === "chat-only" || !PERMISSION_MODES.some((p) => p.value === permissionMode)) return [];
+  if (permissionMode === "read-only") {
+    return WORKSPACE_TOOLS_DEF.filter((t) => t.function.name !== "write_file");
+  }
+  return WORKSPACE_TOOLS_DEF;
+}
+
+function getAgentToolsForPermissionMode(permissionMode) {
+  return [...getToolsForPermissionMode(permissionMode), ASK_USER_QUESTION_TOOL];
+}
+
+module.exports = { getAgentToolsForPermissionMode, getToolsForPermissionMode };

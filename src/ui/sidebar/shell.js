@@ -1,0 +1,362 @@
+"use strict";
+
+const { setIcon } = require("obsidian");
+const { tr } = require("../../i18n/index.js");
+const { astralButton } = require("../shared/controls.js");
+const { SessionLibraryModal } = require("../modal/sessions.js");
+const { ResearchNoteModal } = require("../modal/research.js");
+const { undoAstralEdit } = require("../review/undo.js");
+
+const sidebarShellMethods = {
+  createTelemetryRingSvg() {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = activeDocument.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "14");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "mais-ctx-ring-svg");
+
+    const bg = activeDocument.createElementNS(ns, "circle");
+    bg.setAttribute("class", "mais-ctx-ring-bg");
+    bg.setAttribute("cx", "8");
+    bg.setAttribute("cy", "8");
+    bg.setAttribute("r", "5.8");
+
+    const arc = activeDocument.createElementNS(ns, "circle");
+    arc.setAttribute("class", "mais-ctx-ring-arc");
+    arc.setAttribute("cx", "8");
+    arc.setAttribute("cy", "8");
+    arc.setAttribute("r", "5.8");
+    arc.setAttribute("stroke-dasharray", "36.442");
+    arc.setAttribute("stroke-dashoffset", "36.442");
+
+    svg.appendChild(bg);
+    svg.appendChild(arc);
+    return { svg, arc };
+  },
+
+  createTriggerChevron(parent) {
+    const chev = parent.createSpan({ cls: "mais-chevron" });
+    setIcon(chev, "chevron-down");
+    return chev;
+  },
+
+  buildShell() {
+    const root = this.contentEl;
+    root.empty();
+    root.addClass("mais-root");
+    this.rootEl = root;
+
+    // 1. Single-row ghost header
+    const header = root.createDiv({ cls: "mais-header" });
+    this.headerEl = header;
+    const headerLeft = header.createDiv({ cls: "mais-header-left" });
+
+    this.vendorBtnEl = headerLeft.createEl("button", {
+      cls: "mais-trigger mais-vendor-trigger",
+      attr: { type: "button", title: tr("Switch provider", "切换 AI 厂商") }
+    });
+    this.vendorLogoEl = this.vendorBtnEl.createSpan({ cls: "mais-vendor-logo" });
+    this.vendorTextEl = this.vendorBtnEl.createSpan({ cls: "mais-trigger-text" });
+    this.vendorDotEl = this.vendorBtnEl.createSpan({ cls: "mais-vendor-dot" });
+    this.createTriggerChevron(this.vendorBtnEl);
+    this.vendorBtnEl.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.openVendorMenu(this.vendorBtnEl);
+    });
+
+    headerLeft.createSpan({ cls: "mais-header-sep", attr: { "aria-hidden": "true" } });
+
+    this.threadBtnEl = headerLeft.createEl("button", {
+      cls: "mais-trigger mais-thread-trigger",
+      attr: { type: "button", title: tr("Find or switch conversations", "切换或搜索历史对话") }
+    });
+    this.threadTextEl = this.threadBtnEl.createSpan({ cls: "mais-trigger-text" });
+    this.createTriggerChevron(this.threadBtnEl);
+    this.threadBtnEl.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.openThreadMenu(this.threadBtnEl);
+    });
+
+    this.syncPillEl = headerLeft.createEl("button", {
+      cls: "mais-trigger mais-sync-pill is-hidden",
+      attr: { type: "button", title: tr("Sync with local agent sessions now", "点击立即与本机 Agent 会话日志同步") }
+    });
+    this.syncDotEl = this.syncPillEl.createSpan({ cls: "mais-sync-dot" });
+    this.syncPillEl.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      await this.syncActiveConversationFromDisk({ force: true, notify: true, animateNew: true });
+    });
+
+    const headerActions = header.createDiv({ cls: "mais-header-actions" });
+    astralButton(headerActions, tr("Session library", "会话库"), "library", () => {
+      this.closePopover();
+      new SessionLibraryModal(this).open();
+    }, "mais-icon-btn", true);
+    astralButton(headerActions, tr("Save research note", "整理为研究笔记"), "notebook-pen", () => {
+      this.closePopover();
+      new ResearchNoteModal(this.plugin, this.getCurrentConversation()).open();
+    }, "mais-icon-btn", true);
+    this.undoBtnEl = astralButton(headerActions, tr("Undo last Astronote change", "撤销上次 Astronote 修改"), "undo-2",
+      () => undoAstralEdit(this.plugin), "mais-icon-btn", true);
+    this.undoBtnEl.classList.toggle("is-hidden", !this.plugin.recentEdits?.length);
+
+    const newBtn = headerActions.createEl("button", {
+      cls: "mais-icon-btn",
+      attr: { type: "button", title: tr("New chat", "新建对话"), "aria-label": tr("New chat", "新建对话") }
+    });
+    setIcon(newBtn, "square-pen");
+    newBtn.addEventListener("click", () => {
+      this.closePopover();
+      this.createNewConversation();
+    });
+
+    const settingsBtn = headerActions.createEl("button", {
+      cls: "mais-icon-btn",
+      attr: { type: "button", title: tr("Open settings", "打开设置"), "aria-label": tr("Open settings", "打开设置") }
+    });
+    setIcon(settingsBtn, "settings");
+    settingsBtn.addEventListener("click", () => {
+      this.closePopover();
+      if (this.app.setting) {
+        this.app.setting.open();
+        this.app.setting.openTabById(this.plugin.manifest.id);
+      }
+    });
+
+    // 2. Open conversation canvas
+    this.messagesEl = root.createDiv({ cls: "mais-messages" });
+
+    // 3. Bottom Telemetry Strip + Composer Dock + Footer Strip
+    const dock = root.createDiv({ cls: "mais-dock" });
+
+    this.teleBarEl = dock.createDiv({ cls: "mais-telemetry-bar" });
+    this.teleCtxGroupEl = this.teleBarEl.createDiv({ cls: "mais-tele-ctx" });
+    const ring = this.createTelemetryRingSvg();
+    this.teleCtxGroupEl.appendChild(ring.svg);
+    this.teleRingArcEl = ring.arc;
+    this.teleCtxPctEl = this.teleCtxGroupEl.createSpan({ cls: "mais-tele-pct", text: "0%" });
+    this.teleCtxDetailEl = this.teleCtxGroupEl.createSpan({ cls: "mais-tele-ctx-detail", text: "0/1M" });
+
+    this.teleBarEl.createSpan({ cls: "mais-tele-sep", attr: { "aria-hidden": "true" } });
+
+    const speedsWrap = this.teleBarEl.createDiv({ cls: "mais-tele-speeds" });
+    const inBadge = speedsWrap.createSpan({ cls: "mais-tele-metric is-in", attr: { title: tr("Input processing speed", "输入/预处理吞吐速度") } });
+    inBadge.createSpan({ cls: "mais-tele-arrow", text: "↑" });
+    this.teleInSpeedEl = inBadge.createSpan({ cls: "mais-tele-val", text: "--" });
+
+    const outBadge = speedsWrap.createSpan({ cls: "mais-tele-metric is-out", attr: { title: tr("Output speed", "输出生成速度") } });
+    outBadge.createSpan({ cls: "mais-tele-arrow", text: "↓" });
+    this.teleOutSpeedEl = outBadge.createSpan({ cls: "mais-tele-val", text: "--" });
+
+    this.teleSyncChipEl = this.teleBarEl.createEl("button", {
+      cls: "mais-tele-sync",
+      attr: { type: "button", title: tr("Local session sync. Click to refresh.", "会话实时同步状态（点击立即刷新）") }
+    });
+    this.teleSyncDotEl = this.teleSyncChipEl.createSpan({ cls: "mais-tele-sync-dot" });
+    this.teleSyncTextEl = this.teleSyncChipEl.createSpan({ cls: "mais-tele-sync-text", text: tr("Idle", "待命") });
+    this.teleSyncChipEl.addEventListener("click", async () => {
+      await this.syncActiveConversationFromDisk({ force: true, notify: true, animateNew: true });
+    });
+
+    this.queueTrayEl = dock.createDiv({ cls: "mais-queue-tray is-hidden" });
+
+    this.composerCardEl = dock.createDiv({ cls: "mais-composer-card" });
+
+    this.dropOverlayEl = this.composerCardEl.createDiv({
+      cls: "mais-drop-overlay",
+      text: tr("Drop images, notes, or code files here", "松开添加到对话（支持图片 / 笔记 / 代码文件）")
+    });
+
+    this.fileInputEl = this.composerCardEl.createEl("input", {
+      cls: "mais-hidden-file-input",
+      attr: {
+        type: "file",
+        multiple: "multiple",
+        accept: "image/*,.md,.txt,.json,.csv,.yaml,.yml,.toml,.py,.js,.ts,.tsx,.jsx,.tex,.html,.css"
+      }
+    });
+    this.fileInputEl.addEventListener("change", async () => {
+      if (this.fileInputEl.files && this.fileInputEl.files.length > 0) {
+        await this.addAttachmentFiles(this.fileInputEl.files);
+        this.fileInputEl.value = "";
+      }
+    });
+
+    this.composerCardEl.addEventListener("dragover", (ev) => {
+      if (ev.dataTransfer && (ev.dataTransfer.types.includes("Files") || ev.dataTransfer.files.length > 0)) {
+        ev.preventDefault();
+        this.composerCardEl.addClass("is-dragover");
+      }
+    });
+    this.composerCardEl.addEventListener("dragleave", (ev) => {
+      if (!this.composerCardEl.contains(ev.relatedTarget)) {
+        this.composerCardEl.removeClass("is-dragover");
+      }
+    });
+    this.composerCardEl.addEventListener("drop", async (ev) => {
+      this.composerCardEl.removeClass("is-dragover");
+      if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length > 0) {
+        ev.preventDefault();
+        await this.addAttachmentFiles(ev.dataTransfer.files);
+      }
+    });
+
+    this.contextRowEl = this.composerCardEl.createDiv({ cls: "mais-context-row is-hidden" });
+
+    this.inputEl = this.composerCardEl.createEl("textarea", {
+      cls: "mais-textarea",
+      attr: {
+        rows: "2",
+        placeholder: tr("Ask a question, paste an image, or drop a file…", "输入指令，或直接粘贴图片 / 拖拽文件（Enter 发送）…")
+      }
+    });
+    this.inputEl.addEventListener("input", () => {
+      this.resetInputHistoryNav();
+      this.autoResizeTextarea();
+    });
+    this.inputEl.addEventListener("mousedown", () => {
+      this._inputHistoryBrowsing = false;
+    });
+    this.inputEl.addEventListener("paste", async (ev) => {
+      const cd = ev.clipboardData;
+      if (!cd) return;
+      const files = [];
+      if (cd.items) {
+        for (const item of cd.items) {
+          if (item.kind === "file") {
+            const f = item.getAsFile();
+            if (f) files.push(f);
+          }
+        }
+      } else if (cd.files && cd.files.length > 0) {
+        for (const f of cd.files) files.push(f);
+      }
+      if (files.length > 0) {
+        ev.preventDefault();
+        await this.addAttachmentFiles(files);
+      }
+    });
+    this.inputEl.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+        ev.preventDefault();
+        if (this.isBusy && (ev.ctrlKey || ev.metaKey)) {
+          this.steerCurrentDraft();
+        } else {
+          this.handleSend();
+        }
+        return;
+      }
+      if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Home" || ev.key === "End") {
+        this._inputHistoryBrowsing = false;
+        return;
+      }
+      if (
+        (ev.key === "ArrowUp" || ev.key === "ArrowDown") &&
+        !ev.isComposing &&
+        !ev.shiftKey &&
+        !ev.ctrlKey &&
+        !ev.metaKey &&
+        !ev.altKey
+      ) {
+        this.handleComposerHistoryKey(ev);
+      }
+    });
+
+    const composerBar = this.composerCardEl.createDiv({ cls: "mais-composer-bar" });
+    const composerLeft = composerBar.createDiv({ cls: "mais-composer-left" });
+
+    this.modelPillBtnEl = composerLeft.createEl("button", {
+      cls: "mais-trigger mais-model-pill",
+      attr: { type: "button", title: tr("Choose a model, reasoning level, or fast mode", "切换模型、思考强度与快速模式") }
+    });
+    this.fastBoltEl = this.modelPillBtnEl.createSpan({ cls: "mais-fast-bolt" });
+    setIcon(this.fastBoltEl, "zap");
+    this.modelNameEl = this.modelPillBtnEl.createSpan({ cls: "mais-model-pill-name" });
+    this.modelStateEl = this.modelPillBtnEl.createSpan({ cls: "mais-model-pill-state" });
+    this.createTriggerChevron(this.modelPillBtnEl);
+    this.modelPillBtnEl.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.openModelControlPopover(this.modelPillBtnEl);
+    });
+
+    const composerRight = composerBar.createDiv({ cls: "mais-composer-right" });
+
+    this.cropBtnEl = composerRight.createEl("button", {
+      cls: "mais-icon-btn mais-crop-btn",
+      attr: { type: "button", title: tr("Select a region to ask about", "框选主栏区域截图询问"), "aria-label": tr("Capture region", "框选区域截图") }
+    });
+    setIcon(this.cropBtnEl, "crop");
+    this.cropBtnEl.addEventListener("click", () => {
+      this.closePopover();
+      this.plugin.startRegionBoxSelect();
+    });
+
+    this.attachBtnEl = composerRight.createEl("button", {
+      cls: "mais-icon-btn mais-attach-btn",
+      attr: { type: "button", title: tr("Attach an image, file, or the current note", "上传图片/文件或附带当前笔记"), "aria-label": tr("Add attachment", "添加附件") }
+    });
+    setIcon(this.attachBtnEl, "paperclip");
+    this.attachBtnEl.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.openAttachMenu(this.attachBtnEl);
+    });
+
+    this.stopBtnEl = composerRight.createEl("button", {
+      cls: "mais-send-circle mais-stop-circle is-stop is-hidden",
+      attr: { type: "button", title: tr("Stop current task", "停止当前任务"), "aria-label": tr("Stop current task", "停止当前任务") }
+    });
+    setIcon(this.stopBtnEl, "square");
+    this.stopBtnEl.addEventListener("click", () => {
+      this.abortCurrentRun();
+    });
+
+    this.steerBtnEl = composerRight.createEl("button", {
+      cls: "mais-send-circle mais-steer-circle is-empty is-hidden",
+      attr: { type: "button", title: tr("Interrupt and run now (Ctrl+Enter)", "打断当前并立即插入执行（Ctrl+Enter）"), "aria-label": tr("Run now", "立即插入执行") }
+    });
+    setIcon(this.steerBtnEl, "zap");
+    this.steerBtnEl.addEventListener("click", () => {
+      this.steerCurrentDraft();
+    });
+
+    this.sendBtnEl = composerRight.createEl("button", {
+      cls: "mais-send-circle is-empty",
+      attr: { type: "button", title: tr("Send", "发送"), "aria-label": tr("Send", "发送") }
+    });
+    setIcon(this.sendBtnEl, "arrow-up");
+    this.sendBtnEl.addEventListener("click", () => {
+      this.handleSend();
+    });
+
+    // Codex Footer Strip: Workspace (left) & Permission (right)
+    const footer = dock.createDiv({ cls: "mais-footer" });
+
+    this.wsBtnEl = footer.createEl("button", {
+      cls: "mais-trigger mais-footer-trigger",
+      attr: { type: "button", title: tr("Switch workspace", "切换工作空间目录") }
+    });
+    this.wsDotEl = this.wsBtnEl.createSpan({ cls: "mais-ws-status-dot" });
+    this.wsTextEl = this.wsBtnEl.createSpan({ cls: "mais-trigger-text" });
+    this.createTriggerChevron(this.wsBtnEl);
+    this.wsBtnEl.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.openWorkspaceMenu(this.wsBtnEl);
+    });
+
+    this.permBtnEl = footer.createEl("button", {
+      cls: "mais-trigger mais-footer-trigger mais-perm-trigger",
+      attr: { type: "button", title: tr("Change file access and approvals", "切换读写与审批权限") }
+    });
+    this.permIconEl = this.permBtnEl.createSpan({ cls: "mais-footer-icon" });
+    this.permTextEl = this.permBtnEl.createSpan({ cls: "mais-trigger-text" });
+    this.createTriggerChevron(this.permBtnEl);
+    this.permBtnEl.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.openPermissionMenu(this.permBtnEl);
+    });
+  }
+};
+
+module.exports = { sidebarShellMethods };

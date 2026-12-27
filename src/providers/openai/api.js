@@ -1,0 +1,297 @@
+"use strict";
+
+const { getVendorMeta } = require("../../core/models/vendors.js");
+const { getVendorKey } = require("../../infrastructure/credentials.js");
+const { tr } = require("../../i18n/index.js");
+const { getAgentToolsForPermissionMode } = require("../../core/tools.js");
+const { MAX_TOOL_ROUNDS } = require("../../constants.js");
+const { requestUrl } = require("obsidian");
+const { buildTurnTelemetry } = require("../../core/telemetry.js");
+const {
+  formatToolArgsPreview,
+  formatToolResultPreview,
+  formatWorkspaceToolLabel,
+  inferLiveStepKind,
+} = require("../../core/tools/format.js");
+
+async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachments, setLiveStatus, turnStartMs = Date.now(), liveHooks = null) {
+  const vendorMeta = getVendorMeta(vendorId);
+  const { cfg, workspacePath, profile, permissionMode: permMode } = liveHooks.runCtx.context;
+  const apiKey = getVendorKey(view.app, cfg);
+  if (!apiKey && !vendorMeta.noKeyRequired) {
+    throw new Error(tr("Set the {0} API key in Astronote settings.", "尚未配置 {0} 的 API Key，请点右上角齿轮设置填写。", vendorMeta.label));
+  }
+
+  const baseUrl = (cfg.baseUrl || "").replace(/\/+$/, "");
+  const model =
+    profile.supportsFastMode && profile.fastMode && profile.modelSpec && profile.modelSpec.fastModelId
+      ? profile.modelSpec.fastModelId
+      : profile.modelId;
+
+  const sysPrompt = [
+    tr("You are a research and engineering assistant working in the user's local workspace.", "你是工作在用户本地工作空间中的研究与工程助手。"),
+    permMode === "chat-only" ? "" : tr("Selected workspace: {0}", "当前选定的工作空间目录：{0}", workspacePath),
+    tr("File access mode: {0}", "当前文件权限模式：{0}", permMode),
+    tr("Use ask_user_question to present interactive choices when the user needs to decide.", "当存在方案分支或需要用户明确选择时，可调用 ask_user_question 工具生成交互式选项卡片。"),
+    tr("Keep answers clear, accurate and concise. Preserve existing valid content when editing files.", "回答保持清晰、准确、简洁；修改文件时保留既有有效内容。"),
+    activeCtx ? activeCtx : ""
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const historySlice = conv.messages.slice(-14);
+  const apiMessages = [{ role: "system", content: sysPrompt }];
+  historySlice.forEach((m, idx) => {
+    const isLastUser = idx === historySlice.length - 1 && m.role === "user";
+    if (!isLastUser) {
+      apiMessages.push({ role: m.role, content: m.content });
+      return;
+    }
+    const extraText = view.formatAttachmentsAsText(attachments);
+    const imageAtts = (attachments || []).filter((a) => a.kind === "image" && a.dataUrl);
+    if (imageAtts.length === 0) {
+      apiMessages.push({ role: "user", content: (m.content || "") + extraText });
+      return;
+    }
+    const parts = [{ type: "text", text: (m.content || "") + extraText }];
+    for (const img of imageAtts) {
+      parts.push({ type: "image_url", image_url: { url: img.dataUrl } });
+    }
+    apiMessages.push({ role: "user", content: parts });
+  });
+
+  const trace = [];
+  const reasoningParts = [];
+  const tools = getAgentToolsForPermissionMode(permMode);
+
+  const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
+  const controller = new AbortController();
+  if (runCtx) {
+    runCtx.abortController = controller;
+  } else {
+    view.activeAbort = controller;
+  }
+
+  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
+    const roundStepId = `oai-round-${round}`;
+    setLiveStatus(tr("Contacting {0}…", "正在请求 {0}…", profile.modelLabel || model || vendorId));
+    if (liveHooks) {
+      liveHooks.startStep({
+        id: roundStepId,
+        kind: "plan",
+        title: tr("Request from {0}", "请求 {0}", profile.modelLabel || model || vendorId),
+        detail: round > 0 ? tr("Tool round {0}", "第 {0} 轮工具推理", round + 1) : tr("Analyze instructions", "分析指令")
+      });
+    }
+    const body = {
+      model,
+      messages: apiMessages
+    };
+    if (tools.length > 0) {
+      body.tools = tools;
+      body.tool_choice = "auto";
+    }
+    if (vendorId === "antigravity" && profile.reasoningMode === "slider" && profile.effectiveEffort) {
+      body.reasoning_effort = profile.effectiveEffort;
+    } else if (vendorId === "deepseek") {
+      if (profile.reasoningMode === "slider") {
+        if (profile.effectiveEffort === "none") {
+          body.thinking = { type: "disabled" };
+        } else {
+          body.thinking = { type: "enabled" };
+          body.reasoning_effort = profile.effectiveEffort;
+        }
+      } else if (profile.reasoningMode === "toggle") {
+        body.thinking = { type: profile.thinkingEnabled ? "enabled" : "disabled" };
+      }
+    } else if (vendorId === "glm") {
+      if (profile.reasoningMode === "slider") {
+        body.thinking = { type: "enabled" };
+        body.reasoning_effort = profile.effectiveEffort;
+      } else if (profile.reasoningMode === "toggle") {
+        body.thinking = { type: profile.thinkingEnabled ? "enabled" : "disabled" };
+      }
+    } else if (vendorId === "kimi") {
+      if (profile.reasoningMode === "toggle") {
+        body.thinking = { type: profile.thinkingEnabled ? "enabled" : "disabled" };
+      }
+    } else if (vendorId === "minimax") {
+      if (profile.reasoningMode === "slider") {
+        if (profile.levels && profile.levels.includes("adaptive")) {
+          body.thinking = { type: profile.effectiveEffort === "none" ? "disabled" : profile.effectiveEffort };
+        } else if (profile.effectiveEffort === "none") {
+          body.thinking = { type: "disabled" };
+        } else {
+          body.thinking = { type: "enabled" };
+          body.reasoning_effort = profile.effectiveEffort;
+        }
+      } else if (profile.reasoningMode === "toggle") {
+        body.thinking = { type: profile.thinkingEnabled ? "enabled" : "disabled" };
+      }
+    } else if (vendorId === "qwen") {
+      if (profile.reasoningMode === "toggle") {
+        body.enable_thinking = Boolean(profile.thinkingEnabled);
+      }
+    } else if (vendorId === "doubao") {
+      if (profile.reasoningMode === "toggle") {
+        body.thinking = { type: profile.thinkingEnabled ? "enabled" : "disabled" };
+      }
+    } else if (vendorId === "grok") {
+      if (profile.reasoningMode === "slider" && profile.effectiveEffort) {
+        body.reasoning_effort = profile.effectiveEffort;
+      }
+    } else if (vendorId === "openrouter") {
+      if (profile.reasoningMode === "slider" && profile.effectiveEffort) {
+        body.reasoning =
+          profile.effectiveEffort === "none" ? { excluded: true } : { effort: profile.effectiveEffort };
+      }
+    } else if (vendorId === "ollama") {
+      if (profile.reasoningMode === "toggle" && !profile.thinkingEnabled) {
+        body.reasoning_effort = "none";
+      }
+    }
+
+    const reqHeaders = {
+      "Content-Type": "application/json"
+    };
+    if (apiKey) {
+      reqHeaders.Authorization = `Bearer ${apiKey}`;
+    }
+    if (vendorId === "openrouter") {
+      reqHeaders["HTTP-Referer"] = "https://obsidian.md";
+      reqHeaders["X-Title"] = "Astronote";
+    }
+
+    const res = await requestUrl({
+      url: `${baseUrl}/chat/completions`,
+      method: "POST",
+      headers: reqHeaders,
+      body: JSON.stringify(body),
+      throw: false
+    });
+
+    if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
+
+    if (res.status < 200 || res.status >= 300) {
+      if (liveHooks) liveHooks.finishStep(roundStepId, { status: "error", outputPreview: `HTTP ${res.status}` });
+      let errDetail = res.text || `HTTP ${res.status}`;
+      try {
+        const parsed = res.json || JSON.parse(res.text || "{}");
+        if (parsed.error && parsed.error.message) errDetail = parsed.error.message;
+      } catch (_) { /* Fall back to the HTTP response text. */ }
+      throw new Error(tr("API error ({0}): {1}", "API 错误 ({0}): {1}", res.status, errDetail));
+    }
+
+    if (liveHooks) liveHooks.finishStep(roundStepId, { status: "done" });
+
+    const data = res.json || JSON.parse(res.text || "{}");
+    const choice = data.choices && data.choices[0];
+    if (!choice || !choice.message) {
+      throw new Error(tr("The provider returned an empty response", "接口返回内容为空"));
+    }
+
+    const assistantMsg = choice.message;
+    const rText = assistantMsg.reasoning_content || assistantMsg.reasoning || "";
+    if (rText) {
+      const rStr = String(rText);
+      reasoningParts.push(rStr);
+      if (liveHooks) liveHooks.appendReasoning(`${rStr}\n\n`);
+    }
+
+    const toolCalls = assistantMsg.tool_calls;
+    if (!Array.isArray(toolCalls) || toolCalls.length === 0) {
+      const usage = data.usage || {};
+      const inTok = Number(usage.prompt_tokens ?? usage.input_tokens ?? 0);
+      const cacheTok = Number(
+        (usage.prompt_tokens_details && usage.prompt_tokens_details.cached_tokens) ?? usage.cached_tokens ?? 0
+      );
+      const outTok = Number(usage.completion_tokens ?? usage.output_tokens ?? 0);
+      const endMs = Date.now();
+      const telemetry =
+        inTok > 0 || outTok > 0
+          ? buildTurnTelemetry({
+              vendorId,
+              modelId: model,
+              codexCatalog: view.codexModels,
+              inputTokens: inTok,
+              cacheReadTokens: cacheTok,
+              cacheIncludedInInput: true,
+              outputTokens: outTok,
+              startMs: turnStartMs,
+              endMs,
+              estimated: false
+            })
+          : null;
+      return {
+        content: assistantMsg.content || "",
+        reasoning: reasoningParts.join("\n\n").trim(),
+        toolTrace: trace,
+        telemetry
+      };
+    }
+
+    apiMessages.push({
+      role: "assistant",
+      content: assistantMsg.content || "",
+      tool_calls: toolCalls
+    });
+
+    for (const tc of toolCalls) {
+      if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
+      const fnName = tc.function && tc.function.name ? tc.function.name : "";
+      let fnArgs = {};
+      try {
+        fnArgs = tc.function && tc.function.arguments ? JSON.parse(tc.function.arguments) : {};
+      } catch (_) { /* Leave arguments empty so the tool can reject missing fields. */ }
+      const stepId = `oai-tool-${round}-${tc.id || trace.length}`;
+      if (fnName === "ask_user_question") {
+        if (liveHooks) {
+          liveHooks.startStep({
+            id: stepId,
+            kind: "question",
+            title: tr("Ask user", "向用户确认"),
+            detail: fnArgs.question || tr("Choose an option", "选项确认")
+          });
+        }
+        const answer = await view.promptUserQuestionCard(fnArgs, setLiveStatus, runCtx);
+        if (liveHooks) liveHooks.finishStep(stepId, { status: "done" });
+        trace.push(tr("Ask user: {0}", "向用户询问：{0}", fnArgs.question || tr("Choose an option", "选项确认")));
+        apiMessages.push({
+          role: "tool",
+          tool_call_id: tc.id,
+          content: JSON.stringify(answer)
+        });
+      } else {
+        const toolLabel = formatWorkspaceToolLabel(fnName);
+        const argsPreview = formatToolArgsPreview(fnArgs);
+        setLiveStatus(tr("Using tool: {0}…", "调用工具：{0}…", toolLabel));
+        if (liveHooks) {
+          liveHooks.startStep({
+            id: stepId,
+            kind: inferLiveStepKind(fnName),
+            title: toolLabel,
+            detail: argsPreview
+          });
+        }
+        const result = await view.executeWorkspaceTool(fnName, fnArgs, runCtx);
+        if (liveHooks) {
+          liveHooks.finishStep(stepId, {
+            status: result && result.error ? "error" : "done",
+            outputPreview: formatToolResultPreview(result)
+          });
+        }
+        trace.push(`${fnName}(${JSON.stringify(fnArgs)})`);
+        apiMessages.push({
+          role: "tool",
+          tool_call_id: tc.id,
+          content: JSON.stringify(result)
+        });
+      }
+    }
+  }
+
+  throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
+}
+
+module.exports = { runOpenAICompatibleTurn };

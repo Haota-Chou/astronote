@@ -1,0 +1,251 @@
+"use strict";
+
+const { computePopoverRect } = require("../shared/geometry.js");
+const { setIcon } = require("obsidian");
+const { tr } = require("../../i18n/index.js");
+
+const menusPopoverMethods = {
+  closePopover(opts = {}) {
+    if (this.popoverCleanup) {
+      try {
+        this.popoverCleanup();
+      } catch (_) { /* The view may have been disposed during cleanup. */ }
+      this.popoverCleanup = null;
+    }
+    if (this.activePopoverAnchor) {
+      this.activePopoverAnchor.classList.remove("is-open");
+      this.activePopoverAnchor = null;
+    }
+    const pop = this.activePopoverEl;
+    this.activePopoverEl = null;
+    if (!pop) return;
+
+    const reduceMotion =
+      Boolean(opts && opts.immediate) ||
+      (typeof window !== "undefined" &&
+        window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+    if (reduceMotion || !pop.isConnected) {
+      pop.remove();
+      return;
+    }
+
+    pop.classList.remove("is-open");
+    pop.classList.add("is-closing");
+
+    const finishClose = () => {
+      for (const entry of Array.from(this._closingPopovers)) {
+        if (entry.el === pop) {
+          window.clearTimeout(entry.timer);
+          this._closingPopovers.delete(entry);
+        }
+      }
+      pop.removeEventListener("animationend", onAnimEnd);
+      if (pop.isConnected) pop.remove();
+    };
+    const onAnimEnd = (ev) => {
+      if (ev.target === pop) finishClose();
+    };
+    pop.addEventListener("animationend", onAnimEnd);
+    const timer = window.setTimeout(finishClose, 210);
+    this._closingPopovers.add({ el: pop, timer });
+  },
+
+  openPopover(anchorEl, opts, renderFn) {
+    if (this.activePopoverAnchor === anchorEl && this.activePopoverEl) {
+      this.closePopover();
+      return;
+    }
+    this.closePopover({ immediate: true });
+
+    const hostDoc = anchorEl?.ownerDocument || activeDocument;
+    const pop = hostDoc.createElement("div");
+    pop.className = "mais-popover";
+    if (opts && opts.popoverClass) pop.classList.add(opts.popoverClass);
+
+    const viewportEl = hostDoc.createElement("div");
+    viewportEl.className = "mais-popover-viewport";
+    viewportEl._outerPopover = pop;
+    pop._viewportEl = viewportEl;
+    pop.appendChild(viewportEl);
+    hostDoc.body.appendChild(pop);
+
+    const reposition = () => {
+      if (!pop.isConnected || pop.classList.contains("is-closing")) return;
+      if (!anchorEl || !anchorEl.isConnected) {
+        this.closePopover({ immediate: true });
+        return;
+      }
+      const anchorRect = anchorEl.getBoundingClientRect();
+      if (anchorRect.width === 0 && anchorRect.height === 0) {
+        this.closePopover({ immediate: true });
+        return;
+      }
+      const vEl = (opts && opts.verticalAnchorEl && opts.verticalAnchorEl.isConnected) ? opts.verticalAnchorEl : anchorEl;
+      const vRect = vEl.getBoundingClientRect();
+      const boundsEl = (opts && opts.boundsEl) || this.rootEl || this.contentEl;
+      const bRect = boundsEl && boundsEl.getBoundingClientRect ? boundsEl.getBoundingClientRect() : null;
+
+      // Measure natural dimensions inside initial bounds before clamping
+      const prelim = computePopoverRect({
+        anchorRect,
+        verticalAnchorRect: vRect,
+        boundsRect: bRect,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        naturalWidth: pop.offsetWidth || 240,
+        naturalHeight: pop.offsetHeight || 220,
+        opts
+      });
+
+      if (prelim.width !== null) {
+        pop.style.width = `${prelim.width}px`;
+        pop.style.minWidth = "";
+      } else {
+        pop.style.width = "";
+        pop.style.minWidth = `${prelim.minWidth}px`;
+      }
+      pop.style.maxWidth = `${prelim.maxWidth}px`;
+      pop.style.maxHeight = `${prelim.maxHeight}px`;
+
+      const measuredW = pop.offsetWidth || pop.getBoundingClientRect().width;
+      const measuredH = pop.offsetHeight || pop.getBoundingClientRect().height;
+      const finalRect = computePopoverRect({
+        anchorRect,
+        verticalAnchorRect: vRect,
+        boundsRect: bRect,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        naturalWidth: measuredW,
+        naturalHeight: measuredH,
+        opts
+      });
+
+      pop.style.left = `${finalRect.left}px`;
+      pop.style.top = `${finalRect.top}px`;
+      pop.style.transformOrigin = `${finalRect.originX}px ${finalRect.originY}px`;
+      pop.style.setProperty("--mais-genie-y", finalRect.actualPlacement === "top" ? "10px" : "-10px");
+      pop.setAttribute("data-placement", finalRect.actualPlacement);
+    };
+
+    renderFn(viewportEl, reposition, pop);
+    reposition();
+    void pop.offsetWidth;
+    pop.classList.add("is-open");
+
+    anchorEl.classList.add("is-open");
+    this.activePopoverEl = pop;
+    this.activePopoverAnchor = anchorEl;
+    this.syncAnimationPauseState();
+
+    const onMouseDown = (ev) => {
+      if (!pop.contains(ev.target) && !anchorEl.contains(ev.target)) {
+        this.closePopover();
+      }
+    };
+    const onKeyDown = (ev) => {
+      if (ev.key === "Escape") {
+        this.closePopover();
+      }
+    };
+
+    let rafId = 0;
+    const scheduleReposition = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        reposition();
+      });
+    };
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== "undefined" && (this.rootEl || this.contentEl)) {
+      resizeObserver = new ResizeObserver(scheduleReposition);
+      resizeObserver.observe(this.rootEl || this.contentEl);
+    }
+
+    const timer = window.setTimeout(() => {
+      hostDoc.addEventListener("mousedown", onMouseDown);
+      hostDoc.addEventListener("keydown", onKeyDown);
+      window.addEventListener("resize", scheduleReposition);
+    }, 0);
+
+    this.popoverCleanup = () => {
+      window.clearTimeout(timer);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      hostDoc.removeEventListener("mousedown", onMouseDown);
+      hostDoc.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", scheduleReposition);
+      if (resizeObserver) {
+        try {
+          resizeObserver.disconnect();
+        } catch (_) { /* The observed view may already be detached. */ }
+      }
+    };
+  },
+
+  createPopElement(parent, tag, cls, text) {
+    const el = activeDocument.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    if (parent) parent.appendChild(el);
+    return el;
+  },
+
+  createPopItem(listEl, { title, sub, icon, customIconEl, badge, active, danger, onClick, onDelete }) {
+    const row = this.createPopElement(
+      listEl,
+      "div",
+      `mais-pop-item${active ? " is-active" : ""}${danger ? " is-danger" : ""}`
+    );
+    row.setAttribute("role", "button");
+    row.tabIndex = 0;
+
+    if (customIconEl) {
+      const iconEl = this.createPopElement(row, "span", "mais-pop-item-icon mais-pop-brand-icon");
+      iconEl.appendChild(customIconEl);
+    } else if (icon) {
+      const iconEl = this.createPopElement(row, "span", "mais-pop-item-icon");
+      setIcon(iconEl, icon);
+    }
+
+    const main = this.createPopElement(row, "span", "mais-pop-item-main");
+    this.createPopElement(main, "span", "mais-pop-item-title", title);
+    if (sub) {
+      this.createPopElement(main, "span", "mais-pop-item-sub", sub);
+    }
+
+    if (badge) {
+      this.createPopElement(row, "span", "mais-pop-badge", badge);
+    }
+
+    if (onDelete) {
+      const del = this.createPopElement(row, "button", "mais-pop-del-btn");
+      del.type = "button";
+      del.title = tr("Delete chat", "删除对话");
+      del.setAttribute("aria-label", tr("Delete chat", "删除对话"));
+      setIcon(del, "trash-2");
+      del.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        onDelete();
+      });
+    }
+
+    if (active) {
+      const chk = this.createPopElement(row, "span", "mais-pop-check");
+      setIcon(chk, "check");
+    }
+
+    row.addEventListener("click", () => {
+      if (onClick) onClick();
+    });
+    row.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        if (onClick) onClick();
+      }
+    });
+    return row;
+  }
+};
+
+module.exports = { menusPopoverMethods };

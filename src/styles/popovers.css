@@ -1,0 +1,417 @@
+/* Unified Liquid Glass Floating Popover + macOS Genie Open/Close */
+.mais-popover {
+  position: fixed;
+  z-index: 1000;
+  min-width: 200px;
+  max-width: 316px;
+  max-height: 380px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background-color: var(--mais-glass-bg);
+  backdrop-filter: var(--mais-glass-blur);
+  -webkit-backdrop-filter: var(--mais-glass-blur);
+  border: 1px solid var(--mais-glass-border-strong);
+  box-shadow: var(--mais-glass-shadow), var(--mais-glass-specular);
+  padding: 0;
+  overflow: visible;
+  color: var(--mais-text);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transform: translate3d(0, var(--mais-genie-y, 10px), 0) scale(0.84, 0.66);
+  transition:
+    transform 250ms cubic-bezier(0.22, 1.15, 0.36, 1),
+    opacity 170ms ease-out;
+  will-change: transform, opacity;
+}
+
+.mais-popover.is-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1, 1);
+}
+
+.mais-popover.is-closing {
+  pointer-events: none;
+  animation: mais-genie-out 175ms cubic-bezier(0.4, 0, 0.85, 0.35) forwards;
+}
+
+.mais-popover-viewport {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: inherit;
+  padding: 6px;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.mais-popover.is-slider-popover .mais-popover-viewport {
+  padding: 0;
+}
+
+.mais-popover.mais-thread-popover .mais-popover-viewport {
+  padding: 6px;
+}
+
+.mais-stage-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+
+.mais-stage-forward {
+  animation: mais-stage-forward 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mais-stage-back {
+  animation: mais-stage-back 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mais-pop-search-wrap {
+  padding: 2px 2px 5px 2px;
+  flex-shrink: 0;
+}
+
+.mais-popover input.mais-pop-search {
+  width: 100%;
+  height: 29px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--mais-glass-border);
+  background-color: var(--mais-glass-bg-subtle);
+  color: var(--mais-text);
+  font-size: 12px;
+  font-family: var(--mais-font-ui);
+}
+
+.mais-popover input.mais-pop-search:focus {
+  outline: none;
+  border-color: var(--mais-glass-border-strong);
+}
+
+.mais-pop-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px 6px 4px;
+  border-bottom: 1px solid var(--mais-glass-border);
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+.mais-pop-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mais-pop-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0 4px 5px 4px;
+  flex-shrink: 0;
+}
+
+.mais-sort-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background-color: var(--mais-glass-bg-subtle);
+  border: 1px solid var(--mais-glass-border);
+}
+
+.mais-popover button.mais-sort-btn {
+  height: 20px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mais-text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  font-family: var(--mais-font-ui);
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.mais-popover button.mais-sort-btn:hover {
+  color: var(--mais-text);
+}
+
+.mais-popover button.mais-sort-btn.is-active {
+  background-color: var(--mais-glass-active);
+  color: var(--mais-text);
+  font-weight: 600;
+}
+
+.mais-popover.mais-thread-popover {
+  padding: 0;
+  border-radius: 14px;
+}
+
+.mais-popover button.mais-pop-tool-btn {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--mais-text-muted);
+  font-size: 11px;
+  font-family: var(--mais-font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.mais-popover button.mais-pop-tool-btn.mais-pop-icon-only {
+  width: 24px;
+  padding: 0;
+  justify-content: center;
+}
+
+.mais-popover button.mais-pop-tool-btn:hover {
+  background-color: var(--mais-glass-hover);
+  color: var(--mais-text);
+}
+
+.mais-popover button.mais-pop-tool-btn.is-active {
+  background-color: var(--mais-glass-active);
+  color: var(--mais-text);
+}
+
+.mais-pop-tool-btn svg {
+  width: 12.5px;
+  height: 12.5px;
+}
+
+.mais-pop-list {
+  overflow-y: auto;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mais-pop-group {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mais-text-faint);
+  padding: 6px 8px 3px 8px;
+  letter-spacing: 0.02em;
+}
+
+.mais-pop-project-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 8px 3px 8px;
+  margin-top: 2px;
+}
+
+.mais-pop-project-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mais-text-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mais-pop-project-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--mais-text-faint);
+  flex: 0 0 auto;
+}
+
+.mais-pop-project-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.mais-pop-project-count {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--mais-text-faint);
+  padding: 0 4px;
+}
+
+.mais-pop-badge.is-ws {
+  background-color: var(--mais-tint-bg);
+  color: var(--mais-tint);
+  border: 1px solid var(--mais-tint-border);
+}
+
+.mais-pop-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--mais-text);
+  font-family: var(--mais-font-ui);
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 100ms ease;
+}
+
+.mais-pop-item:hover {
+  background-color: var(--mais-glass-hover);
+}
+
+.mais-pop-item.is-active {
+  background-color: var(--mais-glass-active);
+}
+
+.mais-pop-item.is-danger .mais-pop-item-title {
+  color: var(--mais-danger);
+}
+
+.mais-pop-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mais-text-muted);
+  flex: 0 0 auto;
+}
+
+.mais-pop-item-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mais-pop-brand-icon {
+  width: 18px;
+  height: 18px;
+  background: transparent;
+  color: var(--mais-text);
+}
+
+.mais-pop-brand-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mais-pop-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mais-pop-item-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mais-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mais-pop-item-sub {
+  font-size: 10.5px;
+  color: var(--mais-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mais-pop-badge {
+  font-size: 10px;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  background-color: var(--mais-badge-bg);
+  color: var(--mais-text-muted);
+  flex: 0 0 auto;
+}
+
+.mais-pop-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mais-text);
+  flex: 0 0 auto;
+}
+
+.mais-pop-check svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mais-popover button.mais-pop-del-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mais-text-faint);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  flex: 0 0 auto;
+  box-shadow: none;
+  transition: opacity 100ms ease, background-color 100ms ease, color 100ms ease;
+}
+
+.mais-pop-item:hover button.mais-pop-del-btn,
+.mais-popover button.mais-pop-del-btn:focus-visible {
+  opacity: 1;
+}
+
+.mais-popover button.mais-pop-del-btn:hover {
+  background-color: var(--mais-danger-bg);
+  color: var(--mais-danger);
+}
+
+.mais-pop-del-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.mais-pop-divider {
+  height: 1px;
+  background-color: var(--mais-glass-border);
+  margin: 4px 4px;
+  flex-shrink: 0;
+}
+
+.mais-pop-empty {
+  padding: 14px 8px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--mais-text-faint);
+}
+
+.mais-popover.is-slider-popover {
+  padding: 0;
+  border-radius: 16px;
+  min-width: 0;
+  max-width: none;
+}

@@ -1,6 +1,4 @@
 * text=auto eol=lf
-# Ship the original, directly loadable files byte for byte.
-/src/astronote.js -text
+# Keep the original manifest bytes across all Git clients.
 manifest.json -text
-/src/astronote.css -text
 *.png binary

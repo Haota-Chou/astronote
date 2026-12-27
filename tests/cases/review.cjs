@@ -241,9 +241,11 @@ test("the npm Codex shim uses a resolved Node executable for quoted CLI options"
 
 test("3.5.2 keeps the CSS compatibility fixes and copies the source without transformations", () => {
   const read = file => require("node:fs").readFileSync(require("node:path").join(__dirname, "../..", file), "utf8");
-  assert.equal(read("src/astronote.js"), src);
+  const expected = require("../../scripts/build.cjs").compile();
+  assert.equal(expected.js, src);
+  assert.ok(src.includes(read("src/main.js")));
   const css = read("styles.css");
-  assert.equal(read("src/astronote.css"), css);
+  assert.equal(expected.css, css);
   assert.doesNotMatch(css, /:has\(|!important|mjx-container|(?:-webkit-)?mask(?:-image|-composite)?\s*:/);
   assert.match(css, /\.modal\.mais-review-dialog/);
   assert.match(css, /stroke-dashoffset/);

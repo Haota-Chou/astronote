@@ -1,0 +1,434 @@
+/* Multi-AI Unified Sidebar · Apple Liquid Glass × Optical Bilingual Typography */
+
+.mais-root,
+.mais-popover,
+.mais-sel-bar,
+.mais-sel-ask-box,
+.mais-box-tip,
+.modal.mais-dialog {
+  --mais-font-ui: "SF Pro Text", "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  --mais-font-display: "SF Pro Display", "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", -apple-system, sans-serif;
+  --mais-font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", var(--font-monospace, ui-monospace, monospace);
+
+  --mais-text: var(--text-normal, #f1f2f6);
+  --mais-text-muted: var(--text-muted, #9a9da8);
+  --mais-text-faint: var(--text-faint, #676a75);
+
+  --mais-glass-bg: rgba(24, 26, 33, 0.72);
+  --mais-glass-bg-elevated: rgba(30, 32, 41, 0.80);
+  --mais-glass-bg-subtle: rgba(255, 255, 255, 0.055);
+  --mais-glass-hover: rgba(255, 255, 255, 0.085);
+  --mais-glass-active: rgba(255, 255, 255, 0.135);
+  --mais-glass-blur: blur(26px) saturate(190%);
+  --mais-glass-border: rgba(255, 255, 255, 0.13);
+  --mais-glass-border-strong: rgba(255, 255, 255, 0.24);
+  --mais-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --mais-glass-shadow: 0 18px 44px -10px rgba(0, 0, 0, 0.58), 0 4px 14px rgba(0, 0, 0, 0.28);
+  --mais-glass-composer-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.45), var(--mais-glass-specular);
+
+  --mais-bg-user: rgba(255, 255, 255, 0.095);
+  --mais-code-bg: rgba(255, 255, 255, 0.06);
+  --mais-badge-bg: rgba(255, 255, 255, 0.085);
+
+  --mais-cta-bg: #f5f5f7;
+  --mais-cta-fg: #111114;
+  --mais-cta-hover: #ffffff;
+  --mais-tint: #60a5fa;
+  --mais-tint-bg: rgba(96, 165, 250, 0.16);
+  --mais-tint-border: rgba(96, 165, 250, 0.36);
+
+  --mais-danger: #f87171;
+  --mais-danger-bg: rgba(239, 68, 68, 0.10);
+  --mais-danger-border: rgba(239, 68, 68, 0.26);
+  --mais-ok: #34d399;
+  --mais-warn: #fbbf24;
+  --mais-bolt: #f5b942;
+
+  --mais-tone-ultra: #c084fc;
+  --mais-tone-max: #818cf8;
+  --mais-tone-xhigh: #60a5fa;
+  --mais-tone-high: #f1f2f6;
+  --mais-tone-medium: #b4b7c2;
+  --mais-tone-low: #8f939e;
+  --mais-tone-muted: #767a86;
+
+  font-family: var(--mais-font-ui);
+  -webkit-font-smoothing: antialiased;
+  font-optical-sizing: auto;
+}
+
+.theme-light .mais-root,
+.theme-light .mais-popover,
+.theme-light .mais-sel-bar,
+.theme-light .mais-sel-ask-box,
+.theme-light .mais-box-tip,
+.theme-light .modal.mais-dialog {
+  --mais-text: var(--text-normal, #17181c);
+  --mais-text-muted: var(--text-muted, #5c606b);
+  --mais-text-faint: var(--text-faint, #8c919e);
+
+  --mais-glass-bg: rgba(252, 252, 254, 0.76);
+  --mais-glass-bg-elevated: rgba(255, 255, 255, 0.85);
+  --mais-glass-bg-subtle: rgba(15, 23, 42, 0.042);
+  --mais-glass-hover: rgba(15, 23, 42, 0.068);
+  --mais-glass-active: rgba(15, 23, 42, 0.11);
+  --mais-glass-blur: blur(26px) saturate(185%);
+  --mais-glass-border: rgba(15, 23, 42, 0.10);
+  --mais-glass-border-strong: rgba(15, 23, 42, 0.20);
+  --mais-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.94), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55);
+  --mais-glass-shadow: 0 16px 38px -8px rgba(15, 23, 42, 0.15), 0 4px 12px rgba(15, 23, 42, 0.07);
+  --mais-glass-composer-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.10), var(--mais-glass-specular);
+
+  --mais-bg-user: rgba(15, 23, 42, 0.065);
+  --mais-code-bg: rgba(15, 23, 42, 0.052);
+  --mais-badge-bg: rgba(15, 23, 42, 0.068);
+
+  --mais-cta-bg: #17181c;
+  --mais-cta-fg: #ffffff;
+  --mais-cta-hover: #2a2c33;
+  --mais-tint: #2563eb;
+  --mais-tint-bg: rgba(37, 99, 235, 0.12);
+  --mais-tint-border: rgba(37, 99, 235, 0.30);
+
+  --mais-danger: #dc2626;
+  --mais-danger-bg: rgba(220, 38, 38, 0.075);
+  --mais-danger-border: rgba(220, 38, 38, 0.24);
+  --mais-ok: #059669;
+  --mais-warn: #d97706;
+  --mais-bolt: #d97706;
+
+  --mais-tone-ultra: #7c3aed;
+  --mais-tone-max: #4f46e5;
+  --mais-tone-xhigh: #2563eb;
+  --mais-tone-high: #17181c;
+  --mais-tone-medium: #4b505c;
+  --mais-tone-low: #6c707d;
+  --mais-tone-muted: #717582;
+}
+
+.mais-root,
+.mais-root *,
+.mais-popover,
+.mais-popover *,
+.mais-sel-bar,
+.mais-sel-bar *,
+.mais-sel-ask-box,
+.mais-sel-ask-box *,
+.mais-box-overlay,
+.mais-box-overlay * {
+  box-sizing: border-box;
+}
+
+@keyframes mais-glass-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mais-genie-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+  45% {
+    opacity: 0.72;
+    transform: translate3d(0, calc(var(--mais-genie-y, 10px) * 0.42), 0) scale(0.90, 0.74);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, var(--mais-genie-y, 10px), 0) scale(0.70, 0.38);
+  }
+}
+
+@keyframes mais-stage-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mais-stage-back {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mais-modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.workspace-leaf-content .view-content.mais-root,
+.mais-root {
+  padding: 0;
+}
+
+.mais-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--mais-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Concentric Liquid-Glass Top Capsule Header */
+.mais-header {
+  height: 42px;
+  margin: 8px 10px 4px 10px;
+  padding: 0 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-radius: 999px;
+  background-color: var(--mais-glass-bg);
+  backdrop-filter: var(--mais-glass-blur);
+  -webkit-backdrop-filter: var(--mais-glass-blur);
+  border: 1px solid var(--mais-glass-border);
+  box-shadow: var(--mais-glass-composer-shadow), var(--mais-glass-specular);
+  flex-shrink: 0;
+  z-index: 2;
+}
+
+.mais-header-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mais-root button.mais-trigger {
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--mais-text);
+  font-size: 12.5px;
+  font-family: var(--mais-font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  min-width: 0;
+  box-shadow: none;
+  transition: background-color 120ms ease, color 120ms ease, transform 90ms ease;
+}
+
+.mais-root button.mais-trigger:hover {
+  background-color: var(--mais-glass-hover);
+}
+
+.mais-root button.mais-trigger.is-open {
+  background-color: var(--mais-glass-active);
+}
+
+.mais-root button.mais-trigger:active,
+.mais-root button.mais-icon-btn:active {
+  transform: scale(0.97);
+}
+
+.mais-root button.mais-trigger:focus-visible,
+.mais-root button.mais-icon-btn:focus-visible,
+.mais-root button.mais-action-btn:focus-visible,
+.mais-root button.mais-send-circle:focus-visible,
+.mais-root button.mais-starter-chip:focus-visible {
+  outline: 1.5px solid var(--mais-glass-border-strong);
+  outline-offset: 1px;
+}
+
+.mais-root button.mais-vendor-trigger {
+  height: 28px;
+  padding: 0 9px 0 8px;
+  border-radius: 999px;
+  background-color: var(--mais-glass-bg-subtle);
+  border: 1px solid var(--mais-glass-border);
+  box-shadow: var(--mais-glass-specular);
+  font-weight: 600;
+  flex: 0 0 auto;
+  gap: 6px;
+  letter-spacing: -0.015em;
+}
+
+.mais-root button.mais-vendor-trigger:hover {
+  background-color: var(--mais-glass-hover);
+  border-color: var(--mais-glass-border-strong);
+}
+
+.mais-vendor-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  background: transparent;
+  color: var(--mais-text);
+}
+
+.mais-brand-svg {
+  display: block;
+  background: transparent;
+}
+
+.mais-vendor-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: var(--mais-ok);
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.52);
+  flex: 0 0 auto;
+}
+
+.mais-vendor-dot.is-api {
+  display: none;
+}
+
+.mais-header-sep {
+  display: inline-block;
+  width: 1px;
+  height: 14px;
+  border-radius: 1px;
+  background-color: var(--mais-glass-border-strong);
+  opacity: 0.72;
+  flex: 0 0 auto;
+  user-select: none;
+  margin: 0 3px;
+}
+
+.mais-root button.mais-thread-trigger {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-weight: 500;
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--mais-text-muted);
+}
+
+.mais-root button.mais-thread-trigger:hover {
+  color: var(--mais-text);
+}
+
+.mais-root button.mais-sync-pill {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--mais-glass-border);
+  background-color: var(--mais-glass-bg-subtle);
+  justify-content: center;
+  flex: 0 0 auto;
+  box-shadow: var(--mais-glass-specular);
+  transition: background-color 140ms ease, border-color 140ms ease, transform 90ms ease;
+}
+
+.mais-root button.mais-sync-pill.is-hidden {
+  display: none;
+}
+
+.mais-root button.mais-sync-pill:hover {
+  background-color: var(--mais-glass-hover);
+  border-color: var(--mais-glass-border-strong);
+  color: var(--mais-text);
+}
+
+.mais-sync-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--mais-ok);
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.55);
+  flex: 0 0 auto;
+}
+
+.mais-root button.mais-sync-pill.is-writing {
+  border-color: rgba(52, 211, 153, 0.38);
+  background-color: rgba(52, 211, 153, 0.11);
+  color: var(--mais-ok);
+}
+
+.mais-root button.mais-sync-pill.is-writing .mais-sync-dot {
+  animation: mais-pulse 1s ease-in-out infinite;
+}
+
+.mais-trigger-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.mais-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mais-text-faint);
+  flex: 0 0 auto;
+}
+
+.mais-chevron svg {
+  width: 12px;
+  height: 12px;
+}
+
+.mais-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.mais-root button.mais-icon-btn {
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mais-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 120ms ease, color 120ms ease, transform 90ms ease;
+}
+
+.mais-header-actions button.mais-icon-btn {
+  border-radius: 999px;
+}
+
+.mais-root button.mais-icon-btn:hover {
+  background-color: var(--mais-glass-hover);
+  color: var(--mais-text);
+}
+
+.mais-icon-btn svg {
+  width: 15px;
+  height: 15px;
+}

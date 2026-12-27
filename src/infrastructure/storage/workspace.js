@@ -1,0 +1,103 @@
+"use strict";
+
+const { tr } = require("../../i18n/index.js");
+const { changedFileError } = require("../../core/review/changes.js");
+const { openMarkdown } = require("../editor.js");
+const fs = require("fs");
+const path = require("path");
+const { rememberEdit } = require("../../core/review/history.js");
+
+async function loadWriteTarget(app, context, check) {
+  const requireText = (value) => {
+    if (value.includes("\0") || value.includes("\ufffd")) throw new Error(tr("Only UTF-8 text can be edited.", "仅可编辑 UTF-8 文本。"));
+    return value;
+  };
+  if (context.useObsidianVault) {
+    const file = app.vault.getAbstractFileByPath(check.relPath);
+    if (file?.children) throw changedFileError();
+    const view = file && openMarkdown(app, file);
+    const before = !file ? "" : view ? view.editor.getValue() : await app.vault.read(file);
+    return { file, before: requireText(before), created: !file };
+  }
+  const exists = fs.existsSync(check.absPath);
+  const before = exists ? await fs.promises.readFile(check.absPath, "utf8") : "";
+  return { external: check.absPath, before: requireText(before), created: !exists };
+}
+
+async function replaceReviewedText(app, edit, expected, next, allowed) {
+  const guard = (value) => {
+    if (!allowed() || expected !== value) throw changedFileError();
+    return next;
+  };
+  if (edit.external) {
+    guard(await fs.promises.readFile(edit.external, "utf8"));
+    await fs.promises.writeFile(edit.external, next, "utf8");
+    return;
+  }
+  const file = edit.file;
+  if (!file || file.path !== edit.target || app.vault.getAbstractFileByPath(edit.target) !== file) throw changedFileError();
+  const view = openMarkdown(app, file);
+  if (view) {
+    const editor = view.editor;
+    guard(editor.getValue());
+    editor.replaceRange(next, { line: 0, ch: 0 }, editor.offsetToPos(expected.length));
+  } else {
+    await app.vault.process(file, guard);
+  }
+}
+
+// Defend disk operations against linked directories, including Windows junctions.
+async function verifyDiskTarget(root, check) {
+  const physicalRoot = await fs.promises.realpath(root);
+  let target = check.absPath;
+  while (!fs.existsSync(target)) {
+    const parent = path.dirname(target);
+    if (parent === target) throw changedFileError();
+    target = parent;
+  }
+  const real = await fs.promises.realpath(target);
+  const rel = path.relative(physicalRoot, real);
+  if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel) ||
+      path.relative(physicalRoot, real) !== path.relative(path.resolve(root), target)) throw changedFileError();
+}
+
+async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAllowed) {
+  const context = runCtx.context;
+  const { workspacePath: root, useObsidianVault } = context;
+  const { app, plugin } = view;
+  const target = check.relPath;
+  const stopped = () => ({ error: tr("Permissions changed or task stopped. Write canceled.", "权限已更改或任务已停止，已取消写入") });
+  if (!useObsidianVault) await verifyDiskTarget(root, check);
+  const snapshot = await loadWriteTarget(app, context, check);
+  if (!stillAllowed()) return stopped();
+  if (!snapshot.created && content === snapshot.before) return { status: "unchanged", path: target };
+  if (mode === "workspace-ask") {
+    const ok = await view.requestWriteConfirmation(root, target, content, runCtx, false, snapshot.before);
+    if (!ok) return { error: tr("User denied write to {0}", "用户拒绝写入文件：{0}", target) };
+  }
+  if (!stillAllowed()) return stopped();
+  const edit = { ...snapshot, root, target, after: content };
+  if (!useObsidianVault) await verifyDiskTarget(root, check);
+  if (!snapshot.created) {
+    await replaceReviewedText(app, edit, snapshot.before, content, stillAllowed);
+  } else if (useObsidianVault) {
+    const parts = target.split("/").slice(0, -1);
+    let curr = "";
+    for (const part of parts) {
+      curr = curr ? curr + "/" + part : part;
+      if (!app.vault.getAbstractFileByPath(curr)) await app.vault.createFolder(curr);
+      if (!stillAllowed()) return stopped();
+    }
+    if (app.vault.getAbstractFileByPath(target)) throw changedFileError();
+    edit.file = await app.vault.create(target, content);
+  } else {
+    await fs.promises.mkdir(path.dirname(check.absPath), { recursive: true });
+    await verifyDiskTarget(root, check);
+    if (!stillAllowed()) return stopped();
+    await fs.promises.writeFile(check.absPath, content, { flag: "wx", encoding: "utf8" });
+  }
+  rememberEdit(plugin, edit);
+  return { status: snapshot.created ? "created" : "updated", path: target };
+}
+
+module.exports = { replaceReviewedText, verifyDiskTarget, writeWorkspaceChange };

@@ -1,0 +1,76 @@
+"use strict";
+
+const { restrictPermission, usesCli } = require("../../core/permissions.js");
+const { normalizePathForCompare } = require("../../core/paths.js");
+const fs = require("fs");
+const { tr } = require("../../i18n/index.js");
+const { sourceLabel } = require("../../core/sources.js");
+
+function captureTurnContext(view, vendorId) {
+  const settings = view.plugin.settings;
+  const workspacePath = view.getActiveWorkspacePath();
+  const permissionMode = restrictPermission(settings.permissionMode, settings.permissionMode);
+  return Object.freeze({
+    workspacePath,
+    useObsidianVault: normalizePathForCompare(workspacePath) === normalizePathForCompare(view.getVaultBasePath()),
+    permissionMode,
+    cfg: Object.freeze({ ...settings.vendors[vendorId] }),
+    profile: view.getActiveModelProfile(vendorId),
+    // Start the read while the sender's note is still active. Never persist this snapshot.
+    notePath: permissionMode !== "chat-only" && settings.includeActiveNote ? view.app.workspace.getActiveFile()?.path : "",
+    note: permissionMode === "chat-only" ? "" : view.getActiveNoteContext()
+  });
+}
+
+async function prepareTurn(view, vendorId, context, runCtx, prompt) {
+  const { workspacePath, cfg } = context;
+  if (!context.useObsidianVault && !fs.existsSync(workspacePath)) {
+    throw new Error(tr("The workspace selected when sending is unavailable. Select it again and resend.", "发送时指定的工作空间已不可用，请重新选择后发送。"));
+  }
+  let mode = restrictPermission(context.permissionMode, view.plugin.settings.permissionMode);
+  if (usesCli(vendorId, cfg)) {
+    if (mode === "chat-only") throw new Error(tr("A local CLI may read files. Use API chat-only mode or explicitly select another permission.", "本机 CLI 无法保证不读取文件。请切换为 API 纯聊天或明确选择其他权限。"));
+    if (mode === "workspace-ask") {
+      const allowed = await view.requestWriteConfirmation(workspacePath, vendorId,
+        tr("Approval covers this entire CLI turn, including file edits and commands. The CLI controls the scope. You cannot review individual writes.\n\n", "本机 CLI 无法逐文件审批。允许后本轮可修改文件并执行命令，实际范围取决于 CLI 自身。\n\n") + prompt, runCtx, true);
+      if (!allowed) throw new Error(tr("CLI turn canceled.", "已取消本轮 CLI 运行。"));
+      mode = restrictPermission("workspace-write", view.plugin.settings.permissionMode === "workspace-ask"
+        ? "workspace-write" : view.plugin.settings.permissionMode);
+      if (mode === "chat-only") throw new Error(tr("Permissions changed. Run canceled.", "权限已更改，已取消运行。"));
+    }
+  }
+  runCtx.context = { ...context, permissionMode: mode };
+}
+
+async function getActiveNoteContext(view) {
+  if (!view.plugin.settings.includeActiveNote) return "";
+  const file = view.app.workspace.getActiveFile();
+  if (!file) return "";
+  if (file.extension && file.extension !== "md") return "";
+  const notePath = file.path;
+  try {
+    const content = await view.app.vault.cachedRead(file);
+    const trimmed = content.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", content.slice(0, 6000)) : content;
+    return tr("\n\n[Attached note]\nPath: {0}\nContents:\n```markdown\n{1}\n```", "\n\n[随消息附带的笔记]\n路径: {0}\n内容:\n```markdown\n{1}\n```", notePath, trimmed);
+  } catch (_) {
+    return "";
+  }
+}
+
+function formatAttachmentsAsText(view, attachments) {
+  const blocks = [];
+  for (const att of attachments || []) {
+    if (att.kind === "image" && att.source?.page) {
+      blocks.push("[" + sourceLabel(att.source) + "]");
+    }
+    if (att.kind === "quote") {
+      const src = att.sourcePath ? tr(" (source: {0}{1})", "（来源：{0}{1}）", att.sourcePath, att.lineInfo ? ` ${att.lineInfo}` : "") : "";
+      blocks.push(tr("[Quote{0}]\n```\n{1}\n```", "[引用内容{0}]\n```\n{1}\n```", src, att.text));
+    } else if (att.kind === "file") {
+      blocks.push(tr("[Attached file: {0}]\n```\n{1}\n```", "[附加文件：{0}]\n```\n{1}\n```", att.name, att.textContent));
+    }
+  }
+  return blocks.length > 0 ? `\n\n${blocks.join("\n\n")}` : "";
+}
+
+module.exports = { captureTurnContext, formatAttachmentsAsText, getActiveNoteContext, prepareTurn };

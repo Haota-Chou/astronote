@@ -1,0 +1,405 @@
+"use strict";
+
+const { tr } = require("../../i18n/index.js");
+const { Notice, setIcon } = require("obsidian");
+const { renderAttachmentImage } = require("../sources/reveal.js");
+const { sourceLabel } = require("../../core/sources.js");
+const path = require("path");
+
+const sidebarComposerMethods = {
+  autoResizeTextarea() {
+    const el = this.inputEl;
+    if (!el) return;
+    el.style.removeProperty("height");
+    const nextH = Math.max(44, Math.min(el.scrollHeight, 160));
+    el.style.height = `${nextH}px`;
+    const hasContent = Boolean((el.value || "").trim()) || this.pendingAttachments.length > 0;
+    if (this.sendBtnEl) {
+      this.sendBtnEl.classList.toggle("is-empty", !hasContent);
+    }
+    if (this.steerBtnEl) {
+      this.steerBtnEl.classList.toggle("is-empty", !hasContent);
+    }
+  },
+
+  resetInputHistoryNav() {
+    this._inputHistoryIndex = -1;
+    this._inputHistoryDraft = "";
+    this._inputHistoryConvId = "";
+    this._inputHistoryBrowsing = false;
+  },
+
+  getCurrentConvInputHistory() {
+    const conv = this.getCurrentConversation();
+    if (!conv) return [];
+    const list = [];
+    for (const m of conv.messages || []) {
+      if (!m || m.role !== "user") continue;
+      const txt = String(m.content || "").trim();
+      if (!txt) continue;
+      if (list[list.length - 1] !== txt) list.push(txt);
+    }
+    const queue = typeof this.getQueueForConv === "function" ? this.getQueueForConv(conv.id) : [];
+    for (const item of queue || []) {
+      const txt = String((item && (item.rawPrompt || item.effectivePrompt)) || "").trim();
+      if (!txt) continue;
+      if (list[list.length - 1] !== txt) list.push(txt);
+    }
+    return list;
+  },
+
+  handleComposerHistoryKey(ev) {
+    const ta = this.inputEl;
+    if (!ta) return;
+    if (ta.selectionStart !== ta.selectionEnd) return;
+
+    const conv = this.getCurrentConversation();
+    const convId = conv ? conv.id : "";
+    if (this._inputHistoryConvId && this._inputHistoryConvId !== convId) {
+      this.resetInputHistoryNav();
+    }
+
+    const history = this.getCurrentConvInputHistory();
+    if (history.length === 0) return;
+
+    const val = ta.value || "";
+    const pos = ta.selectionStart || 0;
+
+    if (ev.key === "ArrowUp") {
+      const canStepUp =
+        this._inputHistoryBrowsing ||
+        val.length === 0 ||
+        pos === 0 ||
+        (this._inputHistoryIndex === -1 &&
+          val.slice(0, pos).indexOf("\n") === -1 &&
+          val.indexOf("\n") === -1 &&
+          val.length <= 28);
+      if (!canStepUp) return;
+
+      ev.preventDefault();
+      if (this._inputHistoryIndex === -1) {
+        this._inputHistoryDraft = val;
+        this._inputHistoryConvId = convId;
+        this._inputHistoryIndex = history.length - 1;
+      } else if (this._inputHistoryIndex > 0) {
+        this._inputHistoryIndex -= 1;
+      } else {
+        this._inputHistoryIndex = 0;
+        this._inputHistoryBrowsing = true;
+        ta.setSelectionRange(val.length, val.length);
+        return;
+      }
+
+      const nextVal = history[this._inputHistoryIndex];
+      ta.value = nextVal;
+      this._inputHistoryBrowsing = true;
+      this.autoResizeTextarea();
+      ta.setSelectionRange(nextVal.length, nextVal.length);
+      return;
+    }
+
+    if (ev.key === "ArrowDown") {
+      if (this._inputHistoryIndex === -1) return;
+      const canStepDown = this._inputHistoryBrowsing || pos === val.length;
+      if (!canStepDown) return;
+
+      ev.preventDefault();
+      if (this._inputHistoryIndex < history.length - 1) {
+        this._inputHistoryIndex += 1;
+        const nextVal = history[this._inputHistoryIndex];
+        ta.value = nextVal;
+        this._inputHistoryBrowsing = true;
+        this.autoResizeTextarea();
+        ta.setSelectionRange(nextVal.length, nextVal.length);
+      } else {
+        const draft = this._inputHistoryDraft || "";
+        this.resetInputHistoryNav();
+        ta.value = draft;
+        this.autoResizeTextarea();
+        ta.setSelectionRange(draft.length, draft.length);
+      }
+    }
+  },
+
+  readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(reader.error || new Error(tr("Could not read file", "读取文件失败")));
+      reader.readAsDataURL(file);
+    });
+  },
+
+  readFileAsText(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(reader.error || new Error(tr("Could not read text", "读取文本失败")));
+      reader.readAsText(file, "utf-8");
+    });
+  },
+
+  async addAttachmentFiles(fileList) {
+    let added = 0;
+    for (const file of Array.from(fileList || [])) {
+      if (!file) continue;
+      const name = file.name || tr("Pasted-image-{0}.png", "粘贴图片-{0}.png", Date.now());
+      const isImage =
+        (file.type && file.type.startsWith("image/")) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(name);
+
+      if (isImage) {
+        if (file.size > 10 * 1024 * 1024) {
+          new Notice(tr("Image {0} exceeds the 10 MiB limit", "图片 {0} 超过 10 MB 上限", name));
+          continue;
+        }
+        try {
+          const dataUrl = await this.readFileAsDataUrl(file);
+          this.addImageDataUrlAttachment(dataUrl, name, false);
+          added++;
+        } catch (err) {
+          new Notice(tr("Could not read image: {0}", "读取图片失败：{0}", err && err.message ? err.message : name));
+        }
+      } else {
+        if (file.size > 512 * 1024) {
+          new Notice(tr("File {0} exceeds the 512 KiB text limit", "文件 {0} 超过 512 KB 文本直传上限", name));
+          continue;
+        }
+        try {
+          const txt = await this.readFileAsText(file);
+          const trimmed = txt.length > 16000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", txt.slice(0, 16000)) : txt;
+          this.pendingAttachments.push({
+            id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            kind: "file",
+            name,
+            textContent: trimmed
+          });
+          added++;
+        } catch (_) {
+          new Notice(tr("Could not read {0} as text", "无法按文本读取 {0}", name));
+        }
+      }
+    }
+    if (added > 0) {
+      this.renderContextRow();
+      if (this.inputEl) this.inputEl.focus();
+    }
+  },
+
+  addImageDataUrlAttachment(dataUrl, name = tr("Screenshot.png", "截图.png"), shouldFocus = true, source = null) {
+    const raw = String(dataUrl || "");
+    const m = raw.match(/^data:([^;]+);base64,(.*)$/);
+    if (!m) {
+      new Notice(tr("Invalid image data", "无效的图片数据"));
+      return;
+    }
+    if (m[2].length > Math.ceil(10 * 1024 * 1024 / 3) * 4) {
+      new Notice(tr("Image exceeds 10 MiB", "图片超过 10 MiB"));
+      return;
+    }
+    this.pendingAttachments.push({
+      id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      kind: "image",
+      name,
+      source,
+      mediaType: m[1] || "image/png",
+      base64: m[2],
+      dataUrl: raw
+    });
+    this.renderContextRow();
+    if (shouldFocus && this.inputEl) this.inputEl.focus();
+  },
+
+  addQuoteAttachment({ text, sourcePath, lineInfo, source }) {
+    const clean = String(text || "").trim();
+    if (!clean) return;
+    this.pendingAttachments.push({
+      id: `quote-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      kind: "quote",
+      source,
+      sourcePath: sourcePath || "",
+      lineInfo: lineInfo || (source?.page ? "p. " + source.page : source?.line ? "L" + source.line : ""),
+      text: clean.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", clean.slice(0, 6000)) : clean
+    });
+    this.renderContextRow();
+    if (this.inputEl) this.inputEl.focus();
+  },
+
+  async askWithQuote({ text, sourcePath, lineInfo, source, prompt }) {
+    if (text) {
+      this.addQuoteAttachment({ text, sourcePath, lineInfo, source });
+    }
+    if (this.inputEl) {
+      this.inputEl.value = prompt || tr("Please explain the quoted passage.", "请解释或分析上述引用内容。");
+      this.autoResizeTextarea();
+    }
+    await this.handleSend();
+  },
+
+  openAttachMenu(anchorEl) {
+    this.openPopover(
+      anchorEl,
+      {
+        verticalAnchorEl: this.composerCardEl || anchorEl,
+        placement: "top",
+        align: "right",
+        minWidth: 210,
+        maxWidth: 256,
+        maxHeight: 280,
+        boundsEl: this.rootEl || this.contentEl
+      },
+      (pop) => {
+      const list = this.createPopElement(pop, "div", "mais-pop-list");
+      const activeFile = this.app.workspace.getActiveFile();
+      const noteSub = activeFile ? activeFile.name : tr("No note open", "当前无打开的笔记");
+
+      this.createPopItem(list, {
+        title: tr("Attach current note", "附带当前笔记"),
+        sub: activeFile ? tr("{0} · Send the path and first 6,000 characters", "{0} · 发送路径和前 6,000 字符", noteSub) : noteSub,
+        icon: "file-text",
+        active: Boolean(this.plugin.settings.includeActiveNote),
+        onClick: async () => {
+          this.plugin.settings.includeActiveNote = !this.plugin.settings.includeActiveNote;
+          await this.plugin.saveSettings();
+          this.renderContextRow();
+          this.closePopover();
+        }
+      });
+
+      this.createPopItem(list, {
+        title: tr("Upload an image or file…", "上传图片或文件…"),
+        sub: tr("Paste with Ctrl+V or drag and drop", "支持直接 Ctrl+V 粘贴或拖拽"),
+        icon: "image-plus",
+        onClick: () => {
+          this.closePopover();
+          if (this.fileInputEl) this.fileInputEl.click();
+        }
+      });
+
+      this.createPopItem(list, {
+        title: tr("Ask about a region", "框选区域截图询问"),
+        sub: tr("Select a chart, equation, or part of a PDF", "拖动框选图表、公式或 PDF 区域"),
+        icon: "crop",
+        onClick: () => {
+          this.closePopover();
+          this.plugin.startRegionBoxSelect();
+        }
+      });
+    });
+  },
+
+  updateActiveNoteChip() {
+    this.renderContextRow();
+  },
+
+  renderContextRow() {
+    if (!this.contextRowEl || !this.attachBtnEl) return;
+    const enabled = this.plugin.settings.includeActiveNote && this.plugin.settings.permissionMode !== "chat-only";
+    this.attachBtnEl.classList.toggle("is-active", enabled || this.pendingAttachments.length > 0);
+    this.contextRowEl.empty();
+
+    const activeFile = this.app.workspace.getActiveFile();
+    const hasNote = enabled && activeFile?.extension === "md";
+    if (!hasNote && this.pendingAttachments.length === 0) {
+      this.contextRowEl.addClass("is-hidden");
+      this.autoResizeTextarea();
+      return;
+    }
+
+    this.contextRowEl.removeClass("is-hidden");
+
+    if (hasNote) {
+      const chip = this.contextRowEl.createDiv({
+        cls: "mais-note-chip",
+        attr: { title: tr("Note attached: {0}", "随消息附带笔记：{0}", activeFile.path) }
+      });
+      const iconSpan = chip.createSpan({ cls: "mais-note-chip-icon" });
+      setIcon(iconSpan, "file-text");
+      chip.createSpan({ cls: "mais-note-chip-name", text: activeFile.name });
+      const closeBtn = chip.createEl("button", {
+        cls: "mais-note-chip-close",
+        attr: { type: "button", title: tr("Exclude this note for this turn", "本轮不附带当前笔记"), "aria-label": tr("Remove current note", "移除当前笔记") }
+      });
+      setIcon(closeBtn, "x");
+      closeBtn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        this.plugin.settings.includeActiveNote = false;
+        await this.plugin.saveSettings();
+        this.renderContextRow();
+      });
+    }
+
+    for (const att of this.pendingAttachments) {
+      if (att.kind === "image") {
+        const thumbWrap = this.contextRowEl.createDiv({
+          cls: "mais-att-thumb",
+          attr: { title: att.name }
+        });
+        renderAttachmentImage(this.app, thumbWrap, att);
+        const rmBtn = thumbWrap.createEl("button", {
+          cls: "mais-att-thumb-close",
+          attr: { type: "button", title: tr("Remove image", "移除图片"), "aria-label": tr("Remove image", "移除图片") }
+        });
+        setIcon(rmBtn, "x");
+        rmBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          this.pendingAttachments = this.pendingAttachments.filter((x) => x.id !== att.id);
+          this.renderContextRow();
+        });
+      } else {
+        const isQuote = att.kind === "quote";
+        const chip = this.contextRowEl.createDiv({
+          cls: isQuote ? "mais-note-chip mais-quote-chip" : "mais-note-chip mais-att-chip",
+          attr: { title: isQuote ? att.text : att.name }
+        });
+        const iconSpan = chip.createSpan({ cls: "mais-note-chip-icon" });
+        setIcon(iconSpan, isQuote ? "quote" : "file-code");
+        const label = isQuote
+          ? `${att.sourcePath ? `${att.source ? sourceLabel(att.source) : path.basename(att.sourcePath)}：` : ""}${att.text.replace(/\s+/g, " ").slice(0, 24)}`
+          : att.name;
+        chip.createSpan({ cls: "mais-note-chip-name", text: label });
+        const rmBtn = chip.createEl("button", {
+          cls: "mais-note-chip-close",
+          attr: { type: "button", title: tr("Remove attachment", "移除附件"), "aria-label": tr("Remove attachment", "移除附件") }
+        });
+        setIcon(rmBtn, "x");
+        rmBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          this.pendingAttachments = this.pendingAttachments.filter((x) => x.id !== att.id);
+          this.renderContextRow();
+        });
+      }
+    }
+
+    this.autoResizeTextarea();
+  },
+
+  async handleSend() {
+    const conv = this.getCurrentConversation();
+    if (conv && this.isConvBusy(conv.id)) {
+      this.enqueueCurrentDraft();
+      return;
+    }
+    const rawPrompt = (this.inputEl && this.inputEl.value ? this.inputEl.value : "").trim();
+    const attachmentsToSend = this.pendingAttachments.slice();
+    if (!rawPrompt && attachmentsToSend.length === 0) return;
+
+    const effectivePrompt = rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。");
+    const vendorId = this.plugin.settings.activeVendor;
+
+    this.inputEl.value = "";
+    this.resetInputHistoryNav();
+    this.pendingAttachments = [];
+    this.renderContextRow();
+    this.autoResizeTextarea();
+
+    await this.executeTurnPayload({
+      convId: conv.id,
+      vendorId,
+      rawPrompt,
+      effectivePrompt,
+      attachments: attachmentsToSend
+    });
+  }
+};
+
+module.exports = { sidebarComposerMethods };

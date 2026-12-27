@@ -1,0 +1,230 @@
+"use strict";
+
+const { getVendorKey } = require("../../infrastructure/credentials.js");
+const { tr } = require("../../i18n/index.js");
+const { getAgentToolsForPermissionMode } = require("../../core/tools.js");
+const { MAX_TOOL_ROUNDS } = require("../../constants.js");
+const { requestUrl } = require("obsidian");
+const { buildTurnTelemetry } = require("../../core/telemetry.js");
+const {
+  formatToolArgsPreview,
+  formatToolResultPreview,
+  formatWorkspaceToolLabel,
+  inferLiveStepKind,
+} = require("../../core/tools/format.js");
+
+async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatus, turnStartMs = Date.now(), liveHooks = null) {
+  const { cfg, workspacePath, profile, permissionMode: permMode } = liveHooks.runCtx.context;
+  const apiKey = getVendorKey(view.app, cfg);
+  if (!apiKey) {
+    throw new Error(tr("Set the Claude API key in Astronote settings.", "尚未配置 Claude 的 API Key，请点右上角齿轮设置填写。"));
+  }
+
+  const baseUrl = (cfg.baseUrl || "https://api.anthropic.com/v1").replace(/\/+$/, "");
+  const model = profile.modelId;
+
+  const sysPrompt = [
+    tr("You are a research and engineering assistant working in the user's local workspace.", "你是工作在用户本地工作空间中的研究与工程助手。"),
+    permMode === "chat-only" ? "" : tr("Selected workspace: {0}", "当前选定的工作空间目录：{0}", workspacePath),
+    tr("File access mode: {0}", "当前文件权限模式：{0}", permMode),
+    tr("Use ask_user_question to present interactive choices when a decision or confirmation is needed.", "当存在方案分支或需要向用户确认选项时，可调用 ask_user_question 工具生成交互式选项卡片。"),
+    tr("Keep answers clear, accurate and concise. Preserve existing valid content when editing files.", "回答保持清晰、准确、简洁；修改文件时保留既有有效内容。"),
+    activeCtx ? activeCtx : ""
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const historySlice = conv.messages.slice(-14);
+  const apiMessages = historySlice.map((m, idx) => {
+    const isLastUser = idx === historySlice.length - 1 && m.role === "user";
+    if (!isLastUser) {
+      return { role: m.role, content: m.content || "" };
+    }
+    const extraText = view.formatAttachmentsAsText(attachments);
+    const imageAtts = (attachments || []).filter((a) => a.kind === "image" && a.base64);
+    if (imageAtts.length === 0) {
+      return { role: "user", content: (m.content || "") + extraText };
+    }
+    const blocks = imageAtts.map((img) => ({
+      type: "image",
+      source: {
+        type: "base64",
+        media_type: img.mediaType || "image/png",
+        data: img.base64
+      }
+    }));
+    blocks.push({ type: "text", text: (m.content || "") + extraText });
+    return { role: "user", content: blocks };
+  });
+
+  const trace = [];
+  const reasoningParts = [];
+  const rawTools = getAgentToolsForPermissionMode(permMode);
+  const anthropicTools = rawTools.map((t) => ({
+    name: t.function.name,
+    description: t.function.description,
+    input_schema: t.function.parameters
+  }));
+
+  const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
+  const controller = new AbortController();
+  if (runCtx) {
+    runCtx.abortController = controller;
+  } else {
+    view.activeAbort = controller;
+  }
+
+  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
+    const roundStepId = `claude-round-${round}`;
+    setLiveStatus(tr("Contacting {0}…", "正在请求 {0}…", profile.modelLabel || model));
+    if (liveHooks) {
+      liveHooks.startStep({
+        id: roundStepId,
+        kind: "plan",
+        title: tr("Request from {0}", "请求 {0}", profile.modelLabel || model),
+        detail: round > 0 ? tr("Tool round {0}", "第 {0} 轮工具推理", round + 1) : tr("Analyze instructions", "分析指令")
+      });
+    }
+    const body = {
+      model,
+      max_tokens: 16384,
+      system: sysPrompt,
+      messages: apiMessages,
+      thinking: { type: "adaptive" }
+    };
+    if (profile.effectiveEffort) {
+      body.output_config = { effort: profile.effectiveEffort };
+    }
+    if (anthropicTools.length > 0) {
+      body.tools = anthropicTools;
+    }
+
+    const res = await requestUrl({
+      url: `${baseUrl}/messages`,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01"
+      },
+      body: JSON.stringify(body),
+      throw: false
+    });
+
+    if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
+
+    if (res.status < 200 || res.status >= 300) {
+      if (liveHooks) liveHooks.finishStep(roundStepId, { status: "error", outputPreview: `HTTP ${res.status}` });
+      let errDetail = res.text || `HTTP ${res.status}`;
+      try {
+        const parsed = res.json || JSON.parse(res.text || "{}");
+        if (parsed.error && parsed.error.message) errDetail = parsed.error.message;
+      } catch (_) { /* Fall back to the HTTP response text. */ }
+      throw new Error(tr("Claude API error ({0}): {1}", "Claude API 错误 ({0}): {1}", res.status, errDetail));
+    }
+
+    if (liveHooks) liveHooks.finishStep(roundStepId, { status: "done" });
+
+    const data = res.json || JSON.parse(res.text || "{}");
+    const contentBlocks = Array.isArray(data.content) ? data.content : [];
+    const textParts = [];
+    const toolUses = [];
+
+    for (const blk of contentBlocks) {
+      if (!blk) continue;
+      if (blk.type === "thinking" && blk.thinking) {
+        const tStr = String(blk.thinking);
+        reasoningParts.push(tStr);
+        if (liveHooks) liveHooks.appendReasoning(`${tStr}\n\n`);
+      } else if (blk.type === "text" && blk.text) {
+        textParts.push(String(blk.text));
+      } else if (blk.type === "tool_use") {
+        toolUses.push(blk);
+      }
+    }
+
+    if (toolUses.length === 0) {
+      const usage = data.usage || {};
+      const endMs = Date.now();
+      const telemetry =
+        Number(usage.input_tokens || 0) > 0 || Number(usage.output_tokens || 0) > 0
+          ? buildTurnTelemetry({
+              vendorId: "claude",
+              modelId: model,
+              codexCatalog: view.codexModels,
+              inputTokens: Number(usage.input_tokens || 0),
+              cacheReadTokens: Number(usage.cache_read_input_tokens || 0),
+              cacheIncludedInInput: false,
+              outputTokens: Number(usage.output_tokens || 0),
+              startMs: turnStartMs,
+              endMs,
+              estimated: false
+            })
+          : null;
+      return {
+        content: textParts.join("\n").trim(),
+        reasoning: reasoningParts.join("\n\n").trim(),
+        toolTrace: trace,
+        telemetry
+      };
+    }
+
+    apiMessages.push({ role: "assistant", content: contentBlocks });
+    const toolResults = [];
+
+    for (const tu of toolUses) {
+      if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
+      const stepId = `claude-tool-${round}-${tu.id || trace.length}`;
+      if (tu.name === "ask_user_question") {
+        if (liveHooks) {
+          liveHooks.startStep({
+            id: stepId,
+            kind: "question",
+            title: tr("Ask user", "向用户确认"),
+            detail: (tu.input && tu.input.question) || tr("Choose an option", "选项确认")
+          });
+        }
+        const answer = await view.promptUserQuestionCard(tu.input || {}, setLiveStatus, runCtx);
+        if (liveHooks) liveHooks.finishStep(stepId, { status: "done" });
+        trace.push(tr("Ask user: {0}", "向用户询问：{0}", (tu.input && tu.input.question) || tr("Choose an option", "选项确认")));
+        toolResults.push({
+          type: "tool_result",
+          tool_use_id: tu.id,
+          content: JSON.stringify(answer)
+        });
+      } else {
+        const toolLabel = formatWorkspaceToolLabel(tu.name);
+        const argsPreview = formatToolArgsPreview(tu.input || {});
+        setLiveStatus(tr("Using tool: {0}…", "调用工具：{0}…", toolLabel));
+        if (liveHooks) {
+          liveHooks.startStep({
+            id: stepId,
+            kind: inferLiveStepKind(tu.name),
+            title: toolLabel,
+            detail: argsPreview
+          });
+        }
+        const result = await view.executeWorkspaceTool(tu.name, tu.input || {}, runCtx);
+        if (liveHooks) {
+          liveHooks.finishStep(stepId, {
+            status: result && result.error ? "error" : "done",
+            outputPreview: formatToolResultPreview(result)
+          });
+        }
+        trace.push(`${tu.name}(${JSON.stringify(tu.input || {})})`);
+        toolResults.push({
+          type: "tool_result",
+          tool_use_id: tu.id,
+          content: JSON.stringify(result)
+        });
+      }
+    }
+
+    apiMessages.push({ role: "user", content: toolResults });
+  }
+
+  throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
+}
+
+module.exports = { runAnthropicTurn };

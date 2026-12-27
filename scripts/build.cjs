@@ -1,18 +1,92 @@
 "use strict";
 
+// The plugin is distributed as one CommonJS entry. Preserve each module's
+// source verbatim and supply only its declared local dependencies at load time.
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const assert = require("node:assert/strict");
-const manifest = require("../manifest.json");
-const pkg = require("../package.json");
-const root = path.join(__dirname, "..");
-const js = path.join(root, "src", "astronote.js");
-const css = path.join(root, "src", "astronote.css");
+const { Script } = require("node:vm");
+const root = path.resolve(__dirname, "..");
+const src = path.join(root, "src");
+const hosts = new Set(["obsidian", "electron", "fs", "path", "os", "child_process", "string_decoder"]);
+const read = name => fs.readFileSync(path.join(src, name), "utf8").replace(/\r\n/g, "\n");
 
-// No bundler or code generation. Preserve the source bytes on all platforms.
-assert.equal(manifest.id, pkg.name);
-assert.equal(manifest.version, pkg.version);
-assert.ok(fs.statSync(js).size > 0);
-assert.ok(fs.statSync(css).size > 0);
-fs.copyFileSync(js, path.join(root, "main.js"));
-fs.copyFileSync(css, path.join(root, "styles.css"));
+function compile() {
+  const manifest = require("../manifest.json");
+  const pkg = require("../package.json");
+  const lock = require("../package-lock.json");
+  assert.equal(manifest.id, "multi-ai-sidebar");
+  for (const item of [pkg, lock, lock.packages[""]]) {
+    assert.equal(manifest.id, item.name);
+    assert.equal(manifest.version, item.version);
+  }
+  const all = fs.readdirSync(src, { recursive: true }).map(file => file.replaceAll("\\", "/"));
+  const modules = new Map();
+  const active = new Set();
+  function visit(id) {
+    if (modules.has(id)) return;
+    assert(!active.has(id), "Circular dependency: " + [...active, id].join(" -> "));
+    assert(all.includes(id) && id.endsWith(".js"), "Unknown module: " + id);
+    active.add(id);
+    const code = read(id);
+    assert(code.trim(), "Empty module: " + id);
+    const imports = {};
+    // Only literal CommonJS imports are supported. Undeclared requests fail closed.
+    const specs = [...code.matchAll(/\brequire\(\s*["']([^'"]+)["']\s*\)/g)];
+    assert.equal(specs.length, (code.match(/\brequire\s*\(/g) || []).length, "Nonliteral import in " + id);
+    for (const [, spec] of specs) {
+      if (hosts.has(spec)) {
+        if (id.startsWith("core/")) assert.equal(spec, "path", "Host dependency in " + id);
+        imports[spec] = null;
+        continue;
+      }
+      assert(/^\.\.?\//.test(spec), "Unknown external: " + spec);
+      const dep = path.posix.join(path.posix.dirname(id), spec);
+      if (id.startsWith("core/")) assert(/^(core\/|i18n\/|constants\.js$)/.test(dep), id + " imports " + dep);
+      if (!/^(ui\/|main\.js$|plugin\.js$)/.test(id)) assert(!dep.startsWith("ui/"), id + " imports " + dep);
+      visit(dep);
+      imports[spec] = dep;
+    }
+    modules.set(id, { code, imports });
+    active.delete(id);
+  }
+  visit("main.js");
+  assert.deepEqual([...modules.keys()].sort(), all.filter(f => f.endsWith(".js")).sort(), "Unreachable source");
+  const chunks = [
+    '"use strict";',
+    "(function (hostRequire) {",
+    "const loaded = Object.create(null);",
+    "function define(id, imports, factory) {",
+    "  const local = { exports: {} };",
+    "  factory(local, spec => {",
+    '    if (!Object.hasOwn(imports, spec)) throw new Error("Undeclared import in " + id);',
+    "    return imports[spec] === null ? hostRequire(spec) : loaded[imports[spec]];",
+    "  });",
+    "  loaded[id] = local.exports;",
+    "}",
+  ];
+  for (const [id, { code, imports }] of modules) {
+    chunks.push("define(" + JSON.stringify(id) + ", " + JSON.stringify(imports) + ", function (module, require) {", code, "});");
+  }
+  chunks.push('module.exports = loaded["main.js"];', "})(require);", "");
+  const js = chunks.join("\n");
+  new Script(js, { filename: "main.js" });
+  const order = JSON.parse(read("styles/order.json")).map(name => "styles/" + name);
+  assert.deepEqual([...order].sort(), all.filter(f => f.endsWith(".css")).sort(), "Incorrect CSS inventory");
+  const css = order.map(read).join("\n").replace(/\n/g, "\r\n");
+  assert(css.trim().length > 0);
+  return { js, css };
+}
+
+if (require.main === module) {
+  const { js, css } = compile();
+  for (const [name, content] of [["main.js", js], ["styles.css", css]]) {
+    const file = path.join(root, name);
+    if (process.argv.includes("--check")) {
+      assert(fs.readFileSync(file).equals(Buffer.from(content)), "Stale build: " + name);
+    } else {
+      fs.writeFileSync(file, content);
+    }
+  }
+}
+module.exports = { compile };

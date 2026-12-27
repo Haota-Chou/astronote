@@ -1,0 +1,253 @@
+/* Message Queue Tray above Composer */
+.mais-queue-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background-color: var(--mais-glass-bg-elevated);
+  backdrop-filter: var(--mais-glass-blur);
+  -webkit-backdrop-filter: var(--mais-glass-blur);
+  border: 1px solid var(--mais-glass-border);
+  box-shadow: var(--mais-glass-specular);
+  min-width: 0;
+}
+
+.mais-queue-tray.is-hidden {
+  display: none;
+}
+
+.mais-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+}
+
+.mais-queue-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.mais-queue-head-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--mais-tint);
+}
+
+.mais-queue-head-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.mais-queue-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mais-text-muted);
+}
+
+.mais-queue-title.is-paused {
+  color: var(--mais-warn);
+}
+
+.mais-queue-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.mais-root button.mais-queue-head-btn {
+  height: 20px;
+  padding: 0 7px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--mais-text-muted);
+  font-size: 10.8px;
+  font-family: var(--mais-font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.mais-root button.mais-queue-head-btn:hover {
+  background-color: var(--mais-glass-hover);
+  color: var(--mais-text);
+}
+
+.mais-root button.mais-queue-head-btn.is-resume {
+  color: var(--mais-ok);
+  background-color: rgba(52, 211, 153, 0.12);
+}
+
+.mais-queue-btn-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mais-queue-btn-icon svg {
+  width: 10.5px;
+  height: 10.5px;
+}
+
+.mais-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 112px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.mais-queue-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 5px;
+  border-radius: 8px;
+  background-color: var(--mais-glass-bg-subtle);
+  border: 1px solid var(--mais-glass-border);
+  min-width: 0;
+}
+
+.mais-queue-idx {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background-color: var(--mais-badge-bg);
+  color: var(--mais-text-muted);
+  font-family: var(--mais-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.mais-queue-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--mais-text);
+}
+
+.mais-queue-att-badge {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  height: 16px;
+  border-radius: 5px;
+  background-color: var(--mais-tint-bg);
+  color: var(--mais-tint);
+  font-size: 10px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mais-queue-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.mais-root button.mais-queue-act-btn {
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--mais-text-faint);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mais-root button.mais-queue-act-btn:hover {
+  background-color: var(--mais-glass-hover);
+  color: var(--mais-text);
+}
+
+.mais-root button.mais-queue-act-btn.is-steer:hover {
+  background-color: rgba(245, 185, 66, 0.16);
+  color: var(--mais-bolt);
+}
+
+.mais-root button.mais-queue-act-btn.is-danger:hover {
+  color: var(--mais-danger);
+}
+
+.mais-queue-act-btn svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* Codex Footer Strip */
+.mais-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+  height: 24px;
+  min-width: 0;
+}
+
+.mais-root button.mais-footer-trigger {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: 11.5px;
+  color: var(--mais-text-muted);
+  min-width: 0;
+  max-width: 54%;
+}
+
+.mais-root button.mais-footer-trigger:hover {
+  color: var(--mais-text);
+}
+
+.mais-footer-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.mais-footer-icon svg {
+  width: 12.5px;
+  height: 12.5px;
+}
+
+.mais-ws-status-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  background-color: var(--mais-ok);
+  flex: 0 0 auto;
+}
+
+.mais-ws-status-dot.is-external {
+  background-color: var(--mais-warn);
+}
+
+.mais-root button.mais-perm-trigger.is-danger {
+  color: var(--mais-danger);
+}
+
+.mais-root button.mais-perm-trigger.is-danger:hover {
+  color: var(--mais-danger);
+}

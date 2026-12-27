@@ -1,0 +1,465 @@
+/* Agent Interactive Question Option Card · Elevated Liquid Glass */
+.mais-question-card {
+  position: relative;
+  margin-top: 6px;
+  padding: 13px 13px 12px 13px;
+  border-radius: 16px;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.015) 100%), var(--mais-glass-bg-elevated);
+  backdrop-filter: var(--mais-glass-blur);
+  -webkit-backdrop-filter: var(--mais-glass-blur);
+  border: 1px solid var(--mais-glass-border-strong);
+  box-shadow: var(--mais-glass-shadow), var(--mais-glass-specular);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+  animation: mais-glass-in 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.theme-light .mais-question-card {
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.92) 0%, rgba(248, 250, 252, 0.78) 100%), var(--mais-glass-bg-elevated);
+}
+
+.mais-question-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--mais-tint), transparent);
+  opacity: 0.62;
+  pointer-events: none;
+}
+
+.mais-question-card.is-live-question {
+  border-color: var(--mais-tint-border);
+  box-shadow: 0 0 0 1px var(--mais-tint-border), var(--mais-glass-shadow), var(--mais-glass-specular);
+}
+
+.mais-question-card.is-answered {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--mais-glass-bg-subtle);
+  box-shadow: var(--mais-glass-specular);
+  border-color: var(--mais-glass-border);
+  gap: 0;
+}
+
+.mais-question-card.is-answered::before {
+  display: none;
+}
+
+.mais-q-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mais-q-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.mais-q-icon-pill {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background-color: var(--mais-tint-bg);
+  border: 1px solid var(--mais-tint-border);
+  color: var(--mais-tint);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.mais-q-icon-pill svg {
+  width: 12.5px;
+  height: 12.5px;
+}
+
+.mais-q-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mais-text-muted);
+  letter-spacing: 0.02em;
+}
+
+.mais-q-hint-pill {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--mais-text-faint);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background-color: var(--mais-glass-bg-subtle);
+  border: 1px solid var(--mais-glass-border);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.mais-q-hint-pill.is-active {
+  color: var(--mais-tint);
+  background-color: var(--mais-tint-bg);
+  border-color: var(--mais-tint-border);
+}
+
+.mais-q-title {
+  font-family: var(--mais-font-display);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--mais-text);
+  line-height: 1.48;
+}
+
+.mais-q-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mais-q-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mais-q-group + .mais-q-group {
+  padding-top: 9px;
+  border-top: 1px solid var(--mais-glass-border);
+}
+
+.mais-q-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.mais-q-group-idx {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background-color: var(--mais-tint-bg);
+  border: 1px solid var(--mais-tint-border);
+  color: var(--mais-tint);
+  font-family: var(--mais-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.mais-q-group-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.8px;
+  font-weight: 600;
+  line-height: 1.44;
+  color: var(--mais-text);
+}
+
+.mais-q-group-tag {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--mais-text-faint);
+}
+
+.mais-root button.mais-q-opt {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--mais-glass-border);
+  background-color: var(--mais-glass-bg-subtle);
+  box-shadow: var(--mais-glass-specular);
+  color: var(--mais-text);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--mais-font-ui);
+  transition:
+    background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 100ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mais-root button.mais-q-opt:hover {
+    background-color: var(--mais-glass-hover);
+    border-color: var(--mais-glass-border-strong);
+    transform: translate3d(0, -1px, 0);
+  }
+  .mais-root button.mais-q-opt:hover .mais-q-trail {
+    opacity: 0.9;
+    transform: translate3d(2px, 0, 0);
+  }
+}
+
+.mais-root button.mais-q-opt.is-recommended {
+  border-color: rgba(52, 211, 153, 0.30);
+  background-color: rgba(52, 211, 153, 0.055);
+}
+
+.mais-root button.mais-q-opt.is-selected {
+  background-color: var(--mais-tint-bg);
+  border-color: var(--mais-tint-border);
+}
+
+.mais-root button.mais-q-opt:active {
+  transform: scale(0.985);
+}
+
+.mais-q-num {
+  width: 21px;
+  height: 21px;
+  border-radius: 6.5px;
+  background-color: var(--mais-badge-bg);
+  border: 1px solid var(--mais-glass-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: var(--mais-text-muted);
+  font-family: var(--mais-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  transition: background-color 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+
+.mais-root button.mais-q-opt.is-selected .mais-q-num {
+  background-color: var(--mais-tint);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.mais-q-opt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mais-q-opt-label-row {
+  display: block;
+  line-height: 1.4;
+}
+
+.mais-q-opt-label {
+  font-size: 12.6px;
+  font-weight: 500;
+  color: var(--mais-text);
+  line-height: 1.4;
+}
+
+.mais-q-rec-badge {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: 1px;
+  margin-left: 6px;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--mais-ok);
+  background-color: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.30);
+}
+
+.mais-q-opt-desc {
+  font-size: 11.2px;
+  color: var(--mais-text-muted);
+  line-height: 1.42;
+}
+
+.mais-q-trail {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mais-text-faint);
+  opacity: 0.45;
+  flex: 0 0 auto;
+  transition: opacity 130ms ease, transform 130ms ease, color 130ms ease;
+}
+
+.mais-q-trail svg {
+  width: 13.5px;
+  height: 13.5px;
+}
+
+.mais-root button.mais-q-opt.is-selected .mais-q-trail {
+  opacity: 1;
+  color: var(--mais-tint);
+}
+
+.mais-q-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px solid var(--mais-glass-border);
+}
+
+.mais-q-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 31px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--mais-glass-border);
+  background-color: var(--mais-glass-bg-subtle);
+  transition: border-color 130ms ease;
+}
+
+.mais-q-input-wrap:focus-within {
+  border-color: var(--mais-tint-border);
+}
+
+.mais-q-input-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--mais-text-faint);
+  flex: 0 0 auto;
+}
+
+.mais-q-input-icon svg {
+  width: 12.5px;
+  height: 12.5px;
+}
+
+.mais-root input.mais-q-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--mais-text);
+  font-size: 12px;
+  font-family: var(--mais-font-ui);
+}
+
+.mais-root input.mais-q-input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.mais-q-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.mais-root button.mais-q-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--mais-glass-border);
+  background-color: var(--mais-glass-bg-subtle);
+  color: var(--mais-text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-family: var(--mais-font-ui);
+  cursor: pointer;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  box-shadow: none;
+  transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease, transform 90ms ease;
+}
+
+.mais-root button.mais-q-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.mais-root button.mais-q-btn-ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.mais-root button.mais-q-btn-ghost:hover {
+  color: var(--mais-text);
+  background-color: var(--mais-glass-hover);
+}
+
+.mais-root button.mais-q-btn-primary {
+  background-color: var(--mais-cta-bg);
+  color: var(--mais-cta-fg);
+  border-color: transparent;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 0 13px;
+}
+
+.mais-root button.mais-q-btn-primary:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+.mais-root button.mais-q-btn-primary.is-ready:hover {
+  background-color: var(--mais-cta-hover);
+  color: var(--mais-cta-fg);
+}
+
+.mais-q-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--mais-text-muted);
+  min-width: 0;
+}
+
+.mais-q-done-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--mais-ok);
+  flex: 0 0 auto;
+}
+
+.mais-q-done-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mais-q-done-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mais-q-done-q {
+  color: var(--mais-text-muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 120px;
+}
+
+.mais-q-done-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mais-text);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--mais-glass-bg-elevated);
+  border: 1px solid var(--mais-glass-border);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
