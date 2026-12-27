@@ -169,3 +169,39 @@ test("a bare single choice submits immediately and skip does not send typed text
   assert.equal(results[1].skipped, true);
   assert.equal(results[1].note, "");
 });
+
+for (const mode of ["reordered", "write-then-throw", "stale-once", "rollback-not-written"]) {
+  test("indeterminate draft followed by failed rollback keeps Retry save / " + mode, async () => {
+    const { v, p, a, reject, calls, unlock } = blocked();
+    unlock();
+    const load = p.loadData, save = p.saveData, previous = await load();
+    let writes = 0;
+    p.saveData = async data => {
+      if (++writes === 1) {
+        await save(data);
+        if (mode === "write-then-throw") throw Error("lost acknowledgement");
+      } else if (mode !== "rollback-not-written") {
+        throw Error("rollback rejected");
+      }
+    };
+    p.loadData = async () => {
+      const stored = await load();
+      if (writes !== 1) return stored;
+      if (mode === "reordered") return Object.fromEntries(Object.entries(stored).reverse());
+      return previous;
+    };
+    await reject(a);
+    assert.equal(writes, 2);
+    assert.ok((await load()).conversationsByVendor.ollama[0].messages.at(-1)._pendingDispatch);
+    assert.equal(p._saveUnverified, true);
+    assert.equal(calls.length, 0);
+    assert.equal(state.notices.length, 1);
+    p.loadData = load;
+    p.saveData = save;
+    await p.saveSettings();
+    assert.equal(p._saveUnverified, false);
+    assert.equal((await load()).conversationsByVendor.ollama[0].messages.length, 0);
+    assert.equal(v.getQueueForConv(a.id).length, 1);
+    assert.equal(calls.length, 0);
+  });
+}

@@ -57,22 +57,29 @@ function setSaveStatus(plugin, unverified) {
   }
 }
 
+// A readable prior snapshot without provisional questions lets the queue
+// handle a rejected draft on its own. Otherwise keep Retry save available.
+function mayContainPendingQuestion(saved) {
+  const groups = saved?.conversationsByVendor;
+  if (!groups || typeof groups !== "object" || Array.isArray(groups)) return true;
+  return Object.values(groups).some(list => !Array.isArray(list) ||
+    list.some(c => !Array.isArray(c?.messages) || c.messages.some(m => m?._pendingDispatch)));
+}
+
 async function writeSnapshot(plugin, draftOnly) {
   // A host can resolve saveData even when Windows denies the write. Keep
   // readback in the same serial slot and compare against its own JSON payload.
-  let awaitingReadback = false;
+  let saved;
   try {
     const snapshot = JSON.stringify(plugin.settings);
     await plugin.saveData(JSON.parse(snapshot));
-    awaitingReadback = true;
-    const saved = await plugin.loadData();
-    awaitingReadback = saved == null;
+    saved = await plugin.loadData();
     if (JSON.stringify(saved) !== snapshot) throw new Error("Astronote: save verification failed");
     setSaveStatus(plugin, false);
   } catch (error) {
     // A failed read may leave a provisional question on disk. Keep the
     // status until a verified write, even if the corrective write fails.
-    if (!draftOnly || awaitingReadback) setSaveStatus(plugin, true);
+    if (!draftOnly || mayContainPendingQuestion(saved)) setSaveStatus(plugin, true);
     throw error;
   }
 }
