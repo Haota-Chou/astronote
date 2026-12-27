@@ -1,5 +1,6 @@
 "use strict";
 
+const { openNotePicker } = require("./note-picker.js");
 const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { tr } = require("../../i18n/index.js");
 const { Notice, setIcon } = require("obsidian");
@@ -210,12 +211,13 @@ const sidebarComposerMethods = {
     if (shouldFocus && this.inputEl) this.inputEl.focus();
   },
 
-  addQuoteAttachment({ text, sourcePath, lineInfo, source }) {
+  addQuoteAttachment({ text, sourcePath, lineInfo, source, vaultNote }) {
     const clean = String(text || "").trim();
     if (!clean) return;
     this.pendingAttachments.push({
       id: `quote-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       kind: "quote",
+      ...(vaultNote && { vaultNote: true }),
       source,
       sourcePath: sourcePath || "",
       lineInfo: lineInfo || (source?.page ? "p. " + source.page : source?.line ? "L" + source.line : ""),
@@ -264,6 +266,13 @@ const sidebarComposerMethods = {
           this.renderContextRow();
           this.closePopover();
         }
+      });
+
+      this.createPopItem(list, {
+        title: tr("Quote a vault note", "引用库内笔记"),
+        sub: tr("Type @ to search notes", "输入 @ 搜索笔记"),
+        icon: "files",
+        onClick: () => openNotePicker(this)
       });
 
       this.createPopItem(list, {
@@ -336,6 +345,7 @@ const sidebarComposerMethods = {
       });
     }
 
+    const sources = this.pendingAttachments.map(att => att.source).filter(Boolean);
     for (const att of this.pendingAttachments) {
       if (att.kind === "image") {
         const thumbWrap = this.contextRowEl.createDiv({
@@ -357,11 +367,11 @@ const sidebarComposerMethods = {
         const isQuote = att.kind === "quote";
         const chip = this.contextRowEl.createDiv({
           cls: isQuote ? "mais-note-chip mais-quote-chip" : "mais-note-chip mais-att-chip",
-          attr: { title: isQuote ? att.text : att.name }
+          attr: { title: att.vaultNote ? att.sourcePath : isQuote ? att.text : att.name }
         });
         const iconSpan = chip.createSpan({ cls: "mais-note-chip-icon" });
         setIcon(iconSpan, isQuote ? "quote" : "file-code");
-        const label = isQuote
+        const label = att.vaultNote ? sourceLabel(att.source, sources) : isQuote
           ? `${att.sourcePath ? `${att.source ? sourceLabel(att.source) : path.basename(att.sourcePath)}：` : ""}${att.text.replace(/\s+/g, " ").slice(0, 24)}`
           : att.name;
         chip.createSpan({ cls: "mais-note-chip-name", text: label });

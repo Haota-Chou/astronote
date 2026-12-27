@@ -34,9 +34,19 @@ function attachmentSource(att) {
   return null;
 }
 
-function sourceLabel(s) {
+function sourceLabel(s, peers) {
+  // Add just enough of the parent path to disambiguate duplicate basenames.
+  let name = path.basename(s.path);
+  if (Array.isArray(peers) && peers.length > 1) {
+    const parts = s.path.split("/");
+    const others = peers.filter(p => p?.path && p.path !== s.path);
+    while (parts.length > 1 && others.some(p => p.path === name || p.path.endsWith("/" + name))) {
+      parts.pop();
+      name = parts.at(-1) + "/" + name;
+    }
+  }
   const place = s.page ? " · p. " + s.page : s.line ? " · L" + s.line : "";
-  return path.basename(s.path) + place;
+  return name + place;
 }
 
 function locateExcerpt(text, source) {

@@ -60,6 +60,7 @@ const menusPopoverMethods = {
     this.closePopover({ immediate: true });
 
     const hostDoc = anchorEl?.ownerDocument || activeDocument;
+    const hostWindow = hostDoc.defaultView || window;
     const pop = hostDoc.createElement("div");
     pop.className = "mais-popover";
     if (opts && opts.popoverClass) pop.classList.add(opts.popoverClass);
@@ -92,7 +93,7 @@ const menusPopoverMethods = {
         anchorRect,
         verticalAnchorRect: vRect,
         boundsRect: bRect,
-        viewport: { width: window.innerWidth, height: window.innerHeight },
+        viewport: { width: hostWindow.innerWidth, height: hostWindow.innerHeight },
         naturalWidth: pop.offsetWidth || 240,
         naturalHeight: pop.offsetHeight || 220,
         opts
@@ -114,7 +115,7 @@ const menusPopoverMethods = {
         anchorRect,
         verticalAnchorRect: vRect,
         boundsRect: bRect,
-        viewport: { width: window.innerWidth, height: window.innerHeight },
+        viewport: { width: hostWindow.innerWidth, height: hostWindow.innerHeight },
         naturalWidth: measuredW,
         naturalHeight: measuredH,
         opts
@@ -143,15 +144,15 @@ const menusPopoverMethods = {
       }
     };
     const onKeyDown = (ev) => {
-      if (ev.key === "Escape") {
+      if (ev.key === "Escape" && !ev.isComposing && ev.keyCode !== 229) {
         this.closePopover();
       }
     };
 
     let rafId = 0;
     const scheduleReposition = () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      rafId = window.requestAnimationFrame(() => {
+      if (rafId) hostWindow.cancelAnimationFrame(rafId);
+      rafId = hostWindow.requestAnimationFrame(() => {
         rafId = 0;
         reposition();
       });
@@ -166,15 +167,16 @@ const menusPopoverMethods = {
     const timer = window.setTimeout(() => {
       hostDoc.addEventListener("mousedown", onMouseDown);
       hostDoc.addEventListener("keydown", onKeyDown);
-      window.addEventListener("resize", scheduleReposition);
+      hostWindow.addEventListener("resize", scheduleReposition);
     }, 0);
 
     this.popoverCleanup = () => {
       window.clearTimeout(timer);
-      if (rafId) window.cancelAnimationFrame(rafId);
+      if (rafId) hostWindow.cancelAnimationFrame(rafId);
       hostDoc.removeEventListener("mousedown", onMouseDown);
       hostDoc.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("resize", scheduleReposition);
+      hostWindow.removeEventListener("resize", scheduleReposition);
+      opts?.onClose?.();
       if (resizeObserver) {
         try {
           resizeObserver.disconnect();
@@ -184,7 +186,7 @@ const menusPopoverMethods = {
   },
 
   createPopElement(parent, tag, cls, text) {
-    const el = activeDocument.createElement(tag);
+    const el = (parent?.ownerDocument || activeDocument).createElement(tag);
     if (cls) el.className = cls;
     if (text !== undefined) el.textContent = text;
     if (parent) parent.appendChild(el);

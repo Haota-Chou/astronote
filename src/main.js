@@ -55,6 +55,7 @@ const { readKimiSessionMessages, readKimiSessionSnapshot, scanKimiSessions } = r
 const { readClaudeSessionSnapshot, scanClaudeSessions } = require("./providers/claude/history.js");
 const { buildTurnTelemetry, estimateTokensFromText, formatCompactCount, formatTokenSpeed } = require("./core/telemetry.js");
 const { collectMarkdownRevealUnits, splitTextIntoRevealLines } = require("./ui/chat/reveal.js");
+const { indexNotes, notePickerContext, readNoteQuote } = require("./application/note-quotes.js");
 const { MultiAISidebarView } = require("./ui/sidebar.js");
 const { MultiAISettingTab } = require("./ui/settings.js");
 const { WriteApprovalModal } = require("./ui/modal/approval.js");
@@ -93,6 +94,7 @@ module.exports._internals = {
   getToolsForPermissionMode,
   getAgentToolsForPermissionMode,
   normalizeQuestionSpec,
+  indexNotes, notePickerContext, readNoteQuote,
   bindReplyLinks,
   normalizeChatMath,
   parseQuestionBlocksFromText,

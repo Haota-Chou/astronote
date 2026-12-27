@@ -118,7 +118,7 @@ function renderSources(view, parent, sources) {
   area.createEl("summary", { text: tr("Sources for this turn · {0}", "本轮材料 · {0}", unique.length) });
   const links = area.createDiv({ cls: "mais-source-links" });
   for (const s of unique) {
-    const button = astralButton(links, sourceLabel(s), s.page ? "book-open" : s.search ? "search" : "file-text",
+    const button = astralButton(links, sourceLabel(s, unique), s.page ? "book-open" : s.search ? "search" : "file-text",
       () => revealSource(view, s), "mais-source-link");
     button.title = [s.path, s.excerpt || ""].filter(Boolean).join("\n");
   }

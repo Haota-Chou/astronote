@@ -17,5 +17,6 @@ require("./cases/external-commit.cjs");
 require("./cases/sources.cjs");
 require("./cases/reply-links.cjs");
 require("./cases/starters.cjs");
+require("./cases/note-mentions.cjs");
 require("./cases/commands.cjs");
 require("./cases/build-contract.cjs");

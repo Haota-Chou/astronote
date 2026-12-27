@@ -1,11 +1,50 @@
 "use strict";
 
-const { setIcon } = require("obsidian");
+const { handleMentionInput } = require("./note-picker.js");
+const { Scope, setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
 const { astralButton } = require("../shared/controls.js");
 const { SessionLibraryModal } = require("../modal/sessions.js");
 const { ResearchNoteModal } = require("../modal/research.js");
 const { undoAstralEdit } = require("../review/undo.js");
+
+// The host may consume Mod+Enter before it reaches the textarea (e.g. its
+// checklist shortcut). Override it only for an active run in this composer.
+function bindInterruptKey(view) {
+  const input = view.inputEl;
+  const { keymap, scope: parent } = view.app;
+  if (!Scope || !keymap?.pushScope || !keymap?.popScope || !parent) return;
+  const scope = new Scope(parent);
+  let bound = false;
+  scope.register(["Mod"], "Enter", ev => {
+    if (!bound || view._closed || !view.isBusy || input !== view.inputEl ||
+        input.ownerDocument.activeElement !== input || ev.target !== input) return;
+    if (!ev.isComposing && ev.keyCode !== 229 && !ev.repeat) {
+      if (view._notePicker) view.closePopover({ immediate: true });
+      view.steerCurrentDraft();
+    }
+    return false;
+  });
+  const attach = () => {
+    if (!bound && !view._closed) {
+      keymap.pushScope(scope);
+      bound = true;
+    }
+  };
+  const detach = () => {
+    if (bound) {
+      keymap.popScope(scope);
+      bound = false;
+    }
+  };
+  input.addEventListener("focus", attach);
+  input.addEventListener("blur", detach);
+  view.register(() => {
+    detach();
+    input.removeEventListener("focus", attach);
+    input.removeEventListener("blur", detach);
+  });
+}
 
 function mountSaveStatus(view, dock) {
   const plugin = view.plugin;
@@ -243,10 +282,11 @@ const sidebarShellMethods = {
         placeholder: tr("Ask a question, paste an image, or drop a file…", "输入指令，或直接粘贴图片 / 拖拽文件（Enter 发送）…")
       }
     });
-    this.inputEl.addEventListener("input", () => {
+    this.inputEl.addEventListener("input", (ev) => {
       if (this._starterDraft && !this.inputEl.value.trim()) this.renderContextRow();
       this.resetInputHistoryNav();
       this.autoResizeTextarea();
+      handleMentionInput(this, ev);
     });
     this.inputEl.addEventListener("mousedown", () => {
       this._inputHistoryBrowsing = false;
@@ -270,9 +310,19 @@ const sidebarShellMethods = {
         await this.addAttachmentFiles(files);
       }
     });
+    bindInterruptKey(this);
     this.inputEl.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+      // Let the IME handle its own keys. A bubbling Escape would return focus
+      // to the Markdown editor in the middle of composing the draft.
+      if (ev.isComposing || ev.keyCode === 229) {
+        ev.stopPropagation();
+        return;
+      }
+      if (this._notePicker?.inline && this._notePicker.keydown(ev)) return;
+      if (ev.key === "Enter" && !ev.shiftKey) {
         ev.preventDefault();
+        // Holding Enter to confirm a suggestion must never send the draft.
+        if (ev.repeat) return;
         if (this.isBusy && (ev.ctrlKey || ev.metaKey)) {
           this.steerCurrentDraft();
         } else {

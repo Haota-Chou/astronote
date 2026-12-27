@@ -26,6 +26,7 @@ const mockFs = {
 };
 const testIcons = new Map();
 const mockObs = {
+  parseFrontMatterAliases: data => data.aliases,
   Keymap: { isModEvent: ev => ev.ctrlKey || ev.metaKey ? "tab" : false },
   MarkdownRenderer: { render: async () => {} },
   setIcon: noop,
