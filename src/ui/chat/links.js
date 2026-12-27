@@ -2,6 +2,7 @@
 
 const path = require("path");
 const { Keymap, Notice } = require("obsidian");
+const { previewNote } = require("./preview.js");
 const { protectedFolder } = require("../../core/paths.js");
 const { tr } = require("../../i18n/index.js");
 
@@ -74,10 +75,7 @@ function bindReplyLinks(view, body, sourcePath) {
     if (!link || link.contains(event.relatedTarget)) return;
     const target = documentTarget(app, link.getAttribute("data-href"), sourcePath, true);
     if (target?.file.extension.toLowerCase() !== "md" || target.file.path.includes("#")) return;
-    app.workspace.trigger("hover-link", {
-      event, source: view.plugin.manifest.id, hoverParent: view, targetEl: link,
-      linktext: target.file.path + (target.eState.subpath || ""), sourcePath
-    });
+    previewNote(view, event, link, target.file, target.eState.subpath, sourcePath);
   });
   const follow = async event => {
     if (event.defaultPrevented || (event.type === "auxclick" ? event.button !== 1 : event.button !== 0)) return;

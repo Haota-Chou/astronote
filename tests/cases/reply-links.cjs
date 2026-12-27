@@ -113,3 +113,57 @@ test("only existing Markdown notes are sent to the native Page preview handler",
   assert.deepEqual(events, [["hover-link", "multi-ai-sidebar", "Notes/实验 手册.md#步骤"]]);
   assert.equal(actions.length, 0);
 });
+
+test("a preview carries its own note path, leaves ordinary popovers alone and releases only its own handle", () => {
+  const { app, listeners, actions } = example();
+  const events = [];
+  app.workspace.trigger = (name, payload) => events.push(payload);
+  const hover = href => {
+    const link = { contains: () => false, getAttribute: () => href };
+    listeners.mouseover({ target: { closest: () => link } });
+    return events.at(-1).hoverParent;
+  };
+  function popup() {
+    const classes = new Set(["hover-popover"]);
+    const children = [];
+    const el = {
+      classList: { add: c => classes.add(c), contains: c => classes.has(c) },
+      querySelector: selector => selector === ":scope > .markdown-embed" ? {} : null,
+      createDiv: ({ cls }) => {
+        const name = { cls, createSpan: opts => { children.push(opts); return {}; } };
+        return name;
+      },
+      prepend: () => {},
+    };
+    return { hoverEl: el, classes, children };
+  }
+  const one = hover("Notes/实验 手册#步骤");
+  const first = popup(), otherWindow = popup();
+  one.hoverPopover = first;
+  assert(first.classes.has("mais-peek"));
+  assert.deepEqual(first.children.map(c => c.text).filter(Boolean), ["Notes", "实验 手册"]);
+  assert(!otherWindow.classes.has("mais-peek"));
+  const two = hover("Notes/Start");
+  const second = popup();
+  assert.equal(two.hoverPopover, first);
+  two.hoverPopover = second;
+  one.hoverPopover = null;
+  assert.equal(two.hoverPopover, second);
+  assert.equal(second.children.at(-1).text, "Start");
+  two.hoverPopover = null;
+  assert.equal(two.hoverPopover, null);
+  assert.equal(actions.length, 0);
+});
+
+test("third-party, missing or unfamiliar hover DOM falls back to the native view", () => {
+  const { app, listeners } = example();
+  app.workspace.trigger = (name, { hoverParent }) => {
+    for (const popup of [{}, { hoverEl: { classList: { contains: () => false } } }]) {
+      hoverParent.hoverPopover = popup;
+      assert.equal(hoverParent.hoverPopover, popup);
+      hoverParent.hoverPopover = null;
+    }
+  };
+  const link = { contains: () => false, getAttribute: () => "Notes/Start" };
+  listeners.mouseover({ target: { closest: () => link } });
+});

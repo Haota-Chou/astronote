@@ -1,0 +1,128 @@
+/* Restrict every override to the popover that the source owns. */
+.hover-popover.mais-peek {
+  --peek-border: color-mix(in srgb, var(--text-normal) 12%, transparent);
+  --peek-accent: var(--text-accent);
+  --peek-surface: var(--background-primary);
+  --peek-title: color-mix(in srgb, var(--text-normal) 82%, var(--text-muted));
+  flex-direction: column;
+  width: min(406px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  color: var(--text-normal);
+  border-radius: 13px;
+  background-color: var(--peek-surface);
+  border: 1px solid var(--peek-border);
+  box-shadow: 0 10px 32px -6px rgb(0 0 0 / 14%), 0 3px 8px -2px rgb(0 0 0 / 6%);
+}
+.hover-popover.mais-peek > .markdown-embed {
+  position: static;
+  min-height: 0;
+  max-width: 100%;
+  width: 100%;
+  max-height: min(366px, 56vh);
+  --p-spacing: .68em;
+  --h1-size: 1.22em;
+  --h2-size: 1.15em;
+  --h3-size: 1.09em;
+  --h4-size: 1.04em;
+  --h5-size: 1em;
+  --h6-size: 1em;
+  --inline-title-size: 1.17em;
+  --inline-title-weight: 600;
+  --heading-spacing: 1.3em;
+}
+.hover-popover.mais-peek > .markdown-embed > .markdown-embed-link {
+  top: 5px;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  border-radius: 6px;
+  inset-inline-end: 9px;
+  color: var(--text-muted);
+  opacity: 1;
+  z-index: 2;
+}
+.hover-popover.mais-peek > .markdown-embed > .markdown-embed-link:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+.hover-popover.mais-peek > .markdown-embed > .markdown-embed-content > .markdown-preview-view {
+  padding: 14px 18px 16px;
+  font-size: max(14px, calc(var(--font-text-size, 16px) * .94));
+  line-height: 1.62;
+}
+.hover-popover.mais-peek .markdown-preview-sizer > .mod-header > .inline-title {
+  margin-block: 0 .42em;
+  font-size: 1.16em;
+  color: var(--text-normal);
+}
+.hover-popover.mais-peek .markdown-preview-sizer > .mod-header > .inline-title > :is(h1,h2,h3,h4,h5,h6) {
+  color: inherit;
+  font-size: 1em;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0;
+  letter-spacing: 0;
+}
+.mais-peek > .mais-peek-path {
+  color: var(--text-muted);
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  line-height: 18px;
+  padding: 9px 44px 9px 17px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  font-family: var(--font-interface);
+  font-size: 12px;
+  overflow: hidden;
+  flex: none;
+  user-select: none;
+  background-color: color-mix(in srgb, var(--interactive-accent) 4%, var(--peek-surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--text-normal) 8%, transparent);
+}
+.mais-peek-path > span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.mais-peek-path > .mais-peek-doc {
+  color: var(--peek-title);
+  font-weight: 550;
+  flex: 0 1 auto;
+}
+.mais-peek-path > .mais-peek-folder { flex: 0 2 auto; max-width: 41%; }
+.mais-peek-path > .mais-peek-mark,
+.mais-peek-path > .mais-peek-separator {
+  display: flex;
+  flex: none;
+  --icon-size: 15px;
+}
+.mais-peek-path > .mais-peek-mark { color: var(--peek-accent); margin-inline-end: 1px; }
+.mais-peek-path > .mais-peek-separator { --icon-size: 11px; }
+
+.hover-popover.mais-peek .markdown-preview-sizer > .mod-header > .metadata-container {
+  padding-block: 0;
+  margin-block: 0 .65em;
+  margin-inline-start: 4px;
+  max-width: calc(100% - 4px);
+}
+
+.hover-popover.mais-peek .metadata-properties-heading.is-collapsed {
+  margin-bottom: 0;
+  font-size: .9em;
+  color: var(--text-muted);
+}
+
+.theme-dark .hover-popover.mais-peek {
+  border-color: color-mix(in srgb, var(--text-normal) 16%, transparent);
+  box-shadow: 0 12px 36px -5px rgb(0 0 0 / 38%), 0 3px 9px rgb(0 0 0 / 16%);
+}
+
+@media (forced-colors: active) {
+  .hover-popover.mais-peek,
+  .mais-peek > .mais-peek-path {
+    border-color: CanvasText;
+  }
+}
