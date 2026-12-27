@@ -12,7 +12,7 @@ function mountSaveStatus(view, dock) {
   const panel = dock.createDiv({ cls: "mais-queue-tray mais-save-status is-hidden" });
   const label = panel.createDiv({ cls: "mais-queue-title is-paused", attr: { role: "alert" } });
   const retry = panel.createEl("button", {
-    cls: "mais-queue-head-btn mais-save-retry", attr: { type: "button" },
+    cls: "mais-btn mais-btn-primary mais-save-retry", attr: { type: "button" },
     text: tr("Retry save", "重试保存")
   });
   const update = unverified => {

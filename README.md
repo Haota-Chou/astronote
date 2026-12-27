@@ -200,13 +200,13 @@ If you sync notes with Git, ignore `.obsidian/plugins/multi-ai-sidebar/data.json
 | Model not found or HTTP 404 | Check the base URL and model ID. Try **Sync account models** or **Custom model ID**. |
 | Missing local history | Refresh the conversation menu for the relevant provider. The list caches up to 40 recent local sessions for 30 seconds. |
 | No image after region selection | Paste a screenshot and check that the model and connection support image input. |
-| Could not save before sending | The request was held. Keep the sidebar open. Check free space and write access, then resume the paused queue. Drafts and attachments in the queue are in memory. |
-| Could not save a reply | Copy the reply before closing. Astronote keeps it in the conversation and does not resend the request. |
+| Could not save before sending | No request was sent. The paused queue holds drafts and attachments in memory only. Keep the sidebar open, check file locks, free space and write access, then choose **Resume** to send. |
+| Could not save a reply | Copy the reply and keep the sidebar open. Once the file is writable, choose **Retry save**. This saves conversations and settings without calling the model or sending queued drafts. Wait for the warning to disappear before closing. |
 | External file conflict | Compare the current file with the preview. If the error names an `.astronote-edit-…` directory beside it, preserve the `original` file there until you have compared both copies. |
 
 ### Recover an interrupted external edit
 
-Astronote stages changes beside the external file. The filesystem must support hard links. A successful replacement sends the displaced file and its name record to the system trash. If that fails, keep the protected folder named in the notice. An editor writing through an older handle can update that backup. Check it before emptying the trash. Direct operations by other programs and vault edits use different paths.
+Astronote stages changes beside the external file. The filesystem must support hard links. A successful replacement sends the displaced file and its name record to the system trash. If a file is in use on Windows or the move fails, keep the protected folder named in the notice. If undoing a new file fails, Astronote attempts to restore the file and keeps the undo entry. Close other programs using the file and retry. If there is a conflict, inspect the retained original first. An editor writing through an older handle can update that backup. Check it before emptying the trash. Direct operations by other programs and vault edits use different paths.
 
 After an unexpected exit, stop all writers and back up both the working file and its `.astronote-edit-…` folder. From the repository root, run `node scripts/recover.cjs "<folder>"` to inspect the recorded name and status. Confirm the folder belongs to this edit. The command leaves files unchanged by default.
 
