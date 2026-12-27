@@ -147,8 +147,19 @@ async function resumeQueueForConv(view, convId) {
   if (view.isConvBusy(convId)) return;
   const queue = view.getQueueForConv(convId);
   if (queue.length === 0) return;
+  const paused = view.queuePausedByConv?.get(convId);
   if (view.queuePausedByConv) view.queuePausedByConv.delete(convId);
   const nextItem = queue.shift();
+  // Only an explicit resume may fill a missing credential. Preserve the
+  // original model, workspace, permissions and endpoint, even after settings edits.
+  const cfg = nextItem?.context?.cfg;
+  const current = view.plugin.settings.vendors[nextItem?.vendorId];
+  if (paused && cfg && current && cfg.mode !== "cli" && cfg.mode === current.mode &&
+      cfg.baseUrl === current.baseUrl && !cfg.apiKey && !cfg.apiKeySecret) {
+    nextItem.context = Object.freeze({ ...nextItem.context, cfg: Object.freeze({
+      ...cfg, apiKey: current.apiKey, apiKeySecret: current.apiKeySecret
+    }) });
+  }
   view.renderQueueTray();
   view.syncHeaderSyncIndicators();
   if (nextItem) {

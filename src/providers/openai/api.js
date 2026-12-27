@@ -3,7 +3,8 @@
 const { getVendorMeta } = require("../../core/models/vendors.js");
 const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
-const { tr, RUN_FAILED } = require("../../i18n/index.js");
+const { requestHistory } = require("../../core/request-history.js");
+const { tr } = require("../../i18n/index.js");
 const { getAgentToolsForPermissionMode } = require("../../core/tools.js");
 const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 const { requestUrl } = require("obsidian");
@@ -40,10 +41,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     .filter(Boolean)
     .join("\n");
 
-  // Keep local failure diagnostics out of subsequent requests to the provider.
-  const historySlice = conv.messages.slice(-14).filter(m =>
-    (!m._pendingDispatch || m === liveHooks.runCtx.question) &&
-    (m.role !== "assistant" || !RUN_FAILED.test(String(m.content || ""))));
+  const historySlice = requestHistory(conv.messages, liveHooks.runCtx.question);
   const apiMessages = [{ role: "system", content: sysPrompt }];
   historySlice.forEach((m, idx) => {
     const isLastUser = idx === historySlice.length - 1 && m.role === "user";
@@ -177,14 +175,15 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       delete body.tools;
       delete body.tool_choice;
     }
-    liveHooks.runCtx.markDispatched?.();
-    const res = await requestUrl({
+    const request = requestUrl({
       url: `${baseUrl}/chat/completions`,
       method: "POST",
       headers: reqHeaders,
       body: JSON.stringify(body),
       throw: false
     });
+    liveHooks.runCtx.markDispatched?.();
+    const res = await request;
 
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
 

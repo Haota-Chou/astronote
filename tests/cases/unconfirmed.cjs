@@ -113,3 +113,91 @@ test("a replacement draft must not hide an interrupted reply's save failure", as
   assert.equal(p._saveUnverified,true);
   assert.equal(v.getQueueForConv(c.id)[0].rawPrompt,"REPLACEMENT");
 });
+
+for (const mode of ["image", "batch", "throw", "error", "started", "request"]) {
+  test("dispatch boundary preserves unsent content without replaying started work / " + mode, async t => {
+    const { mockFs, vm, ctx, src, mocks } = require("../fixture.cjs");
+    const { EventEmitter } = require("node:events");
+    const v = getView(), p = v.plugin, requests = [];
+    p.settings.activeVendor = "kimi";
+    p.settings.permissionMode = "read-only";
+    const cfg = p.settings.vendors.kimi;
+    Object.assign(cfg, { mode: mode === "request" ? "api" : "cli", apiKey: "fixture", cliPath: mode === "batch" ? "kimi.cmd" : "kimi.exe" });
+    let attempts = 0;
+    const spawn = () => {
+      attempts++;
+      if (mode === "throw") throw Error("ENOENT");
+      const child = new EventEmitter();
+      child.stdout = child.stderr = Object.assign(new EventEmitter(), { setEncoding:noop });
+      queueMicrotask(() => {
+        if (mode === "started") child.emit("spawn");
+        else child.emit("error", Error("ENOENT"));
+        child.emit("close", 1);
+      });
+      return child;
+    };
+    const host = { ...ctx, module:{ exports:{} }, require:key=>key === "child_process" ? {spawn} : mocks[key] };
+    vm.runInNewContext(src, host, { timeout: 2000 });
+    v.spawnCliCommand = host.module.exports._internals.MultiAISidebarView.prototype.spawnCliCommand;
+    if (mode === "image") {
+      const write = mockFs.writeFileSync;
+      t.after(() => { mockFs.writeFileSync = write; });
+      mockFs.writeFileSync = () => { throw Error("ENOSPC"); };
+      v.pendingAttachments = [{kind:"image",mediaType:"image/png",base64:"YWJj"}];
+    }
+    state.request = () => { throw Error("rejected synchronously"); };
+    v.inputEl.value = "HELD_PRIVATE_CLI";
+    await v.handleSend();
+    assert.equal(attempts, ["image", "batch", "request"].includes(mode) ? 0 : 1);
+    assert.equal(v.getQueueForConv(v.getCurrentConversation().id).length, mode === "started" ? 0 : 1);
+    assert.equal(JSON.stringify(await p.loadData()).includes("HELD_PRIVATE_CLI"), mode === "started");
+    state.request = async opts => { requests.push(opts.body); return simple(); };
+    cfg.mode = "api";
+    v.inputEl.value = "NEW_SAFE_MESSAGE";
+    await v.handleSend();
+    assert.equal(requests.length, 1);
+    assert.ok(requests[0].includes("NEW_SAFE_MESSAGE"));
+    assert.equal(requests[0].includes("HELD_PRIVATE_CLI"), mode === "started");
+  });
+}
+
+for (const vendor of ["ollama","claude"]) {
+  test("overlapping views keep references with their own request / " + vendor, async () => {
+    const a = getView(), b = getView(), calls = [], gate = Promise.withResolvers();
+    b.plugin = a.plugin;
+    a.plugin.settings.activeVendor = vendor;
+    Object.assign(a.plugin.settings.vendors[vendor], {mode:"api",apiKey:"fixture"});
+    a.app.vault.cachedRead = () => gate.promise;
+    state.request = async opts => {
+      calls.push(opts.body);
+      return vendor === "ollama" ? simple() : {status:200,json:{content:[{type:"text",text:"OK"}],stop_reason:"end_turn"}};
+    };
+    a.inputEl.value = "ORDER_A";
+    b.inputEl.value = "ORDER_B";
+    a.pendingAttachments = [{kind:"quote", text:"A_QUOTE"}];
+    const pending = a.handleSend();
+    try { await b.handleSend(); } finally { gate.resolve("A note"); }
+    await pending;
+    assert.equal(calls.length, 2);
+    assert.ok(calls[0].includes("ORDER_B") && !calls[0].includes("ORDER_A") && !calls[0].includes("A_QUOTE"));
+    assert.ok(calls[1].includes("ORDER_A") && calls[1].includes("A_QUOTE") && !calls[1].includes("ORDER_B"));
+  });
+}
+
+test("an explicit resume can use a missing key only at the unchanged endpoint", async () => {
+  const v=getView(), s=v.plugin.settings, calls=[];
+  s.activeVendor="kimi";
+  const cfg=s.vendors.kimi;
+  Object.assign(cfg,{mode:"api",apiKey:"",baseUrl:"https://one.invalid"});
+  state.request = async opts => { calls.push(opts); return simple(); };
+  await v.handleSend();
+  const id=v.getCurrentConversation().id;
+  Object.assign(cfg,{apiKey:"fixture",baseUrl:"https://two.invalid"});
+  await v.resumeQueueForConv(id);
+  assert.equal(calls.length,0);
+  cfg.baseUrl="https://one.invalid";
+  await v.resumeQueueForConv(id);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].headers.Authorization,"Bearer fixture");
+  assert.equal(v.getQueueForConv(id).length,0);
+});

@@ -35,6 +35,9 @@ function spawnCliCommand(view, bin, args, cwd, stdinText, onStdoutLine, onStderr
     });
     if (runCtx) {
       runCtx.child = child;
+      // A failed spawn can return a ChildProcess and emit error later.
+      if (child.pid > 0) runCtx.markDispatched?.();
+      else child.on("spawn", () => runCtx.markDispatched?.());
     } else {
       view.activeChild = child;
     }
@@ -92,6 +95,7 @@ function spawnCliCommand(view, bin, args, cwd, stdinText, onStdoutLine, onStderr
     });
 
     if (stdinText !== undefined && child.stdin) {
+      child.stdin.on("error", reject);
       child.stdin.write(stdinText, "utf8");
       child.stdin.end();
     }

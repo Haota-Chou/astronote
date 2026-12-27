@@ -2,7 +2,8 @@
 
 const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
-const { tr, RUN_FAILED } = require("../../i18n/index.js");
+const { requestHistory } = require("../../core/request-history.js");
+const { tr } = require("../../i18n/index.js");
 const { getAgentToolsForPermissionMode } = require("../../core/tools.js");
 const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 const { requestUrl } = require("obsidian");
@@ -35,10 +36,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     .filter(Boolean)
     .join("\n");
 
-  // Keep local failure diagnostics out of subsequent requests to the provider.
-  const historySlice = conv.messages.slice(-14).filter(m =>
-    (!m._pendingDispatch || m === liveHooks.runCtx.question) &&
-    (m.role !== "assistant" || !RUN_FAILED.test(String(m.content || ""))));
+  const historySlice = requestHistory(conv.messages, liveHooks.runCtx.question);
   const apiMessages = historySlice.map((m, idx) => {
     const isLastUser = idx === historySlice.length - 1 && m.role === "user";
     if (!isLastUser) {
@@ -107,8 +105,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     if (permMode !== "chat-only" && restrictPermission(permMode, view.plugin.settings.permissionMode) === "chat-only") {
       throw new Error(tr("Permissions changed. Run canceled.", "权限已更改，已取消运行。"));
     }
-    liveHooks.runCtx.markDispatched?.();
-    const res = await requestUrl({
+    const request = requestUrl({
       url: `${baseUrl}/messages`,
       method: "POST",
       headers: {
@@ -119,6 +116,8 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       body: JSON.stringify(body),
       throw: false
     });
+    liveHooks.runCtx.markDispatched?.();
+    const res = await request;
 
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
 

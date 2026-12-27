@@ -67,6 +67,7 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
     }
     const viewingThisConv = view.isViewingConv(conv.id, vendorId);
     const mountHost = viewingThisConv && view.messagesEl ? view.messagesEl : activeDocument.createElement("div");
+    const answer = { role: "assistant", questionSpec: spec };
     const cardEl = view.renderQuestionCardElement(mountHost, spec, async (ans) => {
       if (!isRunCurrent() || liveQuestionState.answered || runCtx.questionCardEl !== cardEl) return;
       liveQuestionState.answered = true;
@@ -92,16 +93,15 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
         if (!releaseRun(view, conv.id, runCtx, "question")) return;
         const cleanPartial = parseQuestionBlocksFromText(runCtx.getStreamText()).cleanText.trim();
         conv.updatedAt = Date.now();
-        conv.messages.push({
-          role: "assistant",
+        Object.assign(answer, {
           content: cleanPartial || tr("Choose an option below.", "请在下方选项卡片中确认："),
           reasoning: snap.reasoning || "",
           toolTrace: snap.toolTrace || [],
-          questionSpec: spec,
           questionAnswered: true,
           questionAnswerSummary: answerText
         });
 
+        conv.messages.push(answer);
         view.syncBusyUiForCurrentConv();
 
         const followUpText = isMultiQ
@@ -111,13 +111,13 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
           convId: conv.id,
           context,
           vendorId,
-          answerTo: conv.messages.at(-1),
+          answerTo: answer,
           rawPrompt: followUpText,
           effectivePrompt: followUpText,
           attachments: []
         });
       }
-    });
+    }, answer);
     cardEl.classList.add("is-live-question");
     liveQuestionState.cardEl = cardEl;
     runCtx.questionCardEl = cardEl;
