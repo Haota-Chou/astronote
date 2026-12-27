@@ -28,6 +28,21 @@ const testIcons = new Map();
 const mockObs = {
   parseFrontMatterAliases: data => data.aliases,
   Keymap: { isModEvent: ev => ev.ctrlKey || ev.metaKey ? "tab" : false },
+  Menu: class {
+    constructor(){this.items=[];}
+    addSeparator(){return this;}
+    addItem(build){
+      const item={
+        setTitle(label){this.label=label;return this;},
+        setIcon(icon){this.icon=icon;return this;},
+        onClick(fn){this.click=fn;return this;}
+      };
+      build(item);
+      this.items.push(item);
+      return this;
+    }
+    showAtMouseEvent(event){event.menu=this;}
+  },
   MarkdownRenderer: { render: async () => {} },
   setIcon: noop,
   addIcon: (key, markup) => testIcons.set(key, markup),

@@ -2,6 +2,7 @@
 
 const path = require("path");
 const { Keymap, Notice } = require("obsidian");
+const { documentMenu } = require("./document-menu.js");
 const { previewNote } = require("./preview.js");
 const { quoteDocument } = require("../../core/sources.js");
 const { allowedNote } = require("../../core/note-mentions.js");
@@ -85,35 +86,49 @@ function documentTarget(app, raw, sourcePath, internal) {
   return { file, eState };
 }
 
+// Keep context actions, previews and left-click navigation on the same resolver.
+// The host retains ownership of ordinary web links and other protocols.
+function replyDocument(app, link, sourcePath) {
+  if (!link) return null;
+  const internal = link.getAttribute("data-href");
+  const href = internal ?? link.getAttribute("href");
+  if (!href || (internal == null && !/^(?:file:|[a-z]:(?:[\\/]|%5c|%2f)|[\\/])/i.test(href))) return null;
+  return () => {
+    if (link.getAttribute("data-href") !== internal || (internal == null && link.getAttribute("href") !== href)) return null;
+    try { return documentTarget(app, href, sourcePath, internal != null); }
+    catch (_) { return null; }
+  };
+}
+
 function bindReplyLinks(view, body, sourcePath) {
   const { app } = view;
   // Let the core Page preview plugin apply its own modifier and enablement settings.
   body.addEventListener("mouseover", event => {
-    const link = event.target.closest?.("a.internal-link[data-href]");
+    const link = event.target.closest?.("a[href], a.internal-link[data-href]");
     if (!link || link.contains(event.relatedTarget)) return;
-    const target = documentTarget(app, link.getAttribute("data-href"), sourcePath, true);
+    const target = replyDocument(app, link, sourcePath)?.();
     if (target?.file.extension.toLowerCase() !== "md" || target.file.path.includes("#")) return;
     previewNote(view, event, link, target.file, target.eState.subpath, sourcePath);
   });
+  body.addEventListener("contextmenu", event => {
+    if (event.defaultPrevented) return;
+    const link = event.target.closest?.("a[href]");
+    const resolve = replyDocument(app, link, sourcePath);
+    if (resolve) documentMenu(view, event, link, resolve(), resolve, sourcePath);
+  }, true);
   const follow = async event => {
     if (event.defaultPrevented || (event.type === "auxclick" ? event.button !== 1 : event.button !== 0)) return;
-    const link = event.target.closest?.("a[href]");
-    if (!link) return;
-    const internal = link.getAttribute("data-href");
-    const href = internal ?? link.getAttribute("href");
-    if (!href || (internal == null && !/^(?:file:|[a-z]:(?:[\\/]|%5c|%2f)|[\\/])/i.test(href))) return;
+    const resolve = replyDocument(app, event.target.closest?.("a[href]"), sourcePath);
+    if (!resolve) return;
     event.preventDefault();
     event.stopPropagation();
     const unavailable = () => new Notice(tr("Cannot open this document. Check its path in this vault.", "无法打开文档，请检查它在当前库中的路径。"));
     try {
-      const target = documentTarget(app, href, sourcePath, internal != null);
+      const target = resolve();
       if (!target) return unavailable();
       const mode = event.button === 1 ? "tab" : Keymap.isModEvent(event);
       await app.workspace.getLeaf(mode).openFile(target.file, { active: true, eState: target.eState });
-    } catch (_) {
-      // Malformed URI, a deleted target, or a view that failed to open.
-      unavailable();
-    }
+    } catch (_) { unavailable(); }
   };
   body.addEventListener("click", follow, true);
   body.addEventListener("auxclick", follow, true);

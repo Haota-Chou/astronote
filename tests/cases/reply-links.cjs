@@ -1,6 +1,6 @@
 "use strict";
 
-const { assert, I, state, test } = require("../fixture.cjs");
+const { assert, ctx, I, state, test } = require("../fixture.cjs");
 
 function example() {
   const files = new Map(["Notes/Start.md", "Notes/实验 手册.md", "Manual.pdf", "Pic.png", "tool.exe",
@@ -225,4 +225,67 @@ test("revealing an existing note activates the right leaf without stealing a new
     await I.revealSource({app},{path:note.path});
     assert.equal(focused,moved === "none" ? 1 : 0);
   }
+});
+
+function contextMenu(fixture, href, options = {}) {
+  const link = {
+    isConnected:true, href,
+    ownerDocument:{getSelection:() => options.selected ? {isCollapsed:false,containsNode:n=>n===link} : null},
+    getAttribute(k){return k==="href" || (k==="data-href" && !options.external) ? this.href : null;}
+  };
+  const event = {
+    target:{closest:()=>link},preventDefault(){this.defaultPrevented=true;},stopPropagation(){}
+  };
+  fixture.listeners.contextmenu(event);
+  return {link, menu:event.menu, prevented:event.defaultPrevented};
+}
+
+test("context actions preserve page and heading destinations and let Obsidian generate visible links", async t => {
+  const fixture=example(), {app,actions,files}=fixture;
+  const written=[];
+  const prev=ctx.navigator;
+  ctx.navigator={clipboard:{writeText:text=>written.push(text)}};
+  t.after(()=>{ctx.navigator=prev;});
+  const meta=[];
+  app.fileManager={generateMarkdownLink:(file,destination,sub,alias="")=>{
+    meta.push([file.path,destination,sub]);
+    return file.extension==="md" ? "[[实验 手册"+sub+"]]" : "!["+alias+"]("+file.path+sub+")";
+  }};
+  app.workspace.getActiveFile=()=>files.get("Notes/Start.md");
+  const pdf=files.get("Manual.pdf");
+  pdf.name=pdf.path;
+  const {menu,prevented}=contextMenu(fixture,"Manual.pdf#page=3");
+  assert.ok(prevented);
+  assert.equal(menu.items.length,3);
+  assert.equal(actions.length,0);
+  await menu.items[0].click();
+  assert.equal(actions[0].mode,"tab");
+  assert.equal(actions[0].opts.eState.subpath,"#page=3");
+  await menu.items[1].click();
+  assert.equal(actions[1].mode,"split");
+  await menu.items[2].click();
+  assert.deepEqual(written,["[Manual.pdf](Manual.pdf#page=3)"]);
+  await contextMenu(fixture,"Notes/实验 手册.md#^a").menu.items[2].click();
+  assert.equal(written.at(-1),"[[实验 手册#^a]]");
+  assert.deepEqual(meta.at(-1),["Notes/实验 手册.md","Notes/Start.md","#^a"]);
+});
+
+test("a document menu leaves ordinary selections untouched and cannot act on a modified target", async () => {
+  const fixture=example();
+  const {actions,files}=fixture;
+  for(const [path,options] of [["Manual.pdf",{selected:true}],["https://example.org",{external:true}],[".obsidian/Secret.md"],["file://server/file.md",{external:true}],["Missing.md"]]){
+    const {menu,prevented}=contextMenu(fixture,path,options);
+    assert.equal(menu,undefined);
+    assert.ok(!prevented);
+  }
+  const detached=contextMenu(fixture,"Manual.pdf");
+  detached.link.isConnected=false;
+  await detached.menu.items[0].click();
+  const replaced=contextMenu(fixture,"Manual.pdf");
+  files.set("Manual.pdf",{path:"Manual.pdf",extension:"pdf"});
+  await replaced.menu.items[0].click();
+  const changed=contextMenu(fixture,"Manual.pdf");
+  changed.link.href="Notes/Start.md";
+  await changed.menu.items[1].click();
+  assert.equal(actions.length,0);
 });
