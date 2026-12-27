@@ -72,6 +72,7 @@ async function commandFixture(t) {
   const commands = new Map(), icons = testIcons, cleanup = [];
   t.after(() => icons.clear());
   let ribbon, focused = 0;
+  const hoverSources = [];
   const leaf = { view: v };
   Object.assign(v.app.workspace, {
     getLeavesOfType: () => [leaf], revealLeaf: async () => {}, on: noop,
@@ -82,6 +83,8 @@ async function commandFixture(t) {
   v.inputEl.focus = () => focused++;
   Object.assign(plugin, {
     app: v.app, loadSettings: async () => {}, addSettingTab: noop,
+    manifest: require("../../manifest.json"),
+    registerHoverLinkSource: (id, opts) => hoverSources.push([id, opts.display, opts.defaultMod]),
     registerView: noop, register: cb => cleanup.push(cb), registerEvent: noop,
     setupSelectionToolbar: noop, setupTranslatorOverlapGuard: noop,
     addRibbonIcon: id => { ribbon = id; },
@@ -92,6 +95,7 @@ async function commandFixture(t) {
     }
   });
   await plugin.onload();
+  assert.deepEqual(hoverSources, [["multi-ai-sidebar", "Astronote", true]]);
   return { v, plugin, ribbon, icons, cleanup, commands, focus: () => focused,
     run: id => commands.get(id).callback() };
 }
