@@ -565,6 +565,8 @@ const dictionaryja = {
   "Ask a question or type @ to quote a note…": "質問を入力、@ でノートを引用…",
   "Chat only allows manual quotes": "チャット専用では手動引用のみ可能です",
   "Paused in chat only · Click to turn off": "チャット専用では一時停止中。クリックでオフ",
+  "Draft": "下書き",
+  "Wait for the attachments to load, then send again.": "添付ファイルの読み込みが完了してから、もう一度送信してください。",
   "Source unavailable": "出典を開けません",
   "Change undone": "変更を元に戻しました",
   "Source text changed or is ambiguous. Opened the file.": "原文が変わったか、複数の一致があります。ファイルを開きました。",

@@ -565,6 +565,8 @@ const dictionaryko = {
   "Ask a question or type @ to quote a note…": "질문 입력, @로 노트 인용…",
   "Chat only allows manual quotes": "채팅 전용 모드에서는 직접 인용만 가능",
   "Paused in chat only · Click to turn off": "채팅 전용 모드에서 일시 중지됨 · 클릭하여 끄기",
+  "Draft": "초안",
+  "Wait for the attachments to load, then send again.": "첨부 파일을 불러온 후 다시 보내세요.",
   "Source unavailable": "출처를 열 수 없습니다",
   "Change undone": "변경 사항을 취소했습니다",
   "Source text changed or is ambiguous. Opened the file.": "원문이 바뀌었거나 여러 곳에서 일치해 파일을 열었습니다.",

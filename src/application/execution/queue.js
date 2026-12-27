@@ -1,5 +1,7 @@
 "use strict";
 
+const { composerReady } = require("../sessions/drafts.js");
+
 const { releaseDraftNotice } = require("../../infrastructure/storage/settings.js");
 const { releaseRun } = require("./lifecycle.js");
 const { tr } = require("../../i18n/index.js");
@@ -62,9 +64,10 @@ function getActiveQueue(view) {
   return conv ? view.getQueueForConv(conv.id) : [];
 }
 
-function enqueueCurrentDraft(view) {
-  const rawPrompt = (view.inputEl && view.inputEl.value ? view.inputEl.value : "").trim();
-  const attachmentsToSend = view.pendingAttachments.slice();
+function enqueueCurrentDraft(view, question = null) {
+  if (!question && !composerReady(view)) return false;
+  const rawPrompt = question ? question.rawPrompt : (view.inputEl?.value || "").trim();
+  const attachmentsToSend = (question ? question.attachments : view.pendingAttachments).slice();
   if (!rawPrompt && attachmentsToSend.length === 0) return false;
 
   const effectivePrompt = rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。");
@@ -82,11 +85,13 @@ function enqueueCurrentDraft(view) {
     createdAt: Date.now()
   });
 
-  view.inputEl.value = "";
-  view.resetInputHistoryNav();
-  view.pendingAttachments = [];
-  view.renderContextRow();
-  view.autoResizeTextarea();
+  if (!question) {
+    view.inputEl.value = "";
+    view.resetInputHistoryNav();
+    view.pendingAttachments = [];
+    view.renderContextRow();
+    view.autoResizeTextarea();
+  }
   view.renderQueueTray();
   view.syncHeaderSyncIndicators();
   return true;
@@ -215,6 +220,7 @@ async function interruptAndRunPayload(view, payload) {
 }
 
 async function steerCurrentDraft(view) {
+  if (!composerReady(view)) return false;
   const rawPrompt = (view.inputEl && view.inputEl.value ? view.inputEl.value : "").trim();
   const attachmentsToSend = view.pendingAttachments.slice();
   if (!rawPrompt && attachmentsToSend.length === 0) return false;

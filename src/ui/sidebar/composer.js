@@ -1,5 +1,7 @@
 "use strict";
 
+const { imageAttachment, quoteAttachment } = require("./attachments.js");
+const { composerReady, startFileBatch } = require("../../application/sessions/drafts.js");
 const { openNotePicker } = require("./note-picker.js");
 const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { tr } = require("../../i18n/index.js");
@@ -142,100 +144,82 @@ const sidebarComposerMethods = {
   },
 
   async addAttachmentFiles(fileList) {
-    let added = 0;
-    for (const file of Array.from(fileList || [])) {
-      if (!file) continue;
-      const name = file.name || tr("Pasted-image-{0}.png", "粘贴图片-{0}.png", Date.now());
-      const isImage =
-        (file.type && file.type.startsWith("image/")) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(name);
-
-      if (isImage) {
-        if (file.size > 10 * 1024 * 1024) {
-          new Notice(tr("Image {0} exceeds the 10 MiB limit", "图片 {0} 超过 10 MB 上限", name));
+    const batch = startFileBatch(this);
+    if (!batch) return;
+    const doc = this.inputEl.ownerDocument;
+    const focus = doc?.activeElement;
+    let added = false;
+    try {
+      for (const file of Array.from(fileList || [])) {
+        if (!batch.alive()) break;
+        if (!file) continue;
+        const name = file.name || tr("Pasted-image-{0}.png", "粘贴图片-{0}.png", Date.now());
+        const isImage = file.type?.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(name);
+        if (file.size > (isImage ? 10 * 1024 * 1024 : 512 * 1024)) {
+          new Notice(isImage ? tr("Image {0} exceeds the 10 MiB limit", "图片 {0} 超过 10 MB 上限", name)
+            : tr("File {0} exceeds the 512 KiB text limit", "文件 {0} 超过 512 KB 文本直传上限", name));
           continue;
         }
         try {
-          const dataUrl = await this.readFileAsDataUrl(file);
-          this.addImageDataUrlAttachment(dataUrl, name, false);
-          added++;
+          if (isImage) {
+            const dataUrl = await this.readFileAsDataUrl(file);
+            if (!batch.alive()) break;
+            const image = imageAttachment(dataUrl, name, null);
+            if (!image) continue;
+            batch.add(image);
+          } else {
+            const txt = await this.readFileAsText(file);
+            if (!batch.alive()) break;
+            const trimmed = txt.length > 16000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", txt.slice(0, 16000)) : txt;
+            batch.add({
+              id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              kind: "file", name, textContent: trimmed
+            });
+          }
+          added = true;
         } catch (err) {
-          new Notice(tr("Could not read image: {0}", "读取图片失败：{0}", err && err.message ? err.message : name));
-        }
-      } else {
-        if (file.size > 512 * 1024) {
-          new Notice(tr("File {0} exceeds the 512 KiB text limit", "文件 {0} 超过 512 KB 文本直传上限", name));
-          continue;
-        }
-        try {
-          const txt = await this.readFileAsText(file);
-          const trimmed = txt.length > 16000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", txt.slice(0, 16000)) : txt;
-          this.pendingAttachments.push({
-            id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            kind: "file",
-            name,
-            textContent: trimmed
-          });
-          added++;
-        } catch (_) {
-          new Notice(tr("Could not read {0} as text", "无法按文本读取 {0}", name));
+          if (batch.alive()) new Notice(isImage
+            ? tr("Could not read image: {0}", "读取图片失败：{0}", err && err.message ? err.message : name)
+            : tr("Could not read {0} as text", "无法按文本读取 {0}", name));
         }
       }
-    }
-    if (added > 0) {
-      this.renderContextRow();
-      if (this.inputEl) this.inputEl.focus();
+    } finally {
+      if (batch.finish() && added) {
+        this.renderContextRow();
+        if (doc?.activeElement === focus || doc?.activeElement === doc?.body) this.inputEl?.focus();
+      }
     }
   },
 
   addImageDataUrlAttachment(dataUrl, name = tr("Screenshot.png", "截图.png"), shouldFocus = true, source = null) {
-    const raw = String(dataUrl || "");
-    const m = raw.match(/^data:([^;]+);base64,(.*)$/);
-    if (!m) {
-      new Notice(tr("Invalid image data", "无效的图片数据"));
-      return;
-    }
-    if (m[2].length > Math.ceil(10 * 1024 * 1024 / 3) * 4) {
-      new Notice(tr("Image exceeds 10 MiB", "图片超过 10 MiB"));
-      return;
-    }
-    this.pendingAttachments.push({
-      id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      kind: "image",
-      name,
-      source,
-      mediaType: m[1] || "image/png",
-      base64: m[2],
-      dataUrl: raw
-    });
+    const image = imageAttachment(dataUrl, name, source);
+    if (!image) return;
+    this.pendingAttachments.push(image);
     this.renderContextRow();
     if (shouldFocus && this.inputEl) this.inputEl.focus();
   },
 
-  addQuoteAttachment({ text, sourcePath, lineInfo, source, vaultNote }) {
-    const clean = String(text || "").trim();
-    if (!clean) return;
-    this.pendingAttachments.push({
-      id: `quote-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      kind: "quote",
-      ...(vaultNote && { vaultNote: true }),
-      source,
-      sourcePath: sourcePath || "",
-      lineInfo: lineInfo || (source?.page ? "p. " + source.page : source?.line ? "L" + source.line : ""),
-      text: clean.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", clean.slice(0, 6000)) : clean
-    });
+  addQuoteAttachment(data) {
+    const quote = quoteAttachment(data);
+    if (!quote) return;
+    this.pendingAttachments.push(quote);
     this.renderContextRow();
     if (this.inputEl) this.inputEl.focus();
   },
 
   async askWithQuote({ text, sourcePath, lineInfo, source, prompt }) {
-    if (text) {
-      this.addQuoteAttachment({ text, sourcePath, lineInfo, source });
-    }
-    if (this.inputEl) {
-      this.inputEl.value = prompt || tr("Please explain the quoted passage.", "请解释或分析上述引用内容。");
-      this.autoResizeTextarea();
-    }
-    await this.handleSend();
+    // The question sent from the selection toolbar is self-contained. Never
+    // replace the sidebar draft or silently include its other attachments.
+    const quote = quoteAttachment({ text, sourcePath, lineInfo, source });
+    const rawPrompt = prompt?.trim() || tr("Please explain the quoted passage.", "请解释或分析上述引用内容。");
+    const conv = this.getCurrentConversation();
+    if (this._closed || !conv) return;
+    const payload = {
+      convId: conv.id, vendorId: this.plugin.settings.activeVendor, rawPrompt,
+      effectivePrompt: rawPrompt, attachments: quote ? [quote] : []
+    };
+    if (this.isConvBusy(conv.id)) this.enqueueCurrentDraft(payload);
+    else await this.executeTurnPayload(payload);
   },
 
   openAttachMenu(anchorEl) {
@@ -471,6 +455,7 @@ const sidebarComposerMethods = {
   },
 
   async handleSend() {
+    if (!composerReady(this)) return;
     const conv = this.getCurrentConversation();
     if (conv && this.isConvBusy(conv.id)) {
       this.enqueueCurrentDraft();

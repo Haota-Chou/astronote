@@ -565,6 +565,8 @@ const dictionaryfr = {
   "Ask a question or type @ to quote a note…": "Posez une question ou tapez @ pour citer une note…",
   "Chat only allows manual quotes": "En mode discussion seule, citez les notes manuellement",
   "Paused in chat only · Click to turn off": "En pause en discussion seule · Cliquez pour désactiver",
+  "Draft": "Brouillon",
+  "Wait for the attachments to load, then send again.": "Attendez que les pièces jointes soient chargées, puis renvoyez le message.",
   "Source unavailable": "Source indisponible",
   "Change undone": "Modification annulée",
   "Source text changed or is ambiguous. Opened the file.": "Texte modifié ou plusieurs correspondances. Fichier ouvert.",

@@ -226,6 +226,12 @@ class MultiAISidebarView extends ItemView {
 
   async onClose() {
     this._closed = true;
+    this._composerDrafts = null;
+    this._composerOwner = null;
+    this._starterDraft = null;
+    this.pendingAttachments = [];
+    if (this.inputEl) this.inputEl.value = "";
+    this.resetInputHistoryNav();
     this.cancelProgressiveReveal();
     this.stopLiveSessionSync();
     this.closePopover({ immediate: true });

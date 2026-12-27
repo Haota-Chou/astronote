@@ -565,6 +565,8 @@ const dictionaryde = {
   "Ask a question or type @ to quote a note…": "Frage stellen oder mit @ eine Notiz zitieren…",
   "Chat only allows manual quotes": "Im reinen Chat nur manuell zitieren",
   "Paused in chat only · Click to turn off": "Im reinen Chat pausiert · Zum Ausschalten klicken",
+  "Draft": "Entwurf",
+  "Wait for the attachments to load, then send again.": "Warte, bis die Anhänge geladen sind, und sende die Nachricht erneut.",
   "Source unavailable": "Quelle nicht verfügbar",
   "Change undone": "Änderung rückgängig gemacht",
   "Source text changed or is ambiguous. Opened the file.": "Text geändert oder mehrfach vorhanden. Datei geöffnet.",

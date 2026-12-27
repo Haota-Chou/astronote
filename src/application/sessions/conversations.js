@@ -1,5 +1,6 @@
 "use strict";
 
+const { switchComposer } = require("./drafts.js");
 const { releaseDraftNotice, saveViewState } = require("../../infrastructure/storage/settings.js");
 const { UNTITLED_SESSION, tr } = require("../../i18n/index.js");
 const { readCodexConfigDefaults, readCodexModelsCatalog } = require("../../providers/codex/catalog.js");
@@ -60,6 +61,7 @@ async function refreshStateAndRender(view) {
     view.reloadCodexProfile();
   }
   view.ensureDefaultConversation(vendorId);
+  switchComposer(view);
   view._lastDiskMtimeMs = 0;
   view._lastDiskSize = 0;
   view.externalLiveState = null;
@@ -119,6 +121,7 @@ async function openThread(view, rawVal, resumeSession) {
 }
 
 async function selectConversation(view, rawVal, snapshot = null) {
+  if (!view._composerOwner) switchComposer(view);
   const vendorId = view.plugin.settings.activeVendor;
   view.stopLiveSessionSync();
   view.externalLiveState = null;
@@ -127,6 +130,7 @@ async function selectConversation(view, rawVal, snapshot = null) {
   if (rawVal.startsWith("local:")) {
     const id = rawVal.slice("local:".length);
     view.plugin.settings.activeConversationByVendor[vendorId] = id;
+    switchComposer(view);
     await saveViewState(view.plugin);
     view.updateControlsDisplay();
     await view.renderMessages();
@@ -157,6 +161,7 @@ async function selectConversation(view, rawVal, snapshot = null) {
       list.unshift(existing);
     }
     view.plugin.settings.activeConversationByVendor[vendorId] = existing.id;
+    switchComposer(view);
     await saveViewState(view.plugin);
     view.updateControlsDisplay();
     await view.renderMessages();
@@ -166,6 +171,7 @@ async function selectConversation(view, rawVal, snapshot = null) {
 }
 
 async function createNewConversation(view) {
+  if (!view._composerOwner) switchComposer(view);
   view.stopLiveSessionSync();
   view.externalLiveState = null;
   view._lastDiskMtimeMs = 0;
@@ -182,6 +188,7 @@ async function createNewConversation(view) {
   };
   list.unshift(conv);
   view.plugin.settings.activeConversationByVendor[vendorId] = conv.id;
+  switchComposer(view);
   await saveViewState(view.plugin);
   view.updateControlsDisplay();
   await view.renderMessages();
@@ -189,15 +196,17 @@ async function createNewConversation(view) {
 }
 
 async function deleteConversationById(view, targetId) {
+  if (!view._composerOwner) switchComposer(view);
+  const vendorId = view.plugin.settings.activeVendor;
+  const list = view.plugin.settings.conversationsByVendor[vendorId];
+  const removed = list.find(c => c.id === targetId);
   if (targetId && view.isConvBusy(targetId)) {
     await view.abortConvRun(targetId, { fromClose: true, pauseQueue: false });
   }
   view.clearQueueDrainTimer(targetId);
-  const vendorId = view.plugin.settings.activeVendor;
-  const list = view.plugin.settings.conversationsByVendor[vendorId];
-  const idx = list.findIndex((c) => c.id === targetId);
-  if (idx >= 0) {
-    const removed = list.splice(idx, 1)[0];
+  const idx = list.indexOf(removed);
+  if (removed && idx >= 0) {
+    list.splice(idx, 1);
     view.plugin.settings.favoriteSessions = view.plugin.settings.favoriteSessions.filter(f =>
       f.vendor !== vendorId || (f.localId !== targetId && (!removed.sessionId || f.sid !== removed.sessionId)));
   }
@@ -207,6 +216,8 @@ async function deleteConversationById(view, targetId) {
   }
   if (targetId && view.queuePausedByConv) view.queuePausedByConv.delete(targetId);
   view.ensureDefaultConversation(vendorId);
+  switchComposer(view);
+  if (removed) view._composerDrafts?.delete(removed);
   await saveViewState(view.plugin);
   view.updateControlsDisplay();
   await view.renderMessages();

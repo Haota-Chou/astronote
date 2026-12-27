@@ -565,6 +565,8 @@ const dictionaryes = {
   "Ask a question or type @ to quote a note…": "Escribe una pregunta o usa @ para citar una nota…",
   "Chat only allows manual quotes": "En solo chat, cita las notas manualmente",
   "Paused in chat only · Click to turn off": "En pausa en solo chat · Pulsa para desactivar",
+  "Draft": "Borrador",
+  "Wait for the attachments to load, then send again.": "Espera a que terminen de cargarse los adjuntos y vuelve a enviar el mensaje.",
   "Source unavailable": "Fuente no disponible",
   "Change undone": "Cambio deshecho",
   "Source text changed or is ambiguous. Opened the file.": "El texto cambió o hay varias coincidencias. Se abrió el archivo.",

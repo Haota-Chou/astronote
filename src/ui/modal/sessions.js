@@ -1,5 +1,6 @@
 "use strict";
 
+const { hasComposerDraft } = require("../../application/sessions/drafts.js");
 const { Modal, Notice } = require("obsidian");
 const { astralButton, styleModal } = require("../shared/controls.js");
 const { tr } = require("../../i18n/index.js");
@@ -43,7 +44,8 @@ class SessionLibraryModal extends Modal {
     let records = sessionLibrary(view);
     const row = (entry) => {
       const wrap = list.createDiv({ cls: "mais-library-row" });
-      const caption = [getVendorMeta(entry.vendor).shortLabel || entry.vendor,
+      const caption = [hasComposerDraft(view, entry.local) ? tr("Draft", "草稿") : "",
+        getVendorMeta(entry.vendor).shortLabel || entry.vendor,
         entry.cwd ? path.basename(entry.cwd) || entry.cwd : "", entry.mtimeMs ? new Date(entry.mtimeMs).toLocaleDateString() : ""].filter(Boolean).join(" · ");
       const open = astralButton(wrap, entry.title, "", () => this.resume(entry), "mais-library-open");
       open.title = [entry.title, entry.cwd, caption].join("\n");

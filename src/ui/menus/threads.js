@@ -1,5 +1,6 @@
 "use strict";
 
+const { hasComposerDraft, switchComposer } = require("../../application/sessions/drafts.js");
 const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { VENDORS, getVendorMeta } = require("../../core/models/vendors.js");
 const { createVendorLogoEl } = require("../shared/logos.js");
@@ -37,6 +38,7 @@ const menusThreadsMethods = {
           onClick: async () => {
             this.closePopover();
             this.plugin.settings.activeVendor = v.id;
+            switchComposer(this);
             await saveViewState(this.plugin);
             await this.refreshStateAndRender();
           }
@@ -217,7 +219,7 @@ const menusThreadsMethods = {
                   : "";
                 this.createPopItem(list, {
                   title: item.title,
-                  sub: item.subRight,
+                  sub: hasComposerDraft(this, item.localConv) ? [tr("Draft", "草稿"), item.subRight].filter(Boolean).join(" · ") : item.subRight,
                   badge: badgeText,
                   active: item.active,
                   onClick: async () => {
@@ -266,7 +268,7 @@ const menusThreadsMethods = {
                 : "";
               this.createPopItem(list, {
                 title: conversationTitle(c),
-                sub: subText,
+                sub: hasComposerDraft(this, c) ? [tr("Draft", "草稿"), subText].join(" · ") : subText,
                 badge: badgeText,
                 active: current && c.id === current.id,
                 onClick: async () => {
