@@ -1,10 +1,14 @@
 "use strict";
 
+const { ASTRAL_ICON } = require("../../constants.js");
 const { setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
 
 const selectionToolbarMethods = {
   hideSelectionUi(opts = {}) {
+    this.selPayload = null;
+    this.selPaneObserver?.disconnect();
+    this.selPaneObserver = null;
     if (this.selTimer) {
       window.clearTimeout(this.selTimer);
       this.selTimer = null;
@@ -31,10 +35,10 @@ const selectionToolbarMethods = {
       const finish = () => {
         if (done) return;
         done = true;
-        el.removeEventListener("animationend", finish);
+        el.removeEventListener("transitionend", finish);
         if (el.isConnected) el.remove();
       };
-      el.addEventListener("animationend", finish);
+      el.addEventListener("transitionend", finish);
       window.setTimeout(finish, 180);
     };
 
@@ -50,9 +54,17 @@ const selectionToolbarMethods = {
     }
   },
 
+  trackSelectionPane(ctx) {
+    this.selPayload = ctx;
+    if (!ctx.containerEl || typeof ResizeObserver !== "function") return;
+    this.selPaneObserver = new ResizeObserver(() => this.repositionActiveSelectionUi());
+    this.selPaneObserver.observe(ctx.containerEl);
+  },
+
   showSelectionToolbar(ctx) {
     this.hideSelectionUi({ immediate: true });
-    this.selPayload = ctx;
+    this.trackSelectionPane(ctx);
+    const returnTo = activeDocument.activeElement;
 
     const bar = activeDocument.createElement("div");
     bar.className = "mais-sel-bar";
@@ -62,15 +74,17 @@ const selectionToolbarMethods = {
     askBtn.className = "mais-sel-bar-btn";
     const askIcon = activeDocument.createElement("span");
     askIcon.className = "mais-sel-bar-icon";
-    setIcon(askIcon, "sparkles");
+    setIcon(askIcon, ASTRAL_ICON);
     const askText = activeDocument.createElement("span");
     askText.textContent = tr("Ask AI", "询问 AI");
 
+    askBtn.setAttribute("aria-label", askText.textContent);
+    askBtn.title = askText.textContent;
     askBtn.append(askIcon, askText);
     askBtn.addEventListener("mousedown", (ev) => ev.preventDefault());
     askBtn.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      this.showInlineAskBox(ctx);
+      this.showInlineAskBox(ctx, returnTo);
     });
 
     const sep = activeDocument.createElement("span");
@@ -85,6 +99,8 @@ const selectionToolbarMethods = {
     const quoteText = activeDocument.createElement("span");
     quoteText.textContent = tr("Quote", "引用");
 
+    quoteBtn.setAttribute("aria-label", quoteText.textContent);
+    quoteBtn.title = quoteText.textContent;
     quoteBtn.append(quoteIcon, quoteText);
     quoteBtn.addEventListener("mousedown", (ev) => ev.preventDefault());
     quoteBtn.addEventListener("click", async (ev) => {
@@ -103,42 +119,56 @@ const selectionToolbarMethods = {
     this.scheduleSelectionReposition();
   },
 
-  showInlineAskBox(ctx) {
+  showInlineAskBox(ctx, returnTo = activeDocument.activeElement) {
     this.hideSelectionUi({ immediate: true });
-    this.selPayload = ctx;
+    this.trackSelectionPane(ctx);
 
     const box = activeDocument.createElement("div");
     box.className = "mais-sel-ask-box";
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", tr("Ask AI", "询问 AI"));
+    const cancel = () => {
+      if (this.selAskBoxEl !== box) return;
+      this.hideSelectionUi();
+      if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+    };
 
     const snippet = activeDocument.createElement("div");
     snippet.className = "mais-sel-ask-snippet";
     const qIcon = activeDocument.createElement("span");
-    qIcon.className = "mais-note-chip-icon";
+    qIcon.className = "mais-sel-bar-icon";
     setIcon(qIcon, "quote");
     const qText = activeDocument.createElement("span");
+    qText.className = "mais-sel-ask-text";
     qText.textContent = ctx.text.replace(/\s+/g, " ").slice(0, 64);
     snippet.append(qIcon, qText);
 
     const input = activeDocument.createElement("input");
     input.type = "text";
     input.className = "mais-sel-ask-input";
-    input.placeholder = tr("Ask about the selected text…", "针对这段选定内容提问…");
+    input.placeholder = tr("Ask about this selection…", "针对选文提问…");
 
+    input.setAttribute("aria-label", input.placeholder);
     const footer = activeDocument.createElement("div");
     footer.className = "mais-sel-ask-footer";
 
     const cancelBtn = activeDocument.createElement("button");
     cancelBtn.type = "button";
     cancelBtn.className = "mais-sel-ask-cancel";
-    cancelBtn.textContent = tr("Cancel", "取消");
-    cancelBtn.addEventListener("click", () => this.hideSelectionUi());
+    cancelBtn.title = tr("Cancel", "取消");
+    cancelBtn.setAttribute("aria-label", cancelBtn.title);
+    setIcon(cancelBtn, "x");
+    cancelBtn.addEventListener("click", cancel);
 
     const sendBtn = activeDocument.createElement("button");
     sendBtn.type = "button";
     sendBtn.className = "mais-sel-ask-send";
-    sendBtn.textContent = tr("Send question", "发送询问");
+    sendBtn.title = tr("Send question", "发送询问");
+    sendBtn.setAttribute("aria-label", sendBtn.title);
+    setIcon(sendBtn, "arrow-up");
 
     const submit = async () => {
+      if (this.selAskBoxEl !== box) return;
       const prompt = (input.value || "").trim() || tr("Please explain the quoted passage.", "请解释或分析上述引用内容。");
       this.hideSelectionUi();
       const view = await this.activateView();
@@ -154,18 +184,25 @@ const selectionToolbarMethods = {
     };
 
     sendBtn.addEventListener("click", submit);
-    input.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter" && !ev.isComposing) {
+    box.addEventListener("keydown", (ev) => {
+      if (ev.isComposing || ev.keyCode === 229) {
+        ev.stopPropagation();
+        return;
+      }
+      if (ev.key === "Enter" && ev.target === input) {
         ev.preventDefault();
-        submit();
+        ev.stopPropagation();
+        if (!ev.repeat) void submit();
       } else if (ev.key === "Escape") {
         ev.preventDefault();
-        this.hideSelectionUi();
+        ev.stopPropagation();
+        cancel();
       }
     });
 
-    footer.append(cancelBtn, sendBtn);
-    box.append(snippet, input, footer);
+    snippet.append(cancelBtn);
+    footer.append(input, sendBtn);
+    box.append(snippet, footer);
     activeDocument.body.appendChild(box);
     this.selAskBoxEl = box;
     this.positionFloatingNode(box, ctx.rect);
@@ -204,6 +241,7 @@ const selectionToolbarMethods = {
     });
 
     this.registerDomEvent(activeDocument, "keyup", (ev) => {
+      if (ev.isComposing || ev.keyCode === 229 || this.selAskBoxEl?.contains(ev.target)) return;
       if (ev.key === "Escape") {
         this.hideSelectionUi();
         return;

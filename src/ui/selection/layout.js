@@ -3,6 +3,21 @@
 const { tr } = require("../../i18n/index.js");
 const { regionSource } = require("../sources/selection.js");
 
+// offsetWidth and offsetHeight are independent of the opening transition.
+// Never let a label in a long locale expand into the neighboring pane.
+function fitSelectionPopup(el, bounds) {
+  el.style.maxWidth = Math.max(0, bounds.right - bounds.left) + "px";
+  const input = el.querySelector(".mais-sel-ask-input");
+  if (input) {
+    input.placeholder = bounds.right - bounds.left < 260 ? tr("Ask…", "提问…") : input.getAttribute("aria-label");
+  }
+  if (el.classList.contains("mais-sel-bar")) {
+    el.classList.remove("is-compact");
+    if (el.scrollWidth > el.clientWidth) el.classList.add("is-compact");
+  }
+  return { width: el.offsetWidth, height: el.offsetHeight };
+}
+
 const selectionLayoutMethods = {
   isAstralSelectableNode(el) {
     if (!el || typeof el.closest !== "function") return false;
@@ -89,6 +104,7 @@ const selectionLayoutMethods = {
       source,
       sourcePath: source?.path || "",
       inAstral: false,
+      containerEl: anchorEl.closest(".workspace-leaf-content"),
       rect: {
         left: rect.left,
         top: rect.top,
@@ -160,6 +176,7 @@ const selectionLayoutMethods = {
 
   getContentColumnBounds(paneBounds, selRect) {
     const scope =
+      (this.selPayload?.containerEl?.isConnected && this.selPayload.containerEl) ||
       activeDocument.querySelector(".workspace-leaf.mod-active") ||
       activeDocument.querySelector(".workspace-split.mod-root");
     if (!scope) return null;
@@ -306,11 +323,7 @@ const selectionLayoutMethods = {
             }
           : { left: 12, right: window.innerWidth - 12 };
 
-      if (el.classList.contains("mais-sel-ask-box")) {
-        el.style.maxWidth = `${Math.max(220, Math.min(340, bounds.right - bounds.left))}px`;
-      }
-
-      const elRect = el.getBoundingClientRect();
+      const elRect = fitSelectionPopup(el, bounds);
       const vh = window.innerHeight;
       const elW = elRect.width || 180;
       const elH = elRect.height || 36;
@@ -332,14 +345,22 @@ const selectionLayoutMethods = {
       el.style.top = `${Math.round(top)}px`;
       const originX = Math.round(Math.max(12, Math.min(elW - 12, selCenterX - left)));
       el.style.transformOrigin = `${originX}px ${placement === "top" ? `${Math.round(elH)}px` : "0px"}`;
-      el.style.setProperty("--mais-genie-y", placement === "top" ? "8px" : "-8px");
+      el.style.setProperty("--mais-genie-y", placement === "top" ? "2px" : "-2px");
       return;
     }
 
     this.reconcileEditingToolbar();
 
-    const elRect = el.getBoundingClientRect();
     const bounds = this.getMainPaneBounds();
+    const pane = this.selPayload?.containerEl;
+    if (pane?.isConnected) {
+      const r = pane.getBoundingClientRect();
+      if (r.width > 100) {
+        bounds.left = Math.max(bounds.left, Math.round(r.left) + 8);
+        bounds.right = Math.min(bounds.right, Math.round(r.right) - 8);
+      }
+    }
+    const elRect = fitSelectionPopup(el, bounds);
     const vh = window.innerHeight;
     const elW = elRect.width || 180;
     const elH = elRect.height || 36;
@@ -406,7 +427,7 @@ const selectionLayoutMethods = {
     el.style.transformOrigin = `${originX}px ${
       placement === "top" ? `${Math.round(elH)}px` : placement === "bottom" ? "0px" : "18px"
     }`;
-    el.style.setProperty("--mais-genie-y", placement === "top" ? "8px" : placement === "bottom" ? "-8px" : "0px");
+    el.style.setProperty("--mais-genie-y", placement === "top" ? "2px" : placement === "bottom" ? "-2px" : "0px");
     this.reconcileTranslatorPopup();
   },
 

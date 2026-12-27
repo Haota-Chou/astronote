@@ -1,196 +1,149 @@
-/* Main-Pane Selection Floating Pill & Inline Quick-Ask Card */
-.mais-sel-bar {
-  position: fixed;
-  z-index: 1200;
-  height: 34px;
-  padding: 3px 5px;
-  border-radius: 999px;
-  background-color: var(--mais-glass-bg-elevated);
-  backdrop-filter: var(--mais-glass-blur);
-  -webkit-backdrop-filter: var(--mais-glass-blur);
-  border: 1px solid var(--mais-glass-border-strong);
-  box-shadow: var(--mais-glass-shadow), var(--mais-glass-specular);
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  opacity: 0;
-  transform: translate3d(0, var(--mais-genie-y, -8px), 0) scale(0.86, 0.72);
-  transition:
-    transform 220ms cubic-bezier(0.22, 1.16, 0.36, 1),
-    opacity 150ms ease-out;
-}
-
-.mais-sel-bar.is-open {
-  opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1, 1);
-}
-
-.mais-sel-bar.is-closing {
-  pointer-events: none;
-  animation: mais-genie-out 150ms cubic-bezier(0.4, 0, 0.85, 0.35) forwards;
-}
-
-.mais-sel-bar button.mais-sel-bar-btn {
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  color: var(--mais-text);
-  font-size: 12px;
-  font-weight: 500;
-  font-family: var(--mais-font-ui);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-  box-shadow: none;
-  white-space: nowrap;
-  transition: background-color 110ms ease;
-}
-
-.mais-sel-bar button.mais-sel-bar-btn:hover {
-  background-color: var(--mais-glass-hover);
-}
-
-.mais-sel-bar-icon {
-  display: inline-flex;
-  align-items: center;
-  color: var(--mais-text-muted);
-}
-
-.mais-sel-bar-icon svg {
-  width: 13px;
-  height: 13px;
-}
-
-.mais-sel-kbd {
-  font-family: var(--mais-font-ui);
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background-color: var(--mais-glass-bg-subtle);
-  border: 1px solid var(--mais-glass-border);
-  color: var(--mais-text-muted);
-  box-shadow: none;
-}
-
-.mais-sel-bar-sep {
-  width: 1px;
-  height: 16px;
-  background-color: var(--mais-glass-border);
-  margin: 0 1px;
-}
-
+/* Keep the quote visible while writing in the editor. */
+.mais-sel-bar,
 .mais-sel-ask-box {
   position: fixed;
   z-index: 1200;
-  width: 320px;
-  max-width: calc(100vw - 24px);
-  padding: 10px;
-  border-radius: 16px;
-  background-color: var(--mais-glass-bg-elevated);
-  backdrop-filter: var(--mais-glass-blur);
-  -webkit-backdrop-filter: var(--mais-glass-blur);
-  border: 1px solid var(--mais-glass-border-strong);
-  box-shadow: var(--mais-glass-shadow), var(--mais-glass-specular);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  margin: 0;
+  max-width: calc(100vw - 16px);
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-primary);
+  color: var(--text-normal);
+  font: 13px/1.45 var(--font-interface);
+  box-shadow: var(--shadow-s);
   opacity: 0;
-  transform: translate3d(0, var(--mais-genie-y, -8px), 0) scale(0.86, 0.72);
-  transition:
-    transform 240ms cubic-bezier(0.22, 1.14, 0.36, 1),
-    opacity 160ms ease-out;
+  transform: translateY(var(--mais-genie-y, 2px));
+  transition: opacity 100ms ease, transform 125ms ease-out;
 }
-
+.mais-sel-bar.is-open,
 .mais-sel-ask-box.is-open {
   opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1, 1);
+  transform: none;
 }
-
+.mais-sel-bar.is-closing,
 .mais-sel-ask-box.is-closing {
+  opacity: 0;
   pointer-events: none;
-  animation: mais-genie-out 160ms cubic-bezier(0.4, 0, 0.85, 0.35) forwards;
 }
-
-.mais-sel-ask-snippet {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 3px;
-  font-size: 11px;
-  color: var(--mais-text-muted);
-  min-width: 0;
-}
-
-.mais-sel-ask-snippet > span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.mais-sel-ask-box input.mais-sel-ask-input {
-  width: 100%;
+.mais-sel-bar {
+  width: max-content;
   height: 34px;
-  padding: 0 11px;
-  border-radius: 10px;
-  border: 1px solid var(--mais-glass-border);
-  background-color: var(--mais-glass-bg-subtle);
-  color: var(--mais-text);
-  font-size: 12.5px;
-  font-family: var(--mais-font-ui);
+  padding: 3px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9px;
 }
-
-.mais-sel-ask-box input.mais-sel-ask-input:focus {
-  outline: none;
-  border-color: var(--mais-tint-border);
+.mais-sel-bar button.mais-sel-bar-btn,
+.mais-sel-ask-box button:is(.mais-sel-ask-cancel, .mais-sel-ask-send) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  font: 500 12px/1.25 var(--font-interface);
+  border-radius: 6px;
+  border: none;
+  color: inherit;
+  background: transparent;
+  box-shadow: none;
+  white-space: nowrap;
+  cursor: pointer;
 }
-
+.mais-sel-bar button.mais-sel-bar-btn:hover,
+.mais-sel-ask-box button.mais-sel-ask-cancel:hover {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.mais-sel-bar-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  flex: none;
+}
+.mais-sel-bar-icon svg,
+.mais-sel-ask-box button svg {
+  width: 14px;
+  height: 14px;
+}
+.mais-sel-bar-btn:first-child .mais-sel-bar-icon {
+  color: var(--text-accent);
+}
+.mais-sel-bar-btn:first-child .mais-sel-bar-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.mais-sel-bar-sep {
+  width: 1px;
+  height: 14px;
+  background-color: var(--background-modifier-border);
+  margin: 0 2px;
+}
+.mais-sel-bar.is-compact button.mais-sel-bar-btn > span:last-child { display: none; }
+.mais-sel-ask-box {
+  width: 342px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.mais-sel-ask-box:focus-within {
+  border-color: color-mix(in srgb, var(--interactive-accent) 36%, var(--background-modifier-border));
+}
+.mais-sel-ask-snippet,
 .mais-sel-ask-footer {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 8px;
+  align-items: center;
+  padding: 5px 7px 5px 12px;
 }
-
-.mais-sel-ask-box button.mais-sel-ask-cancel {
-  height: 28px;
-  padding: 0 10px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--mais-text-muted);
+.mais-sel-ask-snippet {
+  padding-block: 4px;
+  color: var(--text-muted);
   font-size: 12px;
-  font-family: var(--mais-font-ui);
-  cursor: pointer;
+  background-color: color-mix(in srgb, var(--interactive-accent) 4%, var(--background-primary));
+  border-bottom: 1px solid color-mix(in srgb, var(--text-normal) 8%, transparent);
+}
+.mais-sel-ask-snippet .mais-sel-bar-icon { color: var(--text-accent); }
+.mais-sel-ask-text {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.mais-sel-ask-box input.mais-sel-ask-input,
+.mais-sel-ask-box input.mais-sel-ask-input:focus {
+  min-width: 0;
+  flex: 1;
+  width: 0;
+  height: 32px;
+  padding: 0;
+  border: 0;
   box-shadow: none;
+  background: none;
+  font: 14px/1.5 var(--font-interface);
+  text-overflow: ellipsis;
+  color: var(--text-normal);
 }
-
-.mais-sel-ask-box button.mais-sel-ask-cancel:hover {
-  background-color: var(--mais-glass-hover);
-  color: var(--mais-text);
+.mais-sel-ask-box input.mais-sel-ask-input::placeholder { color: var(--text-muted); }
+.mais-sel-ask-box button.mais-sel-ask-cancel {
+  width: 26px;
+  padding: 0;
+  color: var(--text-muted);
 }
-
 .mais-sel-ask-box button.mais-sel-ask-send {
+  width: 28px;
   height: 28px;
-  padding: 0 14px;
-  border: none;
-  border-radius: 999px;
-  background-color: var(--mais-tint);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 500;
-  font-family: var(--mais-font-ui);
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
+  padding: 0;
+  color: var(--text-on-accent);
+  background-color: var(--interactive-accent);
+  border-radius: 8px;
 }
-
-.mais-sel-ask-box button.mais-sel-ask-send:hover {
-  filter: brightness(1.08);
+.mais-sel-ask-box button.mais-sel-ask-send svg { width: 17px; height: 17px; }
+.mais-sel-ask-box button.mais-sel-ask-send:hover { background-color: var(--interactive-accent-hover); }
+.mais-sel-bar button.mais-sel-bar-btn:focus-visible,
+.mais-sel-ask-box button:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 1px;
 }
 
 /* Region Box-Select Overlay */
