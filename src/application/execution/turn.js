@@ -4,12 +4,14 @@ const { AGY_ERROR, NEW_CHAT, tr } = require("../../i18n/index.js");
 const { usesCli } = require("../../core/permissions.js");
 const { buildTurnTelemetry, estimateTokensFromText } = require("../../core/telemetry.js");
 const fs = require("fs");
-const { normalizeQuestionSpec, parseQuestionBlocksFromText } = require("../../core/questions.js");
+const { parseQuestionBlocksFromText } = require("../../core/questions.js");
 const { extractLatestCodexTurnQuestion, findCodexRolloutPathBySessionId } = require("../../providers/codex/history.js");
 const { extractLatestAgyPendingQuestion, findAgyTranscriptPathBySessionId } = require("../../providers/antigravity/history.js");
 const path = require("path");
 const { attachmentSource, recordSource, uniqueSources } = require("../../core/sources.js");
-const os = require("os");
+const { releaseRun } = require("./lifecycle.js");
+const { dispatchTurn } = require("./dispatch.js");
+const { createQuestionPresenter } = require("./present-question.js");
 const { reportSaveFailure } = require("../../infrastructure/storage/settings.js");
 
 async function executeTurnPayload(view, payload, renderStreamText) {
@@ -21,15 +23,15 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   if (!conv) return;
   const context = payload.context || view.captureTurnContext(vendorId);
   const queueItem = () => ({
-  id: payload.id || `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-  convId: conv.id,
-  vendorId,
-  context,
-  rawPrompt: payload.rawPrompt || payload.effectivePrompt || "",
-  effectivePrompt: payload.effectivePrompt || payload.rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。"),
-  attachments: Array.isArray(payload.attachments) ? payload.attachments.slice() : [],
-  createdAt: payload.createdAt || Date.now()
-});
+    id: payload.id || `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    convId: conv.id,
+    vendorId,
+    context,
+    rawPrompt: payload.rawPrompt || payload.effectivePrompt || "",
+    effectivePrompt: payload.effectivePrompt || payload.rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。"),
+    attachments: Array.isArray(payload.attachments) ? payload.attachments.slice() : [],
+    createdAt: payload.createdAt || Date.now()
+  });
   if (view.isConvBusy(conv.id)) {
     const queue = view.getQueueForConv(conv.id);
     queue.push(queueItem());
@@ -143,7 +145,6 @@ async function executeTurnPayload(view, payload, renderStreamText) {
         streamRenderTimer = null;
       }
       stopQuestionWatcher();
-      if (runCtx.approvalModal) runCtx.approvalModal.close();
       cleanupTempImages();
     }
   };
@@ -172,173 +173,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     }
   }
 
-  const liveQuestionState = {
-    spec: null,
-    answered: false,
-    answerSummary: "",
-    cardEl: null
-  };
-  const previouslyAnsweredQuestions = new Set(
-    (conv.messages || [])
-      .filter((m) => m && m.questionSpec && m.questionAnswered && m.questionSpec.question)
-      .map((m) => m.questionSpec.question)
-  );
-
-  const presentLiveQuestion = async (rawSpec, { fromDiskPoll = false, haltCliForUserChoice = false, assistantText = "" } = {}) => {
-    if (!isRunCurrent() || liveQuestionState.answered) return;
-    const spec = normalizeQuestionSpec(rawSpec);
-    if (!spec) return;
-    if (liveQuestionState.spec && liveQuestionState.spec.question === spec.question) return;
-    if (fromDiskPoll && previouslyAnsweredQuestions.has(spec.question)) return;
-
-    liveQuestionState.spec = spec;
-    liveController.startStep({
-      id: "live-question",
-      kind: "question",
-      title: tr("Waiting for your choice", "等待你的选择"),
-      detail: spec.question
-    });
-    liveController.setStatus(tr("Waiting for your choice below…", "等待你在下方选项卡片中确认…"));
-
-    if (haltCliForUserChoice) {
-      runCtx.runToken = -1;
-      view.activeRunsByConv.delete(conv.id);
-      runCtx.cleanupTimers();
-      const snap = liveController.getSnapshot();
-      liveController.destroy();
-
-      if (runCtx.pendingQuestionReject) {
-        try {
-          runCtx.pendingQuestionReject();
-        } catch (_) { /* The question may already have settled. */ }
-        runCtx.pendingQuestionReject = null;
-      }
-      if (runCtx.abortController) {
-        try {
-          runCtx.abortController.abort();
-        } catch (_) { /* Continue tearing down the remaining resources. */ }
-        runCtx.abortController = null;
-      }
-      if (runCtx.child) {
-        try {
-          runCtx.child.kill();
-        } catch (_) { /* The process may already have exited. */ }
-        runCtx.child = null;
-      }
-
-      const cleanPartial = parseQuestionBlocksFromText(latestStreamText).cleanText.trim();
-      conv.updatedAt = Date.now();
-      conv.messages.push({
-        role: "assistant",
-        content: String(assistantText || "").trim() || cleanPartial || tr("Choose an option below.", "请在下方选项卡片中确认："),
-        reasoning: snap.reasoning || "",
-        toolTrace: snap.toolTrace || [],
-        questionSpec: spec,
-        questionAnswered: false
-      });
-      runCtx.questionCardEl = null;
-
-      if (view.getQueueForConv(conv.id).length > 0) {
-        if (!view.queuePausedByConv) view.queuePausedByConv = new Map();
-        view.queuePausedByConv.set(conv.id, true);
-      }
-
-      view.syncBusyUiForCurrentConv();
-      await persist();
-      view.updateControlsDisplay();
-      if (view.isViewingConv(conv.id, vendorId)) {
-        await view.renderMessages();
-      }
-      return;
-    }
-
-    if (liveQuestionState.cardEl && liveQuestionState.cardEl.isConnected) {
-      liveQuestionState.cardEl.remove();
-    }
-    const viewingThisConv = view.isViewingConv(conv.id, vendorId);
-    const mountHost = viewingThisConv && view.messagesEl ? view.messagesEl : activeDocument.createElement("div");
-    const cardEl = view.renderQuestionCardElement(mountHost, spec, async (ans) => {
-      liveQuestionState.answered = true;
-      const isMultiQ = Array.isArray(spec.questions) && spec.questions.length > 1;
-      const answerText = isMultiQ
-        ? [ans.selected.join("；"), ans.note].filter(Boolean).join("；")
-        : [ans.selected.join("、"), ans.note].filter(Boolean).join(" · ");
-      liveQuestionState.answerSummary = ans.skipped ? tr("Skipped", "已跳过") : answerText;
-      liveController.finishStep("live-question", {
-        status: "done",
-        outputPreview: liveQuestionState.answerSummary
-      });
-      if (runCtx.questionCardEl === cardEl) {
-        runCtx.questionCardEl = null;
-      }
-      if (ans.skipped) {
-        return;
-      }
-
-      // Mid-turn selection while CLI/run is still active: stop remaining turn & auto-resume same sessionId
-      if (isRunCurrent()) {
-        runCtx.runToken = -1;
-        view.activeRunsByConv.delete(conv.id);
-        runCtx.cleanupTimers();
-        const snap = liveController.getSnapshot();
-        liveController.destroy();
-
-        if (runCtx.pendingQuestionReject) {
-          try {
-            runCtx.pendingQuestionReject();
-          } catch (_) { /* The question may already have settled. */ }
-          runCtx.pendingQuestionReject = null;
-        }
-        if (runCtx.abortController) {
-          try {
-            runCtx.abortController.abort();
-          } catch (_) { /* Continue tearing down the remaining resources. */ }
-          runCtx.abortController = null;
-        }
-        if (runCtx.child) {
-          try {
-            runCtx.child.kill();
-          } catch (_) { /* The process may already have exited. */ }
-          runCtx.child = null;
-        }
-
-        const cleanPartial = parseQuestionBlocksFromText(latestStreamText).cleanText.trim();
-        conv.updatedAt = Date.now();
-        conv.messages.push({
-          role: "assistant",
-          content: cleanPartial || tr("Choose an option below.", "请在下方选项卡片中确认："),
-          reasoning: snap.reasoning || "",
-          toolTrace: snap.toolTrace || [],
-          questionSpec: spec,
-          questionAnswered: true,
-          questionAnswerSummary: answerText
-        });
-        runCtx.questionCardEl = null;
-
-        view.syncBusyUiForCurrentConv();
-        if (!await persist()) return;
-
-        const followUpText = isMultiQ
-          ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", spec.questions.length, answerText)
-          : tr("For “{0}”, my choice is {1}", "针对「{0}」，我的选择是：{1}", spec.question, answerText);
-        await view.executeTurnPayload({
-          convId: conv.id,
-          context,
-          vendorId,
-          rawPrompt: followUpText,
-          effectivePrompt: followUpText,
-          attachments: []
-        });
-      }
-    });
-    cardEl.classList.add("is-live-question");
-    liveQuestionState.cardEl = cardEl;
-    runCtx.questionCardEl = cardEl;
-
-    if (viewingThisConv && view.messagesEl && view.messagesEl.isConnected) {
-      view.messagesEl.scrollTop = view.messagesEl.scrollHeight;
-    }
-  };
+  const { liveQuestionState, presentLiveQuestion } = createQuestionPresenter(view, runCtx, isRunCurrent, persist);
 
   const checkDiskPendingQuestion = () => {
     if (!isRunCurrent() || !runCtx.child || liveQuestionState.spec || !conv.sessionId) return;
@@ -504,35 +339,10 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     const activeCtx = view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" ? note : "";
     runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
     if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath });
-    const extraAttachText = view.formatAttachmentsAsText(attachmentsToSend);
-    let reply = { content: "", reasoning: "", toolTrace: [] };
-
-    if (vendorId === "codex" || ((vendorId === "antigravity" || vendorId === "kimi") && context.cfg.mode === "cli")) {
-      for (const att of attachmentsToSend) {
-        if (att.kind === "image" && att.base64) {
-          const ext = att.mediaType && att.mediaType.includes("jpeg") ? "jpg" : att.mediaType && att.mediaType.includes("webp") ? "webp" : "png";
-          const tmpImg = path.join(os.tmpdir(), `obsidian-${vendorId}-img-${Date.now()}-${runToken}-${tempImageFiles.length}.${ext}`);
-          fs.writeFileSync(tmpImg, Buffer.from(att.base64, "base64"));
-          tempImageFiles.push(tmpImg);
-        }
-      }
-      if (vendorId === "codex") {
-        reply = await view.runCodexTurn(conv, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks);
-      } else if (vendorId === "antigravity") {
-        reply = await view.runAgyTurn(conv, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks);
-      } else {
-        reply = await view.runKimiTurn(conv, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks);
-      }
-    } else if (vendorId === "claude") {
-      if (context.cfg.mode === "cli") {
-        reply = await view.runClaudeTurn(conv, effectivePrompt + extraAttachText + activeCtx, setLiveStatus, onStreamDelta, liveHooks);
-      } else {
-        reply = await view.runAnthropicTurn(conv, activeCtx, attachmentsToSend, setLiveStatus, turnStartMs, liveHooks);
-      }
-    } else {
-      reply = await view.runOpenAICompatibleTurn(vendorId, conv, activeCtx, attachmentsToSend, setLiveStatus, turnStartMs, liveHooks);
-    }
-
+    const reply = await dispatchTurn(view, {
+      conv, vendorId, context, attachmentsToSend, effectivePrompt, activeCtx,
+      runToken, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks
+    });
     if (!isRunCurrent()) return;
 
     const turnEndMs = Date.now();
@@ -588,15 +398,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     });
     await persist();
   } finally {
-    runCtx.cleanupTimers();
-    liveController.destroy();
-    if (isRunCurrent()) {
-      runCtx.child = null;
-      runCtx.abortController = null;
-      runCtx.pendingQuestionReject = null;
-      runCtx.questionCardEl = null;
-      view.activeRunsByConv.delete(conv.id);
-
+    if (isRunCurrent() && releaseRun(view, conv.id, runCtx, "complete")) {
       const pendingQueue = view.getQueueForConv(conv.id);
       const awaitingQuestion = Boolean(finalQuestionSpec && !liveQuestionState.answered);
       if (awaitingQuestion || saveFailed) {

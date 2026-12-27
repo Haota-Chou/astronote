@@ -1,5 +1,6 @@
 "use strict";
 
+const { releaseRun } = require("./lifecycle.js");
 
 async function abortConvRun(view, convId, { fromClose = false, pauseQueue = true } = {}) {
   const targetId = String(convId || "");
@@ -11,52 +12,7 @@ async function abortConvRun(view, convId, { fromClose = false, pauseQueue = true
     return;
   }
 
-  runCtx.userAborted = true;
-  runCtx.runToken = -1;
-  view.activeRunsByConv.delete(targetId);
-
-  if (runCtx.cleanupTimers) {
-    try {
-      runCtx.cleanupTimers();
-    } catch (_) { /* Continue canceling the outstanding request. */ }
-  }
-  if (runCtx.liveController) {
-    try {
-      runCtx.liveController.markAborted();
-      runCtx.liveController.destroy();
-    } catch (_) { /* The live output row may already be gone. */ }
-  }
-  if (runCtx.pendingQuestionReject) {
-    try {
-      runCtx.pendingQuestionReject();
-    } catch (_) { /* The question may already have settled. */ }
-    runCtx.pendingQuestionReject = null;
-  }
-  if (runCtx.abortController) {
-    try {
-      runCtx.abortController.abort();
-    } catch (_) { /* Continue tearing down the remaining resources. */ }
-    runCtx.abortController = null;
-  }
-  if (runCtx.child) {
-    try {
-      runCtx.child.kill();
-    } catch (_) { /* The process may already have exited. */ }
-    runCtx.child = null;
-  }
-  if (runCtx.questionCardEl && runCtx.questionCardEl.isConnected) {
-    runCtx.questionCardEl.remove();
-  }
-  runCtx.questionCardEl = null;
-
-  if (view._activeRunConvId === targetId) {
-    view._activeRunConvId = "";
-    view._activeLivePanelEl = null;
-    view._activeLiveStreamEl = null;
-    view._activeLiveController = null;
-    view._activeQuestionCardEl = null;
-    view._activeLiveStreamTextGetter = null;
-  }
+  if (!releaseRun(view, targetId, runCtx, "cancel")) return;
 
   if (!fromClose && pauseQueue && view.getQueueForConv(targetId).length > 0) {
     if (!view.queuePausedByConv) view.queuePausedByConv = new Map();

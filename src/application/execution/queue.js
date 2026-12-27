@@ -1,5 +1,6 @@
 "use strict";
 
+const { releaseRun } = require("./lifecycle.js");
 const { tr } = require("../../i18n/index.js");
 const { parseQuestionBlocksFromText } = require("../../core/questions.js");
 
@@ -164,48 +165,13 @@ async function interruptAndRunPayload(view, payload) {
 
   const runCtx = view.getRunForConv(targetConvId);
   if (runCtx) {
-    runCtx.runToken = -1;
-    view.activeRunsByConv.delete(targetConvId);
-
     const snap = runCtx.liveController
       ? runCtx.liveController.getSnapshot()
       : { reasoning: "", toolTrace: [] };
     const rawPartial = runCtx.getStreamText ? runCtx.getStreamText() : "";
     const cleanPartial = parseQuestionBlocksFromText(rawPartial).cleanText.trim();
 
-    if (runCtx.cleanupTimers) {
-      try {
-        runCtx.cleanupTimers();
-      } catch (_) { /* Continue canceling the outstanding request. */ }
-    }
-    if (runCtx.liveController) {
-      try {
-        runCtx.liveController.finishAllRunning("error");
-        runCtx.liveController.destroy();
-      } catch (_) { /* The live output row may already be gone. */ }
-    }
-    if (runCtx.pendingQuestionReject) {
-      try {
-        runCtx.pendingQuestionReject();
-      } catch (_) { /* The question may already have settled. */ }
-      runCtx.pendingQuestionReject = null;
-    }
-    if (runCtx.abortController) {
-      try {
-        runCtx.abortController.abort();
-      } catch (_) { /* Continue tearing down the remaining resources. */ }
-      runCtx.abortController = null;
-    }
-    if (runCtx.child) {
-      try {
-        runCtx.child.kill();
-      } catch (_) { /* The process may already have exited. */ }
-      runCtx.child = null;
-    }
-    if (runCtx.questionCardEl && runCtx.questionCardEl.isConnected) {
-      runCtx.questionCardEl.remove();
-    }
-    runCtx.questionCardEl = null;
+    if (!releaseRun(view, targetConvId, runCtx, "interrupt")) return;
 
     const prevConv = runCtx.conv || view.getCurrentConversation();
     if (prevConv) {
@@ -220,14 +186,6 @@ async function interruptAndRunPayload(view, payload) {
       });
     }
 
-    if (view._activeRunConvId === targetConvId) {
-      view._activeRunConvId = "";
-      view._activeLivePanelEl = null;
-      view._activeLiveStreamEl = null;
-      view._activeLiveController = null;
-      view._activeLiveStreamTextGetter = null;
-      view._activeQuestionCardEl = null;
-    }
     view.syncBusyUiForCurrentConv();
     // The next turn saves both the interruption and its replacement together.
   }
