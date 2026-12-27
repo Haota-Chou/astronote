@@ -2,6 +2,8 @@
 
 
 const dictionaryde = {
+  "Could not move the file to the system trash. The file was restored. Retry Undo.": "Verschieben in den Papierkorb fehlgeschlagen. Die Datei wurde wiederhergestellt. Erneut rückgängig machen.",
+  "File updated. The backup could not be moved to the system trash. Check {0}.": "Datei aktualisiert. Sicherung konnte nicht in den Papierkorb verschoben werden. Bitte {0} prüfen.",
   "Queued drafts are only in memory. Keep this sidebar open.": "Entwürfe in der Warteschlange sind nur im Arbeitsspeicher. Seitenleiste offen lassen.",
   "Retry save": "Erneut speichern",
   "Changes not saved. Copy important text before closing.": "Änderungen nicht gespeichert. Wichtige Texte vor dem Schließen kopieren.",

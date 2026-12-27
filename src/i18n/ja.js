@@ -2,6 +2,8 @@
 
 
 const dictionaryja = {
+  "Could not move the file to the system trash. The file was restored. Retry Undo.": "ごみ箱に移動できませんでした。ファイルは元の場所に戻しました。もう一度取り消してください。",
+  "File updated. The backup could not be moved to the system trash. Check {0}.": "ファイルを更新しました。バックアップをごみ箱に移動できませんでした。{0} を確認してください。",
   "Queued drafts are only in memory. Keep this sidebar open.": "待機中の下書きはメモリ内だけにあります。サイドバーを閉じないでください。",
   "Retry save": "保存を再試行",
   "Changes not saved. Copy important text before closing.": "変更は未保存です。閉じる前に必要な内容をコピーしてください。",

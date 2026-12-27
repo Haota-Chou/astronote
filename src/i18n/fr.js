@@ -2,6 +2,8 @@
 
 
 const dictionaryfr = {
+  "Could not move the file to the system trash. The file was restored. Retry Undo.": "Déplacement vers la corbeille impossible. Le fichier a été remis en place. Réessayez d’annuler.",
+  "File updated. The backup could not be moved to the system trash. Check {0}.": "Fichier mis à jour. Impossible de déplacer la sauvegarde vers la corbeille. Consultez {0}.",
   "Queued drafts are only in memory. Keep this sidebar open.": "Les brouillons en attente restent en mémoire. Gardez le panneau ouvert.",
   "Retry save": "Réessayer d’enregistrer",
   "Changes not saved. Copy important text before closing.": "Modifications non enregistrées. Copiez le texte important avant de fermer.",

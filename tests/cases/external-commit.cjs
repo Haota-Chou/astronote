@@ -1,5 +1,5 @@
 "use strict";
-const { test, assert, vm, src, ctx, mocks } = require("../fixture.cjs");
+const { test, assert, vm, src, ctx, mocks, state } = require("../fixture.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -32,9 +32,10 @@ function diskFixture(t) {
     fs.rmSync(root, { recursive: true, force: true });
   });
   fs.writeFileSync(target, before, { flag: "wx" });
+  const electron = { shell: trash };
   const isolated = vm.createContext({
     ...ctx, module: { exports: {} },
-    require: key => key === "electron" ? { shell: trash } : key === "fs" ? nativeFs : key === "path" ? path : mocks[key],
+    require: key => key === "electron" ? electron : key === "fs" ? nativeFs : key === "path" ? path : mocks[key],
   });
   vm.runInContext(src, isolated, { timeout: 2000, filename: "main.js" });
   const Plugin = isolated.module.exports;
@@ -47,7 +48,7 @@ function diskFixture(t) {
   view.requestWriteConfirmation = async () => true;
   const write = () => view.executeWorkspaceTool("write_file", { path: "draft.md", content: next }, run);
   const read = () => fs.readFileSync(target, "utf8");
-  return { root, target, before, next, manual, view, run, disk, write, read, api, trash };
+  return { root, target, before, next, manual, view, run, disk, write, read, api, trash, electron };
 }
 
 test("external edit between content check and replacement is preserved", async t => {
@@ -277,3 +278,65 @@ for (const op of ["create", "replace"]) {
     assert.equal(read(), next);
   });
 }
+
+test("Windows uses the host trash service once for external edits and creation undo", async t => {
+  const { electron, trash, read, next, before, write, api, view, target } = diskFixture(t);
+  let rendererCalls = 0;
+  electron.remote = { shell: trash };
+  electron.shell = { trashItem: async () => { rendererCalls++; throw Error("renderer unavailable"); } };
+  assert.equal((await write()).status, "updated");
+  assert.equal(read(), next);
+  assert.equal(rendererCalls, 0);
+  assert.equal(trash.items.length, 1);
+  assert.equal(fs.readFileSync(path.join(trash.items[0], "original"), "utf8"), before);
+  fs.unlinkSync(target);
+  assert.equal((await write()).status, "created");
+  api.WriteApprovalModal.prototype.open = function () { this.opts.onResolve(true); };
+  await api.undoAstralEdit(view.plugin);
+  assert.equal(rendererCalls, 0);
+  assert.equal(trash.items.length, 2);
+  assert.equal(fs.existsSync(target), false);
+  assert.equal(fs.readFileSync(path.join(trash.items[1], "original"), "utf8"), next);
+});
+
+test("a failed host archive names the retained backup without retrying or blaming a conflict", async t => {
+  const { electron, trash, read, write, next, before, root } = diskFixture(t);
+  let attempts = 0;
+  electron.remote = { shell: { trashItem: async () => { attempts++; throw Error("private-location"); } } };
+  state.notices.length = 0;
+  assert.equal((await write()).status, "updated");
+  assert.equal(attempts, 1);
+  assert.equal(trash.items.length, 0);
+  assert.equal(read(), next);
+  const folder = fs.readdirSync(root).find(s => s.startsWith(".astronote-edit-"));
+  assert.equal(fs.readFileSync(path.join(root, folder, "original"), "utf8"), before);
+  assert.ok(state.notices.at(-1).includes(folder));
+  assert.match(state.notices.at(-1), /回收站/);
+  assert.doesNotMatch(state.notices.at(-1), /冲突|private-location/);
+});
+
+test("a trash call that silently does nothing rolls creation back and keeps undo available", async t => {
+  const { trash, target, write, read, next, api, view } = diskFixture(t);
+  fs.unlinkSync(target);
+  assert.equal((await write()).status, "created");
+  api.WriteApprovalModal.prototype.open = function () { this.opts.onResolve(true); };
+  trash.trashItem = async () => {};
+  await assert.rejects(api.undoAstralEdit(view.plugin), /回收站/);
+  assert.equal(read(), next);
+  assert.equal(view.plugin.recentEdits.length, 1);
+});
+
+test("an exception while undoing an external creation is actionable and does not expose raw errors", async t => {
+  const { trash, target, write, read, next, api, view } = diskFixture(t);
+  fs.unlinkSync(target);
+  assert.equal((await write()).status, "created");
+  api.WriteApprovalModal.prototype.open = function () { this.opts.onResolve(true); };
+  trash.trashItem = async () => { throw Error("private-location"); };
+  await assert.rejects(api.undoAstralEdit(view.plugin), error => {
+    assert.match(error.message, /回收站/);
+    assert.doesNotMatch(error.message, /private-location/);
+    return true;
+  });
+  assert.equal(read(), next);
+  assert.equal(view.plugin.recentEdits.length, 1);
+});

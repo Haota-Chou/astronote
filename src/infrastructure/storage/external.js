@@ -70,9 +70,23 @@ async function createExternal(file, text, allowed) {
 // Move only the captured file to the system trash. An editor may still have
 // its inode open after the final comparison, so never unlink a displaced original.
 async function archive(dir) {
-  const shell = require("electron").shell;
-  if (!shell?.trashItem) throw new Error(tr("Source unavailable", "来源不可用"));
+  const electron = require("electron");
+  // On Windows the renderer may expose trashItem without being able to
+  // create IFileOperation. Select the service before making a single call.
+  const host = process.platform === "win32"
+    ? electron.remote?.shell || (typeof window !== "undefined" && window.electron?.remote?.shell)
+    : null;
+  const shell = typeof host?.trashItem === "function" ? host : electron.shell;
+  if (typeof shell?.trashItem !== "function") throw new Error(tr("Source unavailable", "来源不可用"));
   await shell.trashItem(dir);
+  // A resolved no-op must not consume the undo record.
+  try {
+    await fs.promises.lstat(dir);
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  throw new Error("Astronote: trash operation left the backup in place");
 }
 
 // A null replacement means undo of a newly created file. In both cases the
@@ -115,7 +129,11 @@ async function replaceExternal(file, expected, next, allowed) {
         captured.dev !== original.dev || captured.ino !== original.ino) throw changedFileError();
     await check(prior);
     if (removing) {
-      await archive(dir);
+      try {
+        await archive(dir);
+      } catch (cause) {
+        throw new Error(tr("Could not move the file to the system trash. The file was restored. Retry Undo.", "无法移入系统回收站。文件已放回原处，请重试撤销。"), { cause });
+      }
       keep = true;
       return;
     }
@@ -128,9 +146,14 @@ async function replaceExternal(file, expected, next, allowed) {
     try {
       await io.unlink(staged);
       if (await io.readFile(prior, "utf8") !== expected) throw changedFileError();
-      await archive(dir);
     } catch (error) {
       new Notice(retained(dir), 15000);
+      return;
+    }
+    try {
+      await archive(dir);
+    } catch (error) {
+      new Notice(tr("File updated. The backup could not be moved to the system trash. Check {0}.", "文件已更新。备份未能移入系统回收站，请检查 {0}。", path.basename(dir)), 15000);
     }
   } catch (error) {
     if (claimed && !published) {
