@@ -9,6 +9,8 @@ const { allowedNote } = require("../../core/note-mentions.js");
 const { protectedFolder } = require("../../core/paths.js");
 const { tr } = require("../../i18n/index.js");
 
+const documentExtension = /^(md|pdf|canvas|png|jpe?g|gif|webp|bmp|avif)$/i;
+
 // Prefer an explicit citation. Otherwise only the automatic note actually
 // sent in this turn can set the base. A file mentioned by the model or found
 // by a search tool should never take over relative paths.
@@ -27,6 +29,41 @@ function replyOrigin(vault, attachments, activePath, sources) {
   const [name] = notes;
   const file = vault.getAbstractFileByPath(name);
   return file?.path === name && allowedNote(file, vault.configDir) ? name : "";
+}
+
+// Obsidian can write a source-relative link without "./". A qualified name
+// must match the root or the actual source folder, never just a path suffix.
+function vaultLink({ vault, metadataCache }, name, sourcePath) {
+  if (!name) return sourcePath && vault.getAbstractFileByPath(sourcePath);
+  const exact = p => {
+    const match = vault.getAbstractFileByPath(p);
+    return match && !match.children ? match : vault.getAbstractFileByPath(p + ".md");
+  };
+  const parent = sourcePath && path.posix.dirname(sourcePath);
+  if (/^\.{1,2}\//.test(name)) {
+    if (!parent) return null;
+    const joined = path.posix.join(parent, name);
+    return joined.split("/").includes("..") ? null : exact(joined);
+  }
+  if (name.split("/").includes("..")) return null;
+  const root = exact(name);
+  const local = parent && parent !== "." && exact(parent + "/" + name);
+  if (root && local && metadataCache.fileToLinktext) {
+    // "Data/Run" can point at different files in relative and absolute mode.
+    const matches = f => metadataCache.fileToLinktext(f, sourcePath, !/\.md$/i.test(name)) === name;
+    if (matches(local) && !matches(root)) return local;
+  }
+  if (name.includes("/")) return root || local;
+  return metadataCache.getFirstLinkpathDest(name, sourcePath) || root || local;
+}
+
+// Some Markdown targets containing a bare '%' are returned as escaped external
+// paths. Accept only a local document spelling, never a scheme or query.
+function escapedVaultLink(href) {
+  if (!href.includes("%25")) return false;
+  const name = href.split("#", 1)[0];
+  return !/^(?:\/|%2f|%5c)/i.test(name) && !/[:?\\]|%3a|%3f/i.test(name) &&
+    name.includes(".") && documentExtension.test(name.slice(name.lastIndexOf(".") + 1));
 }
 
 // MarkdownRenderer already decodes internal links. Desktop paths, on the other
@@ -57,25 +94,14 @@ function documentTarget(app, raw, sourcePath, internal) {
     if (!rel || path.isAbsolute(rel) || /^\.{2}(?:\/|$)/.test(rel) || rel.includes(":")) return null;
     file = vault.getAbstractFileByPath(rel);
   } else {
-    if (!internal || name.includes(":")) return null;
-    const relative = /^\.{1,2}\//.test(name);
-    if (relative) {
-      if (!sourcePath) return null;
-      name = path.posix.join(path.posix.dirname(sourcePath), name);
-    }
-    if (name.split("/").includes("..")) return null;
-    if (!name) file = sourcePath && vault.getAbstractFileByPath(sourcePath);
-    else if (relative || name.includes("/")) {
-      file = vault.getAbstractFileByPath(name) || vault.getAbstractFileByPath(name + ".md");
-    } else {
-      file = metadataCache.getFirstLinkpathDest(name, sourcePath) || vault.getAbstractFileByPath(name);
-    }
+    if (name.includes(":")) return null;
+    file = vaultLink(app, name, sourcePath);
   }
 
   // Open a concrete, already indexed document. Following arbitrary link text
   // could create a missing note or hand unsupported files to an external app.
   if (!file || file.children || blocked(file.path) || vault.getAbstractFileByPath(file.path) !== file ||
-      !/^(md|pdf|canvas|png|jpe?g|gif|webp|bmp|avif)$/i.test(file.extension)) return null;
+      !documentExtension.test(file.extension)) return null;
   if (subpath === "#") subpath = "";
   if (file.extension.toLowerCase() === "pdf" && subpath) {
     const page = subpath.match(/^#page=([1-9]\d*)(?:&.*)?$/);
@@ -96,7 +122,8 @@ function replyDocument(app, link, sourcePath) {
   if (!link) return null;
   const internal = link.getAttribute("data-href");
   const href = internal ?? link.getAttribute("href");
-  if (!href || (internal == null && !/^(?:file:|[a-z]:(?:[\\/]|%5c|%2f)|[\\/])/i.test(href))) return null;
+  if (!href) return null;
+  if (internal == null && !/^(?:file:|[a-z]:(?:[\\/]|%5c|%2f)|[\\/])/i.test(href) && !escapedVaultLink(href)) return null;
   return () => {
     if (link.getAttribute("data-href") !== internal || (internal == null && link.getAttribute("href") !== href)) return null;
     try { return documentTarget(app, href, sourcePath, internal != null); }

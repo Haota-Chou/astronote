@@ -303,3 +303,166 @@ test("relative links use the actual automatically attached note, never a later a
   assert.equal(I.replyOrigin(vault,[explicit],"Elsewhere.md",[auto]),other);
   assert.equal(I.replyOrigin(vault,[{kind:"file",name:"Sample.txt"}],other,[auto]),auto.path);
 });
+
+function addDocument(files, path) {
+  const name = path.split("/").pop();
+  const file = { path, name, extension: name.split(".").pop() };
+  files.set(path, file);
+  return file;
+}
+
+test("a qualified link can name a subfolder of the cited note, never an unrelated suffix match", async () => {
+  const fixture = example();
+  const { files, app, actions, click, listeners } = fixture;
+  const note = addDocument(files, "Notes/Data/校准 手册.md");
+  const pdf = addDocument(files, "Notes/附件/周期.pdf");
+  const canvas = addDocument(files, "Notes/Data/草图.canvas");
+  const unrelated = addDocument(files, "Archive/Data/校准 手册.md");
+  app.metadataCache.getFirstLinkpathDest = () => unrelated;
+  const previews = [];
+  app.workspace.trigger = (_, { linktext }) => previews.push(linktext);
+  const href = "Data/校准 手册#步骤";
+  const link = { contains: () => false, getAttribute: () => href };
+  listeners.mouseover({ target: { closest: () => link } });
+  assert.deepEqual(previews, [note.path + "#步骤"]);
+  assert.equal(await click(href), true);
+  assert.equal(actions[0].file, note);
+  assert.equal(actions[0].opts.eState.subpath, "#步骤");
+  await contextMenu(fixture, "附件/周期.pdf#page=3").menu.items[0].click();
+  assert.equal(actions[1].file, pdf);
+  assert.equal(actions[1].opts.eState.subpath, "#page=3");
+  await click("Data/草图.canvas");
+  assert.equal(actions[2].file, canvas);
+  files.delete(note.path);
+  for (const missing of [href, "Unknown/校准 手册", "Wrong/../Data/草图.canvas", "Missing/周期.pdf"]) {
+    assert.equal(await click(missing), true);
+  }
+  assert.equal(actions.length, 3);
+  assert.equal(contextMenu(fixture, href).menu, undefined);
+});
+
+test("the vault's own link format distinguishes a root file from its identically named local file", async () => {
+  for (const name of ["重复", "Data/重复", "Data/重复.md", "Data/重复.pdf"]) {
+    const { files, app, actions, click } = example();
+    const full = name.includes(".") ? name : name + ".md";
+    const root = addDocument(files, full);
+    const local = addDocument(files, "Notes/" + full);
+    app.metadataCache.getFirstLinkpathDest = () => root;
+    let relative = true;
+    app.metadataCache.fileToLinktext = (file, from, omit) => {
+      assert.equal(from, "Notes/Start.md");
+      const dest = relative ? file === local ? full : "../" + full : file.path;
+      return omit ? dest.replace(/\.md$/, "") : dest;
+    };
+    await click(name);
+    await click("../" + name);
+    relative = false;
+    await click(name);
+    await click("./" + name);
+    assert.deepEqual(actions.map(a => a.file.path), [local.path, root.path, root.path, local.path], name);
+    delete app.metadataCache.fileToLinktext;
+    await click(name);
+    assert.equal(actions.at(-1).file, root);
+  }
+});
+
+test("a rerouted relative link with a literal percent sign is decoded once and only inside the vault", async () => {
+  const { files, actions, click } = example();
+  const local = addDocument(files, "Notes/Data/50% + 20.md");
+  const parent = addDocument(files, "Other/复查 (+10%).pdf");
+  const literal = addDocument(files, "Notes/Data/值%20空格.md");
+  const space = addDocument(files, "Notes/Data/值 空格.md");
+  const ext = { external: true };
+  assert.equal(await click("Data/50%25%20+%2020.md#%E6%AD%A5%E9%AA%A4", ext), true);
+  assert.equal(actions[0].opts.eState.subpath, "#步骤");
+  await click(encodeURI("../" + parent.path + "#page=2"), ext);
+  assert.equal(actions[1].opts.eState.subpath, "#page=2");
+  await click("Data/值%20空格.md");
+  await click("Data/值 空格.md");
+  await click("Data/值%2520空格.md", ext);
+  assert.deepEqual(actions.map(x => x.file), [local, parent, literal, space, literal]);
+  for (const url of ["https://site.org/50%25.md", "mailto:user%25.md", "obsidian://open?file=x%25.md",
+    "data:text/plain,50%25.md", "foo:50%25.md", "Data/50%25.zip", "Data/manual.md?url=50%25.md",
+    "Data/50%20+%2020.md", "downloads/file.pdf"]) {
+    assert.equal(await click(url, ext), false, url);
+  }
+  addDocument(files, "config/private%.md");
+  addDocument(files, ".obsidian/private%.md");
+  for (const url of ["../config/private%25.md", ".obsidian/private%25.md", "../../Other/复查%20(+10%25).pdf",
+    "%2F%2Fserver/private%25.md", "Missing/50%25.md", "Data/50%25%xx.md", "Data%3A50%25.md",
+    "Data/50%25%20+%2020.md#%00", "Other/复查%20(+10%25).pdf#page=0"]) {
+    await click(url, ext);
+  }
+  assert.equal(actions.length, 5);
+});
+
+test("an explicit relative path stays anchored to its citation with no fallback to root on deletion", async () => {
+  const { files, actions, app, click } = example();
+  const root = addDocument(files, "Data/记录.md");
+  const child = addDocument(files, "Notes/Data/记录.md");
+  const config = addDocument(files, "Notes/config/记录.md");
+  app.metadataCache.getFirstLinkpathDest = () => root;
+  await click("./Data/记录");
+  assert.equal(actions[0].file, child);
+  files.delete(child.path);
+  for (const name of ["./Data/记录", "config/记录", "../Notes/config/记录", config.path, "../../Data/记录"]) {
+    await click(name);
+  }
+  assert.equal(actions.length, 1);
+  await click("Data/记录");
+  assert.equal(actions.at(-1).file, root);
+});
+
+test("copy preserves Markdown escapes in paths and headings without re-encoding visible labels or wiki links", async t => {
+  const fixture = example();
+  const { app, files } = fixture;
+  const saved = ctx.navigator, clipboard = [];
+  ctx.navigator = { clipboard: { writeText: text => clipboard.push(text) } };
+  t.after(() => { ctx.navigator = saved; });
+  const note = addDocument(files, "Notes/A/50% 与 %20.md");
+  const pdf = addDocument(files, "Notes/A/附录 20% (上.pdf");
+  let wiki = false;
+  app.workspace.getActiveFile = () => files.get("Notes/Start.md");
+  app.metadataCache.fileToLinktext = (f, from, omit) => {
+    assert.equal(from, "Notes/Start.md");
+    return f.path.slice(6).replace(/\.md$/, omit ? "" : ".md");
+  };
+  app.metadataCache.getFirstLinkpathDest = path => path.includes("附录") ? pdf : note;
+  app.fileManager = { generateMarkdownLink: (f, from, sub) => {
+    const name = app.metadataCache.fileToLinktext(f, from, wiki) + sub;
+    if (wiki) return "[[" + name + "]]";
+    return (f === note ? "[50% 与 %20]" : "![]") + "(" + name.replace(/ /g, "%20") + ")";
+  } };
+  const copy = href => contextMenu(fixture, href).menu.items[2].click();
+  await copy(note.path + "#进度 10%");
+  await copy(pdf.path + "#page=3");
+  wiki = true;
+  await copy(note.path + "#进度 10%");
+  assert.deepEqual(clipboard, [
+    "[50% 与 %20](A/50%25%20与%20%2520.md#进度%2010%25)",
+    "[附录 20% (上.pdf](A/附录%2020%25%20%28上.pdf#page=3)",
+    "[[A/50% 与 %20#进度 10%]]"
+  ]);
+});
+
+test("copy only adds an explicit local prefix if an unqualified generated link would open the wrong document", async t => {
+  const fixture = example();
+  const { app, files } = fixture;
+  const saved = ctx.navigator, clipboard = [];
+  ctx.navigator = { clipboard: { writeText: text => clipboard.push(text) } };
+  t.after(() => { ctx.navigator = saved; });
+  const local = addDocument(files, "Notes/Data/同名.md");
+  const root = addDocument(files, "Data/同名.md");
+  app.workspace.getActiveFile = () => files.get("Notes/Start.md");
+  let wiki = false, collision = true;
+  app.metadataCache.getFirstLinkpathDest = name => collision && !name.startsWith("./") ? root : local;
+  app.metadataCache.fileToLinktext = (file, from, omit) => omit ? "Data/同名" : "Data/同名.md";
+  app.fileManager = { generateMarkdownLink: () => wiki ? "[[Data/同名#^step]]" : "[同名](Data/同名.md#^step)" };
+  const copy = () => contextMenu(fixture, "./Data/同名#^step").menu.items[2].click();
+  await copy();
+  wiki = true;
+  await copy();
+  collision = false;
+  await copy();
+  assert.deepEqual(clipboard, ["[同名](./Data/同名.md#^step)", "[[./Data/同名#^step]]", "[[Data/同名#^step]]"]);
+});

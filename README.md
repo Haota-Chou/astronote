@@ -146,6 +146,7 @@ Check whether the answer distinguishes the angle of rotation from the distance t
 
 Follow `[[Note#Section]]` or `[Diagram](Report.pdf#page=2)` in a reply to open the relevant heading or page. Use `Ctrl`-click (`Cmd`-click on macOS) or middle-click for a new tab. For a quick look at a note, enable Obsidian’s **Page preview** core plugin and hover using your usual modifier. Right-click to open a document side by side or copy an internal link in your vault’s link format.
 
+- Relative links use the note quoted or automatically included in that turn. If names overlap, the vault’s link format helps distinguish them. To name a file next to the cited note explicitly, use `[[./Appendix/Checks]]`.
 - The sources below a reply reflect material attached or retrieved for the turn. Check links written by the model against the original. Scroll up while a reply streams, then jump to the bottom to follow new text again.
 - Document links open existing notes, PDFs, canvases and supported images in this vault. Local absolute paths and `file:///` links must point inside the vault. Plain text stays plain text. A missing link never creates a note.
 - Each chat keeps its unsent text and attachments while you switch chats in the same sidebar. Save important drafts before closing the view, reloading the plugin or restarting. In session search, use the arrow keys to move, `Enter` to open and `Esc` to leave.
@@ -211,7 +212,7 @@ Before upgrading, back up the plugin files and its private data together. Before
 
 | Symptom | What to check |
 | --- | --- |
-| A document in a reply won't open | Check that the file still exists in this vault. Include the folder when names repeat. PDF page numbers start at 1. For hover previews, check your **Page preview** settings and modifier. |
+| A document in a reply won't open | Check that the file still exists in this vault. Include the folder when names repeat. In Markdown addresses, `%20` means a space. For a literal `%20` in a filename, use a wikilink or write `%2520`. PDF page numbers start at 1. For hover previews, check your **Page preview** settings and modifier. |
 | CLI not found | Run it in a terminal, set its absolute executable path in Astronote, and restart Obsidian. |
 | Model not found or HTTP 404 | Check the base URL and model ID. Try **Sync account models** or **Custom model ID**. |
 | Missing local history | Refresh the conversation menu for the relevant provider. The list caches up to 40 recent local sessions for 30 seconds. |
