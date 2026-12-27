@@ -379,7 +379,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     if (!isRunCurrent()) return;
     const activeCtx = view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" ? note : "";
     runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
-    if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath });
+    if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath, attachedNote: true });
     const reply = await dispatchTurn(view, {
       conv, vendorId, context, attachmentsToSend, effectivePrompt, activeCtx,
       runToken, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks

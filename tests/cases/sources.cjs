@@ -11,6 +11,8 @@ test("queued turn cites its own note and successful read, never model-invented p
   await v.resumeQueueForConv(id);
   const sources = v.getCurrentConversation().messages.at(-1).sources;
   assert.deepEqual(Array.from(sources, s => s.path), ["Attached.md", "Sample.md"]);
+  assert.equal(sources[0].attachedNote,true);
+  assert.equal(sources[1].attachedNote,undefined);
   assert.equal(sources[1].external, "X:\\First");
   assert.equal(v.getCurrentConversation().sourceCwd, "X:\\First");
 });

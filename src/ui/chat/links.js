@@ -9,14 +9,18 @@ const { allowedNote } = require("../../core/note-mentions.js");
 const { protectedFolder } = require("../../core/paths.js");
 const { tr } = require("../../i18n/index.js");
 
-// The active editor can change while a reply is running or history is
-// reopening. Keep relative links anchored to the user's explicit note.
-function replyOrigin(vault, attachments, activePath) {
-  if (!Array.isArray(attachments) || !attachments.length) return activePath;
+// Prefer an explicit citation. Otherwise only the automatic note actually
+// sent in this turn can set the base. A file mentioned by the model or found
+// by a search tool should never take over relative paths.
+function replyOrigin(vault, attachments, activePath, sources) {
   const notes = new Set();
-  for (const att of attachments) {
+  for (const att of Array.isArray(attachments) ? attachments : []) {
     const source = quoteDocument(att, vault.configDir);
     if (source && /\.md$/i.test(source.path)) notes.add(source.path);
+  }
+  if (!notes.size && Array.isArray(sources)) {
+    const attached = sources.find(s => s?.attachedNote === true && !s.external && typeof s.path === "string");
+    if (attached) notes.add(attached.path);
   }
   if (!notes.size) return activePath;
   if (notes.size > 1) return notes.has(activePath) ? activePath : "";

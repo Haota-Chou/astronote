@@ -289,3 +289,17 @@ test("a document menu leaves ordinary selections untouched and cannot act on a m
   await changed.menu.items[1].click();
   assert.equal(actions.length,0);
 });
+
+test("relative links use the actual automatically attached note, never a later active editor or a tool result", () => {
+  const {app:{vault}}=example();
+  const auto={path:"Notes/实验 手册.md",attachedNote:true};
+  const other="Notes/Start.md";
+  assert.equal(I.replyOrigin(vault,[],other,[auto]),auto.path);
+  assert.equal(I.replyOrigin(vault,null,other,[{path:auto.path}]),other);
+  assert.equal(I.replyOrigin(vault,[],other,[{...auto,external:"X:\\Folder"}]),other);
+  assert.equal(I.replyOrigin(vault,[],other,[{...auto,path:"Deleted.md"}]),"");
+  assert.equal(I.replyOrigin(vault,[],other,[{...auto,path:"config/Hidden.md"}]),"");
+  const explicit={kind:"quote",source:{path:other}};
+  assert.equal(I.replyOrigin(vault,[explicit],"Elsewhere.md",[auto]),other);
+  assert.equal(I.replyOrigin(vault,[{kind:"file",name:"Sample.txt"}],other,[auto]),auto.path);
+});

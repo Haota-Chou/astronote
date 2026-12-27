@@ -154,11 +154,11 @@ const chatMessagesMethods = {
       });
     }
     const pending = [];
-    let sourcePath = activePath;
+    let explicitAttachments;
     // A paginated slice may begin in the middle of a turn.
     for (let i = start - 1; i >= 0; i--) {
       if (conv.messages[i]?.role === "user") {
-        sourcePath = replyOrigin(this.app.vault, conv.messages[i].attachments, activePath);
+        explicitAttachments = conv.messages[i].attachments;
         break;
       }
     }
@@ -167,7 +167,7 @@ const chatMessagesMethods = {
       const msg = conv.messages[idx];
       if (msg.role === "user") {
         const uWrap = page.createDiv({ cls: "mais-msg-user" });
-        sourcePath = replyOrigin(this.app.vault, msg.attachments, activePath);
+        explicitAttachments = msg.attachments;
         this.renderUserAttachments(uWrap, msg.attachments);
         if (msg.content) {
           pending.push(renderPlainChatText(uWrap.createDiv({ cls: "mais-msg-user-text" }), msg.content));
@@ -198,6 +198,7 @@ const chatMessagesMethods = {
       const questionSpec = msg.questionSpec || textQuestionSpec;
 
       const bodyEl = wrap.createDiv({ cls: "mais-msg-body" });
+      const sourcePath = replyOrigin(this.app.vault, explicitAttachments, activePath, msg.sources);
       bindReplyLinks(this, bodyEl, sourcePath);
       const markdown = normalizeChatMath(cleanText || msg.content || "");
       pending.push(MarkdownRenderer.render(this.app, markdown, bodyEl, sourcePath || tr("Home.md", "主页.md"), this)
