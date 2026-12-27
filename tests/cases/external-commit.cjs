@@ -240,3 +240,40 @@ test("undo of an unchanged external creation can be retried when trash fails", a
   assert.equal(view.plugin.recentEdits.length, 0);
   assert.equal(fs.readFileSync(path.join(trash.items[0], "original"), "utf8"), next);
 });
+
+for (const op of ["create", "replace"]) {
+  test(op + " can finish a recovered publication only when both names still match", async t => {
+    const { root, target, before, next, read, write } = diskFixture(t);
+    if (op === "create") fs.unlinkSync(target);
+    const { spawnSync } = require("node:child_process");
+    const child = spawnSync(process.execPath, ["-e", [
+      'const fs = require("node:fs"), path = require("node:path"), link = fs.promises.link;',
+      'fs.promises.link = async (src, dest) => { await link(src, dest); if (dest===process.argv[1]) process.exit(80); };',
+      'const {ctx,src,vm,mocks}=require("./tests/fixture.cjs");',
+      'const host={...ctx,module:{exports:{}},require:key => key==="fs"?fs:key==="path"?path:mocks[key]};',
+      'vm.runInNewContext(src,host);',
+      'const P=host.module.exports, p=new P(), root=path.dirname(process.argv[1]);',
+      'p.settings=P._internals.mergeSettings({activeVendor:"ollama",activeWorkspace:root,permissionMode:"workspace-write",includeActiveNote:false});',
+      'const v=new P._internals.MultiAISidebarView({},p);',
+      'v.app={vault:{adapter:{basePath:path.join(root,"vault")}},workspace:{getActiveFile:()=>null}};',
+      'v.executeWorkspaceTool("write_file",{path:"draft.md",content:"published"},{context:v.captureTurnContext("ollama")});'
+    ].join("\n"), target], { cwd:path.join(__dirname,"../.."), encoding:"utf8", windowsHide:true, timeout:5000 });
+    assert.equal(child.status, 80, child.stderr);
+    assert.equal(read(), "published");
+    assert.equal(fs.statSync(target).nlink, 2);
+    const folder = path.join(root, fs.readdirSync(root).find(n => n.startsWith(".astronote-edit-")));
+    const recover = (...args) => spawnSync(process.execPath, ["scripts/recover.cjs", folder, ...args],
+      { cwd:path.join(__dirname,"../.."), encoding:"utf8", windowsHide:true, timeout:5000 });
+    assert.equal(recover().status, 0);
+    assert.equal(fs.statSync(target).nlink, 2);
+    assert.equal(recover("--finish").status, 0);
+    assert.equal(fs.statSync(target).nlink, 1);
+    assert.equal(read(), "published");
+    if (op === "replace") assert.equal(fs.readFileSync(path.join(folder, "original"), "utf8"), before);
+    fs.writeFileSync(path.join(folder,"replacement"), "different", {flag:"wx"});
+    assert.notEqual(recover("--finish").status, 0);
+    assert.equal(fs.readFileSync(path.join(folder,"replacement"),"utf8"), "different");
+    assert.equal((await write()).status, "updated");
+    assert.equal(read(), next);
+  });
+}

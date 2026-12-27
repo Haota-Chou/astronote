@@ -8,20 +8,35 @@ const assert = require("node:assert/strict");
 const { protectedFolder } = require("../src/core/paths.js");
 
 function main([folder, flag, ...extra]) {
-  assert(folder && (!flag || flag === "--restore") && !extra.length,
-    "Usage: node scripts/recover.cjs <.astronote-edit-XXXXXX> [--restore]");
+  assert(folder && (!flag || flag === "--restore" || flag === "--finish") && !extra.length,
+    "Usage: node scripts/recover.cjs <.astronote-edit-XXXXXX> [--restore|--finish]");
   const dir = path.resolve(folder);
   assert(/^\.astronote-edit-[\w-]{6}$/.test(path.basename(dir)) && fs.lstatSync(dir).isDirectory(), "Invalid recovery directory");
   const meta = path.join(dir, "target.json"), prior = path.join(dir, "original");
   const info = fs.lstatSync(meta);
-  assert(info.isFile() && info.size <= 4096 && fs.lstatSync(prior).isFile(), "Missing recovery information");
+  assert(info.isFile() && info.size <= 4096, "Missing recovery information");
   const { version, target, operation } = JSON.parse(fs.readFileSync(meta, "utf8"));
-  assert(version === 1 && ["remove","replace"].includes(operation), "Unsupported recovery record");
+  assert(version === 1 && ["remove", "replace", "create"].includes(operation), "Unsupported recovery record");
   assert(typeof target === "string" && target && !/[\\/:\x00-\x1f]/.test(target) &&
     !/[. ]$/.test(target) && !protectedFolder(target), "Invalid target name");
   const file = path.join(path.dirname(dir), target);
-  console.log(JSON.stringify({ target, operation, exists: fs.existsSync(file), bytes: fs.statSync(prior).size }));
+  const link = path.join(dir, "replacement");
+  const hasOriginal = fs.existsSync(prior) && fs.lstatSync(prior).isFile();
+  const exists = fs.existsSync(file);
+  const sameFile = () => {
+    if (!fs.existsSync(link) || !fs.existsSync(file)) return false;
+    const a = fs.lstatSync(file, { bigint: true }), b = fs.lstatSync(link, { bigint: true });
+    return a.isFile() && b.isFile() && a.ino !== 0n && a.ino === b.ino && a.dev === b.dev && a.nlink === 2n;
+  };
+  console.log(JSON.stringify({ target, operation, exists, hasOriginal, canFinish: sameFile() }));
   if (!flag) return;
+  if (flag === "--finish") {
+    assert(operation !== "remove" && sameFile(), "No redundant staging link. Nothing changed.");
+    fs.unlinkSync(link);
+    console.log("Removed only the redundant staging link.");
+    return;
+  }
+  assert(hasOriginal && operation !== "create", "No displaced original to restore.");
   assert(!fs.existsSync(file), "Target already exists. Compare both files manually.");
   const work = fs.mkdtempSync(path.join(dir, "restore-"));
   const staged = path.join(work, "copy");

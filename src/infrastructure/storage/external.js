@@ -44,17 +44,25 @@ async function checkPendingRecovery(file) {
   }
 }
 
+async function recordTarget(dir, file, operation) {
+  const record = { version: 1, target: path.basename(file), operation };
+  await fs.promises.writeFile(path.join(dir, "target.json"), JSON.stringify(record),
+    { encoding: "utf8", flag: "wx", mode: 0o600, flush: true });
+}
+
 async function createExternal(file, text, allowed) {
   const io = fs.promises;
   await checkPendingRecovery(file);
   const dir = await io.mkdtemp(path.join(path.dirname(file), ".astronote-edit-"));
   const staged = path.join(dir, "replacement");
   try {
+    await recordTarget(dir, file, "create");
     await io.writeFile(staged, text, { encoding: "utf8", flag: "wx", flush: true });
     if (!allowed()) throw changedFileError();
     await io.link(staged, file);
   } finally {
     await clean(staged);
+    await clean(path.join(dir, "target.json"));
     await clean(dir, true);
   }
 }
@@ -90,8 +98,7 @@ async function replaceExternal(file, expected, next, allowed) {
   let keep = false;
   try {
     try {
-      const record = { version: 1, target: path.basename(file), operation: removing ? "remove" : "replace" };
-      await io.writeFile(meta, JSON.stringify(record), { encoding: "utf8", flag: "wx", mode: 0o600, flush: true });
+      await recordTarget(dir, file, removing ? "remove" : "replace");
       await io.writeFile(staged, next ?? "", { encoding: "utf8", flag: "wx", mode: original.mode & 0o777, flush: true });
       // Check hard-link support before moving the original. Rollback needs it too.
       await io.link(staged, probe);
