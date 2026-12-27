@@ -21,9 +21,6 @@ const chatExternalMethods = {
       return;
     }
 
-    const wasNearBottom =
-      this.messagesEl.scrollHeight - this.messagesEl.scrollTop - this.messagesEl.clientHeight < 90;
-
     if (!this._externalLiveRowEl) {
       const wrap = this.messagesEl.createDiv({ cls: "mais-live-row is-external-live" });
       const head = wrap.createDiv({ cls: "mais-ext-live-head" });
@@ -58,9 +55,7 @@ const chatExternalMethods = {
       }
     }
 
-    if (wasNearBottom) {
-      this.messagesEl.scrollTop = this.messagesEl.scrollHeight;
-    }
+    this.messageScroll?.refresh();
   }
 };
 

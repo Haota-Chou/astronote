@@ -576,6 +576,7 @@ const dictionaryde = {
   "Copy internal link": "Internen Link kopieren",
   "Could not copy this link.": "Der Link konnte nicht kopiert werden.",
   "Table": "Tabelle",
+  "Jump to latest message": "Zur neuesten Nachricht",
   "Source unavailable": "Quelle nicht verfügbar",
   "Change undone": "Änderung rückgängig gemacht",
   "Source text changed or is ambiguous. Opened the file.": "Text geändert oder mehrfach vorhanden. Datei geöffnet.",

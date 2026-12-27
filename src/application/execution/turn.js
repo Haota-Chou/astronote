@@ -280,12 +280,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     }
     liveStreamEl.classList.remove("is-hidden");
     void renderStreamText(liveStreamBodyEl, cleanText);
-    if (liveStreamEl.isConnected && view.messagesEl && view.messagesEl.isConnected) {
-      const nearBottom = view.messagesEl.scrollHeight - view.messagesEl.scrollTop - view.messagesEl.clientHeight < 100;
-      if (nearBottom) {
-        view.messagesEl.scrollTop = view.messagesEl.scrollHeight;
-      }
-    }
+    if (liveStreamEl.isConnected) view.messageScroll?.refresh();
   };
 
   const onStreamDelta = (fullText) => {
@@ -365,7 +360,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   try {
     view.updateControlsDisplay();
     if (!await persist(true) || !isRunCurrent()) return;
-    if (view.isViewingConv(conv.id, vendorId)) await view.renderMessages();
+    if (view.isViewingConv(conv.id, vendorId)) await view.renderMessages({ preserveScroll: Boolean(payload.id) });
     if (!isRunCurrent()) return;
     const note = await context.note;
     if (!isRunCurrent()) return;
@@ -472,7 +467,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       }
       view.updateControlsDisplay();
       if (view.isViewingConv(conv.id, vendorId)) {
-        await view.renderMessages({ animateLastAssistant: shouldAnimateFinal });
+        await view.renderMessages({ preserveScroll: true, animateLastAssistant: shouldAnimateFinal });
       }
     }
   }

@@ -150,6 +150,8 @@ const sidebarIndicatorsMethods = {
       this.teleSyncChipEl.classList.toggle("is-hidden", !hasSyncTarget && !curBusy && totalRunning === 0);
       this.teleSyncChipEl.classList.toggle("is-writing", curBusy || isExtWriting || totalRunning > 0);
       if (this.teleSyncTextEl) {
+        if (curBusy && activeQueueCount) this.teleSyncChipEl.setAttribute("data-queued", String(activeQueueCount));
+        else this.teleSyncChipEl.removeAttribute("data-queued");
         if (curBusy) {
           this.teleSyncTextEl.setText(activeQueueCount > 0 ? tr("Generating · Queued: {0}", "生成中 · 队列 {0}", activeQueueCount) : tr("Generating", "生成中"));
         } else if (totalRunning > 0) {
@@ -161,6 +163,11 @@ const sidebarIndicatorsMethods = {
         } else {
           this.teleSyncTextEl.setText(tr("Idle", "待命"));
         }
+        const status = this.teleSyncTextEl.textContent;
+        this.teleSyncChipEl.setAttribute("aria-label", status);
+        this.teleSyncChipEl.title = hasSyncTarget && !curBusy
+          ? status + " · " + tr("Local session sync. Click to refresh.", "会话实时同步状态（点击立即刷新）")
+          : status;
       }
     }
   },
@@ -225,7 +232,8 @@ const sidebarIndicatorsMethods = {
     }
     if (this.teleCtxDetailEl) {
       const prefix = tele.estimated && ctxUsed > 0 ? "~" : "";
-      this.teleCtxDetailEl.setText(`${prefix}${formatCompactCount(ctxUsed)}/${formatCompactCount(ctxMax)}`);
+      this.teleCtxDetailEl.setText(prefix + formatCompactCount(ctxUsed));
+      this.teleCtxMaxEl?.setText("/" + formatCompactCount(ctxMax));
     }
     this.teleBarEl.classList.toggle("has-speed", tele.inTokPerSec > 0 || tele.outTokPerSec > 0);
     if (this.teleInSpeedEl) {

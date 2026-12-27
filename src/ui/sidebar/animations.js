@@ -69,7 +69,7 @@ const sidebarAnimationsMethods = {
     }
   },
 
-  startProgressiveReveal(wrap, bodyEl, cleanText, deferredEls, container, followScroll) {
+  startProgressiveReveal(wrap, bodyEl, cleanText, deferredEls) {
     this.cancelProgressiveReveal();
     const reduceMotion =
       typeof window !== "undefined" &&
@@ -109,9 +109,7 @@ const sidebarAnimationsMethods = {
           d.classList.add("mais-line-enter");
         }
         this._revealCleanup = null;
-        if (followScroll && container && container.isConnected) {
-          container.scrollTop = container.scrollHeight;
-        }
+        this.messageScroll?.refresh();
       };
 
       this._revealCleanup = finish;
@@ -121,11 +119,6 @@ const sidebarAnimationsMethods = {
           finish();
           return;
         }
-        const nearBottom =
-          container && container.isConnected
-            ? container.scrollHeight - container.scrollTop - container.clientHeight < 120
-            : false;
-
         for (let k = 0; k < batchSize && idx < units.length; k++) {
           const u = units[idx++];
           u.classList.remove("mais-reveal-hidden");
@@ -134,9 +127,7 @@ const sidebarAnimationsMethods = {
         if (cursorEl.isConnected) {
           bodyEl.appendChild(cursorEl);
         }
-        if ((followScroll || nearBottom) && container && container.isConnected) {
-          container.scrollTop = container.scrollHeight;
-        }
+        this.messageScroll?.refresh();
         if (idx >= units.length) {
           finish();
         } else {
@@ -174,9 +165,7 @@ const sidebarAnimationsMethods = {
         d.classList.add("mais-line-enter");
       }
       this._revealCleanup = null;
-      if (followScroll && container && container.isConnected) {
-        container.scrollTop = container.scrollHeight;
-      }
+      this.messageScroll?.refresh();
     };
 
     this._revealCleanup = finish;
@@ -186,19 +175,12 @@ const sidebarAnimationsMethods = {
         finish();
         return;
       }
-      const nearBottom =
-        container && container.isConnected
-          ? container.scrollHeight - container.scrollTop - container.clientHeight < 120
-          : false;
-
       const lineEl = activeDocument.createElement("div");
       lineEl.className = "mais-typewriter-line mais-line-enter";
       lineEl.textContent = lines[lineIdx++];
       box.insertBefore(lineEl, cursorEl);
 
-      if ((followScroll || nearBottom) && container && container.isConnected) {
-        container.scrollTop = container.scrollHeight;
-      }
+      this.messageScroll?.refresh();
       if (lineIdx >= lines.length) {
         timer = window.setTimeout(finish, 90);
       } else {

@@ -1,5 +1,6 @@
 "use strict";
 
+const { bindMessageScroll } = require("../chat/scroll.js");
 const { bindComposerDrop } = require("./drop.js");
 const { handleMentionInput } = require("./note-picker.js");
 const { Scope, setIcon } = require("obsidian");
@@ -207,7 +208,9 @@ const sidebarShellMethods = {
     this.teleCtxGroupEl.appendChild(ring.svg);
     this.teleRingArcEl = ring.arc;
     this.teleCtxPctEl = this.teleCtxGroupEl.createSpan({ cls: "mais-tele-pct", text: "0%" });
-    this.teleCtxDetailEl = this.teleCtxGroupEl.createSpan({ cls: "mais-tele-ctx-detail", text: "0/1M" });
+    const detail = this.teleCtxGroupEl.createSpan({ cls: "mais-tele-ctx-detail" });
+    this.teleCtxDetailEl = detail.createSpan({ text: "0" });
+    this.teleCtxMaxEl = detail.createSpan({ cls: "mais-tele-ctx-max", text: "/1M" });
 
     this.teleBarEl.createSpan({ cls: "mais-tele-sep", attr: { "aria-hidden": "true" } });
 
@@ -231,6 +234,7 @@ const sidebarShellMethods = {
     });
 
     mountSaveStatus(this, dock);
+    this.messageScroll = bindMessageScroll(this, this.teleBarEl);
     this.queueTrayEl = dock.createDiv({ cls: "mais-queue-tray is-hidden" });
 
     this.composerCardEl = dock.createDiv({ cls: "mais-composer-card" });

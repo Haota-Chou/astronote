@@ -1,6 +1,7 @@
 /* Review, local sessions and research notes use Obsidian's theme and font scale. */
 .mais-root {
   container-type: inline-size;
+  container-name: mais-sidebar;
 }
 
 .mod-right-split .mais-footer {

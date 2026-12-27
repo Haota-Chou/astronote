@@ -54,6 +54,7 @@ const {
 const { readKimiSessionMessages, readKimiSessionSnapshot, scanKimiSessions } = require("./providers/kimi/history.js");
 const { readClaudeSessionSnapshot, scanClaudeSessions } = require("./providers/claude/history.js");
 const { buildTurnTelemetry, estimateTokensFromText, formatCompactCount, formatTokenSpeed } = require("./core/telemetry.js");
+const { bindMessageScroll } = require("./ui/chat/scroll.js");
 const { collectMarkdownRevealUnits, splitTextIntoRevealLines } = require("./ui/chat/reveal.js");
 const { indexNotes, notePickerContext, readNoteQuote } = require("./application/note-quotes.js");
 const { MultiAISidebarView } = require("./ui/sidebar.js");
@@ -136,6 +137,7 @@ module.exports._internals = {
   computeConversationFingerprint,
   splitTextIntoRevealLines,
   collectMarkdownRevealUnits,
+  bindMessageScroll,
   MultiAISidebarView, MultiAISettingTab, WriteApprovalModal, SessionLibraryModal,
   tr, TRANSLATIONS, conversationTitle, maybeAppendCliQuestionProtocol, stripCliInjectedFooter,
   cleanSessionTitle, permissionForUi, RUN_FAILED, AGY_ERROR, UNTITLED_SESSION,

@@ -117,3 +117,29 @@
 }
 .mais-msg-body pre.mais-code-sample button.copy-code-button:hover { background: var(--background-modifier-hover); }
 .mais-code-sample button.copy-code-button svg { width: 14px; height: 14px; }
+
+/* Reserve no space when the reader is already at the newest message. */
+.mais-root button.mais-jump-latest {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  width: 24px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
+  color: color-mix(in srgb, var(--text-accent) 65%, var(--text-normal));
+  border: 0;
+  border-radius: 5px;
+  box-shadow: none;
+  cursor: pointer;
+}
+.mais-root .mais-tele-sync:not(.is-hidden) + button.mais-jump-latest { margin-inline-start: 0; }
+.mais-root button.mais-jump-latest[hidden] { display: none; }
+.mais-root button.mais-jump-latest:hover {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.mais-root button.mais-jump-latest svg { width: 15px; height: 15px; }
+.mais-telemetry-bar.is-reading { gap: 4px; padding-inline-end: 0; }

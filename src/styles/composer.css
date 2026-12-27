@@ -24,8 +24,9 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-width: 0;
-  flex: 0 1 auto;
+  container: mais-context / inline-size;
+  min-width: calc(24px + 4ch);
+  flex: 0 1 18ch;
 }
 
 .mais-ctx-ring-svg {
@@ -129,7 +130,8 @@
   gap: 4px;
   cursor: pointer;
   white-space: nowrap;
-  flex: 0 0 auto;
+  min-width: 34px;
+  flex: 0 0.25 auto;
   box-shadow: none;
   transition: background-color 120ms ease, color 120ms ease;
 }
@@ -141,6 +143,46 @@
 .mais-root button.mais-tele-sync:hover {
   background-color: var(--mais-glass-hover);
   color: var(--mais-text);
+}
+
+/* Details contract first. The full numbers remain in the context tooltip. */
+@container mais-context (max-width: 17.5ch) {
+  .mais-tele-ctx-max { display: none; }
+}
+@container mais-context (max-width: 12.4ch) {
+  .mais-tele-ctx-detail { display: none; }
+}
+.mais-tele-sync-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mais-root button.mais-tele-sync[data-queued] { flex-shrink: 0; }
+
+@container (max-width: 392px) {
+  .mais-telemetry-bar,
+  .mais-tele-speeds { gap: 4px; }
+  .mais-telemetry-bar.has-speed .mais-tele-sync[data-queued] .mais-tele-sync-text { display: none; }
+  .mais-telemetry-bar.has-speed .mais-tele-sync[data-queued]::after { content: "+" attr(data-queued); }
+}
+
+@container (max-width: 315px) {
+  .mais-telemetry-bar { padding-inline: 0; }
+  .mais-telemetry-bar,
+  .mais-telemetry-bar :is(.mais-tele-ctx, .mais-tele-speeds) { gap: 3px; }
+  .mais-telemetry-bar .mais-tele-ctx { min-width: calc(20px + 4ch); }
+  .mais-root .mais-telemetry-bar button.mais-tele-sync { padding-inline: 4px; gap: 3px; }
+}
+
+@container (max-width: 268px) {
+  .mais-telemetry-bar.has-speed .mais-tele-sep { display: none; }
+  .mais-telemetry-bar.has-speed .mais-tele-ctx { flex: 0 0 calc(17px + 4ch); min-width: 0; }
+  .mais-telemetry-bar.has-speed { gap: 4px; }
+}
+
+@container mais-sidebar (max-width: 242px) {
+  .mais-telemetry-bar.has-speed .mais-ctx-ring-svg { display: none; }
+  .mais-telemetry-bar.has-speed .mais-tele-ctx { flex-basis: 4ch; }
 }
 
 .mais-tele-sync-dot {

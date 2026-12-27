@@ -149,6 +149,7 @@ class MultiAISidebarView extends ItemView {
     this.teleRingArcEl = null;
     this.teleCtxPctEl = null;
     this.teleCtxDetailEl = null;
+    this.teleCtxMaxEl = null;
     this.teleInSpeedEl = null;
     this.teleOutSpeedEl = null;
     this.teleSyncChipEl = null;
@@ -228,6 +229,7 @@ class MultiAISidebarView extends ItemView {
     this._closed = true;
     this._composerDrafts = null;
     this._composerOwner = null;
+    this._firstVisibleMessage = null;
     this._starterDraft = null;
     this.pendingAttachments = [];
     if (this.inputEl) this.inputEl.value = "";

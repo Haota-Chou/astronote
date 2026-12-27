@@ -47,15 +47,6 @@ const chatLiveMethods = {
     let lastStatusText = tr("Thinking…", "正在思考并处理…");
     let stepSeq = 0;
 
-    const scrollParentIfNearBottom = () => {
-      if (!panelEl.isConnected) return;
-      const container = this.messagesEl || hostEl;
-      if (!container || !container.isConnected) return;
-      if (container.scrollHeight - container.scrollTop - container.clientHeight < 120) {
-        container.scrollTop = container.scrollHeight;
-      }
-    };
-
     const syncMeta = (nowMs = Date.now()) => {
       const totalSec = Math.max(0, (nowMs - turnStartMs) / 1000).toFixed(1);
       const count = stepOrder.length;
@@ -147,7 +138,7 @@ const chatLiveMethods = {
         stepsWrap.scrollTop = stepsWrap.scrollHeight;
       }
       syncMeta(nowMs);
-      scrollParentIfNearBottom();
+      if (panelEl.isConnected) this.messageScroll?.refresh();
       return step;
     };
 
@@ -164,7 +155,7 @@ const chatLiveMethods = {
       if (wasNearBottom && thinkTextEl.isConnected) {
         thinkTextEl.scrollTop = thinkTextEl.scrollHeight;
       }
-      scrollParentIfNearBottom();
+      if (panelEl.isConnected) this.messageScroll?.refresh();
     };
 
     const finishStep = (id, { status = "done", title = "", detail = "", outputPreview = "" } = {}) => {

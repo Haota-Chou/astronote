@@ -55,7 +55,11 @@ const chatMessagesMethods = {
     const animateLastAssistant = Boolean(opts && opts.animateLastAssistant);
     const prevScrollTop = container.scrollTop;
     const prevScrollHeight = container.scrollHeight;
-    const wasNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 90;
+    const reading = this.messageScroll?.begin() ?? null;
+    const restore = pos => {
+      if (this.messageScroll) this.messageScroll.restore(pos);
+      else container.scrollTop = pos ?? container.scrollHeight;
+    };
 
     const renderSeq = (this._renderSeq = (this._renderSeq || 0) + 1);
     if (!opts.earlier) {
@@ -129,6 +133,8 @@ const chatMessagesMethods = {
         setIcon(chip.createSpan({ cls: "mais-starter-tail", attr: { "aria-hidden": "true" } }), "arrow-up-left");
         chip.addEventListener("click", () => this.stageStarter(prompt, needsNote));
       }
+      this._firstVisibleMessage = null;
+      restore(null);
       return;
     }
 
@@ -136,9 +142,14 @@ const chatMessagesMethods = {
     if (this._historyConvId !== conv.id) {
       this._historyConvId = conv.id;
       this._visibleMessages = CHAT_PAGE_SIZE;
+    } else if (preserveScroll && reading !== null && this._firstVisibleMessage) {
+      // While reading older replies, appended turns must not shift the page boundary.
+      const first = conv.messages.indexOf(this._firstVisibleMessage);
+      if (first >= 0) this._visibleMessages = Math.max(this._visibleMessages, total - first);
     }
     const end = opts.before ?? total;
     const start = Math.max(0, total - this._visibleMessages);
+    this._firstVisibleMessage = conv.messages[start];
     let earlier;
     if (start > 0) {
       earlier = page.createEl("button", {
@@ -303,9 +314,7 @@ const chatMessagesMethods = {
           wrap,
           bodyEl,
           cleanText || msg.content || "",
-          deferred,
-          container,
-          !preserveScroll || wasNearBottom
+          deferred
         );
       }
     }
@@ -315,7 +324,7 @@ const chatMessagesMethods = {
     if (earlier) earlier.disabled = false;
     if (opts.earlier) {
       opts.earlier.replaceWith(...page.childNodes);
-      container.scrollTop = prevScrollTop + container.scrollHeight - prevScrollHeight;
+      restore(prevScrollTop + container.scrollHeight - prevScrollHeight);
       return;
     }
     if (revealLast) revealLast();
@@ -345,11 +354,7 @@ const chatMessagesMethods = {
       }
     }
 
-    if (!preserveScroll || wasNearBottom) {
-      container.scrollTop = container.scrollHeight;
-    } else {
-      container.scrollTop = prevScrollTop;
-    }
+    restore(preserveScroll ? reading : null);
   }
 };
 

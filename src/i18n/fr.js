@@ -576,6 +576,7 @@ const dictionaryfr = {
   "Copy internal link": "Copier le lien interne",
   "Could not copy this link.": "Impossible de copier ce lien.",
   "Table": "Tableau",
+  "Jump to latest message": "Aller au dernier message",
   "Source unavailable": "Source indisponible",
   "Change undone": "Modification annulée",
   "Source text changed or is ambiguous. Opened the file.": "Texte modifié ou plusieurs correspondances. Fichier ouvert.",
