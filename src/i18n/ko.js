@@ -2,6 +2,8 @@
 
 
 const dictionaryko = {
+  "Could not save. Nothing sent. Your draft is in the paused queue.": "저장하지 못해 전송하지 않았습니다. 초안은 일시 중지된 대기열에 있습니다.",
+  "Could not save this conversation. Copy it before closing. No request was repeated.": "대화를 저장하지 못했습니다. 닫기 전에 복사하세요. 요청을 다시 보내지 않았습니다.",
   "Cannot safely replace this file. The original is unchanged.": "안전하게 바꿀 수 없어 원본을 유지했습니다.",
   "File changed. Check the recovered copy in {0}.": "파일 충돌이 발생했습니다. {0}에 보관한 원본을 확인하세요.",
   "Unsafe batch arguments. Choose the CLI executable.": "안전하지 않은 인수입니다. CLI 실행 파일을 선택하세요.",

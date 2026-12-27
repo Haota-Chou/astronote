@@ -2,6 +2,8 @@
 
 
 const dictionaryes = {
+  "Could not save. Nothing sent. Your draft is in the paused queue.": "No se pudo guardar ni enviar. El borrador está en la cola en pausa.",
+  "Could not save this conversation. Copy it before closing. No request was repeated.": "No se pudo guardar la conversación. Cópiala antes de cerrar. No se repitió la solicitud.",
   "Cannot safely replace this file. The original is unchanged.": "No se puede sustituir el archivo de forma segura. Se conserva el original.",
   "File changed. Check the recovered copy in {0}.": "Conflicto de archivo. Comprueba la copia en {0}.",
   "Unsafe batch arguments. Choose the CLI executable.": "Argumentos de lote no seguros. Selecciona el ejecutable de la CLI.",

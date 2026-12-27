@@ -10,6 +10,7 @@ const { extractLatestAgyPendingQuestion, findAgyTranscriptPathBySessionId } = re
 const path = require("path");
 const { attachmentSource, recordSource, uniqueSources } = require("../../core/sources.js");
 const os = require("os");
+const { reportSaveFailure } = require("../../infrastructure/storage/settings.js");
 
 async function executeTurnPayload(view, payload, renderStreamText) {
   if (!payload || view._closed) return;
@@ -19,18 +20,19 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const conv = convList.find((c) => c.id === payload.convId);
   if (!conv) return;
   const context = payload.context || view.captureTurnContext(vendorId);
+  const queueItem = () => ({
+  id: payload.id || `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  convId: conv.id,
+  vendorId,
+  context,
+  rawPrompt: payload.rawPrompt || payload.effectivePrompt || "",
+  effectivePrompt: payload.effectivePrompt || payload.rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。"),
+  attachments: Array.isArray(payload.attachments) ? payload.attachments.slice() : [],
+  createdAt: payload.createdAt || Date.now()
+});
   if (view.isConvBusy(conv.id)) {
     const queue = view.getQueueForConv(conv.id);
-    queue.push({
-      id: payload.id || `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      convId: conv.id,
-      vendorId,
-      context,
-      rawPrompt: payload.rawPrompt || payload.effectivePrompt || "",
-      effectivePrompt: payload.effectivePrompt || payload.rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。"),
-      attachments: Array.isArray(payload.attachments) ? payload.attachments.slice() : [],
-      createdAt: payload.createdAt || Date.now()
-    });
+    queue.push(queueItem());
     view.renderQueueTray();
     view.syncHeaderSyncIndicators();
     return;
@@ -39,6 +41,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const attachmentsToSend = Array.isArray(payload.attachments) ? payload.attachments.slice() : [];
   const effectivePrompt = payload.effectivePrompt || payload.rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。");
 
+  const original = { title: conv.title, sourceCwd: conv.sourceCwd, updatedAt: conv.updatedAt, _lastLocalErrorAt: conv._lastLocalErrorAt };
   if (conv.messages.length === 0 && NEW_CHAT.test(conv.title)) {
     conv.title = effectivePrompt.replace(/\s+/g, " ").slice(0, 22);
   }
@@ -57,11 +60,12 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   if (!usesCli(vendorId, context.cfg) && !(vendorId === "claude" && conv.sessionId)) conv.sourceCwd = context.workspacePath;
   conv.updatedAt = Date.now();
   conv._lastLocalErrorAt = 0;
-  conv.messages.push({
+  const question = {
     role: "user",
     content: effectivePrompt,
     attachments: storedAttachments
-  });
+  };
+  conv.messages.push(question);
   if (view.isViewingConv(conv.id, vendorId)) {
     view.externalLiveState = null;
     view.stopLiveSessionSync();
@@ -149,6 +153,25 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     Boolean(view.activeRunsByConv.get(conv.id) === runCtx && runCtx.runToken === runToken);
 
 
+  let saveFailed = false;
+  async function persist(beforeSend = false) {
+    try {
+      await view.plugin.saveSettings();
+      return true;
+    } catch (error) {
+      saveFailed = true;
+      if (beforeSend && isRunCurrent() && conv.messages.at(-1) === question) {
+        // Keep the unsent attachment payload out of future API history.
+        conv.messages.pop();
+        Object.assign(conv, original);
+        view.getQueueForConv(conv.id).unshift(queueItem());
+      }
+      if (view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
+      reportSaveFailure(beforeSend);
+      return false;
+    }
+  }
+
   const liveQuestionState = {
     spec: null,
     answered: false,
@@ -221,7 +244,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       }
 
       view.syncBusyUiForCurrentConv();
-      await view.plugin.saveSettings();
+      await persist();
       view.updateControlsDisplay();
       if (view.isViewingConv(conv.id, vendorId)) {
         await view.renderMessages();
@@ -293,7 +316,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
         runCtx.questionCardEl = null;
 
         view.syncBusyUiForCurrentConv();
-        await view.plugin.saveSettings();
+        if (!await persist()) return;
 
         const followUpText = isMultiQ
           ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", spec.questions.length, answerText)
@@ -465,8 +488,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   let finalQuestionSpec = null;
   try {
     view.updateControlsDisplay();
-    await view.plugin.saveSettings();
-    if (!isRunCurrent()) return;
+    if (!await persist(true) || !isRunCurrent()) return;
     if (view.isViewingConv(conv.id, vendorId)) await view.renderMessages();
     if (!isRunCurrent()) return;
     const note = await context.note;
@@ -555,7 +577,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
           }
         : {})
     });
-    await view.plugin.saveSettings();
+    await persist();
   } catch (err) {
     if (!isRunCurrent()) return;
     const msg = err && err.message ? err.message : String(err);
@@ -564,7 +586,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       role: "assistant",
       content: tr("**Run failed**: {0}", "**执行失败**：{0}", msg)
     });
-    await view.plugin.saveSettings();
+    await persist();
   } finally {
     runCtx.cleanupTimers();
     liveController.destroy();
@@ -577,7 +599,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
 
       const pendingQueue = view.getQueueForConv(conv.id);
       const awaitingQuestion = Boolean(finalQuestionSpec && !liveQuestionState.answered);
-      if (awaitingQuestion) {
+      if (awaitingQuestion || saveFailed) {
         if (pendingQueue.length > 0) {
           if (!view.queuePausedByConv) view.queuePausedByConv = new Map();
           view.queuePausedByConv.set(conv.id, true);

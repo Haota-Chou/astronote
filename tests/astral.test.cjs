@@ -2,6 +2,7 @@
 
 // Keep the original test order. Each case file can also run on its own.
 require("./cases/turns.cjs");
+require("./cases/storage-failure.cjs");
 require("./cases/sessions.cjs");
 require("./cases/language.cjs");
 require("./cases/review.cjs");

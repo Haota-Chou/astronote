@@ -2,6 +2,8 @@
 
 
 const dictionaryfr = {
+  "Could not save. Nothing sent. Your draft is in the paused queue.": "Échec de l’enregistrement. Aucun envoi. Le brouillon reste dans la file en pause.",
+  "Could not save this conversation. Copy it before closing. No request was repeated.": "Échec de l’enregistrement. Copiez la conversation avant de fermer. Aucune nouvelle requête.",
   "Cannot safely replace this file. The original is unchanged.": "Remplacement sécurisé impossible. Le fichier d’origine est intact.",
   "File changed. Check the recovered copy in {0}.": "Conflit de fichier. Vérifiez la copie dans {0}.",
   "Unsafe batch arguments. Choose the CLI executable.": "Arguments de script dangereux. Choisissez l’exécutable de la CLI.",
