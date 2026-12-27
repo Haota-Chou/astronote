@@ -142,6 +142,14 @@ Select “Why are some star trails shorter?” in a scratch note. Click **Ask AI
 
 Check whether the answer distinguishes the angle of rotation from the distance traveled. Try “What if I double the exposure time?” as a follow-up. Move your cursor to where you want the explanation, then choose **Insert into note**.
 
+### Check a reference without leaving the chat
+
+Follow `[[Note#Section]]` or `[Diagram](Report.pdf#page=2)` in a reply to open the relevant heading or page. Use `Ctrl`-click (`Cmd`-click on macOS) or middle-click for a new tab. For a quick look at a note, enable Obsidian’s **Page preview** core plugin and hover using your usual modifier. Right-click to open a document side by side or copy an internal link in your vault’s link format.
+
+- The sources below a reply reflect material attached or retrieved for the turn. Check links written by the model against the original. Scroll up while a reply streams, then jump to the bottom to follow new text again.
+- Document links open existing notes, PDFs, canvases and supported images in this vault. Local absolute paths and `file:///` links must point inside the vault. Plain text stays plain text. A missing link never creates a note.
+- Each chat keeps its unsent text and attachments while you switch chats in the same sidebar. Save important drafts before closing the view, reloading the plugin or restarting. In session search, use the arrow keys to move, `Enter` to open and `Esc` to leave.
+
 ### Assignable commands
 
 Search for **Astronote** under **Settings → Hotkeys** or run a command from the command palette. All ten commands are unbound by default. Look for the four-point star and orbit on the ribbon and sidebar tab.
@@ -160,9 +168,14 @@ You can also open the sidebar, quote a selection, capture a region, browse sessi
 | Action | Shortcut |
 | --- | --- |
 | Ask about selected text | Selection toolbar or assign **Quote selection in Astronote** under **Settings → Hotkeys** |
+| Attach another note | Type `@` and search by file name, folder or alias. For queries with spaces, use **Quote a vault note** in the paperclip menu |
+| Pick a note | Move with `↑` / `↓`, add with `Enter` or `Tab`, cancel with `Esc`. Choosing a note leaves the question unsent |
+| Drop a note | Drag one Markdown note from the same window’s file explorer into the composer. Hold `Alt` on drop to insert just the link |
 | Send or add a line break | `Enter` or `Shift + Enter` |
 | Queue another message during a run | `Enter` |
 | Interrupt the current run and send a new instruction | `Ctrl / Cmd + Enter` |
+
+Search uses metadata. Selecting a note reads its contents and keeps up to the first 6,000 characters. Review or remove attachments above the input before sending. The suggested questions in a new chat fill in an editable draft.
 
 Queued messages keep the note, model, and workspace selected when you queued them. Switching notes won't attach the new page to a waiting message. Stopping a run does not undo a completed file operation.
 
@@ -198,6 +211,7 @@ Before upgrading, back up the plugin files and its private data together. Before
 
 | Symptom | What to check |
 | --- | --- |
+| A document in a reply won't open | Check that the file still exists in this vault. Include the folder when names repeat. PDF page numbers start at 1. For hover previews, check your **Page preview** settings and modifier. |
 | CLI not found | Run it in a terminal, set its absolute executable path in Astronote, and restart Obsidian. |
 | Model not found or HTTP 404 | Check the base URL and model ID. Try **Sync account models** or **Custom model ID**. |
 | Missing local history | Refresh the conversation menu for the relevant provider. The list caches up to 40 recent local sessions for 30 seconds. |
