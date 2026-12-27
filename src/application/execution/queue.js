@@ -80,7 +80,6 @@ function enqueueCurrentDraft(view) {
     attachments: attachmentsToSend,
     createdAt: Date.now()
   });
-  if (view.queuePausedByConv) view.queuePausedByConv.delete(conv.id);
 
   view.inputEl.value = "";
   view.resetInputHistoryNav();
@@ -165,6 +164,7 @@ async function interruptAndRunPayload(view, payload) {
 
   const runCtx = view.getRunForConv(targetConvId);
   if (runCtx) {
+    const unsent = Boolean(runCtx.restoreDraft);
     const snap = runCtx.liveController
       ? runCtx.liveController.getSnapshot()
       : { reasoning: "", toolTrace: [] };
@@ -174,7 +174,7 @@ async function interruptAndRunPayload(view, payload) {
     if (!releaseRun(view, targetConvId, runCtx, "interrupt")) return;
 
     const prevConv = runCtx.conv || view.getCurrentConversation();
-    if (prevConv) {
+    if (prevConv && !unsent) {
       prevConv.updatedAt = Date.now();
       prevConv.messages.push({
         role: "assistant",
@@ -190,7 +190,7 @@ async function interruptAndRunPayload(view, payload) {
     // The next turn saves both the interruption and its replacement together.
   }
 
-  if (view.queuePausedByConv && targetConvId) {
+  if (view.queuePausedByConv && targetConvId && !view.getQueueForConv(targetConvId).length) {
     view.queuePausedByConv.delete(targetConvId);
   }
   view.renderQueueTray();

@@ -56,6 +56,7 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
   };
 
   const handleLine = (line) => {
+    if (liveHooks?.isCurrent && !liveHooks.isCurrent()) return;
     let ev;
     try {
       ev = JSON.parse(line);
@@ -253,6 +254,7 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
     } catch (_) { /* Temporary files may already have been removed. */ }
   }
 
+  if (liveHooks?.isCurrent && !liveHooks.isCurrent()) return;
   if (!capturedQuestion && !parseQuestionBlocksFromText(finalText).questionSpec && conv.sessionId) {
     capturedQuestion = extractLatestCodexTurnQuestion(conv.sessionId);
   }

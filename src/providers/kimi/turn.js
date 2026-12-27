@@ -43,6 +43,7 @@ async function runKimiTurn(view, conv, promptText, imagePaths, setLiveStatus, on
   const openToolIds = [];
 
   const handleLine = (line) => {
+    if (liveHooks?.isCurrent && !liveHooks.isCurrent()) return;
     let ev;
     try {
       ev = JSON.parse(line);
@@ -137,6 +138,7 @@ async function runKimiTurn(view, conv, promptText, imagePaths, setLiveStatus, on
     undefined,
     liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null
   );
+  if (liveHooks?.isCurrent && !liveHooks.isCurrent()) return;
   const endMs = Date.now();
   const content = textChunks.join("").trim();
   if (!content) {

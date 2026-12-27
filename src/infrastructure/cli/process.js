@@ -41,12 +41,16 @@ function spawnCliCommand(view, bin, args, cwd, stdinText, onStdoutLine, onStderr
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
 
+    const current = () => runCtx
+      ? runCtx.child === child && !runCtx.userAborted && runCtx.runToken !== -1
+      : view.activeChild === child;
     let stdout = "";
     let stderr = "";
     let lineBuf = "";
     let errBuf = "";
 
     child.stdout.on("data", (chunk) => {
+      if (!current()) return;
       const text = chunk;
       stdout += text;
       if (onStdoutLine) {
@@ -54,11 +58,12 @@ function spawnCliCommand(view, bin, args, cwd, stdinText, onStdoutLine, onStderr
         const lines = lineBuf.split(/\r?\n/);
         lineBuf = lines.pop() || "";
         for (const l of lines) {
-          if (l.trim()) onStdoutLine(l);
+          if (current() && l.trim()) onStdoutLine(l);
         }
       }
     });
     child.stderr.on("data", (chunk) => {
+      if (!current()) return;
       const text = chunk;
       stderr += text;
       if (onStderrLine) {
@@ -66,16 +71,16 @@ function spawnCliCommand(view, bin, args, cwd, stdinText, onStdoutLine, onStderr
         const lines = errBuf.split(/\r?\n/);
         errBuf = lines.pop() || "";
         for (const l of lines) {
-          if (l.trim()) onStderrLine(l);
+          if (current() && l.trim()) onStderrLine(l);
         }
       }
     });
     child.on("error", (err) => reject(err));
     child.on("close", (code) => {
-      if (onStdoutLine && lineBuf.trim()) {
+      if (current() && onStdoutLine && lineBuf.trim()) {
         onStdoutLine(lineBuf);
       }
-      if (onStderrLine && errBuf.trim()) {
+      if (current() && onStderrLine && errBuf.trim()) {
         onStderrLine(errBuf);
       }
       if (runCtx) {

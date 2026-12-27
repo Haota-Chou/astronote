@@ -13,6 +13,9 @@ function releaseRun(view, id, run, reason) {
   view.activeRunsByConv.delete(id);
   if (reason !== "complete") run.runToken = -1;
   if (reason === "cancel") run.userAborted = true;
+  if (run.restoreDraft && (reason === "cancel" || reason === "interrupt")) {
+    run.restoreDraft(true);
+  }
   if (view._activeRunConvId === id) {
     view._activeRunConvId = "";
     view._activeLivePanelEl = null;

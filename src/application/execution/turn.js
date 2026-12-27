@@ -68,6 +68,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     attachments: storedAttachments
   };
   conv.messages.push(question);
+  const staged = Object.fromEntries(Object.keys(original).map(key => [key, conv[key]]));
   if (view.isViewingConv(conv.id, vendorId)) {
     view.externalLiveState = null;
     view.stopLiveSessionSync();
@@ -126,6 +127,19 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     context,
     conv,
     runToken,
+    // Only an unsent question can roll back. Never rewind later edits to the conversation.
+    restoreDraft(correctStorage = false) {
+      runCtx.restoreDraft = null;
+      const index = conv.messages.indexOf(question);
+      if (index >= 0) conv.messages.splice(index, 1);
+      for (const [key, value] of Object.entries(original)) {
+        if (conv[key] === staged[key]) conv[key] = value;
+      }
+      view.getQueueForConv(conv.id).unshift(queueItem());
+      view.queuePausedByConv.set(conv.id, true);
+      // Correct any in-flight save that already serialized the provisional question.
+      if (correctStorage) void view.plugin.saveSettings().catch(() => reportSaveFailure(true));
+    },
     userAborted: false,
     child: null,
     abortController: null,
@@ -160,13 +174,9 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       await view.plugin.saveSettings();
       return true;
     } catch (error) {
+      if (beforeSend && !isRunCurrent()) return false;
       saveFailed = true;
-      if (beforeSend && isRunCurrent() && conv.messages.at(-1) === question) {
-        // Keep the unsent attachment payload out of future API history.
-        conv.messages.pop();
-        Object.assign(conv, original);
-        view.getQueueForConv(conv.id).unshift(queueItem());
-      }
+      if (beforeSend) runCtx.restoreDraft?.();
       if (view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
       reportSaveFailure(beforeSend);
       return false;
@@ -295,6 +305,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
 
   const liveHooks = {
     runCtx,
+    isCurrent: isRunCurrent,
     setStatus: setLiveStatus,
     startStep: (spec) => {
       if (isRunCurrent()) liveController.startStep(spec);
@@ -339,6 +350,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     const activeCtx = view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" ? note : "";
     runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
     if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath });
+    runCtx.restoreDraft = null;
     const reply = await dispatchTurn(view, {
       conv, vendorId, context, attachmentsToSend, effectivePrompt, activeCtx,
       runToken, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks
@@ -390,6 +402,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     await persist();
   } catch (err) {
     if (!isRunCurrent()) return;
+    runCtx.restoreDraft = null;
     const msg = err && err.message ? err.message : String(err);
     conv._lastLocalErrorAt = Date.now();
     conv.messages.push({
@@ -401,7 +414,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     if (isRunCurrent() && releaseRun(view, conv.id, runCtx, "complete")) {
       const pendingQueue = view.getQueueForConv(conv.id);
       const awaitingQuestion = Boolean(finalQuestionSpec && !liveQuestionState.answered);
-      if (awaitingQuestion || saveFailed) {
+      if (awaitingQuestion || saveFailed || view.queuePausedByConv.get(conv.id)) {
         if (pendingQueue.length > 0) {
           if (!view.queuePausedByConv) view.queuePausedByConv = new Map();
           view.queuePausedByConv.set(conv.id, true);

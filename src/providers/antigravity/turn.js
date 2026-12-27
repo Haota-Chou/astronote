@@ -40,6 +40,7 @@ async function runAgyTurn(view, conv, promptText, imagePaths, setLiveStatus, onS
   const recordedTraceKeys = new Set();
 
   const handleLine = (line) => {
+    if (liveHooks?.isCurrent && !liveHooks.isCurrent()) return;
     let ev;
     try {
       ev = JSON.parse(line);
@@ -177,6 +178,7 @@ async function runAgyTurn(view, conv, promptText, imagePaths, setLiveStatus, onS
     undefined,
     liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null
   );
+  if (liveHooks?.isCurrent && !liveHooks.isCurrent()) return;
   const endMs = Date.now();
   const content = (finalText || deltaText).trim();
 
