@@ -11,6 +11,39 @@ const src = path.join(root, "src");
 const hosts = new Set(["obsidian", "electron", "fs", "path", "os", "child_process", "string_decoder"]);
 const read = name => fs.readFileSync(path.join(src, name), "utf8").replace(/\r\n/g, "\n");
 
+// This repository uses a small CommonJS subset. Only declarations in the
+// contiguous header can create local edges. Never treat prose as executable.
+function declarations(code, id) {
+  const header = /^"use strict";\s*/.exec(code);
+  assert(header, "Expected strict module: " + id);
+  const importLine = /const\s+(\{[\w\s,:]*\}|\w+)\s*=\s*require\("([^"]+)"\);\s*/y;
+  const entries = [];
+  let offset = header[0].length;
+  while (offset < code.length) {
+    importLine.lastIndex = offset;
+    const match = importLine.exec(code);
+    if (!match) break;
+    entries.push([match[1], match[2]]);
+    offset = importLine.lastIndex;
+  }
+  // Optional host functionality stays lazy. No local require outside the header.
+  const body = code.slice(offset);
+  if (body.includes('require("electron")')) entries.push(["electron", "electron"]);
+  assert(!/\brequire\s*\(/.test(body.replaceAll('require("electron")', "")), "Unexpected require in " + id);
+  return entries;
+}
+
+function keys(fields) {
+  return fields.split(",").map(s => s.split(":")[0].trim()).filter(Boolean);
+}
+
+function exportedNames(code, id) {
+  if (id === "main.js") return new Set();
+  const end = /(?:^|\n)module\.exports\s*=\s*\{([\w\s,:]*)\};\s*$/.exec(code);
+  assert(end, "Expected named exports in " + id);
+  return new Set(keys(end[1]));
+}
+
 function compile() {
   const manifest = require("../manifest.json");
   const pkg = require("../package.json");
@@ -31,10 +64,7 @@ function compile() {
     const code = read(id);
     assert(code.trim(), "Empty module: " + id);
     const imports = {};
-    // Only literal CommonJS imports are supported. Undeclared requests fail closed.
-    const specs = [...code.matchAll(/\brequire\(\s*["']([^'"]+)["']\s*\)/g)];
-    assert.equal(specs.length, (code.match(/\brequire\s*\(/g) || []).length, "Nonliteral import in " + id);
-    for (const [, spec] of specs) {
+    for (const [binding, spec] of declarations(code, id)) {
       if (hosts.has(spec)) {
         if (id.startsWith("core/")) assert.equal(spec, "path", "Host dependency in " + id);
         imports[spec] = null;
@@ -45,9 +75,13 @@ function compile() {
       if (id.startsWith("core/")) assert(/^(core\/|i18n\/|constants\.js$)/.test(dep), id + " imports " + dep);
       if (!/^(ui\/|main\.js$|plugin\.js$)/.test(id)) assert(!dep.startsWith("ui/"), id + " imports " + dep);
       visit(dep);
+      assert(binding.startsWith("{"), "Expected named imports from " + dep);
+      for (const name of keys(binding.slice(1, -1))) {
+        assert(modules.get(dep).exports.has(name), "Missing export " + name + " in " + dep + " (required by " + id + ")");
+      }
       imports[spec] = dep;
     }
-    modules.set(id, { code, imports });
+    modules.set(id, { code, imports, exports: exportedNames(code, id) });
     active.delete(id);
   }
   visit("main.js");
