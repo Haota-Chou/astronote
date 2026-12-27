@@ -1,5 +1,6 @@
 "use strict";
 
+const { rememberChoice } = require("./navigation.js");
 const { hasComposerDraft, switchComposer } = require("../../application/sessions/drafts.js");
 const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { VENDORS, getVendorMeta } = require("../../core/models/vendors.js");
@@ -125,7 +126,7 @@ const menusThreadsMethods = {
       const list = this.createPopElement(pop, "div", "mais-pop-list");
 
       const removal = c => ({
-        chat: true,
+        chat: "local:" + c.id,
         warning: this.isConvBusy(c.id) || this.getQueueForConv(c.id).length || hasComposerDraft(this, c)
           ? tr("Stops any running task and discards drafts and queued messages.", "将停止未完成的任务，并丢弃草稿和排队消息。") : "",
         onDelete: async () => {
@@ -137,7 +138,7 @@ const menusThreadsMethods = {
       });
 
       const renderList = () => {
-        if (list.contains(list.ownerDocument.activeElement)) searchInput.focus({ preventScroll: true });
+        const restoreFocus = rememberChoice(list, searchInput);
         list.replaceChildren();
         const q = (searchInput.value || "").trim().toLowerCase();
         const vendorId = this.plugin.settings.activeVendor;
@@ -251,7 +252,7 @@ const menusThreadsMethods = {
                 this.createPopItem(list, {
                   title: item.title,
                   sub: item.subRight,
-                  chat: true,
+                  chat: prefix + item.id,
                   active: item.active,
                   onClick: async () => {
                     this.closePopover();
@@ -327,7 +328,7 @@ const menusThreadsMethods = {
                 const cwdName = s.cwd ? path.basename(s.cwd) || s.cwd : "";
                 this.createPopItem(list, {
                   title: s.title,
-                  chat: true,
+                  chat: prefix + s.id,
                   sub: `${s.dateLabel}${cwdName ? ` · ${cwdName}` : ""}`,
                   badge: isHere ? tr("Current folder", "当前目录") : "",
                   active: current && current.sessionId === s.id,
@@ -345,6 +346,7 @@ const menusThreadsMethods = {
         if (list.childElementCount === 0) {
           this.createPopElement(list, "div", "mais-pop-empty", tr("No matching chats", "没有匹配的对话"));
         }
+        restoreFocus();
       };
 
       searchInput.addEventListener("input", renderList);

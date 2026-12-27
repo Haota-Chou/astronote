@@ -27,7 +27,7 @@ class InsertReviewModal extends Modal {
     root.createDiv({ cls: "mais-modal-path", text: target });
     const diff = root.createDiv();
     if (keep.start !== replace.start) {
-      const choice = root.createEl("select", { cls: "mais-modal-input", attr: { "aria-label": tr("Insert into note", "插入笔记") } });
+      const choice = root.createEl("select", { cls: "dropdown mais-modal-input", attr: { "aria-label": tr("Insert into note", "插入笔记") } });
       choice.createEl("option", { text: tr("Keep selection and insert below", "保留选区并在下方插入"), attr: { value: "after" } });
       choice.createEl("option", { text: tr("Replace selection", "替换选区"), attr: { value: "replace" } });
       root.insertBefore(choice, diff);

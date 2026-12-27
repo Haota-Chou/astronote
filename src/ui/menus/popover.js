@@ -2,7 +2,7 @@
 
 const { computePopoverRect } = require("../shared/geometry.js");
 const { setIcon } = require("obsidian");
-const { addRemoveAction, bindMenuKeys } = require("./navigation.js");
+const { addRemoveAction, bindMenuKeys, markChoice } = require("./navigation.js");
 
 const menusPopoverMethods = {
   closePopover(opts = {}) {
@@ -211,7 +211,10 @@ const menusPopoverMethods = {
     );
     row.setAttribute("role", "button");
     if (active) row.setAttribute("aria-current", "true");
-    if (chat) row.classList.add("is-chat");
+    if (chat) {
+      row.classList.add("is-chat");
+      markChoice(row, chat);
+    }
     row.tabIndex = disabled ? -1 : 0;
     if (disabled) row.setAttribute("aria-disabled", "true");
 

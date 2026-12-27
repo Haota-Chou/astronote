@@ -1,7 +1,8 @@
 "use strict";
 
 const { hasComposerDraft } = require("../../application/sessions/drafts.js");
-const { Modal, Notice } = require("obsidian");
+const { Modal, Notice, setIcon } = require("obsidian");
+const { markChoice, navigateChoices, rememberChoice } = require("../menus/navigation.js");
 const { astralButton, styleModal } = require("../shared/controls.js");
 const { tr } = require("../../i18n/index.js");
 const { NATIVE_HISTORY, historyPrefix, searchSessions, sessionLibrary, toggleFavorite } = require("../../application/sessions/library.js");
@@ -24,7 +25,9 @@ class SessionLibraryModal extends Modal {
     root.createEl("h3", { text: tr("Session library", "会话库") });
     const tools = root.createDiv({ cls: "mais-library-tools" });
     const label = tr("Search projects, titles and saved messages", "搜索项目、标题和已保存的消息");
-    const input = tools.createEl("input", { cls: "mais-modal-input", attr: { type: "search", placeholder: label, "aria-label": label } });
+    const filter = tools.createDiv({ cls: "mais-library-search" });
+    setIcon(filter.createSpan({ cls: "mais-pop-search-icon", attr: { "aria-hidden": "true" } }), "search");
+    const input = filter.createEl("input", { cls: "mais-modal-input", attr: { type: "search", placeholder: label, "aria-label": label } });
     let favorites = false, grouped = false;
     const star = astralButton(tools, tr("Favorites", "收藏"), "star", () => {
       favorites = !favorites;
@@ -42,6 +45,8 @@ class SessionLibraryModal extends Modal {
     const status = root.createDiv({ cls: "mais-modal-hint", attr: { "aria-live": "polite" } });
     const list = root.createDiv({ cls: "mais-library-list" });
     let records = sessionLibrary(view);
+    const choices = [], pins = new Map();
+    const current = view.getCurrentConversation();
     const row = (entry) => {
       const wrap = list.createDiv({ cls: "mais-library-row" });
       const caption = [hasComposerDraft(view, entry.local) ? tr("Draft", "草稿") : "",
@@ -50,20 +55,31 @@ class SessionLibraryModal extends Modal {
       const open = astralButton(wrap, entry.title, "", () => this.resume(entry), "mais-library-open");
       open.title = [entry.title, entry.cwd, caption].join("\n");
       open.createSpan({ text: caption, cls: "mais-library-meta" });
+      choices.push(open);
+      markChoice(open, entry.key);
+      if (entry.local === current) open.setAttribute("aria-current", "true");
       const pin = astralButton(wrap, entry.favoriteKey ? tr("Remove favorite", "取消收藏") : tr("Add favorite", "收藏会话"),
         "star", async () => {
           const top = list.scrollTop;
           await toggleFavorite(view.plugin, entry);
+          if (this.closed || view._closed) return;
           records = sessionLibrary(view);
           draw();
           list.scrollTop = top;
-          const index = records.findIndex(r => r.key === entry.key);
-          (list.querySelector('[data-index="' + index + '"]') || input).focus();
+          if (list.ownerDocument.activeElement === list.ownerDocument.body) {
+            (pins.get(entry.key) || input).focus();
+          }
         }, "mais-btn mais-pin", true);
-      pin.dataset.index = String(records.indexOf(entry));
+      pins.set(entry.key, pin);
+      markChoice(pin, "star:" + entry.key);
       pin.setAttribute("aria-pressed", String(!!entry.favoriteKey));
     };
     const draw = () => {
+      window.clearTimeout(this.timer);
+      this.timer = null;
+      const restoreFocus = rememberChoice(list, input);
+      choices.length = 0;
+      pins.clear();
       list.empty();
       const matches = searchSessions(records, input.value, favorites);
       status.setText(tr("Chats · {0}", "会话 · {0}", matches.length));
@@ -74,6 +90,8 @@ class SessionLibraryModal extends Modal {
           g.items.forEach(row);
         }
       } else matches.forEach(row);
+      if (input.value.trim()) choices[0]?.classList.add("is-suggested");
+      restoreFocus();
     };
     const load = async (force) => {
       refresh.disabled = true;
@@ -89,12 +107,23 @@ class SessionLibraryModal extends Modal {
       this.timer = window.setTimeout(draw, 100);
     };
     input.onkeydown = ev => {
-      if (ev.key === "Enter" && !ev.isComposing) {
-        window.clearTimeout(this.timer);
-        draw();
-        list.querySelector("button.mais-library-open")?.click();
+      if (ev.isComposing || ev.keyCode === 229) {
+        ev.stopPropagation();
+        return;
       }
+      if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey) return;
+      if (!["Enter", "ArrowDown", "ArrowUp"].includes(ev.key)) return;
+      if (this.timer != null) draw();
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (!ev.repeat) choices[0]?.click();
+      } else navigateChoices(ev, choices, input);
     };
+    list.addEventListener("keydown", ev => {
+      if (ev.repeat && (ev.key === "Enter" || ev.key === " ")) ev.preventDefault();
+      if (ev.target.classList?.contains("mais-library-open")) navigateChoices(ev, choices, input);
+    });
     draw();
     void load(false);
     input.focus();

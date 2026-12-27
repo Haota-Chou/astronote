@@ -9,6 +9,45 @@ function focusMenuTarget(target) {
   target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
 }
 
+// A background history scan may insert or reorder results while the user
+// navigates. Match by conversation identity without putting IDs in the DOM.
+const choiceKeys = new WeakMap();
+
+function markChoice(target, key) {
+  choiceKeys.set(target, key);
+}
+
+function rememberChoice(list, fallback) {
+  const active = list.ownerDocument.activeElement;
+  if (!list.contains(active)) return () => {};
+  const key = choiceKeys.get(active);
+  return () => {
+    if (key != null) {
+      for (const button of list.querySelectorAll('button, [role="button"]')) {
+        if (choiceKeys.get(button) === key) return focusMenuTarget(button);
+      }
+    }
+    focusMenuTarget(fallback);
+  };
+}
+
+// A text field keeps its native Home/End keys. Moving above the first
+// result returns to the query so it can be refined without a mouse.
+function navigateChoices(ev, choices, search) {
+  if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey ||
+      ev.isComposing || ev.keyCode === 229 || !choices.length) return;
+  const move = ev.key === "ArrowDown" || ev.key === "ArrowUp";
+  if (!move && (ev.target === search || (ev.key !== "Home" && ev.key !== "End"))) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const at = choices.indexOf(ev.target);
+  if (ev.key === "ArrowUp" && at === 0 && search) return focusMenuTarget(search);
+  const next = ev.key === "Home" ? 0 : ev.key === "End" ? choices.length - 1
+    : ev.key === "ArrowDown" ? (at + 1) % choices.length
+    : at <= 0 ? choices.length - 1 : at - 1;
+  focusMenuTarget(choices[next]);
+}
+
 // The panel contains independent buttons and sometimes text fields or a
 // slider. Keep Tab order and native editing keys intact.
 function bindMenuKeys(view, pop, anchor) {
@@ -41,16 +80,7 @@ function bindMenuKeys(view, pop, anchor) {
     const move = ev.key === "ArrowDown" || ev.key === "ArrowUp";
     if (!move && (atSearch || (ev.key !== "Home" && ev.key !== "End"))) return;
     if (!atSearch && ev.target !== anchor && !ev.target.classList?.contains("mais-pop-item")) return;
-    const choices = rows();
-    if (!choices.length) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    const at = choices.indexOf(ev.target);
-    if (ev.key === "ArrowUp" && at === 0 && search) return focusMenuTarget(search);
-    const next = ev.key === "Home" ? 0 : ev.key === "End" ? choices.length - 1
-      : ev.key === "ArrowDown" ? (at + 1) % choices.length
-      : at <= 0 ? choices.length - 1 : at - 1;
-    focusMenuTarget(choices[next]);
+    navigateChoices(ev, rows(), search);
   };
   pop.addEventListener("keydown", onKey);
   anchor.addEventListener("keydown", onKey);
@@ -116,4 +146,4 @@ function addRemoveAction(view, group, title, onDelete, warning) {
   });
 }
 
-module.exports = { bindMenuKeys, focusMenuTarget, addRemoveAction };
+module.exports = { bindMenuKeys, focusMenuTarget, navigateChoices, markChoice, rememberChoice, addRemoveAction };

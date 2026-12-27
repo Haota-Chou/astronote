@@ -107,6 +107,7 @@
   background-color: var(--background-primary);
 }
 .mais-pop-search-wrap:focus-within .mais-pop-search-icon { color: var(--mais-menu-accent); }
+.mais-popover input.mais-pop-search:placeholder-shown { text-overflow: ellipsis; }
 .mais-popover input.mais-pop-search::placeholder { color: var(--text-muted); }
 
 .mais-pop-toolbar {
