@@ -31,7 +31,8 @@ async function undoAstralEdit(plugin) {
     if ((view && view.editor.getValue() !== edit.after) || await app.vault.read(file) !== edit.after || !allowed()) throw changedFileError();
     await app.vault.trash(file, false);
   }
-  if (allowed()) edits.pop();
+  const index = edits.indexOf(edit);
+  if (index >= 0) edits.splice(index, 1);
   plugin.updateUndo?.();
   new Notice(tr("Change undone", "已撤销修改"));
 }

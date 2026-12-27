@@ -2,6 +2,8 @@
 
 
 const dictionaryko = {
+  "Close the file and retry. A temporary link remains in {0}.": "파일을 닫고 다시 시도하세요. 임시 링크가 {0}에 남아 있습니다.",
+  "The backup folder is missing and the system reported an error. Check the system trash.": "백업 폴더가 원래 위치에 없으며 시스템 오류가 보고되었습니다. 휴지통을 확인하세요.",
   "Delivery unconfirmed. Copy the text before closing.": "전송을 확인하지 못했습니다. 닫기 전에 내용을 복사하세요.",
   "Could not move the file to the system trash. The file was restored. Retry Undo.": "휴지통으로 이동하지 못했습니다. 파일을 원래 위치에 복원했습니다. 실행 취소를 다시 시도하세요.",
   "File updated. The backup could not be moved to the system trash. Check {0}.": "파일을 업데이트했습니다. 백업을 휴지통으로 이동하지 못했습니다. {0}을 확인하세요.",

@@ -2,6 +2,8 @@
 
 
 const dictionaryfr = {
+  "Close the file and retry. A temporary link remains in {0}.": "Fermez le fichier et réessayez. Un lien temporaire subsiste dans {0}.",
+  "The backup folder is missing and the system reported an error. Check the system trash.": "Le dossier de sauvegarde a disparu et le système a signalé une erreur. Vérifiez la corbeille.",
   "Delivery unconfirmed. Copy the text before closing.": "Envoi non confirmé. Copiez le texte avant de fermer.",
   "Could not move the file to the system trash. The file was restored. Retry Undo.": "Déplacement vers la corbeille impossible. Le fichier a été remis en place. Réessayez d’annuler.",
   "File updated. The backup could not be moved to the system trash. Check {0}.": "Fichier mis à jour. Impossible de déplacer la sauvegarde vers la corbeille. Consultez {0}.",

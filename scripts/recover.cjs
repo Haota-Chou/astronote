@@ -23,17 +23,19 @@ function main([folder, flag, ...extra]) {
   const link = path.join(dir, "replacement");
   const hasOriginal = fs.existsSync(prior) && fs.lstatSync(prior).isFile();
   const exists = fs.existsSync(file);
-  const sameFile = () => {
+  const sameFile = link => {
     if (!fs.existsSync(link) || !fs.existsSync(file)) return false;
     const a = fs.lstatSync(file, { bigint: true }), b = fs.lstatSync(link, { bigint: true });
-    return a.isFile() && b.isFile() && a.ino !== 0n && a.ino === b.ino && a.dev === b.dev && a.nlink === 2n;
+    return a.isFile() && b.isFile() && a.ino !== 0n && a.ino === b.ino && a.dev === b.dev && a.nlink === 2n && b.nlink === 2n;
   };
-  console.log(JSON.stringify({ target, operation, exists, hasOriginal, canFinish: sameFile() }));
+  const redundant = operation !== "remove" && sameFile(link) ? link
+    : operation !== "create" && sameFile(prior) ? prior : null;
+  console.log(JSON.stringify({ target, operation, exists, hasOriginal, canFinish: Boolean(redundant) }));
   if (!flag) return;
   if (flag === "--finish") {
-    assert(operation !== "remove" && sameFile(), "No redundant staging link. Nothing changed.");
-    fs.unlinkSync(link);
-    console.log("Removed only the redundant staging link.");
+    assert(redundant && sameFile(redundant), "No redundant link. Nothing changed.");
+    fs.unlinkSync(redundant);
+    console.log("Removed only the redundant link.");
     return;
   }
   assert(hasOriginal && operation !== "create", "No displaced original to restore.");

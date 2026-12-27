@@ -25,13 +25,13 @@ async function loadWriteTarget(app, context, check) {
   return { external: check.absPath, before: requireText(before), created: !exists };
 }
 
-async function replaceReviewedText(app, edit, expected, next, allowed) {
+async function replaceReviewedText(app, edit, expected, next, allowed, onPublished) {
   const guard = (value) => {
     if (!allowed() || expected !== value) throw changedFileError();
     return next;
   };
   if (edit.external) {
-    return replaceExternal(edit.external, expected, next, allowed);
+    return replaceExternal(edit.external, expected, next, allowed, onPublished);
   }
   const file = edit.file;
   if (!file || file.path !== edit.target || app.vault.getAbstractFileByPath(edit.target) !== file) throw changedFileError();
@@ -77,8 +77,10 @@ async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAll
   if (!stillAllowed()) return stopped();
   const edit = { ...snapshot, root, target, after: content };
   if (!useObsidianVault) await verifyDiskTarget(root, check);
+  // Record disk edits at publication. Trash operations may finish out of order.
+  const onPublished = () => rememberEdit(plugin, edit);
   if (!snapshot.created) {
-    await replaceReviewedText(app, edit, snapshot.before, content, stillAllowed);
+    await replaceReviewedText(app, edit, snapshot.before, content, stillAllowed, onPublished);
   } else if (useObsidianVault) {
     const parts = target.split("/").slice(0, -1);
     let curr = "";
@@ -93,9 +95,9 @@ async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAll
     await fs.promises.mkdir(path.dirname(check.absPath), { recursive: true });
     await verifyDiskTarget(root, check);
     if (!stillAllowed()) return stopped();
-    await createExternal(check.absPath, content, stillAllowed);
+    await createExternal(check.absPath, content, stillAllowed, onPublished);
   }
-  rememberEdit(plugin, edit);
+  if (useObsidianVault) onPublished();
   return { status: snapshot.created ? "created" : "updated", path: target };
 }
 

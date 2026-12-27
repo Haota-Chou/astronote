@@ -2,6 +2,8 @@
 
 
 const dictionaryes = {
+  "Close the file and retry. A temporary link remains in {0}.": "Cierra el archivo e inténtalo de nuevo. Queda un enlace temporal en {0}.",
+  "The backup folder is missing and the system reported an error. Check the system trash.": "La carpeta de respaldo ya no está y el sistema informó de un error. Revisa la papelera.",
   "Delivery unconfirmed. Copy the text before closing.": "Envío sin confirmar. Copia el texto antes de cerrar.",
   "Could not move the file to the system trash. The file was restored. Retry Undo.": "No se pudo mover el archivo a la papelera. Se restauró en su ubicación original. Vuelve a deshacer.",
   "File updated. The backup could not be moved to the system trash. Check {0}.": "Archivo actualizado. No se pudo mover la copia de seguridad a la papelera. Revisa {0}.",

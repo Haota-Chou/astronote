@@ -2,6 +2,8 @@
 
 
 const dictionaryde = {
+  "Close the file and retry. A temporary link remains in {0}.": "Schließen Sie die Datei und versuchen Sie es erneut. Ein temporärer Link verbleibt in {0}.",
+  "The backup folder is missing and the system reported an error. Check the system trash.": "Der Sicherungsordner fehlt und das System hat einen Fehler gemeldet. Prüfen Sie den Papierkorb.",
   "Delivery unconfirmed. Copy the text before closing.": "Versand nicht bestätigt. Text vor dem Schließen kopieren.",
   "Could not move the file to the system trash. The file was restored. Retry Undo.": "Verschieben in den Papierkorb fehlgeschlagen. Die Datei wurde wiederhergestellt. Erneut rückgängig machen.",
   "File updated. The backup could not be moved to the system trash. Check {0}.": "Datei aktualisiert. Sicherung konnte nicht in den Papierkorb verschoben werden. Bitte {0} prüfen.",

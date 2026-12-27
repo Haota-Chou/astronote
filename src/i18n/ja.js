@@ -2,6 +2,8 @@
 
 
 const dictionaryja = {
+  "Close the file and retry. A temporary link remains in {0}.": "ファイルを閉じて再試行してください。一時リンクは {0} にあります。",
+  "The backup folder is missing and the system reported an error. Check the system trash.": "バックアップフォルダーが元の場所になく、システムがエラーを返しました。ごみ箱を確認してください。",
   "Delivery unconfirmed. Copy the text before closing.": "送信を確認できません。閉じる前に本文をコピーしてください。",
   "Could not move the file to the system trash. The file was restored. Retry Undo.": "ごみ箱に移動できませんでした。ファイルは元の場所に戻しました。もう一度取り消してください。",
   "File updated. The backup could not be moved to the system trash. Check {0}.": "ファイルを更新しました。バックアップをごみ箱に移動できませんでした。{0} を確認してください。",
