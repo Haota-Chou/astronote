@@ -1,0 +1,136 @@
+"use strict";
+
+// VM fixture. Vault, CLI and API operations use test doubles.
+const vm = require("node:vm"),
+  assert = require("node:assert/strict"),
+  path = require("node:path").win32;
+const src = require("node:fs").readFileSync(
+  require("node:path").join(__dirname, "..", "main.js"),
+  "utf8",
+);
+const noop = () => {},
+  fakeElement = () => ({ createDiv: fakeElement });
+const state = { note: "A", config: "", request: null };
+const mockReads = [],
+  mockWrites = [];
+const mockFs = {
+  existsSync: (p) => /^X:\\(First|Second)(\\|$)/.test(p) || p.endsWith("config.toml"),
+  statSync: () => ({ isFile: () => true }),
+  readFileSync: (p) => {
+    if (p.endsWith("config.toml")) return state.config;
+    mockReads.push(p);
+    return "EXAMPLE";
+  },
+  mkdirSync: noop,
+  writeFileSync: (p, content) => mockWrites.push(p),
+};
+const testIcons = new Map();
+const mockObs = {
+  addIcon: (key, markup) => testIcons.set(key, markup),
+  removeIcon: key => testIcons.delete(key),
+  getLanguage: () => "zh-CN",
+  Plugin: class {},
+  ItemView: class {},
+  Modal: class { constructor(app) { this.app = app; } },
+  PluginSettingTab: class {},
+  Setting: class {},
+  Notice: class {},
+  normalizePath: (s) => s,
+  requestUrl: (opts) => state.request(opts),
+};
+const mocks = {
+  obsidian: mockObs,
+  fs: mockFs,
+  path,
+  os: { tmpdir: () => "X:\\Temp", homedir: () => "X:\\FakeHome" },
+  child_process: {},
+  string_decoder: require("node:string_decoder"),
+};
+const ctx = {
+  module: { exports: {} },
+  require: (n) => {
+    assert(n in mocks);
+    return mocks[n];
+  },
+  activeDocument: { createElement: fakeElement },
+  window: { setTimeout, clearTimeout, setInterval, clearInterval },
+  process: { env: {}, platform: "win32" },
+  Buffer,
+  Date,
+  AbortController,
+  console,
+  setTimeout,
+  clearTimeout,
+  setInterval,
+  clearInterval,
+  TextEncoder,
+  TextDecoder,
+  URL,
+};
+vm.createContext(ctx);
+vm.runInContext(src, ctx, { timeout: 1500, filename: "main.js" });
+const View = ctx.module.exports._internals.MultiAISidebarView,
+  Plugin = ctx.module.exports,
+  I = Plugin._internals;
+function getView() {
+  const plugin = new Plugin();
+  plugin.settings = I.mergeSettings({
+    activeVendor: "ollama",
+    includeActiveNote: true,
+    permissionMode: "workspace-write",
+    activeWorkspace: "X:\\First",
+  });
+  plugin.saveData = async () => {};
+  const v = new View({}, plugin);
+  v.app = {
+    workspace: { getActiveFile: () => ({ path: state.note + ".md" }) },
+    vault: { adapter: { basePath: "X:\\Vault" }, cachedRead: async (f) => "FAKE NOTE " + f.path },
+  };
+  v.createLiveExecutionController = () => new Proxy({}, { get: () => noop });
+  for (let k of [
+    "renderContextRow",
+    "autoResizeTextarea",
+    "renderQueueTray",
+    "syncHeaderSyncIndicators",
+    "stopLiveSessionSync",
+    "startLiveSessionSync",
+    "renderMessages",
+    "updateControlsDisplay",
+    "updateTelemetryDisplay",
+  ])
+    v[k] = noop;
+  v.inputEl = { value: "dummy prompt" };
+  v.getActiveModelProfile = () => ({ modelId: "mock", modelLabel: "mock" });
+  return v;
+}
+const response = (message) => ({ status: 200, json: { choices: [{ message }] } });
+const simple = () => response({ content: "OK" });
+const toolsCall = (op) =>
+  response({
+    content: "",
+    tool_calls: [
+      {
+        id: "r1",
+        type: "function",
+        function: { name: op, arguments: JSON.stringify({ path: "Sample.md", content: "MOCK" }) },
+      },
+    ],
+  });
+
+mockFs.promises = {
+  realpath: async (p) => path.resolve(p),
+  mkdir: async () => {},
+  readFile: async (p) => mockFs.readFileSync(p),
+  writeFile: async (p) => mockFs.writeFileSync(p),
+};
+const { test } = require("node:test");
+const wait = (t) => new Promise((r) => setTimeout(r, t));
+const idle = async (v) => {
+  for (let i = 0; i < 100 && v.isConvBusy(v.getCurrentConversation().id); i++) await wait(15);
+  assert.equal(v.getRunningConvCount(), 0);
+};
+
+module.exports = {
+  vm, assert, path, src, noop, fakeElement, state, mockReads, mockWrites, mockFs, testIcons, mockObs, mocks,
+  ctx, View, Plugin, I, getView, response, simple, toolsCall, test, wait, idle
+};

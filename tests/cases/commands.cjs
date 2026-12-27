@@ -1,0 +1,171 @@
+"use strict";
+const { assert, noop, testIcons, mockObs, I, getView, test } = require("../fixture.cjs");
+const { localizedPlugin, languageSamples } = require("../locales.cjs");
+
+test("settings cover all providers using the same searchable rows and legacy fallback", () => {
+  const { plugin, local } = localizedPlugin("en");
+  plugin.settings = I.mergeSettings({});
+  const tab = new local.MultiAISettingTab({}, plugin);
+  const groups = tab.getSettingDefinitions();
+  assert.equal(groups.length, 13);
+  assert.equal(groups.flatMap(g => g.items).length, 41);
+  assert(groups.every(g => g.heading && g.items.every(i => i.name && typeof i.render === "function")));
+});
+
+test("sponsorship stays hidden without a valid, publisher-supplied HTTPS link", () => {
+  const { plugin, local } = localizedPlugin("en");
+  plugin.settings = local.mergeSettings({});
+  plugin.settings.fundingUrl = "https://example.org/ignored";
+  const tab = new local.MultiAISettingTab({}, plugin);
+  for (const fundingUrl of [undefined, null, "", {}, "not a URL", "javascript:void(0)",
+    "http://example.org/unsafe", "https://name:password@example.org"]) {
+    plugin.manifest = { fundingUrl };
+    assert.equal(tab.getSettingDefinitions().length, 13);
+  }
+});
+
+test("one optional sponsor link renders in every language without changing the vault settings", () => {
+  const fundingUrl = "https://example.org/support";
+  for (const code of Object.keys(languageSamples)) {
+    const { plugin, local } = localizedPlugin(code);
+    plugin.manifest = { fundingUrl };
+    plugin.settings = local.mergeSettings({});
+    const before = JSON.stringify(plugin.settings);
+    const tab = new local.MultiAISettingTab({}, plugin);
+    const groups = tab.getSettingDefinitions();
+    assert.equal(groups.length, 14);
+    const group = groups.at(-1);
+    assert.equal(group.items.length, 1);
+    const item = group.items[0];
+    assert.match(item.name, /Astronote/);
+    const links = [];
+    item.render({
+      setDesc: text => assert.match(text, /Astronote/),
+      controlEl: { createEl: (tag, opts) => links.push([tag, opts]) }
+    });
+    assert.equal(links.length, 1);
+    const [[tag, link]] = links;
+    assert.equal(tag, "a");
+    assert.equal(link.text, "example.org");
+    assert.equal(link.attr.href, fundingUrl);
+    assert.equal(link.attr.target, "_blank");
+    assert.equal(link.attr.rel, "noopener noreferrer");
+    assert.equal(JSON.stringify(plugin.settings), before);
+  }
+});
+
+test("the shipped sponsor link points to the public creator profile", () => {
+  const { plugin, local } = localizedPlugin("zh");
+  plugin.manifest = require("../../manifest.json");
+  plugin.settings = local.mergeSettings({});
+  const tab = new local.MultiAISettingTab({}, plugin);
+  const row = tab.getSettingDefinitions().at(-1).items[0];
+  assert.equal(row.name, "赞助 Astronote");
+  const hrefs = [];
+  row.render({ setDesc: noop, controlEl: { createEl: (tag, opts) => hrefs.push(opts.attr.href) } });
+  assert.deepEqual(hrefs, ["https://ifdian.net/a/apocalypse303"]);
+});
+
+// The command palette and the Hotkeys screen use the same plugin registrations.
+async function commandFixture(t) {
+  const v = getView(), plugin = v.plugin;
+  const commands = new Map(), icons = testIcons, cleanup = [];
+  t.after(() => icons.clear());
+  let ribbon, focused = 0;
+  const leaf = { view: v };
+  Object.assign(v.app.workspace, {
+    getLeavesOfType: () => [leaf], revealLeaf: async () => {}, on: noop,
+    onLayoutReady: callback => callback(),
+    getActiveViewOfType: () => ({ editor: {}, file: { extension: "md" } })
+  });
+  v.closePopover = noop;
+  v.inputEl.focus = () => focused++;
+  Object.assign(plugin, {
+    app: v.app, loadSettings: async () => {}, addSettingTab: noop,
+    registerView: noop, register: cb => cleanup.push(cb), registerEvent: noop,
+    setupSelectionToolbar: noop, setupTranslatorOverlapGuard: noop,
+    addRibbonIcon: id => { ribbon = id; },
+    addCommand: cmd => {
+      assert(!commands.has(cmd.id));
+      assert(!Object.hasOwn(cmd, "hotkeys"));
+      commands.set(cmd.id, cmd);
+    }
+  });
+  await plugin.onload();
+  return { v, plugin, ribbon, icons, cleanup, commands, focus: () => focused,
+    run: id => commands.get(id).callback() };
+}
+
+test("ten unbound commands and one shared, disposable Astronote icon", async t => {
+  const { commands, icons, cleanup, ribbon, v } = await commandFixture(t);
+  assert.equal(commands.size, 10);
+  for (const id of ["session-library", "save-research-note", "open-multi-ai-sidebar",
+    "quote-selection-to-ai", "box-select-region-to-ai", "undo-astral-change"]) assert(commands.has(id));
+  const manifest = require("../../manifest.json");
+  assert.equal(manifest.id, "multi-ai-sidebar");
+  assert.equal(manifest.name, "Astronote");
+  assert.equal(v.getDisplayText(), manifest.name);
+  assert.equal(ribbon, "multi-ai-sidebar-orbit");
+  for (const id of ["open-multi-ai-sidebar", "quote-selection-to-ai", "undo-astral-change"]) {
+    assert.ok(commands.get(id).name.includes(manifest.name), id);
+  }
+  assert.equal(v.getIcon(), ribbon);
+  assert.equal(icons.size, 1);
+  assert.match(icons.get(ribbon), /currentColor/);
+  cleanup.forEach(fn => fn());
+  assert.equal(icons.size, 0);
+});
+
+test("focus keeps the current draft and new chat preserves the previous session", async t => {
+  const { v, run, focus } = await commandFixture(t);
+  const initial = v.getCurrentConversation();
+  initial.messages.push({role: "user", content: "previous"});
+  await run("focus-composer");
+  assert.equal(v.getCurrentConversation(), initial);
+  assert.equal(v.inputEl.value, "dummy prompt");
+  assert.equal(focus(), 1);
+  await run("new-chat");
+  assert.notEqual(v.getCurrentConversation().id, initial.id);
+  assert.equal(v.getCurrentConversation().messages.length, 0);
+  assert.equal(initial.messages[0].content, "previous");
+  assert.equal(focus(), 2);
+});
+
+test("latest reply opens only the review modal and ignores empty, pending and failed replies", async t => {
+  const { v, run, plugin } = await commandFixture(t);
+  const conv = v.getCurrentConversation();
+  const seen = [];
+  mockObs.Modal.prototype.open = function () { seen.push(this.content); };
+  t.after(() => { delete mockObs.Modal.prototype.open; });
+  run("preview-latest-reply");
+  conv.messages.push({role:"assistant", content:"old"}, {role:"user",content:"pending"});
+  run("preview-latest-reply");
+  conv.messages.push({role:"assistant",content:"**Run failed**: unavailable"});
+  run("preview-latest-reply");
+  conv.messages.push({role:"assistant",content:"latest",reasoning:"hidden"});
+  v.activeRunsByConv.set(conv.id, {});
+  run("preview-latest-reply");
+  v.activeRunsByConv.delete(conv.id);
+  run("preview-latest-reply");
+  v.app.workspace.getActiveViewOfType = () => ({file:{extension:"pdf"}});
+  run("preview-latest-reply");
+  assert.deepEqual(seen, ["latest"]);
+  assert(!plugin.recentEdits?.length);
+});
+
+test("stop interrupts only the active chat, even with two simultaneous generations", async t => {
+  const { v, run } = await commandFixture(t);
+  const id = v.getCurrentConversation().id;
+  v.syncBusyUiForCurrentConv = noop;
+  v.renderQueueTray = noop;
+  const current = new AbortController(), other = new AbortController();
+  v.activeRunsByConv.set("background", {abortController: other});
+  run("stop-current-generation");
+  assert.equal(other.signal.aborted, false);
+  v.activeRunsByConv.set(id,{abortController:current});
+  run("stop-current-generation");
+  assert.equal(current.signal.aborted,true);
+  assert.equal(other.signal.aborted,false);
+  assert(v.activeRunsByConv.has("background"));
+  assert(!v.activeRunsByConv.has(id));
+});
