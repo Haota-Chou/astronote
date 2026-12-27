@@ -1,5 +1,6 @@
 "use strict";
 
+const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { resolveActiveModelProfile } = require("../../core/models/profiles.js");
 const { EFFORT_META, getVendorMeta } = require("../../core/models/vendors.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
@@ -62,7 +63,7 @@ const menusModelsMethods = {
         return false;
       }
       this.plugin.settings.syncedModelsByVendor[vendorId] = ids;
-      await this.plugin.saveSettings();
+      if (!await saveViewState(this.plugin)) return false;
       new Notice(tr("Synced {0} models from {1}", "已同步 {0} 个{1}模型", ids.length, vendorId === "ollama" ? tr("local Ollama", "本机 Ollama ") : tr("your account", "官方账号")));
       return true;
     } catch (err) {
@@ -165,7 +166,7 @@ const menusModelsMethods = {
             this.createPopElement(switchBtn, "span", "mais-switch-knob");
             switchBtn.addEventListener("click", async () => {
               cfg.thinkingEnabled = !profile.thinkingEnabled;
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
               this.updateControlsDisplay();
               prevViewMode = viewMode;
               renderContent();
@@ -192,7 +193,7 @@ const menusModelsMethods = {
             this.createPopElement(switchBtn, "span", "mais-switch-knob");
             switchBtn.addEventListener("click", async () => {
               cfg.fastMode = !profile.fastMode;
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
               this.updateControlsDisplay();
               prevViewMode = viewMode;
               renderContent();
@@ -221,7 +222,7 @@ const menusModelsMethods = {
                   cfg.reasoningEffort = "";
                 }
               }
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
               this.updateControlsDisplay();
               const nextProfile = this.getActiveModelProfile(vendorId);
               if (showBackHeader && nextProfile.reasoningMode === "slider") {
@@ -296,7 +297,7 @@ const menusModelsMethods = {
           setIcon(fastBtn, "zap");
           fastBtn.addEventListener("click", async () => {
             cfg.fastMode = !profile.fastMode;
-            await this.plugin.saveSettings();
+            await saveViewState(this.plugin);
             this.updateControlsDisplay();
             prevViewMode = viewMode;
             renderContent();
@@ -328,7 +329,7 @@ const menusModelsMethods = {
           cfg.model = "";
           cfg.reasoningEffort = "";
           if ("fastMode" in cfg) cfg.fastMode = null;
-          await this.plugin.saveSettings();
+          await saveViewState(this.plugin);
           this.updateControlsDisplay();
           prevViewMode = viewMode;
           renderContent();
@@ -443,7 +444,7 @@ const menusModelsMethods = {
         const commitIdx = async (idx) => {
           applyVisualIdx(idx);
           cfg.reasoningEffort = levels[currentIdx];
-          await this.plugin.saveSettings();
+          await saveViewState(this.plugin);
           this.updateControlsDisplay();
         };
 

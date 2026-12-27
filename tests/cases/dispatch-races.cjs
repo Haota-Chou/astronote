@@ -8,7 +8,7 @@ for (const fails of [false, true]) {
     let saves = 0, last = [], sent = [];
     state.notices.length = 0;
     v.syncBusyUiForCurrentConv = noop;
-    v.plugin.saveData = async data => {
+    v.plugin.beforeWrite = async data => {
       const copy = Array.from(conv.messages, m => m.content);
       if (++saves === 1) {
         started.resolve();
@@ -41,9 +41,9 @@ for (const fails of [false, true]) {
 test("typing while a new turn runs cannot silently resume a failed draft", async () => {
   const v = getView(), id = v.getCurrentConversation().id, sent = [];
   state.request = async opts => { sent.push(JSON.parse(opts.body).messages.at(-1).content); return simple(); };
-  v.plugin.saveData = async () => { throw Error("out of space"); };
+  v.plugin.beforeWrite = async () => { throw Error("out of space"); };
   await v.handleSend();
-  v.plugin.saveData = async () => {};
+  v.plugin.beforeWrite = async () => {};
   assert.equal(v.queuePausedByConv.get(id), true);
   v.inputEl.value = "new";
   const next = v.handleSend();
@@ -133,7 +133,7 @@ test("a rejected save for an old reply cannot pause the replacement queue", {tim
   const oldSave = Promise.withResolvers(), started = Promise.withResolvers();
   let attempt = 0;
   v.syncBusyUiForCurrentConv = noop;
-  v.plugin.saveData = async () => {
+  v.plugin.beforeWrite = async () => {
     if (++attempt === 2) {
       started.resolve();
       await oldSave.promise;

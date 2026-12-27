@@ -116,7 +116,7 @@ for (const lag of [0, 80])
     let count = 0,
       active = 0,
       peak = 0;
-    v.plugin.saveData = async () => {
+    v.plugin.beforeWrite = async () => {
       if (lag) await wait(lag);
     };
     state.request = async () => {
@@ -158,7 +158,7 @@ test("third send in drain delay does not overtake second", async () => {
 });
 test("stop while saving prevents dispatch", async () => {
   const v = getView();
-  v.plugin.saveData = async () => wait(35);
+  v.plugin.beforeWrite = async () => wait(35);
   v.syncBusyUiForCurrentConv = noop;
   let count = 0;
   state.request = async () => {
@@ -211,7 +211,7 @@ test("config writes serialize, coalesce and recover from failure", async () => {
   let writes = 0,
     live = 0,
     peak = 0;
-  p.saveData = async () => {
+  p.beforeWrite = async () => {
     writes++;
     live++;
     peak = Math.max(live, peak);
@@ -225,11 +225,11 @@ test("config writes serialize, coalesce and recover from failure", async () => {
   await Promise.all([a, b, c]);
   assert.equal(writes, 2);
   assert.equal(peak, 1);
-  p.saveData = async () => {
+  p.beforeWrite = async () => {
     throw Error("simulated");
   };
   await assert.rejects(p.saveSettings());
-  p.saveData = async () => {};
+  p.beforeWrite = async () => {};
   await p.saveSettings();
 });
 test("secret name is resolved on demand with no secret in settings", async () => {

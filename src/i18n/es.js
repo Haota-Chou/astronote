@@ -2,6 +2,9 @@
 
 
 const dictionaryes = {
+  "Retry save": "Reintentar guardado",
+  "Changes not saved. Copy important text before closing.": "Cambios sin guardar. Copia el texto importante antes de cerrar.",
+  "Still unsaved. Check disk space and write access.": "Sigue sin guardarse. Comprueba el espacio en disco y los permisos de escritura.",
   "Could not save. Nothing sent. Your draft is in the paused queue.": "No se pudo guardar ni enviar. El borrador está en la cola en pausa.",
   "Could not save this conversation. Copy it before closing. No request was repeated.": "No se pudo guardar la conversación. Cópiala antes de cerrar. No se repitió la solicitud.",
   "Cannot safely replace this file. The original is unchanged.": "No se puede sustituir el archivo de forma segura. Se conserva el original.",

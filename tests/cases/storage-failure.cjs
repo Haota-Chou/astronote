@@ -7,7 +7,7 @@ for (const failure of ["before", "after", "persistent"]) {
     state.notices.length = 0;
     let attempts = 0, calls = 0, lastSaved = [];
     state.request = async () => { calls++; return simple(); };
-    v.plugin.saveData = async () => {
+    v.plugin.beforeWrite = async () => {
       attempts++;
       if ((failure === "before" && attempts === 1) ||
           (failure === "after" && attempts === 2) ||
@@ -27,7 +27,7 @@ for (const failure of ["before", "after", "persistent"]) {
     assert.ok(state.notices.some(s => /保存/.test(s)));
     assert.ok(!state.notices.some(s => s.includes("storage-private-detail")));
     assert.deepEqual(lastSaved, failure === "before" ? [] : ["dummy prompt"]);
-    v.plugin.saveData = async () => { lastSaved = messages(); };
+    v.plugin.beforeWrite = async () => { lastSaved = messages(); };
     await v.plugin.saveSettings();
     assert.deepEqual(lastSaved, messages());
     assert.equal(calls, failure === "before" ? 0 : 1);
@@ -38,7 +38,7 @@ test("unsaved reply pauses queued follow-ups without a hidden retry", async () =
   const v = getView(), id = v.getCurrentConversation().id;
   let calls = 0, attempts = 0;
   state.request = async () => { calls++; return simple(); };
-  v.plugin.saveData = async () => { if (++attempts > 1) throw Error("storage-private-detail"); };
+  v.plugin.beforeWrite = async () => { if (++attempts > 1) throw Error("storage-private-detail"); };
   const turn = v.handleSend();
   v.inputEl.value = "later";
   v.enqueueCurrentDraft();
@@ -55,13 +55,13 @@ test("unsent draft retains attachments until the user explicitly resumes it", as
   const v = getView(), id = v.getCurrentConversation().id;
   let calls = 0;
   state.request = async () => { calls++; return simple(); };
-  v.plugin.saveData = async () => { throw Error("disk full"); };
+  v.plugin.beforeWrite = async () => { throw Error("disk full"); };
   v.pendingAttachments = [{ kind: "quote", text: "keep me" }];
   await v.handleSend();
   await wait(110);
   assert.equal(calls, 0);
   assert.equal(v.getQueueForConv(id)[0].attachments[0].text, "keep me");
-  v.plugin.saveData = async () => {};
+  v.plugin.beforeWrite = async () => {};
   await v.resumeQueueForConv(id);
   assert.equal(calls, 1);
   assert.equal(v.getQueueForConv(id).length, 0);

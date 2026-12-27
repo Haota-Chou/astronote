@@ -1,5 +1,6 @@
 "use strict";
 
+const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { readCodexSessionSnapshot } = require("../../providers/codex/history.js");
 const { readAgySessionSnapshot } = require("../../providers/antigravity/history.js");
 const { CHAT_PAGE_SIZE } = require("../../constants.js");
@@ -69,7 +70,7 @@ async function toggleFavorite(plugin, item) {
     list.push({ key, vendor, sid, title, cwd, mtimeMs, date, localId: item.local?.id,
       meta: item.meta ? { id: sid, filePath: item.meta.filePath, cwd, title, mtimeMs, dateLabel: date } : null });
   }
-  await plugin.saveSettings();
+  await saveViewState(plugin);
 }
 
 module.exports = {

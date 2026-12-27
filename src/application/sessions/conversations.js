@@ -1,5 +1,6 @@
 "use strict";
 
+const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { UNTITLED_SESSION, tr } = require("../../i18n/index.js");
 const { readCodexConfigDefaults, readCodexModelsCatalog } = require("../../providers/codex/catalog.js");
 const { scanCodexSessions } = require("../../providers/codex/history.js");
@@ -46,7 +47,7 @@ async function loadSessionList(view, vendorId, force = false) {
     if (view._closed) return;
     view[field] = items;
     view._sessionCache.set(vendorId, Date.now());
-    if (vendorId === "codex" && view.upgradeCachedCodexTitles()) await view.plugin.saveSettings();
+    if (vendorId === "codex" && view.upgradeCachedCodexTitles()) await saveViewState(view.plugin);
   }).finally(() => view._sessionLoads.delete(vendorId));
   view._sessionLoads.set(vendorId, load);
   return load;
@@ -126,7 +127,7 @@ async function selectConversation(view, rawVal, snapshot = null) {
   if (rawVal.startsWith("local:")) {
     const id = rawVal.slice("local:".length);
     view.plugin.settings.activeConversationByVendor[vendorId] = id;
-    await view.plugin.saveSettings();
+    await saveViewState(view.plugin);
     view.updateControlsDisplay();
     await view.renderMessages();
     await view.syncActiveConversationFromDisk({ force: true, animateNew: false });
@@ -156,7 +157,7 @@ async function selectConversation(view, rawVal, snapshot = null) {
       list.unshift(existing);
     }
     view.plugin.settings.activeConversationByVendor[vendorId] = existing.id;
-    await view.plugin.saveSettings();
+    await saveViewState(view.plugin);
     view.updateControlsDisplay();
     await view.renderMessages();
     await view.syncActiveConversationFromDisk({ force: true, animateNew: false });
@@ -181,7 +182,7 @@ async function createNewConversation(view) {
   };
   list.unshift(conv);
   view.plugin.settings.activeConversationByVendor[vendorId] = conv.id;
-  await view.plugin.saveSettings();
+  await saveViewState(view.plugin);
   view.updateControlsDisplay();
   await view.renderMessages();
   view.startLiveSessionSync();
@@ -203,7 +204,7 @@ async function deleteConversationById(view, targetId) {
   if (targetId && view.messageQueuesByConv) view.messageQueuesByConv.delete(targetId);
   if (targetId && view.queuePausedByConv) view.queuePausedByConv.delete(targetId);
   view.ensureDefaultConversation(vendorId);
-  await view.plugin.saveSettings();
+  await saveViewState(view.plugin);
   view.updateControlsDisplay();
   await view.renderMessages();
 }

@@ -1,5 +1,6 @@
 "use strict";
 
+const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { isClaudeTranscript } = require("../../providers/claude/history.js");
 const fs = require("fs");
 const { findAgyTranscriptPathBySessionId } = require("../../providers/antigravity/history.js");
@@ -188,7 +189,7 @@ async function syncActiveConversationFromDisk(view, { force = false, notify = fa
       const now = Date.now();
       if (force || !view.externalLiveState || now - view._lastSyncSaveAt > 3000) {
         view._lastSyncSaveAt = now;
-        await view.plugin.saveSettings();
+        if (!await saveViewState(view.plugin)) notify = false;
       }
     } else {
       view.renderExternalLiveRow();

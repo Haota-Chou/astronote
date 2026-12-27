@@ -1,5 +1,6 @@
 "use strict";
 
+const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { VENDORS, getVendorMeta } = require("../../core/models/vendors.js");
 const { createVendorLogoEl } = require("../shared/logos.js");
 const { conversationTitle, tr } = require("../../i18n/index.js");
@@ -36,7 +37,7 @@ const menusThreadsMethods = {
           onClick: async () => {
             this.closePopover();
             this.plugin.settings.activeVendor = v.id;
-            await this.plugin.saveSettings();
+            await saveViewState(this.plugin);
             await this.refreshStateAndRender();
           }
         });
@@ -332,13 +333,13 @@ const menusThreadsMethods = {
       sortTimeBtn.addEventListener("click", async () => {
         this.plugin.settings.threadSortMode = "time";
         syncSortUi();
-        await this.plugin.saveSettings();
+        await saveViewState(this.plugin);
         renderList();
       });
       sortProjectBtn.addEventListener("click", async () => {
         this.plugin.settings.threadSortMode = "project";
         syncSortUi();
-        await this.plugin.saveSettings();
+        await saveViewState(this.plugin);
         renderList();
       });
       const reloadSessions = async (force) => {
@@ -360,7 +361,7 @@ const menusThreadsMethods = {
         filterBtn.addEventListener("click", async () => {
           this.plugin.settings.codexOnlyCurrentWorkspace = !this.plugin.settings.codexOnlyCurrentWorkspace;
           filterBtn.classList.toggle("is-active", this.plugin.settings.codexOnlyCurrentWorkspace);
-          await this.plugin.saveSettings();
+          await saveViewState(this.plugin);
           renderList();
         });
       }

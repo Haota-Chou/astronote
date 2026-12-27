@@ -83,7 +83,13 @@ function getView() {
     permissionMode: "workspace-write",
     activeWorkspace: "X:\\First",
   });
-  plugin.saveData = async () => {};
+  let stored = JSON.stringify(plugin.settings);
+  plugin.saveData = async data => {
+    const snapshot = JSON.stringify(data);
+    await plugin.beforeWrite?.(data);
+    stored = snapshot;
+  };
+  plugin.loadData = async () => JSON.parse(stored);
   const v = new View({}, plugin);
   v.app = {
     workspace: { getActiveFile: () => ({ path: state.note + ".md" }) },

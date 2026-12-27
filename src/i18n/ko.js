@@ -2,6 +2,9 @@
 
 
 const dictionaryko = {
+  "Retry save": "저장 재시도",
+  "Changes not saved. Copy important text before closing.": "변경 사항이 저장되지 않았습니다. 닫기 전에 중요한 내용을 복사하세요.",
+  "Still unsaved. Check disk space and write access.": "아직 저장하지 못했습니다. 디스크 공간과 쓰기 권한을 확인하세요.",
   "Could not save. Nothing sent. Your draft is in the paused queue.": "저장하지 못해 전송하지 않았습니다. 초안은 일시 중지된 대기열에 있습니다.",
   "Could not save this conversation. Copy it before closing. No request was repeated.": "대화를 저장하지 못했습니다. 닫기 전에 복사하세요. 요청을 다시 보내지 않았습니다.",
   "Cannot safely replace this file. The original is unchanged.": "안전하게 바꿀 수 없어 원본을 유지했습니다.",

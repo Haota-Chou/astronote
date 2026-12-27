@@ -112,7 +112,7 @@ for (const skip of [true, false]) {
     let sent = 0;
     state.request = async () => { sent++; return simple(); };
     state.notices.length = 0;
-    v.plugin.saveData = async () => { throw Error("simulated"); };
+    v.plugin.beforeWrite = async () => { throw Error("simulated"); };
     await answer({selected:["alpha"], skipped:skip, note:""});
     assert.equal(sent, 0);
     assert.ok(!msg.questionAnswered);
@@ -127,7 +127,7 @@ test("answer is reserved before saving so a second click or new message cannot o
   c.messages.push({role:"assistant", content:"choose", questionSpec:{question:"Pick"}});
   const answer = await captureCard(v), sent = [];
   state.request = async opts => { sent.push(JSON.parse(opts.body).messages.at(-1).content); return simple(); };
-  v.plugin.saveData = () => pending.promise;
+  v.plugin.beforeWrite = () => pending.promise;
   const payload = {selected:["alpha"], skipped:false, note:""};
   const first = answer(payload), duplicate = answer(payload);
   v.inputEl.value = "later";

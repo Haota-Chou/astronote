@@ -2,6 +2,9 @@
 
 
 const dictionaryde = {
+  "Retry save": "Erneut speichern",
+  "Changes not saved. Copy important text before closing.": "Änderungen nicht gespeichert. Wichtige Texte vor dem Schließen kopieren.",
+  "Still unsaved. Check disk space and write access.": "Noch nicht gespeichert. Speicherplatz und Schreibrechte prüfen.",
   "Could not save. Nothing sent. Your draft is in the paused queue.": "Speichern fehlgeschlagen. Nichts gesendet. Der Entwurf liegt in der pausierten Warteschlange.",
   "Could not save this conversation. Copy it before closing. No request was repeated.": "Speichern fehlgeschlagen. Bitte vor dem Schließen kopieren. Die Anfrage wurde nicht wiederholt.",
   "Cannot safely replace this file. The original is unchanged.": "Sicheres Ersetzen nicht möglich. Das Original ist unverändert.",

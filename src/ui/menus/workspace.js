@@ -1,5 +1,6 @@
 "use strict";
 
+const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { normalizePathForCompare } = require("../../core/paths.js");
 const path = require("path");
 const { tr } = require("../../i18n/index.js");
@@ -46,7 +47,7 @@ const menusWorkspaceMethods = {
           onClick: async () => {
             this.closePopover();
             this.plugin.settings.activeWorkspace = dirPath;
-            await this.plugin.saveSettings();
+            await saveViewState(this.plugin);
             await this.refreshStateAndRender();
           }
         });
@@ -123,7 +124,7 @@ const menusWorkspaceMethods = {
           onClick: async () => {
             this.closePopover();
             this.plugin.settings.permissionMode = pm.value;
-            await this.plugin.saveSettings();
+            await saveViewState(this.plugin);
             this.updateControlsDisplay();
           }
         });
@@ -169,7 +170,7 @@ const menusWorkspaceMethods = {
           this.plugin.settings.customModelsByVendor[vendorId] = customList;
         }
         this.plugin.settings.vendors[vendorId].model = modelId;
-        await this.plugin.saveSettings();
+        await saveViewState(this.plugin);
         this.updateControlsDisplay();
       }
     }).open();
@@ -187,7 +188,7 @@ const menusWorkspaceMethods = {
       this.plugin.settings.savedWorkspaces = saved.slice(0, 15);
     }
     this.plugin.settings.activeWorkspace = clean;
-    await this.plugin.saveSettings();
+    await saveViewState(this.plugin);
     await this.refreshStateAndRender();
     new Notice(tr("Switched workspace to {0}", "已切换工作空间：{0}", clean));
   }

@@ -181,7 +181,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     } catch (error) {
       if (beforeSend && !isRunCurrent()) return false;
       saveFailed = true;
-      if (beforeSend) runCtx.restoreDraft?.();
+      if (beforeSend) runCtx.restoreDraft?.(error?.unreadableAfterWrite === true);
       if (isRunCurrent() && view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
       reportSaveFailure(beforeSend && !payload.answerTo);
       return false;

@@ -1,5 +1,6 @@
 "use strict";
 
+const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { tr } = require("../../i18n/index.js");
 const { Notice, setIcon } = require("obsidian");
 const { renderAttachmentImage } = require("../sources/reveal.js");
@@ -259,7 +260,7 @@ const sidebarComposerMethods = {
         active: Boolean(this.plugin.settings.includeActiveNote),
         onClick: async () => {
           this.plugin.settings.includeActiveNote = !this.plugin.settings.includeActiveNote;
-          await this.plugin.saveSettings();
+          await saveViewState(this.plugin);
           this.renderContextRow();
           this.closePopover();
         }
@@ -323,7 +324,7 @@ const sidebarComposerMethods = {
       closeBtn.addEventListener("click", async (ev) => {
         ev.stopPropagation();
         this.plugin.settings.includeActiveNote = false;
-        await this.plugin.saveSettings();
+        await saveViewState(this.plugin);
         this.renderContextRow();
       });
     }

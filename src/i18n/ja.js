@@ -2,6 +2,9 @@
 
 
 const dictionaryja = {
+  "Retry save": "保存を再試行",
+  "Changes not saved. Copy important text before closing.": "変更は未保存です。閉じる前に必要な内容をコピーしてください。",
+  "Still unsaved. Check disk space and write access.": "まだ保存できません。空き容量と書き込み権限を確認してください。",
   "Could not save. Nothing sent. Your draft is in the paused queue.": "保存できず送信しませんでした。下書きは一時停止中のキューにあります。",
   "Could not save this conversation. Copy it before closing. No request was repeated.": "会話を保存できません。閉じる前にコピーしてください。再送していません。",
   "Cannot safely replace this file. The original is unchanged.": "安全に置換できないため元のファイルを保持しました。",

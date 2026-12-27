@@ -1,5 +1,6 @@
 "use strict";
 
+const { saveViewState } = require("../infrastructure/storage/settings.js");
 const { Notice, PluginSettingTab, SecretComponent, Setting } = require("obsidian");
 const { UI_LANGUAGES, getCurrentLanguage, resolveLanguage, tr } = require("../i18n/index.js");
 const { getVendorKey } = require("../infrastructure/credentials.js");
@@ -53,7 +54,7 @@ class MultiAISettingTab extends PluginSettingTab {
           for (const [code, label] of Object.entries(UI_LANGUAGES)) d.addOption(code, label);
           d.setValue(this.plugin.settings.language).onChange(async (value) => {
             this.plugin.settings.language = value;
-            await this.plugin.saveSettings();
+            await saveViewState(this.plugin);
             if (resolveLanguage(value) !== getCurrentLanguage()) {
               new Notice(tr("Reload Astronote to apply the new language.", "重新启用 Astronote 后界面语言生效。"));
             }
@@ -72,7 +73,7 @@ class MultiAISettingTab extends PluginSettingTab {
             .setValue(this.plugin.settings.vendors.codex.cliPath)
             .onChange(async (v) => {
               this.plugin.settings.vendors.codex.cliPath = v.trim();
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
             })
         );
     });
@@ -88,7 +89,7 @@ class MultiAISettingTab extends PluginSettingTab {
             .setValue(this.plugin.settings.vendors.claude.mode)
             .onChange(async (v) => {
               this.plugin.settings.vendors.claude.mode = v;
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
             })
         );
     });
@@ -105,7 +106,7 @@ class MultiAISettingTab extends PluginSettingTab {
             .setValue(this.plugin.settings.vendors.claude.cliPath)
             .onChange(async (v) => {
               this.plugin.settings.vendors.claude.cliPath = v.trim() || "claude";
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
             })
         );
     });
@@ -121,7 +122,7 @@ class MultiAISettingTab extends PluginSettingTab {
             .setValue(this.plugin.settings.vendors.antigravity.mode)
             .onChange(async (v) => {
               this.plugin.settings.vendors.antigravity.mode = v;
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
             })
         );
     });
@@ -133,7 +134,7 @@ class MultiAISettingTab extends PluginSettingTab {
             .setValue(this.plugin.settings.vendors.antigravity.cliPath)
             .onChange(async (v) => {
               this.plugin.settings.vendors.antigravity.cliPath = v.trim() || "agy";
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
             })
         );
     });
@@ -149,7 +150,7 @@ class MultiAISettingTab extends PluginSettingTab {
             .setValue(this.plugin.settings.vendors.kimi.mode)
             .onChange(async (v) => {
               this.plugin.settings.vendors.kimi.mode = v;
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
             })
         );
     });
@@ -161,7 +162,7 @@ class MultiAISettingTab extends PluginSettingTab {
             .setValue(this.plugin.settings.vendors.kimi.cliPath)
             .onChange(async (v) => {
               this.plugin.settings.vendors.kimi.cliPath = v.trim() || "kimi";
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
             })
         );
     });
@@ -223,7 +224,7 @@ class MultiAISettingTab extends PluginSettingTab {
             .setValue(vcfg.baseUrl || "")
             .onChange(async (v) => {
               vcfg.baseUrl = v.trim();
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
             })
         );
     });
@@ -236,7 +237,7 @@ class MultiAISettingTab extends PluginSettingTab {
             .setValue(vcfg.model || "")
             .onChange(async (v) => {
               vcfg.model = v.trim();
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
             })
         );
     });
@@ -257,7 +258,7 @@ class MultiAISettingTab extends PluginSettingTab {
           }
           vcfg.apiKeySecret = name || "";
           vcfg.apiKey = "";
-          await this.plugin.saveSettings();
+          if (!await saveViewState(this.plugin)) return;
           keySetting.setDesc(tr("Choose a secret saved in Obsidian. Astronote stores only its name.", "选择 Obsidian 保存的密钥。插件只保存名称。"));
         }));
     } else if (vcfg.apiKeySecret) {
@@ -270,7 +271,7 @@ class MultiAISettingTab extends PluginSettingTab {
             .setValue(vcfg.apiKey || "")
             .onChange(async (v) => {
               vcfg.apiKey = v.trim();
-              await this.plugin.saveSettings();
+              await saveViewState(this.plugin);
             });
         });
     }

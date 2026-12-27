@@ -7,6 +7,36 @@ const { SessionLibraryModal } = require("../modal/sessions.js");
 const { ResearchNoteModal } = require("../modal/research.js");
 const { undoAstralEdit } = require("../review/undo.js");
 
+function mountSaveStatus(view, dock) {
+  const plugin = view.plugin;
+  const panel = dock.createDiv({ cls: "mais-queue-tray mais-save-status is-hidden" });
+  const label = panel.createDiv({ cls: "mais-queue-title is-paused", attr: { role: "alert" } });
+  const retry = panel.createEl("button", {
+    cls: "mais-queue-head-btn mais-save-retry", attr: { type: "button" },
+    text: tr("Retry save", "重试保存")
+  });
+  const update = unverified => {
+    panel.classList.toggle("is-hidden", !unverified);
+    label.setText(unverified ? tr("Changes not saved. Copy important text before closing.", "更改未保存，关闭前请先复制重要内容。") : "");
+  };
+  const listeners = plugin._saveStatusListeners ||= new Set();
+  listeners.add(update);
+  view.register(() => listeners.delete(update));
+  update(plugin._saveUnverified);
+  retry.addEventListener("click", async () => {
+    if (retry.disabled || !plugin._saveUnverified || view._closed) return;
+    retry.disabled = true;
+    try {
+      // Queued drafts and model requests have a separate, explicit resume action.
+      await plugin.saveSettings();
+    } catch (error) {
+      label.setText(tr("Still unsaved. Check disk space and write access.", "仍未保存，请检查磁盘空间和写入权限。"));
+    } finally {
+      retry.disabled = false;
+    }
+  });
+}
+
 const sidebarShellMethods = {
   createTelemetryRingSvg() {
     const ns = "http://www.w3.org/2000/svg";
@@ -160,6 +190,7 @@ const sidebarShellMethods = {
       await this.syncActiveConversationFromDisk({ force: true, notify: true, animateNew: true });
     });
 
+    mountSaveStatus(this, dock);
     this.queueTrayEl = dock.createDiv({ cls: "mais-queue-tray is-hidden" });
 
     this.composerCardEl = dock.createDiv({ cls: "mais-composer-card" });

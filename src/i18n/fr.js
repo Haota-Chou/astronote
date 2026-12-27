@@ -2,6 +2,9 @@
 
 
 const dictionaryfr = {
+  "Retry save": "Réessayer d’enregistrer",
+  "Changes not saved. Copy important text before closing.": "Modifications non enregistrées. Copiez le texte important avant de fermer.",
+  "Still unsaved. Check disk space and write access.": "Échec de l’enregistrement. Vérifiez l’espace disque et les droits d’écriture.",
   "Could not save. Nothing sent. Your draft is in the paused queue.": "Échec de l’enregistrement. Aucun envoi. Le brouillon reste dans la file en pause.",
   "Could not save this conversation. Copy it before closing. No request was repeated.": "Échec de l’enregistrement. Copiez la conversation avant de fermer. Aucune nouvelle requête.",
   "Cannot safely replace this file. The original is unchanged.": "Remplacement sécurisé impossible. Le fichier d’origine est intact.",

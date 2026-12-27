@@ -6,6 +6,7 @@ require("./cases/lifecycle.cjs");
 require("./cases/dispatch-races.cjs");
 require("./cases/session-guards.cjs");
 require("./cases/storage-failure.cjs");
+require("./cases/verified-save.cjs");
 require("./cases/sessions.cjs");
 require("./cases/language.cjs");
 require("./cases/review.cjs");
