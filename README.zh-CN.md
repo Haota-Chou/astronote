@@ -1,6 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote
 
-简体中文 · [English](README.md) · [**在 Obsidian 中安装**](https://community.obsidian.md/plugins/multi-ai-sidebar) · [手动安装 3.6.0](https://github.com/Haota-Chou/astronote/releases/tag/3.6.0) · [**爱发电赞助**](https://ifdian.net/a/apocalypse303)
+简体中文 · [English](README.md) · [**在 Obsidian 中安装**](https://community.obsidian.md/plugins/multi-ai-sidebar) · [手动安装](https://github.com/Haota-Chou/astronote/releases/latest) · [**爱发电赞助**](https://ifdian.net/a/apocalypse303)
 
 **在 Obsidian 桌面版中，直接使用本机 AI Agent 和多种模型处理笔记。**
 
@@ -84,7 +84,7 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 适用于 **Obsidian 桌面版**。插件清单声明最低版本为 1.5.0，已在 Windows 11、Obsidian 1.15.1 上验证加载。macOS 和 Linux 尚未实机验证。
 
-1. 打开 [Astronote 社区页](https://community.obsidian.md/plugins/multi-ai-sidebar)，点击 **Add to Obsidian**，或在「设置 → 第三方插件 → 浏览」搜索 Astronote 并安装。若暂时搜不到，可从 [3.6.0 发布页](https://github.com/Haota-Chou/astronote/releases/tag/3.6.0) 下载下方三个文件，放入知识库的 `.obsidian/plugins/multi-ai-sidebar/` 目录。
+1. 打开 [Astronote 社区页](https://community.obsidian.md/plugins/multi-ai-sidebar)，点击 **Add to Obsidian**，或在「设置 → 第三方插件 → 浏览」搜索 Astronote 并安装。若暂时搜不到，可从 [最新发布页](https://github.com/Haota-Chou/astronote/releases/latest) 下载下方三个文件，放入知识库的 `.obsidian/plugins/multi-ai-sidebar/` 目录。
 2. 在「设置 → 第三方插件」刷新已安装列表并启用 **Astronote**。如果列表里没有它，重启 Obsidian，再检查下面的目录层级。
 3. 打开命令面板，搜索 **打开 Astronote 指挥台**。点击侧栏左上角选择服务，右上角齿轮进入设置。
 
@@ -192,6 +192,8 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 使用 Git 同步笔记时，请忽略 `.obsidian/plugins/multi-ai-sidebar/data.json`。如果文件已被跟踪，新增忽略规则不会清除旧提交。提交问题时请勿附上密钥、会话日志或完整配置。
 
+升级前，请一起备份插件文件和私有配置。回退前另存当前工作，再恢复与旧版配套的备份。旧版可能将未确认的问题当成普通历史。
+
 ## 排查问题
 
 | 现象 | 先检查这里 |
@@ -200,7 +202,9 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 | 模型不存在或返回 404 | 核对服务地址和模型 ID，使用「同步账号模型列表」或「自定义模型 ID」。 |
 | 历史会话没有出现 | 在对应服务的会话菜单点刷新。列表缓存 30 秒，最多列出 40 条近期本机会话。 |
 | 框选没有得到图片 | 尝试粘贴截图，确认当前模型及接入方式支持图片。 |
-| 发送前保存失败 | 请求还没发出。草稿和附件只留在暂停队列中，关闭侧栏前先复制重要内容。检查磁盘空间、文件占用和写入权限，再点「继续」发送。 |
+| 发送前保存失败 | 请求还没发出。暂停队列保存在内存中，关闭侧栏前先复制重要内容。检查磁盘空间、文件占用和写入权限，再点「继续」发送。 |
+| 重开后提示发送状态未确认 | 展开提示，关闭前复制原文。先核对服务端记录，再决定是否重发。插件会从后续 API 请求中排除未确认的问题。缺少的附件需重新添加。 |
+| 缺少 API 密钥 | 补填密钥后点「继续」。若改过服务地址、连接模式或 CLI 路径，请先把草稿退回输入框再发。 |
 | 回复后保存失败 | 请先复制回复并保持侧栏打开。解决文件占用或磁盘问题后，点「重试保存」。这只会保存会话和设置，不会再次请求模型，也不会发送排队草稿。确认未保存提示消失后再退出。 |
 | 外部文件冲突 | 对照当前文件与预览。若提示提到同级的 `.astronote-edit-…` 目录，先保留其中的 `original`，比较两份内容后再处理。 |
 
@@ -208,10 +212,12 @@ Astronote 采用 [MIT 许可](LICENSE)，免费开源，无需注册 Astronote �
 
 插件在外部文件同级暂存改动，文件系统需要支持硬链接。成功替换后，旧原件与文件名记录一起移到系统回收站。在 Windows 上，如果旧文件仍被占用或回收失败，原件会留在提示所指的保护目录。撤销新建文件时若无法回收，插件会尝试放回文件并保留撤销记录。请关闭占用文件的程序再重试，若提示内容冲突，请先核对保留的原件。若其他编辑器仍握有旧文件句柄，迟到的保存可能落在备份中，清空回收站前请先核对。知识库内编辑和其他程序直接写入的文件另有处理方式。
 
+如果 Windows 占用了临时硬链接，请关闭占用文件的程序，核对当前内容，再在本次会话中重试需要的编辑或撤销。若系统报告错误且备份目录已不在原处，请先检查系统回收站。
+
 意外退出后，先停止其他程序对该文件的写入，备份现有文件和对应的 `.astronote-edit-…` 目录。在源码仓根目录运行 `node scripts/recover.cjs "<保护目录的完整路径>"`，核对文件名和状态。默认只查看。
 
 - 目标缺失且 `hasOriginal` 为真时，追加 `--restore` 恢复副本。原件仍保留。
-- `canFinish` 为真时，追加 `--finish`。工具复核文件标识后，仅解除多余的暂存硬链接，保留目标文件。
+- `canFinish` 为真时，追加 `--finish`。工具只解除写入或回滚留下的多余硬链接。两个路径必须指向同一文件，且该文件仅有这两个链接。
 - 两个版本内容不同时，请手动比较。工具不会覆盖同名文件或自动合并。
 
 ## 开发与许可

@@ -1,6 +1,6 @@
 # <img src="docs/images/astral.svg" width="36" height="36" alt=""> Astronote
 
-English · [简体中文](README.zh-CN.md) · [**Add to Obsidian**](https://community.obsidian.md/plugins/multi-ai-sidebar) · [Manual install · 3.6.0](https://github.com/Haota-Chou/astronote/releases/tag/3.6.0) · [**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
+English · [简体中文](README.zh-CN.md) · [**Add to Obsidian**](https://community.obsidian.md/plugins/multi-ai-sidebar) · [Manual install](https://github.com/Haota-Chou/astronote/releases/latest) · [**Sponsor via Afdian**](https://ifdian.net/a/apocalypse303)
 
 **Work on your notes in Obsidian desktop with local AI agents, hosted models or Ollama.**
 
@@ -84,7 +84,7 @@ You can also [report a problem](https://github.com/Haota-Chou/astronote/issues) 
 
 Astronote runs on **Obsidian desktop**. The manifest declares 1.5.0 as the minimum version. Tested on Windows 11 with Obsidian 1.15.1. macOS and Linux have not been tested on hardware.
 
-1. Choose **Add to Obsidian** on the [community page](https://community.obsidian.md/plugins/multi-ai-sidebar) or find Astronote in **Settings → Community plugins → Browse**. If the listing is missing, download the three files shown below from the [3.6.0 release](https://github.com/Haota-Chou/astronote/releases/tag/3.6.0) into `.obsidian/plugins/multi-ai-sidebar/` in your vault.
+1. Choose **Add to Obsidian** on the [community page](https://community.obsidian.md/plugins/multi-ai-sidebar) or find Astronote in **Settings → Community plugins → Browse**. If the listing is missing, download the three files shown below from the [latest release](https://github.com/Haota-Chou/astronote/releases/latest) into `.obsidian/plugins/multi-ai-sidebar/` in your vault.
 2. Refresh **Settings → Community plugins** and enable **Astronote**. If it doesn't appear, restart Obsidian and check the directory structure below.
 3. Search the command palette for **Open Astronote sidebar**. The top-left menu switches providers. The gear opens settings.
 
@@ -192,6 +192,8 @@ New installations start in **read-only mode** with automatic note attachment off
 
 If you sync notes with Git, ignore `.obsidian/plugins/multi-ai-sidebar/data.json`. Adding an ignore rule does not remove an already tracked file from history. Never include API keys, session logs, or complete configuration files in an issue.
 
+Before upgrading, back up the plugin files and its private data together. Before downgrading, save your current work separately and restore the matching backup. Older versions can treat an unconfirmed prompt as ordinary history.
+
 ## Troubleshooting
 
 | Symptom | What to check |
@@ -200,7 +202,9 @@ If you sync notes with Git, ignore `.obsidian/plugins/multi-ai-sidebar/data.json
 | Model not found or HTTP 404 | Check the base URL and model ID. Try **Sync account models** or **Custom model ID**. |
 | Missing local history | Refresh the conversation menu for the relevant provider. The list caches up to 40 recent local sessions for 30 seconds. |
 | No image after region selection | Paste a screenshot and check that the model and connection support image input. |
-| Could not save before sending | No request was sent. The paused queue holds drafts and attachments in memory only. Keep the sidebar open, check file locks, free space and write access, then choose **Resume** to send. |
+| Could not save before sending | No request was sent. The paused queue stays in memory. Copy anything important before closing. Keep the sidebar open, check file locks, free space and write access, then choose **Resume** to send. |
+| Delivery unconfirmed after restarting | Expand the notice and copy the text before closing. Check the provider history before sending again. Astronote excludes unconfirmed prompts from later API requests. Reattach any missing files. |
+| Missing API key | Set the key and choose **Resume**. If you changed the endpoint, connection mode or CLI path, return the draft to the input box and send it again. |
 | Could not save a reply | Copy the reply and keep the sidebar open. Once the file is writable, choose **Retry save**. This saves conversations and settings without calling the model or sending queued drafts. Wait for the warning to disappear before closing. |
 | External file conflict | Compare the current file with the preview. If the error names an `.astronote-edit-…` directory beside it, preserve the `original` file there until you have compared both copies. |
 
@@ -208,10 +212,12 @@ If you sync notes with Git, ignore `.obsidian/plugins/multi-ai-sidebar/data.json
 
 Astronote stages changes beside the external file. The filesystem must support hard links. A successful replacement sends the displaced file and its name record to the system trash. If a file is in use on Windows or the move fails, keep the protected folder named in the notice. If undoing a new file fails, Astronote attempts to restore the file and keeps the undo entry. Close other programs using the file and retry. If there is a conflict, inspect the retained original first. An editor writing through an older handle can update that backup. Check it before emptying the trash. Direct operations by other programs and vault edits use different paths.
 
+If Windows locks a temporary link, close the program using the file and retry the intended edit or undo in the same session. Check the current contents first. When the system reports an error after the backup folder disappears, inspect the system trash before taking further action.
+
 After an unexpected exit, stop all writers and back up both the working file and its `.astronote-edit-…` folder. From the repository root, run `node scripts/recover.cjs "<folder>"` to inspect the recorded name and status. Confirm the folder belongs to this edit. The command leaves files unchanged by default.
 
 - Use `--restore` only if the target is absent and `hasOriginal` is true. It restores a copy and keeps the backup.
-- When `canFinish` is true, `--finish` removes the redundant staging link after verifying file identity. It does not replace the target.
+- When `canFinish` is true, `--finish` removes only a redundant link left by publication or rollback. Both names must identify the same file and be its only two links. It does not replace the target.
 - If two different versions exist, compare them before deciding what to keep. Recovery never merges versions automatically.
 
 ## Development and license
