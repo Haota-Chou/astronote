@@ -200,14 +200,18 @@ If you sync notes with Git, ignore `.obsidian/plugins/multi-ai-sidebar/data.json
 | Model not found or HTTP 404 | Check the base URL and model ID. Try **Sync account models** or **Custom model ID**. |
 | Missing local history | Refresh the conversation menu for the relevant provider. The list caches up to 40 recent local sessions for 30 seconds. |
 | No image after region selection | Paste a screenshot and check that the model and connection support image input. |
+| Could not save before sending | The request was held. Keep the sidebar open. Check free space and write access, then resume the paused queue. Drafts and attachments in the queue are in memory. |
+| Could not save a reply | Copy the reply before closing. Astronote keeps it in the conversation and does not resend the request. |
+| External file conflict | Compare the current file with the preview. If the error names an `.astronote-edit-…` directory beside it, preserve the `original` file there until you have compared both copies. |
 
 ## Development and license
 
-Run these commands in the repository root with Node.js 24. The build checks the syntax and manifest, then copies `src/astronote.js` and `src/astronote.css` byte for byte to `main.js` and `styles.css` in the root. The tests use fixtures and require no API keys or personal vault.
+Use Node.js 24 in the repository root. Edit modules under [src](src/), starting at [main.js](src/main.js). The build checks the manifest and syntax, bundles the CommonJS modules into `main.js` and assembles `styles.css` in [stylesheet order](src/styles/order.json). The check command compares both generated files with a fresh build in memory. Tests use fixtures and temporary files. No API keys or personal vault are needed.
 
 ```sh
 npm ci
 npm run build
+node scripts/build.cjs --check
 npm test
 ```
 
