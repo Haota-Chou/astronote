@@ -5,7 +5,6 @@ const { tr } = require("../../i18n/index.js");
 const { WriteApprovalModal } = require("../modal/approval.js");
 const { changedFileError } = require("../../core/review/changes.js");
 const { replaceReviewedText, verifyDiskTarget } = require("../../infrastructure/storage/workspace.js");
-const fs = require("fs");
 const { openMarkdown } = require("../../infrastructure/editor.js");
 
 async function undoAstralEdit(plugin) {
@@ -24,10 +23,7 @@ async function undoAstralEdit(plugin) {
   if (!edit.created) {
     await replaceReviewedText(app, edit, edit.after, edit.before, allowed);
   } else if (edit.external) {
-    if (await fs.promises.readFile(edit.external, "utf8") !== edit.after || !allowed()) throw changedFileError();
-    const shell = require("electron").shell;
-    if (!shell?.trashItem) throw new Error(tr("Source unavailable", "来源不可用"));
-    await shell.trashItem(edit.external);
+    await replaceReviewedText(app, edit, edit.after, null, allowed);
   } else {
     const file = app.vault.getAbstractFileByPath(edit.target);
     if (!file || file !== edit.file || file.path !== edit.target) throw changedFileError();

@@ -4,7 +4,7 @@ const { tr } = require("../../i18n/index.js");
 const { changedFileError } = require("../../core/review/changes.js");
 const { openMarkdown } = require("../editor.js");
 const fs = require("fs");
-const { replaceExternal } = require("./external.js");
+const { createExternal, replaceExternal } = require("./external.js");
 const path = require("path");
 const { rememberEdit } = require("../../core/review/history.js");
 
@@ -93,7 +93,7 @@ async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAll
     await fs.promises.mkdir(path.dirname(check.absPath), { recursive: true });
     await verifyDiskTarget(root, check);
     if (!stillAllowed()) return stopped();
-    await fs.promises.writeFile(check.absPath, content, { flag: "wx", encoding: "utf8" });
+    await createExternal(check.absPath, content, stillAllowed);
   }
   rememberEdit(plugin, edit);
   return { status: snapshot.created ? "created" : "updated", path: target };

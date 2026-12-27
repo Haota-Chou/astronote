@@ -6,6 +6,17 @@ const os = require("node:os");
 
 function diskFixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "astronote-edit-"));
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "astronote-bin-"));
+  const trash = {
+    items: [],
+    async trashItem(name) {
+      assert.ok(name.startsWith(root + path.sep));
+      trash.beforeMove?.(name);
+      const dest = path.join(bin, String(trash.items.length));
+      await fs.promises.rename(name, dest);
+      trash.items.push(dest);
+    }
+  };
   const target = path.join(root, "draft.md");
   const before = "初稿\r\n";
   const next = "reviewed\r\n";
@@ -15,12 +26,15 @@ function diskFixture(t) {
   t.after(() => {
     assert.equal(path.dirname(root), path.resolve(os.tmpdir()));
     assert.match(path.basename(root), /^astronote-edit-[\w-]{6}$/);
+    assert.equal(path.dirname(fs.realpathSync(bin)), fs.realpathSync(os.tmpdir()));
+    assert.match(path.basename(bin), /^astronote-bin-[\w-]{6}$/);
+    fs.rmSync(bin, { recursive: true, force: true });
     fs.rmSync(root, { recursive: true, force: true });
   });
   fs.writeFileSync(target, before, { flag: "wx" });
   const isolated = vm.createContext({
     ...ctx, module: { exports: {} },
-    require: key => key === "fs" ? nativeFs : key === "path" ? path : mocks[key],
+    require: key => key === "electron" ? { shell: trash } : key === "fs" ? nativeFs : key === "path" ? path : mocks[key],
   });
   vm.runInContext(src, isolated, { timeout: 2000, filename: "main.js" });
   const Plugin = isolated.module.exports;
@@ -28,11 +42,12 @@ function diskFixture(t) {
   plugin.settings = api.mergeSettings({ activeVendor: "ollama", activeWorkspace: root, permissionMode: "workspace-ask", includeActiveNote: false });
   const view = new api.MultiAISidebarView({}, plugin);
   view.app = { workspace: { getActiveFile: () => null }, vault: { configDir: ".obsidian", adapter: { basePath: path.join(root, "vault") } } };
+  plugin.app = view.app;
   const run = { context: view.captureTurnContext("ollama") };
   view.requestWriteConfirmation = async () => true;
   const write = () => view.executeWorkspaceTool("write_file", { path: "draft.md", content: next }, run);
   const read = () => fs.readFileSync(target, "utf8");
-  return { root, target, before, next, manual, view, run, disk, write, read, api };
+  return { root, target, before, next, manual, view, run, disk, write, read, api, trash };
 }
 
 test("external edit between content check and replacement is preserved", async t => {
@@ -100,4 +115,128 @@ test("external replacement and undo share conflict detection", async t => {
   await api.replaceReviewedText(view.app, edit, next, before, () => true);
   assert.equal(read(), before);
   assert.deepEqual(fs.readdirSync(root), ["draft.md"]);
+});
+
+test("a late edit through an old handle remains recoverable after publication", async t => {
+  const { target, manual, disk, write, read, next, trash } = diskFixture(t);
+  const fd = fs.openSync(target, "r+");
+  let edited = false;
+  const edit = () => {
+    if (edited) return;
+    edited = true;
+    fs.ftruncateSync(fd);
+    fs.writeSync(fd, manual, 0, "utf8");
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+  };
+  disk.unlink = async name => {
+    if (path.basename(name) === "original") edit();
+    return fs.promises.unlink(name);
+  };
+  trash.beforeMove = edit;
+  const result = await write();
+  if (!edited) fs.closeSync(fd);
+  assert.equal(result.status, "updated");
+  assert.ok(edited);
+  assert.equal(read(), next);
+  assert.equal(trash.items.length, 1);
+  assert.equal(fs.readFileSync(path.join(trash.items[0], "original"), "utf8"), manual);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(trash.items[0], "target.json"), "utf8")).target, "draft.md");
+});
+
+test("new file creation publishes no partial bytes on a storage failure", async t => {
+  const { target, root, view, disk, write, next } = diskFixture(t);
+  fs.unlinkSync(target);
+  let injected = 0;
+  disk.writeFile = async (name, bytes, opts) => {
+    if (bytes !== next) return fs.promises.writeFile(name, bytes, opts);
+    injected++;
+    await fs.promises.writeFile(name, "up", opts);
+    throw Error("ENOSPC");
+  };
+  assert.ok((await write()).error);
+  assert.equal(injected, 1);
+  assert.equal(view.plugin.recentEdits?.length || 0, 0);
+  assert.deepEqual(fs.readdirSync(root), []);
+});
+
+test("undo of a newly created file verifies the captured inode before trashing", async t => {
+  const { target, read, manual, api, view, write, disk, trash } = diskFixture(t);
+  fs.unlinkSync(target);
+  assert.equal((await write()).status, "created");
+  api.WriteApprovalModal.prototype.open = function () { this.opts.onResolve(true); };
+  let injected = false;
+  const change = name => {
+    if (name !== target || injected) return;
+    fs.writeFileSync(target, manual);
+    injected = true;
+  };
+  disk.rename = async (from, to) => { change(from); await fs.promises.rename(from, to); };
+  trash.beforeMove = change;
+  await assert.rejects(api.undoAstralEdit(view.plugin));
+  assert.ok(injected);
+  assert.equal(read(), manual);
+  assert.equal(view.plugin.recentEdits.length, 1);
+  assert.equal(trash.items.length, 0);
+});
+
+test("interrupted replacement records its target and supports explicit no-overwrite recovery", async t => {
+  const { root, target, before, read, manual, write } = diskFixture(t);
+  const { spawnSync } = require("node:child_process");
+  const child = spawnSync(process.execPath, ["-e", [
+    'const fs = require("node:fs");',
+    'const rename = fs.promises.rename;',
+    'fs.promises.rename = async (...args) => { await rename(...args); process.exit(79); };',
+    'const {ctx,src,vm,mocks}=require("./tests/fixture.cjs");',
+    'const host={...ctx,module:{exports:{}},require:key => key==="fs"?fs:key==="path"?require("node:path"):mocks[key]};',
+    'vm.runInNewContext(src,host);',
+    'host.module.exports._internals.replaceReviewedText({}, {external:process.argv[1]}, process.argv[2], "replacement", () => true);'
+  ].join("\n"), target, before], { cwd: path.join(__dirname, "../.."), encoding: "utf8", windowsHide: true, timeout: 5000 });
+  assert.equal(child.status, 79, child.stderr);
+  assert.equal(fs.existsSync(target), false);
+  const folder = path.join(root, fs.readdirSync(root)[0]);
+  const record = JSON.parse(fs.readFileSync(path.join(folder, "target.json"), "utf8"));
+  assert.equal(record.target, "draft.md");
+  assert.equal(record.version, 1);
+  assert.ok((await write()).error, "Do not mask interrupted edits by recreating the same path");
+  const recover = (...args) => spawnSync(process.execPath, ["scripts/recover.cjs", folder, ...args],
+    { cwd: path.join(__dirname, "../.."), encoding: "utf8", windowsHide: true, timeout: 5000 });
+  assert.equal(recover().status, 0);
+  assert.equal(fs.existsSync(target), false);
+  assert.equal(recover("--restore").status, 0);
+  assert.equal(read(), before);
+  fs.writeFileSync(target, manual);
+  assert.notEqual(recover("--restore").status, 0);
+  assert.equal(read(), manual);
+  assert.equal(fs.readFileSync(path.join(folder, "original"), "utf8"), before);
+});
+
+test("an unavailable trash service retains the named backup without retrying a committed write", async t => {
+  const { root, next, read, view, write, trash, before } = diskFixture(t);
+  let attempts = 0;
+  trash.trashItem = async () => { attempts++; throw Error("offline"); };
+  assert.equal((await write()).status, "updated");
+  assert.equal(attempts, 1);
+  assert.equal(read(), next);
+  assert.equal(view.plugin.recentEdits.length, 1);
+  const folder = path.join(root, fs.readdirSync(root).find(n => n.startsWith(".astronote-edit-")));
+  assert.equal(fs.readFileSync(path.join(folder, "original"), "utf8"), before);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(folder, "target.json"), "utf8")).target, "draft.md");
+});
+
+test("undo of an unchanged external creation can be retried when trash fails", async t => {
+  const { root, target, read, api, view, write, next, trash } = diskFixture(t);
+  fs.unlinkSync(target);
+  assert.equal((await write()).status, "created");
+  api.WriteApprovalModal.prototype.open = function () { this.opts.onResolve(true); };
+  trash.beforeMove = () => { throw Error("offline"); };
+  await assert.rejects(api.undoAstralEdit(view.plugin));
+  assert.equal(read(), next);
+  assert.equal(view.plugin.recentEdits.length, 1);
+  assert.deepEqual(fs.readdirSync(root), ["draft.md"]);
+  trash.beforeMove = null;
+  await api.undoAstralEdit(view.plugin);
+  assert.equal(fs.existsSync(target), false);
+  assert.equal(view.plugin.recentEdits.length, 0);
+  assert.equal(fs.readFileSync(path.join(trash.items[0], "original"), "utf8"), next);
 });

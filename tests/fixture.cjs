@@ -42,6 +42,7 @@ const mockObs = {
 };
 const mocks = {
   obsidian: mockObs,
+  electron: { shell: { trashItem: async () => {} } },
   fs: mockFs,
   path,
   os: { tmpdir: () => "X:\\Temp", homedir: () => "X:\\FakeHome" },
@@ -133,7 +134,7 @@ mockFs.promises = {
   realpath: async (p) => path.resolve(p),
   mkdir: async () => {},
   readFile: async (p) => mockFs.readFileSync(p),
-  writeFile: async p => { if (path.basename(p) !== "replacement") mockFs.writeFileSync(p); },
+  writeFile: async p => { if (!["replacement", "target.json"].includes(path.basename(p))) mockFs.writeFileSync(p); },
 };
 const { test } = require("node:test");
 const wait = (t) => new Promise((r) => setTimeout(r, t));

@@ -2,14 +2,76 @@
 
 const fs = require("fs");
 const path = require("path");
+const { Notice } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
 const { changedFileError } = require("../../core/review/changes.js");
 
-// Never truncate a live pathname. Claim its contents in a private sibling
-// directory, check the captured file, then publish with no-replace semantics.
-// If another writer creates the pathname first, its file wins.
+function retained(dir) {
+  return tr("File changed. Check the recovered copy in {0}.", "文件发生冲突。请检查 {0} 中保留的原件。", path.basename(dir));
+}
+
+async function clean(name, directory = false) {
+  try {
+    if (directory) await fs.promises.rmdir(name);
+    else await fs.promises.unlink(name);
+  } catch (error) {
+    // Cleanup cannot turn a committed edit into a failed write.
+    if (error.code !== "ENOENT") console.warn("Astronote: temporary file retained", error.code);
+  }
+}
+
+// Never silently fill a gap left by a crashed writer. A manifest is only a hint:
+// it must never authorize automatic recovery or a write to a different path.
+async function checkPendingRecovery(file) {
+  const io = fs.promises;
+  const parent = path.dirname(file);
+  for (const entry of await io.readdir(parent, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^\.astronote-edit-[\w-]{6}$/.test(entry.name)) continue;
+    const dir = path.join(parent, entry.name);
+    let record;
+    try {
+      const meta = path.join(dir, "target.json");
+      const stat = await io.lstat(meta);
+      if (!stat.isFile() || stat.size > 4096) continue;
+      record = JSON.parse(await io.readFile(meta, "utf8"));
+      if (!(await io.lstat(path.join(dir, "original"))).isFile()) continue;
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw new Error(retained(dir));
+    }
+    if (record?.version === 1 && typeof record.target === "string" &&
+        record.target.toLowerCase() === path.basename(file).toLowerCase()) throw new Error(retained(dir));
+  }
+}
+
+async function createExternal(file, text, allowed) {
+  const io = fs.promises;
+  await checkPendingRecovery(file);
+  const dir = await io.mkdtemp(path.join(path.dirname(file), ".astronote-edit-"));
+  const staged = path.join(dir, "replacement");
+  try {
+    await io.writeFile(staged, text, { encoding: "utf8", flag: "wx", flush: true });
+    if (!allowed()) throw changedFileError();
+    await io.link(staged, file);
+  } finally {
+    await clean(staged);
+    await clean(dir, true);
+  }
+}
+
+// Move only the captured file to the system trash. An editor may still have
+// its inode open after the final comparison, so never unlink a displaced original.
+async function archive(dir) {
+  const shell = require("electron").shell;
+  if (!shell?.trashItem) throw new Error(tr("Source unavailable", "来源不可用"));
+  await shell.trashItem(dir);
+}
+
+// A null replacement means undo of a newly created file. In both cases the
+// reviewed bytes must match the file actually captured, not just a prior read.
 async function replaceExternal(file, expected, next, allowed) {
   const io = fs.promises;
+  const removing = next === null;
   const check = async name => {
     const text = await io.readFile(name, "utf8");
     if (!allowed() || text !== expected) throw changedFileError();
@@ -22,24 +84,19 @@ async function replaceExternal(file, expected, next, allowed) {
   const prior = path.join(dir, "original");
   const staged = path.join(dir, "replacement");
   const probe = path.join(dir, "probe");
+  const meta = path.join(dir, "target.json");
   let claimed = false;
   let published = false;
-  let keepOriginal = false;
-  const clean = async name => {
-    try {
-      await io.unlink(name);
-    } catch (error) {
-      // Failure after publication cannot turn a committed edit into a failed write.
-      if (error.code !== "ENOENT") console.warn("Astronote: temporary file retained", error.code);
-    }
-  };
-  const retained = () => tr("File changed. Check the recovered copy in {0}.", "文件发生冲突。请检查 {0} 中保留的原件。", path.basename(dir));
+  let keep = false;
   try {
     try {
-      await io.writeFile(staged, next, { encoding: "utf8", flag: "wx", mode: original.mode & 0o777 });
-      // Check hard-link support before the original pathname is ever moved.
+      const record = { version: 1, target: path.basename(file), operation: removing ? "remove" : "replace" };
+      await io.writeFile(meta, JSON.stringify(record), { encoding: "utf8", flag: "wx", mode: 0o600, flush: true });
+      await io.writeFile(staged, next ?? "", { encoding: "utf8", flag: "wx", mode: original.mode & 0o777, flush: true });
+      // Check hard-link support before moving the original. Rollback needs it too.
       await io.link(staged, probe);
       await io.unlink(probe);
+      if (removing) await io.unlink(staged);
     } catch (error) {
       throw new Error(tr("Cannot safely replace this file. The original is unchanged.", "此处无法安全替换文件，原件未改动。"), { cause: error });
     }
@@ -50,38 +107,44 @@ async function replaceExternal(file, expected, next, allowed) {
     if (!captured.isFile() || captured.nlink !== 1 ||
         captured.dev !== original.dev || captured.ino !== original.ino) throw changedFileError();
     await check(prior);
+    if (removing) {
+      await archive(dir);
+      keep = true;
+      return;
+    }
+
+    // Publish without replacing a concurrent writer. After this commits, a
+    // failed archive means a retained backup, never a reason to repeat the write.
     await io.link(staged, file);
     published = true;
-    // An editor with an open handle may still have modified the captured inode.
-    // Preserve both versions if the old one changed during publication.
+    keep = true;
     try {
-      keepOriginal = await io.readFile(prior, "utf8") !== expected;
+      await io.unlink(staged);
+      if (await io.readFile(prior, "utf8") !== expected) throw changedFileError();
+      await archive(dir);
     } catch (error) {
-      keepOriginal = true;
+      new Notice(retained(dir), 15000);
     }
-    if (keepOriginal) throw new Error(retained());
   } catch (error) {
     if (claimed && !published) {
       try {
         await io.link(prior, file);
       } catch (restoreError) {
-        keepOriginal = true;
-        throw new Error(retained(), { cause: restoreError });
+        keep = true;
+        throw new Error(retained(dir), { cause: restoreError });
       }
+      // The restored pathname now points to the very same inode.
+      await clean(prior);
     }
     throw error;
   } finally {
-    await clean(probe);
-    await clean(staged);
-    if (claimed && !keepOriginal) await clean(prior);
-    if (!keepOriginal) {
-      try {
-        await io.rmdir(dir);
-      } catch (error) {
-        console.warn("Astronote: temporary directory retained", error.code);
-      }
+    if (!keep) {
+      await clean(probe);
+      await clean(staged);
+      await clean(meta);
+      await clean(dir, true);
     }
   }
 }
 
-module.exports = { replaceExternal };
+module.exports = { createExternal, replaceExternal };
