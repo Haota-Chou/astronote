@@ -105,8 +105,9 @@ const menusWorkspaceMethods = {
         verticalAnchorEl: this.composerCardEl || anchorEl,
         placement: "top",
         align: "right",
-        minWidth: 216,
-        maxWidth: 272,
+        minWidth: 252,
+        maxWidth: 288,
+        popoverClass: "mais-access-panel",
         maxHeight: 320,
         boundsEl: this.rootEl || this.contentEl
       },

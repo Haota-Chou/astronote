@@ -229,7 +229,7 @@ const sidebarComposerMethods = {
         verticalAnchorEl: this.composerCardEl || anchorEl,
         placement: "top",
         align: "right",
-        minWidth: 210,
+        minWidth: 252,
         maxWidth: 288,
         maxHeight: 320,
         popoverClass: "mais-attach-panel",

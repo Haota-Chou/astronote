@@ -577,6 +577,7 @@ const dictionaryfr = {
   "Could not copy this link.": "Impossible de copier ce lien.",
   "Table": "Tableau",
   "Jump to latest message": "Aller au dernier message",
+  "Stops any running task and discards drafts and queued messages.": "Arrête la tâche en cours et supprime les brouillons et les messages en attente.",
   "Source unavailable": "Source indisponible",
   "Change undone": "Modification annulée",
   "Source text changed or is ambiguous. Opened the file.": "Texte modifié ou plusieurs correspondances. Fichier ouvert.",

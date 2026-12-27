@@ -577,6 +577,7 @@ const dictionaryes = {
   "Could not copy this link.": "No se pudo copiar el enlace.",
   "Table": "Tabla",
   "Jump to latest message": "Ir al último mensaje",
+  "Stops any running task and discards drafts and queued messages.": "Detiene la tarea en curso y descarta los borradores y los mensajes en cola.",
   "Source unavailable": "Fuente no disponible",
   "Change undone": "Cambio deshecho",
   "Source text changed or is ambiguous. Opened the file.": "El texto cambió o hay varias coincidencias. Se abrió el archivo.",

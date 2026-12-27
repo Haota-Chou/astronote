@@ -2,10 +2,17 @@
 
 const { computePopoverRect } = require("../shared/geometry.js");
 const { setIcon } = require("obsidian");
-const { tr } = require("../../i18n/index.js");
+const { addRemoveAction, bindMenuKeys } = require("./navigation.js");
 
 const menusPopoverMethods = {
   closePopover(opts = {}) {
+    const anchor = this.activePopoverAnchor;
+    const pop = this.activePopoverEl;
+    const focused = pop?.ownerDocument.activeElement;
+    if (!opts.immediate && !opts.outside && !this._closed && anchor?.tagName === "BUTTON" &&
+        anchor.isConnected && pop?.contains(focused) && focused.matches(":focus-visible")) {
+      anchor.focus({ preventScroll: true });
+    }
     if (this.popoverCleanup) {
       try {
         this.popoverCleanup();
@@ -16,7 +23,6 @@ const menusPopoverMethods = {
       this.activePopoverAnchor.classList.remove("is-open");
       this.activePopoverAnchor = null;
     }
-    const pop = this.activePopoverEl;
     this.activePopoverEl = null;
     if (!pop) return;
 
@@ -33,6 +39,7 @@ const menusPopoverMethods = {
 
     pop.classList.remove("is-open");
     pop.classList.add("is-closing");
+    pop.inert = true;
 
     const finishClose = () => {
       for (const entry of Array.from(this._closingPopovers)) {
@@ -48,7 +55,7 @@ const menusPopoverMethods = {
       if (ev.target === pop) finishClose();
     };
     pop.addEventListener("animationend", onAnimEnd);
-    const timer = window.setTimeout(finishClose, 210);
+    const timer = window.setTimeout(finishClose, 140);
     this._closingPopovers.add({ el: pop, timer });
   },
 
@@ -124,7 +131,7 @@ const menusPopoverMethods = {
       pop.style.left = `${finalRect.left}px`;
       pop.style.top = `${finalRect.top}px`;
       pop.style.transformOrigin = `${finalRect.originX}px ${finalRect.originY}px`;
-      pop.style.setProperty("--mais-genie-y", finalRect.actualPlacement === "top" ? "10px" : "-10px");
+      pop.style.setProperty("--mais-pop-offset", finalRect.actualPlacement === "top" ? "2px" : "-2px");
       pop.setAttribute("data-placement", finalRect.actualPlacement);
     };
 
@@ -136,11 +143,12 @@ const menusPopoverMethods = {
     anchorEl.classList.add("is-open");
     this.activePopoverEl = pop;
     this.activePopoverAnchor = anchorEl;
+    const unbindMenuKeys = bindMenuKeys(this, pop, anchorEl);
     this.syncAnimationPauseState();
 
     const onMouseDown = (ev) => {
       if (!pop.contains(ev.target) && !anchorEl.contains(ev.target)) {
-        this.closePopover();
+        this.closePopover({ outside: true });
       }
     };
     const onKeyDown = (ev) => {
@@ -171,6 +179,7 @@ const menusPopoverMethods = {
     }, 0);
 
     this.popoverCleanup = () => {
+      unbindMenuKeys();
       window.clearTimeout(timer);
       if (rafId) hostWindow.cancelAnimationFrame(rafId);
       hostDoc.removeEventListener("mousedown", onMouseDown);
@@ -193,13 +202,16 @@ const menusPopoverMethods = {
     return el;
   },
 
-  createPopItem(listEl, { title, sub, icon, customIconEl, badge, active, danger, disabled, onClick, onDelete }) {
+  createPopItem(listEl, { title, sub, icon, customIconEl, badge, active, danger, disabled, onClick, onDelete, warning, chat }) {
+    const group = onDelete ? this.createPopElement(listEl, "div", "mais-pop-entry") : listEl;
     const row = this.createPopElement(
-      listEl,
+      group,
       "div",
       `mais-pop-item${active ? " is-active" : ""}${danger ? " is-danger" : ""}`
     );
     row.setAttribute("role", "button");
+    if (active) row.setAttribute("aria-current", "true");
+    if (chat) row.classList.add("is-chat");
     row.tabIndex = disabled ? -1 : 0;
     if (disabled) row.setAttribute("aria-disabled", "true");
 
@@ -221,17 +233,12 @@ const menusPopoverMethods = {
       this.createPopElement(row, "span", "mais-pop-badge", badge);
     }
 
-    if (onDelete) {
-      const del = this.createPopElement(row, "button", "mais-pop-del-btn");
-      del.type = "button";
-      del.title = tr("Delete chat", "删除对话");
-      del.setAttribute("aria-label", tr("Delete chat", "删除对话"));
-      setIcon(del, "trash-2");
-      del.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        onDelete();
-      });
-    }
+    if (onDelete) addRemoveAction(this, group, title, onDelete, warning);
+    row.addEventListener("pointerenter", () => {
+      if (Array.from(main.children).some(el => el.scrollWidth > el.clientWidth + 1)) {
+        row.title = [title, sub].filter(Boolean).join("\n");
+      } else row.removeAttribute("title");
+    });
 
     if (active) {
       const chk = this.createPopElement(row, "span", "mais-pop-check");
@@ -242,9 +249,11 @@ const menusPopoverMethods = {
       if (!disabled && onClick) onClick();
     });
     row.addEventListener("keydown", (ev) => {
+      if (ev.target !== row || ev.isComposing || ev.keyCode === 229) return;
       if (ev.key === "Enter" || ev.key === " ") {
         ev.preventDefault();
-        if (!disabled && onClick) onClick();
+        ev.stopPropagation();
+        if (!ev.repeat && !disabled && onClick) onClick();
       }
     });
     return row;

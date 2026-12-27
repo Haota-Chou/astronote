@@ -577,6 +577,7 @@ const dictionaryde = {
   "Could not copy this link.": "Der Link konnte nicht kopiert werden.",
   "Table": "Tabelle",
   "Jump to latest message": "Zur neuesten Nachricht",
+  "Stops any running task and discards drafts and queued messages.": "Stoppt laufende Aufgaben und verwirft Entwürfe sowie Nachrichten in der Warteschlange.",
   "Source unavailable": "Quelle nicht verfügbar",
   "Change undone": "Änderung rückgängig gemacht",
   "Source text changed or is ambiguous. Opened the file.": "Text geändert oder mehrfach vorhanden. Datei geöffnet.",

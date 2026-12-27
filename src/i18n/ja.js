@@ -577,6 +577,7 @@ const dictionaryja = {
   "Could not copy this link.": "リンクをコピーできませんでした。",
   "Table": "表",
   "Jump to latest message": "最新のメッセージへ",
+  "Stops any running task and discards drafts and queued messages.": "実行中のタスクが停止し、下書きと送信待ちのメッセージは破棄されます。",
   "Source unavailable": "出典を開けません",
   "Change undone": "変更を元に戻しました",
   "Source text changed or is ambiguous. Opened the file.": "原文が変わったか、複数の一致があります。ファイルを開きました。",

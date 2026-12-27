@@ -199,13 +199,13 @@
 }
 
 .mais-popover button.mais-slider-tick {
-  height: 16px;
-  padding: 0 4px;
+  height: 20px;
+  padding: 0 3px;
   border: none;
   border-radius: 5px;
   background: transparent;
-  color: var(--mais-text-faint);
-  font-size: 10px;
+  color: var(--text-muted);
+  font-size: 11px;
   font-family: var(--mais-font-ui);
   cursor: pointer;
   box-shadow: none;

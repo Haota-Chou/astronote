@@ -55,8 +55,8 @@ const menusThreadsMethods = {
         placement: "bottom",
         align: "left",
         gap: 6,
-        minWidth: 224,
-        maxWidth: 264,
+        matchAnchorWidth: true,
+        maxMatchWidth: 320,
         maxHeight: 370,
         boundsEl: this.rootEl || this.contentEl,
         popoverClass: "mais-thread-popover"
@@ -66,17 +66,21 @@ const menusThreadsMethods = {
       const vendorLabel = (getVendorMeta(initVendorId) && getVendorMeta(initVendorId).shortLabel) || initVendorId;
 
       const searchWrap = this.createPopElement(pop, "div", "mais-pop-search-wrap");
+      setIcon(this.createPopElement(searchWrap, "span", "mais-pop-search-icon"), "search");
       const searchInput = this.createPopElement(searchWrap, "input", "mais-pop-search");
       searchInput.type = "text";
       searchInput.placeholder = tr("Search {0} chats…", "搜索 {0} 对话…", vendorLabel);
 
+      searchInput.setAttribute("aria-label", searchInput.placeholder);
       const toolbar = this.createPopElement(pop, "div", "mais-pop-toolbar");
       const toolLeft = this.createPopElement(toolbar, "div", "mais-pop-toolbar-left");
       const newBtn = this.createPopElement(toolLeft, "button", "mais-pop-tool-btn");
       newBtn.type = "button";
+      newBtn.title = tr("New chat", "新对话");
+      newBtn.setAttribute("aria-label", newBtn.title);
       const newIcon = this.createPopElement(newBtn, "span");
       setIcon(newIcon, "plus");
-      this.createPopElement(newBtn, "span", "", tr("New chat", "新对话"));
+      this.createPopElement(newBtn, "span", "mais-new-chat-text", newBtn.title);
       newBtn.addEventListener("click", async () => {
         this.closePopover();
         await this.createNewConversation();
@@ -99,6 +103,8 @@ const menusThreadsMethods = {
         const mode = this.plugin.settings.threadSortMode === "project" ? "project" : "time";
         sortTimeBtn.classList.toggle("is-active", mode === "time");
         sortProjectBtn.classList.toggle("is-active", mode === "project");
+        sortTimeBtn.setAttribute("aria-pressed", String(mode === "time"));
+        sortProjectBtn.setAttribute("aria-pressed", String(mode === "project"));
       };
       syncSortUi();
 
@@ -118,8 +124,21 @@ const menusThreadsMethods = {
 
       const list = this.createPopElement(pop, "div", "mais-pop-list");
 
+      const removal = c => ({
+        chat: true,
+        warning: this.isConvBusy(c.id) || this.getQueueForConv(c.id).length || hasComposerDraft(this, c)
+          ? tr("Stops any running task and discards drafts and queued messages.", "将停止未完成的任务，并丢弃草稿和排队消息。") : "",
+        onDelete: async () => {
+          if (this._closed || initVendorId !== this.plugin.settings.activeVendor ||
+              this.plugin.settings.conversationsByVendor[initVendorId]?.find(entry => entry.id === c.id) !== c) return;
+          await this.deleteConversationById(c.id);
+          if (list.isConnected && this.activePopoverEl?.contains(list)) renderList();
+        }
+      });
+
       const renderList = () => {
-        while (list.firstChild) list.removeChild(list.firstChild);
+        if (list.contains(list.ownerDocument.activeElement)) searchInput.focus({ preventScroll: true });
+        list.replaceChildren();
         const q = (searchInput.value || "").trim().toLowerCase();
         const vendorId = this.plugin.settings.activeVendor;
         const sortMode = this.plugin.settings.threadSortMode === "project" ? "project" : "time";
@@ -129,7 +148,7 @@ const menusThreadsMethods = {
         const wsNorm = normalizePathForCompare(activeWsPath);
 
         if (
-          (vendorId === "codex" || vendorId === "kimi" || vendorId === "claude") &&
+          !q && (vendorId === "codex" || vendorId === "kimi" || vendorId === "claude") &&
           current &&
           current.sourceCwd &&
           fs.existsSync(current.sourceCwd) &&
@@ -158,7 +177,7 @@ const menusThreadsMethods = {
           for (const c of localConvs) {
             const cwd = c.sourceCwd || "";
             if (onlyCurrent && cwd && normalizePathForCompare(cwd) !== wsNorm) continue;
-            if (q && !(c.title || "").toLowerCase().includes(q) && !cwd.toLowerCase().includes(q)) continue;
+            if (q && !conversationTitle(c).toLowerCase().includes(q) && !cwd.toLowerCase().includes(q)) continue;
             combined.push({
               kind: "local",
               id: c.id,
@@ -226,15 +245,13 @@ const menusThreadsMethods = {
                     this.closePopover();
                     await this.openThread(`local:${item.id}`);
                   },
-                  onDelete: async () => {
-                    await this.deleteConversationById(item.id);
-                    renderList();
-                  }
+                  ...removal(item.localConv)
                 });
               } else {
                 this.createPopItem(list, {
                   title: item.title,
                   sub: item.subRight,
+                  chat: true,
                   active: item.active,
                   onClick: async () => {
                     this.closePopover();
@@ -248,7 +265,7 @@ const menusThreadsMethods = {
           const filteredLocal = localConvs.filter((c) => {
             if (onlyCurrent && c.sourceCwd && normalizePathForCompare(c.sourceCwd) !== wsNorm) return false;
             if (!q) return true;
-            return (c.title || "").toLowerCase().includes(q) || (c.sourceCwd || "").toLowerCase().includes(q);
+            return conversationTitle(c).toLowerCase().includes(q) || (c.sourceCwd || "").toLowerCase().includes(q);
           });
           if (filteredLocal.length > 0) {
             this.createPopElement(list, "div", "mais-pop-group", tr("In this sidebar", "当前侧栏"));
@@ -275,10 +292,7 @@ const menusThreadsMethods = {
                   this.closePopover();
                   await this.openThread(`local:${c.id}`);
                 },
-                onDelete: async () => {
-                  await this.deleteConversationById(c.id);
-                  renderList();
-                }
+                ...removal(c)
               });
             }
           }
@@ -313,6 +327,7 @@ const menusThreadsMethods = {
                 const cwdName = s.cwd ? path.basename(s.cwd) || s.cwd : "";
                 this.createPopItem(list, {
                   title: s.title,
+                  chat: true,
                   sub: `${s.dateLabel}${cwdName ? ` · ${cwdName}` : ""}`,
                   badge: isHere ? tr("Current folder", "当前目录") : "",
                   active: current && current.sessionId === s.id,
@@ -326,6 +341,7 @@ const menusThreadsMethods = {
           }
         }
 
+        if (q) list.querySelector(".mais-pop-item.is-chat")?.classList.add("is-suggested");
         if (list.childElementCount === 0) {
           this.createPopElement(list, "div", "mais-pop-empty", tr("No matching chats", "没有匹配的对话"));
         }

@@ -130,19 +130,9 @@
   }
 }
 
-@keyframes mais-genie-out {
-  0% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1, 1);
-  }
-  45% {
-    opacity: 0.72;
-    transform: translate3d(0, calc(var(--mais-genie-y, 10px) * 0.42), 0) scale(0.90, 0.74);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(0, var(--mais-genie-y, 10px), 0) scale(0.70, 0.38);
-  }
+@keyframes mais-menu-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(var(--mais-pop-offset, 2px)); }
 }
 
 @keyframes mais-stage-forward {

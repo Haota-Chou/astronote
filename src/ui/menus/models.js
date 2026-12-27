@@ -1,5 +1,6 @@
 "use strict";
 
+const { focusMenuTarget } = require("./navigation.js");
 const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { resolveActiveModelProfile } = require("../../core/models/profiles.js");
 const { EFFORT_META, getVendorMeta } = require("../../core/models/vendors.js");
@@ -162,6 +163,7 @@ const menusModelsMethods = {
             );
             switchBtn.type = "button";
             switchBtn.setAttribute("role", "switch");
+            switchBtn.setAttribute("aria-label", tr("Deep reasoning", "深度思考"));
             switchBtn.setAttribute("aria-checked", String(profile.thinkingEnabled));
             this.createPopElement(switchBtn, "span", "mais-switch-knob");
             switchBtn.addEventListener("click", async () => {
@@ -189,6 +191,7 @@ const menusModelsMethods = {
             );
             switchBtn.type = "button";
             switchBtn.setAttribute("role", "switch");
+            switchBtn.setAttribute("aria-label", tr("Fast mode", "快速模式"));
             switchBtn.setAttribute("aria-checked", String(profile.fastMode));
             this.createPopElement(switchBtn, "span", "mais-switch-knob");
             switchBtn.addEventListener("click", async () => {
@@ -294,6 +297,7 @@ const menusModelsMethods = {
           );
           fastBtn.type = "button";
           fastBtn.title = profile.fastMode ? tr("Fast mode on ({0})", "快速模式已开启 ({0})", profile.fastDesc) : tr("Enable fast mode ({0})", "开启快速模式 ({0})", profile.fastDesc);
+          fastBtn.setAttribute("aria-pressed", String(profile.fastMode));
           setIcon(fastBtn, "zap");
           fastBtn.addEventListener("click", async () => {
             cfg.fastMode = !profile.fastMode;
@@ -337,6 +341,7 @@ const menusModelsMethods = {
 
         const track = this.createPopElement(card, "div", "mais-slider-track");
         track.setAttribute("role", "slider");
+        track.setAttribute("aria-label", tr("Deep reasoning", "深度思考"));
         track.tabIndex = 0;
         track.setAttribute("aria-valuemin", "0");
         track.setAttribute("aria-valuemax", String(Math.max(0, levels.length - 1)));
@@ -437,7 +442,10 @@ const menusModelsMethods = {
           });
           track.setAttribute("aria-valuenow", String(safeIdx));
           track.setAttribute("aria-valuetext", meta.label);
-          tickBtns.forEach((b, i) => b.classList.toggle("is-active", i === safeIdx));
+          tickBtns.forEach((b, i) => {
+            b.classList.toggle("is-active", i === safeIdx);
+            b.setAttribute("aria-pressed", String(i === safeIdx));
+          });
           currentIdx = safeIdx;
         };
 
@@ -479,7 +487,11 @@ const menusModelsMethods = {
           dragging = false;
         });
         track.addEventListener("keydown", async (ev) => {
-          if (ev.key === "ArrowRight" || ev.key === "ArrowUp") {
+          if (ev.isComposing || ev.keyCode === 229 || ev.altKey || ev.metaKey || ev.ctrlKey) return;
+          if (ev.key === "Home" || ev.key === "End") {
+            ev.preventDefault();
+            await commitIdx(ev.key === "Home" ? 0 : levels.length - 1);
+          } else if (ev.key === "ArrowRight" || ev.key === "ArrowUp") {
             ev.preventDefault();
             await commitIdx(currentIdx + 1);
           } else if (ev.key === "ArrowLeft" || ev.key === "ArrowDown") {
@@ -492,11 +504,21 @@ const menusModelsMethods = {
       };
 
       const renderContent = () => {
+        if (!outerPop.isConnected || outerPop.classList.contains("is-closing")) return;
+        const focused = outerPop.ownerDocument.activeElement;
+        const keepFocus = outerPop.contains(focused) && focused.matches(":focus-visible");
+        const switchIndex = Array.from(outerPop.querySelectorAll("[role=switch]")).indexOf(focused);
         const curProfile = this.getActiveModelProfile(vendorId);
         const showingSlider = viewMode === "slider" && curProfile.reasoningMode === "slider" && curProfile.levels.length > 0;
         outerPop.classList.toggle("is-slider-popover", showingSlider);
         if (showingSlider) renderSliderCard();
         else renderModelList(initProfile.reasoningMode === "slider");
+        if (keepFocus) {
+          const sameSwitch = switchIndex >= 0 ? outerPop.querySelectorAll("[role=switch]")[switchIndex] : null;
+          const sameFast = focused.classList.contains("mais-fast-toggle") && outerPop.querySelector(".mais-fast-toggle");
+          focusMenuTarget(sameSwitch || sameFast || outerPop.querySelector("[role=slider], .mais-pop-item.is-active")
+            || outerPop.querySelector(".mais-pop-item"));
+        }
         prevViewMode = viewMode;
         if (typeof reposition === "function") {
           reposition();

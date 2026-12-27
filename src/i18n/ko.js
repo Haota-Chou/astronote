@@ -577,6 +577,7 @@ const dictionaryko = {
   "Could not copy this link.": "링크를 복사할 수 없습니다.",
   "Table": "표",
   "Jump to latest message": "최신 메시지로 이동",
+  "Stops any running task and discards drafts and queued messages.": "실행 중인 작업이 중지되고 초안과 대기 중인 메시지가 삭제됩니다.",
   "Source unavailable": "출처를 열 수 없습니다",
   "Change undone": "변경 사항을 취소했습니다",
   "Source text changed or is ambiguous. Opened the file.": "원문이 바뀌었거나 여러 곳에서 일치해 파일을 열었습니다.",
