@@ -3,6 +3,7 @@
 const { Menu, Notice } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
 const { lineDestination } = require("../../core/line-links.js");
+const { openReplyDocument } = require("./open-document.js");
 const { copyText } = require("../clipboard.js");
 
 // Generate the label and syntax using Obsidian's preferences. Disambiguate
@@ -52,7 +53,7 @@ function documentMenu(view, event, link, target, resolve, sourcePath) {
       await work();
     } catch (_) { unavailable(); }
   }));
-  const open = leaf => leaf.openFile(file, { active: true, eState });
+  const open = leaf => openReplyDocument(view, leaf, file, eState);
   action(tr("Open in new tab", "在新标签页打开"), "file-plus", () => open(workspace.getLeaf("tab")));
   action(tr("Open to the right", "在右侧打开"), "columns-2", () => {
     const leaf = workspace.getMostRecentLeaf?.(workspace.rootSplit);

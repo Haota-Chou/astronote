@@ -18,6 +18,7 @@ require("./cases/sources.cjs");
 require("./cases/reply-links.cjs");
 require("./cases/reading.cjs");
 require("./cases/desktop-navigation.cjs");
+require("./cases/desktop-table.cjs");
 require("./cases/desktop-search.cjs");
 require("./cases/desktop-sections.cjs");
 require("./cases/menu.cjs");

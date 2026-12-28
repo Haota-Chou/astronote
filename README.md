@@ -153,7 +153,7 @@ Follow `[[Note#Section]]` or `[Diagram](Report.pdf#page=2)` in a reply to open t
 
 **Find a passage in a long chat.** A search that matches saved message text shows an excerpt in the session library. Open the result to jump to that message. Use the up and down arrows to move between matching messages, choose **Results** to return to the list, or jump to the latest message. Reading positions last while you switch conversations in the same sidebar.
 
-**Copy a line reference.** A regular internal link uses a unique heading or block ID on that line when possible. Otherwise the line number appears beside the link, as in `[[Field notes]] · L42`. To reopen that line from an Astronote reply, choose **Copy line link for Astronote** when available. A conflicting heading such as `L42` takes precedence. Copying a link leaves the note unchanged.
+**Copy a line reference.** A regular internal link uses a unique heading or block ID on that line when possible. Otherwise the line number appears beside the link, as in `[[Field notes]] · L42`. To reopen that line from an Astronote reply, choose **Copy line link for Astronote** when available. A conflicting heading such as `L42` takes precedence. Copying a link leaves the note unchanged. In Reading view, Astronote briefly outlines a linked table row when it can identify the row.
 
 ### Assignable commands
 

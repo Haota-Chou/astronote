@@ -2,6 +2,7 @@
 
 const path = require("path");
 const { Keymap, Notice } = require("obsidian");
+const { openReplyDocument } = require("./open-document.js");
 const { documentMenu } = require("./document-menu.js");
 const { previewNote } = require("./preview.js");
 const { quoteDocument } = require("../../core/sources.js");
@@ -158,7 +159,7 @@ function bindReplyLinks(view, body, sourcePath) {
       const target = resolve();
       if (!target) return unavailable();
       const mode = event.button === 1 ? "tab" : Keymap.isModEvent(event);
-      await app.workspace.getLeaf(mode).openFile(target.file, { active: true, eState: target.eState });
+      await openReplyDocument(view, app.workspace.getLeaf(mode), target.file, target.eState);
     } catch (_) { unavailable(); }
   };
   body.addEventListener("click", follow, true);
