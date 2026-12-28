@@ -232,6 +232,7 @@ class MultiAISidebarView extends ItemView {
     this._closed = true;
     if (this.rootEl) closeWindows(this.app, this.rootEl);
     this._syncStarter = null;
+    this._browseLink?.disconnect();
     this._webRead?.abort();
     this._webRead = null;
     this._webChoice = null;

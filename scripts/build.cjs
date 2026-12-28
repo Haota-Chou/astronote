@@ -8,7 +8,7 @@ const path = require("node:path");
 const { Script } = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const src = path.join(root, "src");
-const hosts = new Set(["obsidian", "electron", "fs", "path", "os", "child_process", "string_decoder"]);
+const hosts = new Set(["obsidian", "electron", "fs", "path", "os", "child_process", "string_decoder", "crypto", "http"]);
 const read = name => fs.readFileSync(path.join(src, name), "utf8").replace(/\r\n/g, "\n");
 
 // This repository uses a small CommonJS subset. Only declarations in the

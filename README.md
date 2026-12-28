@@ -173,13 +173,16 @@ You can also open the sidebar, quote a selection, capture a region, browse sessi
 
 ### Ask about a page in Obsidian
 
-Open a page in the main area of the same window using [Web viewer](https://help.obsidian.md/plugins/web-viewer). Select a passage if you want to quote just that part. Choose **Quote current web page** above the input or in the paperclip menu. With no selection, Astronote looks for readable page text. Click the attachment to preview it or × to remove it.
+Use [Web viewer](https://help.obsidian.md/plugins/web-viewer) to open an HTTP or HTTPS page in the main pane of the same window. Keep the web tab visible. Automatic note context pauses while this tab is active.
 
-You can also type “Summarize this page” and press `Enter`. Choose **Quote and send** or **Send question only**, or press `Esc` to keep editing. The **Summarize this page** starter only fills the input. Ordinary questions do not trigger a page read.
+**Browse a site.** Choose **Connect tab** and review the site before selecting **Allow browsing**. You can also ask “Read all chapters in this course and list each exercise” and select **Allow and send**. Ask follow-up questions in the same chat. Expand **Web browsing** in the reply to check the steps. Click × on **Connected** to disconnect. Changing the main tab, chat, provider or site ends the connection.
 
-- Only the current HTTP or HTTPS tab is eligible. Sending a quote shares the host name, available title, selection flag and up to 6,000 characters of text with the chosen model. The quote stays in the saved chat. Check for personal details and untrusted instructions.
-- If the page changes or reading fails, the question stays in the composer. For embedded frames, diagrams, video or canvas content, copy the relevant passage or capture a region and review it before sending to an image-capable model.
-- No external browser control service is required. A quote gives the model no permission to browse, click or sign in. Automatic note context pauses while the web page is active and your preference stays in place.
+- Browsing starts off and never reconnects on restart. While connected, questions sent from the composer include page text, host, titles and available link labels for the selected model. An explicit web quote takes precedence. Stop interrupts the current task. A loaded page may remain open and material already sent cannot be recalled. Step history can contain titles. Your model provider and local CLI may retain conversations.
+- A request to read all chapters can preload up to six pages including the index. Asking for the full page can read up to four 6,000-character chunks. Codex CLI and tool-capable chat APIs can also choose links, scroll, turn pages, go back or request more text. Each turn allows up to 16 operations and 48,000 characters of body text. Models can stop earlier. Other CLIs receive the initial scan of up to three pages or two chunks.
+- Codex CLI uses a temporary loopback tool for the turn. The client must support per-tool MCP approvals. Global configuration stays unchanged. Same-origin links open in this tab. Sites may register views or reading progress. The browser tool accepts no arbitrary URLs, scripts, form input or login commands. Leaving the origin ends access. Connect only on trusted pages and review the model's own file and command permissions.
+- Same-origin embedded text may be readable. Cross-origin frames, video, scans and restricted courseware may require copying a passage or capturing a region for an image-capable model. If a page changes during a read, edit any unsent draft in the paused queue before retrying.
+
+**Quote once.** Select a passage, then use **Quote current web page** above the input or in the paperclip menu. With no selection, the plugin looks for readable text. Click the attachment to preview it or × to remove it. You can also ask “Summarize this page” and choose **Quote and send** or **Send question only**. Esc returns to editing. Without a connection ordinary questions do not read a page. Manual quotes are limited to 6,000 characters and saved with the chat.
 
 ### Composer shortcuts
 

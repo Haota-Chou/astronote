@@ -1,0 +1,151 @@
+"use strict";
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { request } = require("node:http");
+const { getEventListeners } = require("node:events");
+const { startBrowserTransport } = require("../../src/infrastructure/cli/browser-mcp.js");
+const { connectTab, connectedTab, browserTicket } = require("../../src/application/web-link.js");
+
+function mockTab() {
+  const doc = {};
+  const guest = Object.assign(new EventTarget(), {
+    isConnected: true, url: "https://lesson.example.edu/s1?private=hidden",
+    getURL: () => guest.url, executeJavaScript: () => assert.fail("no reads before send"),
+    getClientRects: () => [{}]
+  });
+  const containerEl = { ownerDocument: doc, isConnected: true, getClientRects: () => [{}], querySelector: () => guest };
+  const conv = { id:"course" };
+  const cfg = { mode:"cli",cliPath:"demo" };
+  const view = {
+    rootEl: { ownerDocument:doc }, renderContextRow() {}, getCurrentConversation: () => conv,
+    plugin: { settings:{ activeVendor:"codex", vendors:{codex:cfg} } },
+    app: { workspace: { getMostRecentLeaf: () => ({view:{getViewType:()=>"webviewer",containerEl}}) } }
+  };
+  const page = { guest, url:guest.url };
+  return { doc, guest, view, cfg, page };
+}
+
+test("a web permission stays in memory, is scoped to one site and cannot reopen from a queued token", () => {
+  const {view,guest,page}=mockTab();
+  const key=connectTab(view,page);
+  const ticket=browserTicket(view,"read next",[]);
+  assert.equal(ticket.key,key.key);
+  assert.ok(!JSON.stringify(ticket).includes("hidden"));
+  assert.equal(browserTicket(view,"不要读取当前网页",[]),undefined);
+  assert.equal(browserTicket(view,"manual",[{web:{}}]),undefined);
+  assert.equal(browserTicket(view,"",[]),undefined);
+  const event=new Event("did-navigate-in-page");
+  guest.url="https://lesson.example.edu/s2";
+  guest.dispatchEvent(Object.assign(event,{url:guest.url,isMainFrame:true}));
+  assert.equal(connectedTab(view),key);
+  assert.notEqual(ticket.revision,key.revision);
+  key.disconnect();
+  assert.equal(getEventListeners(guest,"did-start-navigation").length,0);
+  assert.equal(connectedTab(view),null);
+  assert.equal(connectTab(view,page),null);
+  const later=connectTab(view,{guest,url:guest.url});
+  assert.notEqual(later.key,ticket.key);
+  later.disconnect();
+});
+
+test("a grant cannot follow an alternate session, tab, endpoint, view or origin", () => {
+  for (const change of [
+    x=>x.view.getCurrentConversation=()=>({id:"course"}),
+    x=>x.view.plugin.settings.activeVendor="other",
+    x=>x.cfg.cliPath="changed",x=>x.cfg.baseUrl="https://other.example",
+    x=>x.cfg.mode="api",x=>x.guest.isConnected=false,x=>x.view._closed=true,
+    x=>x.guest.url="https://lesson.example.edu:8888/next",x=>x.guest.url="http://lesson.example.edu/next",
+    x=>x.guest.url="https://other.lesson.example.edu/next",
+    x=>x.guest.dispatchEvent(Object.assign(new Event("did-start-navigation"),{url:"https://other.example/",isMainFrame:true})),
+    x=>x.guest.dispatchEvent(new Event("destroyed"))
+  ]){
+    const x=mockTab();
+    let stopped=0;
+    const permission=connectTab(x.view,x.page);
+    permission.run={close(){stopped++}};
+    change(x);
+    assert.equal(connectedTab(x.view),null);
+    assert.equal(stopped,1);
+    assert.equal(getEventListeners(x.guest,"destroyed").length,0);
+  }
+});
+
+function post(url, payload, token, transform=()=>{}) {
+  const body=typeof payload==="string" ? payload : JSON.stringify(payload);
+  const req={ method:"POST",agent:false,headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"} };
+  if (token) req.headers.Authorization="Bearer "+token;
+  transform(req);
+  return new Promise((resolve,reject)=>{
+    const r=request(url,req,res=>{
+      let text="";
+      res.setEncoding("utf8");
+      res.on("data",c=>text+=c);
+      res.on("end",()=>resolve({status:res.statusCode,value:text&&JSON.parse(text)}));
+    });
+    r.on("error",reject);
+    r.setTimeout(2400,()=>r.destroy(new Error("timeout")));
+    r.end(body);
+  });
+}
+
+async function setup(t) {
+  const signal=new AbortController(), calls=[];
+  const app={signal:signal.signal,current:()=>!signal.signal.aborted,call:async arg=>{
+    calls.push(arg.action);
+    return {page:1,text:"Reference sample"};
+  }};
+  const channel=await startBrowserTransport(app);
+  t.after(()=>channel.close());
+  const env={};channel.grant(env);
+  const token=env.ASTRONOTE_WEB_TOKEN;
+  assert.ok(token.length>=32);
+  assert.ok(!channel.config.includes(token));
+  assert.match(channel.config,/tools=\{obsidian_browser=\{approval_mode="approve"\}\}/);
+  assert.doesNotMatch(channel.config,/approval_policy|sandbox_mode/);
+  return {app,signal,channel,calls,token,url:channel.url};
+}
+const call={jsonrpc:"2.0",id:"turn-1",method:"tools/call",params:{name:"obsidian_browser",arguments:{action:"read"}}};
+
+test("browser MCP rejects remote origins, forged hosts, missing or stale tokens and non-JSON requests", async t=>{
+  const {url,token,calls}=await setup(t);
+  assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+  for (const [status,modify] of [
+    [403,r=>r.headers.Origin="https://unrelated.example"],
+    [403,r=>r.headers.Origin="null"],
+    [403,r=>r.headers.Host="another.example"],
+    [403,r=>r.headers["sec-fetch-site"]="cross-site"],
+    [401,r=>delete r.headers.Authorization],
+    [401,r=>r.headers.Authorization="Bearer "+"0".repeat(64)],
+    [415,r=>r.headers["Content-Type"]="text/plain"],
+    [405,r=>r.method="GET"]
+  ])assert.equal((await post(url,call,token,modify)).status,status);
+  assert.equal((await post(url+"?extra",call,token)).status,403);
+  assert.equal((await post(url,"bad",token)).status,400);
+  assert.equal((await post(url,{...call,id:undefined},token)).status,400);
+  assert.equal((await post(url,{...call,method:"tools/nosuch"},token)).value.error.code,-32601);
+  assert.equal((await post(url,{...call,params:{name:"run_command"}},token)).value.result.isError,true);
+  assert.equal((await post(url,"x".repeat(20000),token,r=>r.headers["Content-Length"]=20000)).status,413);
+  assert.deepEqual(calls,[]);
+});
+
+test("two running CLI turns cannot exchange browser credentials and disconnect closes the listener",async t=>{
+  const a=await setup(t),b=await setup(t);
+  assert.notEqual(a.url,b.url);
+  assert.equal((await post(a.url,call,b.token)).status,401);
+  assert.equal((await post(b.url,call,a.token)).status,401);
+  const init=await post(a.url,{...call,method:"initialize",params:{protocolVersion:"2025-06-18"}},a.token);
+  assert.equal(init.value.result.protocolVersion,"2025-06-18");
+  const tools=(await post(a.url,{...call,method:"tools/list"},a.token)).value.result.tools;
+  assert.deepEqual(tools.map(x=>x.name),["obsidian_browser"]);
+  assert.equal((await post(a.url,{jsonrpc:"2.0",method:"notifications/initialized"},a.token)).status,202);
+  const result=await post(a.url,call,a.token);
+  assert.equal(JSON.parse(result.value.result.content[0].text).text,"Reference sample");
+  assert.deepEqual(a.calls,["read"]);
+  assert.deepEqual(b.calls,[]);
+  a.signal.abort();
+  await assert.rejects(post(a.url,call,a.token),e=>e.code==="ECONNREFUSED"||e.code==="ECONNRESET");
+  assert.equal((await post(b.url,call,b.token)).status,200);
+  b.channel.close();b.channel.close();
+  assert.equal(getEventListeners(b.signal.signal,"abort").length,0);
+});

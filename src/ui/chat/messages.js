@@ -213,11 +213,13 @@ const chatMessagesMethods = {
       }
 
       if (Array.isArray(msg.toolTrace) && msg.toolTrace.length > 0) {
-        this.createTraceBlock(wrap, "wrench", tr("Workspace · Steps: {0}", "工作空间操作 · {0} 步", msg.toolTrace.length), (body) => {
-          for (const t of msg.toolTrace) {
-            body.createDiv({ cls: "mais-trace-item", text: t });
-          }
-        });
+        const count = Number.isSafeInteger(msg.webSteps) && msg.webSteps > 0 && msg.webSteps <= msg.toolTrace.length ? msg.webSteps : 0;
+        const rows = list => body => {
+          for (const t of list) body.createDiv({ cls: "mais-trace-item", text: t });
+        };
+        if (count) this.createTraceBlock(wrap, "globe", tr("Web browsing · {0} steps", "网页浏览 · {0} 步", count), rows(msg.toolTrace.slice(0, count)));
+        const rest = msg.toolTrace.slice(count);
+        if (rest.length) this.createTraceBlock(wrap, "wrench", tr("Workspace · Steps: {0}", "工作空间操作 · {0} 步", rest.length), rows(rest));
       }
 
       const { cleanText, questionSpec: textQuestionSpec } = parseQuestionBlocksFromText(msg.content || "");

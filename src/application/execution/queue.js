@@ -1,5 +1,6 @@
 "use strict";
 
+const { browserTicket } = require("../web-link.js");
 const { composerReady } = require("../sessions/drafts.js");
 
 const { releaseDraftNotice } = require("../../infrastructure/storage/settings.js");
@@ -64,7 +65,7 @@ function getActiveQueue(view) {
   return conv ? view.getQueueForConv(conv.id) : [];
 }
 
-function enqueueCurrentDraft(view, question = null) {
+function enqueueCurrentDraft(view, question = null, skipWeb = false) {
   if (!question && !composerReady(view)) return false;
   const rawPrompt = question ? question.rawPrompt : (view.inputEl?.value || "").trim();
   const attachmentsToSend = (question ? question.attachments : view.pendingAttachments).slice();
@@ -79,6 +80,7 @@ function enqueueCurrentDraft(view, question = null) {
     convId: conv.id,
     vendorId,
     context: view.captureTurnContext(vendorId, attachmentsToSend),
+    webTicket: question || skipWeb ? undefined : browserTicket(view, rawPrompt, attachmentsToSend),
     rawPrompt,
     effectivePrompt,
     attachments: attachmentsToSend,
@@ -236,6 +238,7 @@ async function steerCurrentDraft(view) {
   view.autoResizeTextarea();
 
   await view.interruptAndRunPayload({
+    webTicket: browserTicket(view, rawPrompt, attachmentsToSend),
     convId: conv.id,
     vendorId,
     rawPrompt,

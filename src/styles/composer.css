@@ -426,6 +426,55 @@
   background-color: var(--interactive-accent);
 }
 .mais-root .mais-web-offer .mais-web-send:hover { background-color: var(--interactive-accent-hover); }
+.mais-web-connect span:first-child,
+.mais-web-connected span:first-child,
+.mais-web-connected span:last-child {
+  display: inline-flex;
+  flex: none;
+}
+.mais-web-connect svg, .mais-web-connected svg {
+  width: 13px;
+  height: 13px;
+}
+.mais-root .mais-web-offer .mais-web-connect { color: var(--text-muted); }
+.mais-root .mais-web-offer .mais-web-connect:hover { color: var(--text-normal); }
+.mais-root .mais-web-offer .mais-web-connected {
+  background: var(--mais-tint-bg);
+  color: var(--mais-text);
+  text-align: start;
+  padding: 4px 7px;
+  gap: 5px;
+}
+.mais-web-connected span:first-child { color: var(--mais-tint); }
+.mais-web-link-status, .mais-web-domain {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mais-web-link-status { flex: none; max-width: 55%; }
+.mais-web-domain { color: var(--text-muted); min-width: 0; }
+.mais-web-connected span:last-child { margin-inline-start: 2px; }
+.mais-web-offer.mais-web-permission { padding-block: 2px; gap: 7px; }
+.mais-web-permission .mais-web-prompt { color: var(--text-normal); }
+.mais-web-site {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  color: var(--text-normal);
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.mais-web-site span:first-child { display: inline-flex; }
+.mais-web-site svg { width: 14px; height: 14px; color: var(--text-muted); }
+.mais-context-row.has-web-permission {
+  max-height: min(43vh, 210px);
+  padding-bottom: 2px;
+}
+.mais-root .mais-web-offer button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
 .mais-web-title { overflow-wrap: anywhere; }
 .mais-web-text {
   max-height: 58vh;

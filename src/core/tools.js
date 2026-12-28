@@ -1,5 +1,6 @@
 "use strict";
 
+const { browserTool } = require("./web-browse.js");
 const { tr } = require("../i18n/index.js");
 const { PERMISSION_MODES } = require("./models/vendors.js");
 
@@ -99,8 +100,13 @@ function getToolsForPermissionMode(permissionMode) {
   return WORKSPACE_TOOLS_DEF;
 }
 
-function getAgentToolsForPermissionMode(permissionMode) {
-  return [...getToolsForPermissionMode(permissionMode), ASK_USER_QUESTION_TOOL];
+function getAgentToolsForPermissionMode(permissionMode, browser = null) {
+  const tools = [...getToolsForPermissionMode(permissionMode), ASK_USER_QUESTION_TOOL];
+  if (browser?.current()) tools.push({
+    type: "function",
+    function: { name: browserTool.name, description: browserTool.description, parameters: browserTool.inputSchema }
+  });
+  return tools;
 }
 
 module.exports = { getAgentToolsForPermissionMode, getToolsForPermissionMode };

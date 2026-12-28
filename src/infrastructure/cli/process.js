@@ -9,6 +9,7 @@ const { spawn } = require("child_process");
 function spawnCliCommand(view, bin, args, cwd, stdinText, onStdoutLine, onStderrLine, runCtx = null) {
   return new Promise((resolve, reject) => {
     const env = { ...process.env };
+    runCtx?.browser?.transport?.grant(env);
     if (process.platform === "win32") {
       const localAppData = env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
       const extraDirs = [

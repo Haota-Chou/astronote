@@ -4,6 +4,8 @@ const { Notice, setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
 const { composerReady, startFileBatch } = require("../../application/sessions/drafts.js");
 const { currentPage, foregroundWebView, readCurrentPage, samePage } = require("../../infrastructure/web-viewer.js");
+const { asksToBrowse } = require("../../core/web-browse.js");
+const { connectTab, connectedTab } = require("../../application/web-link.js");
 const { asksForPage } = require("../../core/web-request.js");
 const { quoteAttachment } = require("./attachments.js");
 
@@ -21,15 +23,22 @@ function pageIssue(code) {
     : tr("No readable page text. Select text and copy it, or capture a region.", "未能读取网页正文。可以选中文字复制粘贴，或框选区域截图。"));
 }
 
-function offerPage(view) {
+function offerPage(view, connectOnly = false) {
   if (view.pendingAttachments?.length || !view.inputEl) return false;
   const text = view.inputEl.value.trim();
-  if (!text || (!asksForPage(text) && text !== tr("Summarize this page", "总结当前网页要点")) || !foregroundWebView(view)) return false;
+  if (connectedTab(view)) return false;
+  const browsing = connectOnly || asksToBrowse(text);
+  // A specific request for the built-in browser should not fall through to
+  // an unrelated model or attach an old page from a background tab.
+  const needsTab = !foregroundWebView(view);
+  if (needsTab && (!browsing || !/(?:obsid|内置|內建|web\s*viewer)/i.test(text) ||
+      !/(?:网页|網頁|浏览器|瀏覽器|web\s*viewer|browser|page)/i.test(text))) return false;
+  if (!browsing && (!text || (!asksForPage(text) && text !== tr("Summarize this page", "总结当前网页要点")))) return false;
   const page = currentPage(view);
   if (stillAsking(view, view._webChoice) && samePage(view._webChoice.page, page)) return true;
   view._webChoice = {
     owner: view.getCurrentConversation(), prompt: view.inputEl.value,
-    vendor: view.plugin.settings.activeVendor, page
+    vendor: view.plugin.settings.activeVendor, page, browsing, connectOnly, needsTab
   };
   view.renderContextRow();
   // Returning to the editor keeps repeat keys and double Enter harmless.
@@ -101,6 +110,8 @@ function addPageMenuItem(view, list) {
 }
 
 function checkPageOwner(view) {
+  connectedTab(view);
+  if (view._webChoice?.needsTab && foregroundWebView(view)) view._webChoice = null;
   const previous = view._webRead?.page || view._webChoice?.page;
   if (previous && !samePage(previous, currentPage(view))) {
     view._webChoice = null;
@@ -108,8 +119,82 @@ function checkPageOwner(view) {
   }
 }
 
+function connectLabel() {
+  return tr("Connect tab", "连接网页");
+}
+
+function showPermission(view, row, action, choice) {
+  if (!choice.page) {
+    row.createSpan({ cls: "mais-web-prompt", attr: { role: "status" },
+      text: tr("Focus a loaded Web viewer tab in the main pane, then press Enter again.", "请先在主区选中已加载的内置网页标签，再按 Enter。") });
+    const cancel = tr("Cancel", "取消");
+    action(cancel, "mais-web-cancel", () => {
+      view._webChoice = null;
+      view.renderContextRow();
+      view.inputEl.focus({ preventScroll: true });
+    }).setText(cancel);
+    if (!choice.connectOnly) {
+      const send = tr("Send without web access", "不连接网页，直接发送");
+      action(send, "mais-web-alone", () => {
+        if (!stillAsking(view, choice)) return;
+        return view.handleSend({ skipWebOffer: true });
+      }).setText(send);
+    }
+    row.addEventListener("keydown", event => handlePageKey(view, event));
+    return;
+  }
+  const scope = new URL(choice.page.url).host;
+  const label = choice.connectOnly ? tr("Allow browsing", "允许浏览") : tr("Allow and send", "允许并发送");
+  row.addClass("mais-web-permission");
+  view.contextRowEl.addClass("has-web-permission");
+  const site = row.createSpan({ cls: "mais-web-site" });
+  setIcon(site.createSpan(), "globe");
+  site.createSpan({ text: scope });
+  row.createSpan({ cls: "mais-web-prompt", attr: { role: "status" },
+    text: tr("Send page text with each question. Allow scrolling and links on this site for this chat and tab.",
+      "提问时发送网页正文，允许滚动和打开站内链接。仅限当前对话和标签。") });
+  const yes = action(label, "mais-web-send mais-web-allow", () => {
+    if (!stillAsking(view, choice)) return;
+    view._webChoice = null;
+    const link = connectTab(view, choice.page);
+    view.renderContextRow();
+    view.inputEl.focus({ preventScroll: true });
+    if (!link) return pageIssue("changed");
+    if (!choice.connectOnly) return view.handleSend();
+  });
+  yes.setText(label);
+  const other = choice.connectOnly ? tr("Cancel", "取消") : tr("Send question only", "只发问题");
+  action(other, "mais-web-alone", () => {
+    if (!stillAsking(view, choice)) return;
+    view._webChoice = null;
+    view.renderContextRow();
+    view.inputEl.focus({ preventScroll: true });
+    if (!choice.connectOnly) return view.handleSend({ skipWebOffer: true });
+  }).setText(other);
+  row.addEventListener("keydown", event => handlePageKey(view, event));
+}
+
+function showConnected(view, link, row, action) {
+  row.addClass("is-connected");
+  const label = tr("Disconnect tab", "断开网页连接");
+  const badge = action(label, "mais-web-connected", () => {
+    link.disconnect();
+    view.renderContextRow();
+    view.inputEl.focus({ preventScroll: true });
+  });
+  badge.setAttribute("aria-label", label + " · " + link.host);
+  setIcon(badge.createSpan(), "globe");
+  const status = badge.createSpan({ cls: "mais-web-link-status", attr: { role: "status" } });
+  badge.createSpan({ cls: "mais-web-domain", text: link.host });
+  setIcon(badge.createSpan(), "x");
+  link.refresh = () => {
+    if (badge.isConnected) status.setText(link.progress || tr("Connected", "已连接"));
+  };
+  link.refresh();
+}
+
 function renderPageOffer(view) {
-  if (!foregroundWebView(view)) {
+  if (!foregroundWebView(view) && !(view._webChoice?.needsTab && stillAsking(view, view._webChoice))) {
     view._webChoice = null;
     return false;
   }
@@ -126,6 +211,12 @@ function renderPageOffer(view) {
     el.addEventListener("click", () => { if (el.isConnected) void fn(); });
     return el;
   };
+  const link = connectedTab(view);
+  if (link) {
+    view._webChoice = null;
+    showConnected(view, link, row, action);
+    return true;
+  }
   if (!stillAsking(view, choice)) {
     view._webChoice = null;
     const button = action(quoteLabel(), "mais-web-quote", () => quotePage(view));
@@ -133,6 +224,13 @@ function renderPageOffer(view) {
     setIcon(button.createSpan(), "globe");
     button.createSpan({ text: quoteLabel() });
     setIcon(button.createSpan(), "plus");
+    const connect = action(connectLabel(), "mais-web-connect", () => offerPage(view, true));
+    setIcon(connect.createSpan(), "link");
+    connect.createSpan({ text: connectLabel() });
+    return true;
+  }
+  if (choice.browsing) {
+    showPermission(view, row, action, choice);
     return true;
   }
   row.createSpan({ cls: "mais-web-prompt", attr: { role: "status", title: scopeHint() },

@@ -10,6 +10,7 @@ const { extractLatestCodexTurnQuestion, findCodexRolloutPathBySessionId } = requ
 const { extractLatestAgyPendingQuestion, findAgyTranscriptPathBySessionId } = require("../../providers/antigravity/history.js");
 const path = require("path");
 const { attachmentSource, recordSource, uniqueSources } = require("../../core/sources.js");
+const { prepareBrowser } = require("../web-browse.js");
 const { releaseRun } = require("./lifecycle.js");
 const { dispatchTurn } = require("./dispatch.js");
 const { createQuestionPresenter } = require("./present-question.js");
@@ -27,6 +28,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const draftToken = payload.draftToken || Symbol("draft");
   const queueItem = () => ({
     draftToken,
+    webTicket: payload.webTicket,
     id: payload.id || `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     convId: conv.id,
     vendorId,
@@ -376,6 +378,11 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     const activeCtx = view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" ? note : "";
     runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
     if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath, attachedNote: true });
+    if (payload.webTicket) {
+      await prepareBrowser(view, payload.webTicket, effectivePrompt, liveHooks);
+      if (!isRunCurrent()) return;
+      estInputTok += estimateTokensFromText(runCtx.browser.packet);
+    }
     const reply = await dispatchTurn(view, {
       conv, vendorId, context, attachmentsToSend, effectivePrompt, activeCtx,
       runToken, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks
@@ -415,7 +422,8 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       content: reply.content || (finalQuestionSpec ? tr("Choose an option below.", "请在下方选项卡片中确认：") : tr("(No text output)", "(无文本输出)")),
       reasoning: reply.reasoning || "",
       sources: uniqueSources(runCtx.sources || []),
-      toolTrace: reply.toolTrace || [],
+      ...(runCtx.browser?.trace.length ? { webSteps: runCtx.browser.trace.length } : {}),
+      toolTrace: [...(runCtx.browser?.trace || []), ...(reply.toolTrace || [])],
       telemetry: reply.telemetry,
       ...(finalQuestionSpec ? { questionSpec: finalQuestionSpec } : {}),
       ...(finalQuestionSpec && liveQuestionState.answered

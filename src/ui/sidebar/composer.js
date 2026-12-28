@@ -1,6 +1,7 @@
 "use strict";
 
 const { addPageMenuItem, offerPage, renderPageOffer } = require("./web-context.js");
+const { browserTicket, connectedTab } = require("../../application/web-link.js");
 const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
 const { pageButton } = require("../modal/page.js");
 const { sectionAttached } = require("../../core/sections.js");
@@ -308,8 +309,13 @@ const sidebarComposerMethods = {
     const previousCount = this.contextRowEl.childElementCount;
     const previousTop = this.contextRowEl.scrollTop;
     this.contextRowEl.empty();
+    this.contextRowEl.removeClass("has-web-permission");
 
     const activeFile = foregroundWebView(this) ? null : this.app.workspace.getActiveFile();
+    if (!this.pendingAttachments.length && this._webChoice?.needsTab && renderPageOffer(this)) {
+      this.autoResizeTextarea();
+      return;
+    }
     if (activeFile || this.pendingAttachments.length) this._webChoice = null;
     const hasNote = enabled && activeFile?.extension === "md" &&
       !sectionAttached(this.pendingAttachments, activeFile.path);
@@ -332,6 +338,9 @@ const sidebarComposerMethods = {
 
     this.contextRowEl.removeClass("is-hidden");
 
+    if (this.pendingAttachments.length && connectedTab(this) && !this.pendingAttachments.some(a => a.web)) {
+      renderPageOffer(this);
+    }
     if (hasNote) {
       const chip = this.contextRowEl.createDiv({
         cls: "mais-note-chip",
@@ -480,7 +489,7 @@ const sidebarComposerMethods = {
     this._webChoice = null;
     const conv = this.getCurrentConversation();
     if (conv && this.isConvBusy(conv.id)) {
-      this.enqueueCurrentDraft();
+      this.enqueueCurrentDraft(null, skipWebOffer);
       return;
     }
     const rawPrompt = (this.inputEl && this.inputEl.value ? this.inputEl.value : "").trim();
@@ -499,6 +508,7 @@ const sidebarComposerMethods = {
     await this.executeTurnPayload({
       convId: conv.id,
       vendorId,
+      webTicket: skipWebOffer ? undefined : browserTicket(this, rawPrompt, attachmentsToSend),
       rawPrompt,
       effectivePrompt,
       attachments: attachmentsToSend

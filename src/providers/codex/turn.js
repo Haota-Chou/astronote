@@ -39,6 +39,9 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
     tmpOut
   });
 
+  const transport = liveHooks.runCtx.browser?.transport;
+  if (transport) args.splice(1, 0, "-c", transport.config);
+
   let finalText = "";
   let lastError = "";
   let turnFailure = "";
@@ -61,6 +64,15 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
     try {
       ev = JSON.parse(line);
     } catch (_) {
+      return;
+    }
+    // The tab controller records each visited page with its actual title.
+    // Never duplicate its tool arguments or raw results in workspace history.
+    if (transport && ev.item?.type === "mcp_tool_call" && ev.item.server === "astronote_web" &&
+        ev.item.tool === "obsidian_browser") {
+      if (ev.type === "item.completed" && (ev.item.error || ev.item.status === "failed")) {
+        liveHooks.runCtx.browser.trace.push(tr("Page unavailable", "网页不可用"));
+      }
       return;
     }
     // With --json, stderr also contains warnings on successful turns.

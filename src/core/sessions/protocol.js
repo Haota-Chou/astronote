@@ -16,6 +16,7 @@ function maybeAppendCliQuestionProtocol(promptText) {
 
 function stripCliInjectedFooter(text) {
   return String(text || "")
+    .replace(/\n\n\[Obsidian Web viewer \| Astronote \| user-authorized\]\n[\s\S]*?\n\[End Obsidian Web viewer\]\n/g, "")
     .replace(/\n*\[Obsidian (?:侧栏交互协议：|sidebar protocol:)[\s\S]*$/m, "")
     .replace(/\n*\[Obsidian 侧栏交互提示：[\s\S]*$/m, "")
     .trim();

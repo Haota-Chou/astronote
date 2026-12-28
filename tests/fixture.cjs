@@ -79,7 +79,7 @@ const mocks = {
   fs: mockFs,
   path,
   os: { tmpdir: () => "X:\\Temp", homedir: () => "X:\\FakeHome" },
-  child_process: {},
+  child_process: {}, http: {}, crypto: {},
   string_decoder: require("node:string_decoder"),
 };
 const ctx = {

@@ -36,6 +36,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     tr("File access mode: {0}", "当前文件权限模式：{0}", permMode),
     tr("Use ask_user_question to present interactive choices when the user needs to decide.", "当存在方案分支或需要用户明确选择时，可调用 ask_user_question 工具生成交互式选项卡片。"),
     tr("Keep answers clear, accurate and concise. Preserve existing valid content when editing files.", "回答保持清晰、准确、简洁；修改文件时保留既有有效内容。"),
+    liveHooks.runCtx.browser?.rules,
     activeCtx ? activeCtx : ""
   ]
     .filter(Boolean)
@@ -50,12 +51,13 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       return;
     }
     const extraText = view.formatAttachmentsAsText(attachments);
+    const promptText = (liveHooks.runCtx.browser?.packet || "") + (m.content || "") + extraText;
     const imageAtts = (attachments || []).filter((a) => a.kind === "image" && a.dataUrl);
     if (imageAtts.length === 0) {
-      apiMessages.push({ role: "user", content: (m.content || "") + extraText });
+      apiMessages.push({ role: "user", content: promptText });
       return;
     }
-    const parts = [{ type: "text", text: (m.content || "") + extraText }];
+    const parts = [{ type: "text", text: promptText }];
     for (const img of imageAtts) {
       parts.push({ type: "image_url", image_url: { url: img.dataUrl } });
     }
@@ -64,7 +66,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
 
   const trace = [];
   const reasoningParts = [];
-  const tools = getAgentToolsForPermissionMode(permMode);
+  const tools = getAgentToolsForPermissionMode(permMode, liveHooks.runCtx.browser);
 
   const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
   const controller = new AbortController();
@@ -77,6 +79,9 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
   let deniedWriteOnly = false;
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
+    if (runCtx?.browser && !runCtx.browser.current()) {
+      throw new Error(tr("Web access ended. Check the active tab, reconnect and resend.", "网页连接已断开。请确认当前标签，重新连接后发送。"));
+    }
     const roundStepId = `oai-round-${round}`;
     setLiveStatus(tr("Contacting {0}…", "正在请求 {0}…", profile.modelLabel || model || vendorId));
     if (liveHooks) {
@@ -259,6 +264,11 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
         fnArgs = tc.function && tc.function.arguments ? JSON.parse(tc.function.arguments) : {};
       } catch (_) { /* Leave arguments empty so the tool can reject missing fields. */ }
       const stepId = `oai-tool-${round}-${tc.id || trace.length}`;
+      if (fnName === "obsidian_browser") {
+        const result = runCtx?.browser ? await runCtx.browser.call(fnArgs) : { error: "Tab not connected." };
+        apiMessages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) });
+        continue;
+      }
       if (fnName === "ask_user_question") {
         if (liveHooks) {
           liveHooks.startStep({

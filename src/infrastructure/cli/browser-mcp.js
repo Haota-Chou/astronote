@@ -1,0 +1,113 @@
+"use strict";
+
+const http = require("http");
+const { randomBytes, timingSafeEqual } = require("crypto");
+const { browserTool } = require("../../core/web-browse.js");
+
+// A stateless Streamable HTTP endpoint for one Codex child, bound only while
+// its turn owns the connected tab. No global config file, cookie or URL token.
+const protocols = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const tokenEnv = "ASTRONOTE_WEB_TOKEN";
+const service = "astronote_web";
+
+function authorized(value, token) {
+  const left = Buffer.from(value || ""), right = Buffer.from("Bearer " + token);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+async function dispatch(browser, method, params) {
+  switch (method) {
+    case "initialize": return {
+      protocolVersion: protocols.includes(params?.protocolVersion) ? params.protocolVersion : protocols[0],
+      capabilities: { tools: {} },
+      serverInfo: { name: service, version: "1.0.0" }
+    };
+    case "ping": return {};
+    case "tools/list": return { tools: browser.current() ? [browserTool] : [] };
+    case "resources/list": return { resources: [] };
+    case "resources/templates/list": return { resourceTemplates: [] };
+    case "prompts/list": return { prompts: [] };
+    case "tools/call": {
+      const result = params?.name === browserTool.name && browser.current()
+        ? await browser.call(params.arguments)
+        : { error: "Tool unavailable." };
+      return { content: [{ type: "text", text: JSON.stringify(result) }], isError: !!result.error };
+    }
+    default: return null;
+  }
+}
+
+async function processRequest(browser, req, res) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    if ((size += chunk.length) > 16384) return res.writeHead(413).end();
+    chunks.push(chunk);
+  }
+  let message;
+  try { message = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+  catch (_) { return res.writeHead(400).end(); }
+  if (message?.jsonrpc !== "2.0" || typeof message.method !== "string") return res.writeHead(400).end();
+  const { id, method, params } = message;
+  if (id === undefined && method.startsWith("notifications/")) return res.writeHead(202).end();
+  if (typeof id !== "string" && !Number.isSafeInteger(id)) return res.writeHead(400).end();
+  const result = await dispatch(browser, method, params);
+  if (res.destroyed) return;
+  const reply = result === null ? { error: { code: -32601, message: "Method not found" } } : { result };
+  res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  res.end(JSON.stringify({ jsonrpc: "2.0", id, ...reply }));
+}
+
+function startBrowserTransport(browser) {
+  return new Promise((resolve, reject) => {
+    const token = randomBytes(32).toString("hex");
+    const sockets = new Set();
+    let host = "", closed = false;
+    const server = http.createServer({ maxHeaderSize: 8192 }, (req, res) => {
+      if (closed || !host || req.headers.host !== host || req.headers.origin !== undefined ||
+          req.headers["sec-fetch-site"] !== undefined || req.url !== "/mcp") return res.writeHead(403).end();
+      if (!authorized(req.headers.authorization, token)) return res.writeHead(401).end();
+      if (req.method !== "POST") return res.writeHead(405, { Allow: "POST" }).end();
+      if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")) return res.writeHead(415).end();
+      if (Number(req.headers["content-length"]) > 16384) return res.writeHead(413).end();
+      processRequest(browser, req, res).catch(() => {
+        if (!res.destroyed && !res.headersSent) res.writeHead(400).end();
+      });
+    });
+    function close() {
+      if (closed) return;
+      closed = true;
+      browser.signal.removeEventListener("abort", close);
+      server.close();
+      for (const socket of sockets) socket.destroy();
+      sockets.clear();
+      reject(new Error("Browser channel unavailable"));
+    }
+    server.on("connection", socket => {
+      if (closed || sockets.size >= 8) return socket.destroy();
+      sockets.add(socket);
+      socket.once("close", () => sockets.delete(socket));
+    });
+    server.on("error", close);
+    server.requestTimeout = 10000;
+    server.headersTimeout = 6000;
+    server.setTimeout(23000);
+    if (browser.signal.aborted) return close();
+    browser.signal.addEventListener("abort", close, { once: true });
+    server.listen({ host: "127.0.0.1", port: 0, exclusive: true }, () => {
+      if (closed) { server.close(); return; }
+      host = "127.0.0.1:" + server.address().port;
+      const url = "http://" + host + "/mcp";
+      resolve({
+        url, close,
+        // exec has no interactive approvals. The sidebar's affirmative grant
+        // covers only this one bounded tool, on this ephemeral server.
+        config: 'mcp_servers.' + service + '={url="' + url + '",bearer_token_env_var="' + tokenEnv +
+          '",enabled=true,startup_timeout_sec=5,tool_timeout_sec=20,tools={obsidian_browser={approval_mode="approve"}}}',
+        grant(env) { if (!closed) env[tokenEnv] = token; }
+      });
+    });
+  });
+}
+
+module.exports = { startBrowserTransport };

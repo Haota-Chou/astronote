@@ -31,6 +31,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     tr("File access mode: {0}", "当前文件权限模式：{0}", permMode),
     tr("Use ask_user_question to present interactive choices when a decision or confirmation is needed.", "当存在方案分支或需要向用户确认选项时，可调用 ask_user_question 工具生成交互式选项卡片。"),
     tr("Keep answers clear, accurate and concise. Preserve existing valid content when editing files.", "回答保持清晰、准确、简洁；修改文件时保留既有有效内容。"),
+    liveHooks.runCtx.browser?.rules,
     activeCtx ? activeCtx : ""
   ]
     .filter(Boolean)
@@ -43,9 +44,10 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       return { role: m.role, content: m.content || "" };
     }
     const extraText = view.formatAttachmentsAsText(attachments);
+    const promptText = (liveHooks.runCtx.browser?.packet || "") + (m.content || "") + extraText;
     const imageAtts = (attachments || []).filter((a) => a.kind === "image" && a.base64);
     if (imageAtts.length === 0) {
-      return { role: "user", content: (m.content || "") + extraText };
+      return { role: "user", content: promptText };
     }
     const blocks = imageAtts.map((img) => ({
       type: "image",
@@ -55,13 +57,13 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
         data: img.base64
       }
     }));
-    blocks.push({ type: "text", text: (m.content || "") + extraText });
+    blocks.push({ type: "text", text: promptText });
     return { role: "user", content: blocks };
   });
 
   const trace = [];
   const reasoningParts = [];
-  const rawTools = getAgentToolsForPermissionMode(permMode);
+  const rawTools = getAgentToolsForPermissionMode(permMode, liveHooks.runCtx.browser);
   const anthropicTools = rawTools.map((t) => ({
     name: t.function.name,
     description: t.function.description,
@@ -78,6 +80,9 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
+    if (runCtx?.browser && !runCtx.browser.current()) {
+      throw new Error(tr("Web access ended. Check the active tab, reconnect and resend.", "网页连接已断开。请确认当前标签，重新连接后发送。"));
+    }
     const roundStepId = `claude-round-${round}`;
     setLiveStatus(tr("Contacting {0}…", "正在请求 {0}…", profile.modelLabel || model));
     if (liveHooks) {
@@ -183,6 +188,11 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     for (const tu of toolUses) {
       if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
       const stepId = `claude-tool-${round}-${tu.id || trace.length}`;
+      if (tu.name === "obsidian_browser") {
+        const result = runCtx?.browser ? await runCtx.browser.call(tu.input || {}) : { error: "Tab not connected." };
+        toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify(result) });
+        continue;
+      }
       if (tu.name === "ask_user_question") {
         if (liveHooks) {
           liveHooks.startStep({

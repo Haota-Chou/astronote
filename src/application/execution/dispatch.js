@@ -8,7 +8,7 @@ async function dispatchTurn(view, {
   conv, vendorId, context, attachmentsToSend, effectivePrompt, activeCtx,
   runToken, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks
 }) {
-  const extraAttachText = view.formatAttachmentsAsText(attachmentsToSend);
+  const extraAttachText = view.formatAttachmentsAsText(attachmentsToSend) + (liveHooks?.runCtx?.browser?.packet || "");
   let reply = { content: "", reasoning: "", toolTrace: [] };
 
   if (vendorId === "codex" || ((vendorId === "antigravity" || vendorId === "kimi") && context.cfg.mode === "cli")) {

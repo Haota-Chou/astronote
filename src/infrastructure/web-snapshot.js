@@ -1,0 +1,173 @@
+"use strict";
+
+const { labelText, pickControls } = require("../core/web-browse.js");
+const { guardedRead } = require("./web-viewer.js");
+
+// This function runs inside the connected tab. It returns data, never page
+// code. Only numeric scroll/offset values and a validated paging label can
+// enter the fixed script. No model-supplied selectors, script or URLs.
+function pageProbe(command) {
+  if (!document.body || document.readyState === "loading") return null;
+  const privateArea = "form,input,textarea,select,option,[contenteditable]:not([contenteditable=false]),[role=textbox]," +
+    "[hidden],[aria-hidden=true],[inert],dialog:not([open]),[aria-modal=true]";
+  const ignore = privateArea + ",script,noscript,style,template,object,embed,canvas,audio,video,svg,button,[role=button]";
+  const hidden = el => {
+    const s = el.ownerDocument.defaultView.getComputedStyle(el);
+    return s.display === "none" || s.visibility !== "visible" || s.opacity === "0" || s.contentVisibility === "hidden";
+  };
+  const visible = el => {
+    if (!el?.isConnected || el.closest(privateArea) || !el.getClientRects().length) return false;
+    for (let p = el; p; p = p.parentElement) if (hidden(p)) return false;
+    return true;
+  };
+  if (!visible(document.body) || Array.from(document.querySelectorAll('input[type="password"]'))
+      .some(el => el.getClientRects().length && !hidden(el))) return null;
+
+  const labelFor = el => (el.innerText?.trim() || el.getAttribute("aria-label") || el.title || "")
+    .replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g, " ").trim();
+  const controls = [];
+  let ordinal = 0;
+  for (const el of document.querySelectorAll("a[href], button, [role=button], [role=link]")) {
+    if (++ordinal > 1200 || controls.length >= 240) break;
+    if (!visible(el) || el.matches("[disabled],[aria-disabled=true],[download],[ping],[form],[formaction],[popovertarget],button[type=submit],button[type=reset]")) continue;
+    const label = labelFor(el) || (el.rel === "next" ? "Next" : el.rel === "prev" ? "Previous" : "");
+    if (!label || label.length > 160) continue;
+    if (el.matches("a[href]")) {
+      if (el.getAttribute("href")?.trim() && el.getAttribute("href")?.trim() !== "#") {
+        controls.push({ label, href: el.href, rel: el.rel === "next" || el.rel === "prev" ? el.rel : "" });
+      }
+    } else if (!el.closest("a, [href], [data-href], [data-url], [data-action], [role=menuitem]") && typeof el.click === "function") {
+      if (command.kind === "activate" && label === command.label && ordinal === command.ordinal &&
+          command.epoch === performance.timeOrigin) {
+        el.click();
+        return true;
+      }
+      controls.push({ label, button: true, ordinal });
+    }
+  }
+  if (command.kind === "activate") return false;
+  const rootOf = doc => [...doc.querySelectorAll('main,[role="main"]')].find(visible) || doc.body;
+  const main = rootOf(document);
+  if (main.matches('[aria-busy="true"]')) return { loading: true };
+  const scroller = () => {
+    const scrollable = e => e.scrollHeight > e.clientHeight + 4 &&
+      /^(?:auto|scroll|overlay)$/.test(getComputedStyle(e).overflowY);
+    for (let el = main; el; el = el.parentElement) if (scrollable(el)) return el;
+    const root = document.scrollingElement || document.documentElement;
+    if (root.scrollHeight > root.clientHeight + 4) return root;
+    let area = 0, target = root;
+    for (const el of Array.from(main.querySelectorAll("article,section,div")).slice(0, 260)) {
+      const size = el.clientHeight * el.clientWidth;
+      if (size > area && size > 20000 && scrollable(el) && visible(el)) {
+        area = size;
+        target = el;
+      }
+    }
+    return target;
+  };
+  const scroll = scroller();
+  if (command.kind === "scroll") {
+    const before = scroll.scrollTop;
+    scroll.scrollBy({ top: command.direction * Math.max(60, scroll.clientHeight * 0.8), behavior: "instant" });
+    return { before, after: scroll.scrollTop };
+  }
+
+  const offset = command.offset || 0, cap = offset + 6400;
+  const text = [], bounds = scroll === document.scrollingElement ? { top: 0, bottom: innerHeight } : scroll.getBoundingClientRect();
+  let size = 0, count = 0, blockedFrames = 0, readableFrames = 0, viewportStart = -1;
+  function visit(doc, root, level) {
+    if (!visible(root) || level > 1) return;
+    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => {
+      if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+      if (node.matches(ignore + ",nav,footer,aside,[role=navigation],[role=banner]") || hidden(node)) return NodeFilter.FILTER_REJECT;
+      // Standalone navigation labels belong to the host-filtered links section,
+      // not in the prose. Preserve inline links that are part of a sentence.
+      if (!level && node.matches("a[href]") && !node.closest("p,blockquote,dd,td,h1,h2,h3,h4,h5,h6") &&
+          getComputedStyle(node).display !== "inline" && node.textContent.length <= 160) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    });
+    const range = doc.createRange();
+    let block, line = true;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (++count > 24000 || size > cap && (!command.viewport || viewportStart >= 0 && size > viewportStart + 6400)) break;
+      if (n.nodeType !== Node.TEXT_NODE) {
+        if (n.tagName === "BR") line = true;
+        if (n.tagName !== "IFRAME" || !visible(n)) continue;
+        // Never reach through an origin boundary or a sandbox restriction.
+        try {
+          const inside = n.contentDocument;
+          if (!level && inside?.body && inside.location.origin === location.origin && readableFrames < 4 &&
+              !inside.querySelector('input[type="password"]')) {
+            readableFrames++;
+            visit(inside, rootOf(inside), level + 1);
+            line = true;
+          } else blockedFrames++;
+        } catch (_) { blockedFrames++; }
+        continue;
+      }
+      if (!n.data || !n.parentElement || !n.data.trim() && n.data.length > 8) continue;
+      range.selectNodeContents(n);
+      const rects = range.getClientRects();
+      if (!rects.length) continue;
+      const row = n.parentElement.closest("p,li,div,tr,td,th,h1,h2,h3,h4,h5,h6,pre,section,article,blockquote,dt,dd");
+      const br = line || row !== block;
+      const value = n.data.slice(0, 64000).replace(/\s+/g, " ");
+      const fragment = br ? value.trimStart() : value;
+      if (!fragment) continue;
+      if (text.length && br) { text.push("\n"); size++; }
+      if (command.viewport && viewportStart < 0 && !level) {
+        const box = rects[0];
+        if (box.bottom > bounds.top && box.top < bounds.bottom) viewportStart = size;
+      }
+      text.push(fragment);
+      size += fragment.length;
+      block = row;
+      line = false;
+    }
+  }
+  visit(document, main, 0);
+  const all = text.join("");
+  let start = command.viewport && viewportStart > 0 ? viewportStart : offset;
+  if (/[\uDC00-\uDFFF]/.test(all.charAt(start))) start++;
+  let part = all.slice(start, start + 6000).replace(/[\uD800-\uDBFF]$/, "");
+  const end = start + part.length;
+  return {
+    title: document.title.slice(0, 160), text: part.trim(), controls, epoch: performance.timeOrigin,
+    heading: Array.from(main.querySelectorAll("h1")).find(visible)?.innerText?.slice(0, 90) || "",
+    offset: start, nextOffset: end < all.length && end < 48000 ? end : 0,
+    truncated: count > 24000 || end < all.length || start > 0,
+    blockedFrames, readableFrames, position: Math.round(scroll.scrollTop),
+    canScroll: scroll.scrollTop + scroll.clientHeight < scroll.scrollHeight - 2
+  };
+}
+
+function probe(guest, command) {
+  const script = "(" + pageProbe.toString() + ")(" + JSON.stringify(command) + ")";
+  return guest.executeJavaScript(script, false);
+}
+
+async function scanPage(view, page, signal, options = {}) {
+  const read = await guardedRead(view, page, signal, guest => probe(guest, {
+    kind: "read", offset: options.offset || 0, viewport: !!options.viewport
+  }));
+  if (read.error) return { error: read.error };
+  const data = read.result;
+  if (data?.loading === true || typeof data?.text === "string" &&
+      /^(?:正在加载|加载中|请稍候|请稍等|loading|please wait)[.。\s…]*$/i.test(data.text)) return { error: "loading" };
+  if (typeof data?.text !== "string" || data.text.length > 6000 || !Number.isFinite(data.epoch)) return { error: "unavailable" };
+  const controls = pickControls(page.url, data.controls);
+  const title = labelText(data.title).slice(0, 120);
+  const heading = labelText(data.heading).slice(0, 80);
+  return {
+    text: data.text.replace(/\u0000/g, "").trim(),
+    title: /https?:\/\/|[?&#]\S+=/i.test(title) ? "" : title,
+    heading: /https?:\/\/|[?&#]\S+=/i.test(heading) ? "" : heading,
+    controls, epoch: data.epoch, position: Number(data.position) || 0,
+    canScroll: data.canScroll === true, incomplete: data.truncated === true,
+    offset: Number.isSafeInteger(data.offset) ? data.offset : 0,
+    nextOffset: Number.isSafeInteger(data.nextOffset) && data.nextOffset > 0 && data.nextOffset < 48000 ? data.nextOffset : 0,
+    blockedFrames: data.blockedFrames > 0, readableFrames: data.readableFrames > 0
+  };
+}
+
+module.exports = { probe, scanPage };
