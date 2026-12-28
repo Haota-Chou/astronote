@@ -40,6 +40,19 @@ function localMatches(query, rows) {
   return [...selected.values()].sort((a,b) => b.rank - a.rank).slice(0,12).map(hit => hit.row);
 }
 
+function listEntries(rows, query) {
+  const available = new Map();
+  for (const row of rows) {
+    const title = labelText(row?.title);
+    if (!title || title.length > 180 || /[?&#]\w+=|:\/\//.test(title) || sensitive.test(title)) continue;
+    const url = entryUrl(row.url, true);
+    if (!url || available.has(url)) continue;
+    available.set(url, { ...row, title, url });
+  }
+  const all = Array.from(available.values());
+  return query ? localMatches(query, all) : all.slice(0, 32);
+}
+
 function noteEntries(source) {
   // Limit work to the visible note. Ignore code samples, images and comments.
   const result = [];
@@ -85,4 +98,4 @@ function searchEntry(row) {
   } catch (_) { return null; }
 }
 
-module.exports = { entryUrl, isSearch, localMatches, noteEntries, searchAddress, searchEntry };
+module.exports = { entryUrl, isSearch, listEntries, localMatches, noteEntries, searchAddress, searchEntry };

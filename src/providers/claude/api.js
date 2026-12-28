@@ -83,7 +83,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     if (!allowedTools) break;
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
     if (runCtx?.browser && (!runCtx.browser.auto || runCtx.browser.engaged) && !runCtx.browser.current()) {
-      throw new Error(tr("Web access ended. Check the active tab, reconnect and resend.", "网页连接已断开。请确认当前标签，重新连接后发送。"));
+      throw new Error(runCtx.browser.stopped?.() || tr("Web access ended. Check the active tab, reconnect and resend.", "网页连接已断开。请确认当前标签，重新连接后发送。"));
     }
     const roundStepId = `claude-round-${round}`;
     setLiveStatus(tr("Contacting {0}…", "正在请求 {0}…", profile.modelLabel || model));

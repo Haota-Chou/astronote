@@ -39,7 +39,7 @@ async function settle(view, run, previous, viewport) {
     const page = run.current();
     if (!page || (run.expected && run.expected !== page.url && !page.guest.isLoadingMainFrame?.())) break;
     if (page.guest.isLoadingMainFrame?.()) continue;
-    const next = await scanPage(view, page, run.signal, { viewport });
+    const next = await scanPage(view, page, run.signal, { viewport, automatic: run.automatic });
     if (next.error || (!next.text && !next.controls.length)) continue;
     if (!viewport && samePage(previous.page, page) && next.text === previous.data.text &&
         next.title === previous.data.title && next.epoch === previous.data.epoch) continue;
@@ -57,11 +57,11 @@ async function navigate(view, run, previous, target) {
   const { page } = previous;
   const { guest } = page;
   if (!samePage(page, run.current()) || guest.isLoadingMainFrame?.()) return { error: "changed" };
-  const fresh = await scanPage(view, page, run.signal);
+  const fresh = await scanPage(view, page, run.signal, { automatic: run.automatic });
   if (fresh.error || !samePage(page, run.current()) || previous.data.epoch !== fresh.epoch) return { error: "changed" };
   const scroll = target.direction === 1 || target.direction === -1;
   if (!scroll && !target.back && !fresh.controls.some(item => item.label === target.label &&
-    item.href === target.href && item.ordinal === target.ordinal && item.button === target.button)) return { error: "stale_link" };
+    item.href === target.href && item.kind === target.kind && item.ordinal === target.ordinal && item.button === target.button)) return { error: "stale_link" };
   if (target.href && !target.back && safeLink(page.url, target.href) !== target.href) return { error: "invalid_link" };
   if (target.href && new URL(target.href).origin !== run.origin) return { error: "invalid_link" };
 
@@ -75,7 +75,9 @@ async function navigate(view, run, previous, target) {
         return true;
       }
       if (target.button && target.ordinal) {
-        return await probe(guest, { kind: "activate", epoch: fresh.epoch, ordinal: target.ordinal, label: target.label }) === true;
+        const section = ["tab", "details"].includes(target.kind) ? target.kind : undefined;
+        return await probe(guest, { kind: "activate", epoch: fresh.epoch, ordinal: target.ordinal,
+          label: target.label, automatic: run.automatic, section }) === true;
       }
       return false;
     });

@@ -79,7 +79,7 @@ function labelText(raw) {
   return typeof raw === "string" ? raw.replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g, " ").trim() : "";
 }
 
-function pickControls(url, rows) {
+function pickControls(url, rows, automatic = false) {
   const list = [], seen = new Set();
   if (!Array.isArray(rows)) return list;
   for (const row of rows.slice(0, 240)) {
@@ -89,8 +89,10 @@ function pickControls(url, rows) {
     // An unsafe href cannot be reinterpreted as a button. Non-link actions
     // are deliberately limited to recognizable reading controls.
     const button = row.button === true && row.href === undefined;
-    const kind = controlKind(label, button ? "" : row.rel, href);
-    if (button ? kind !== "next" && kind !== "previous" && kind !== "chapter" : !href) continue;
+    const section = automatic && button && (row.section === "details" || row.section === "tab");
+    if (row.section && !section) continue;
+    const kind = section ? row.section : controlKind(label, button ? "" : row.rel, href);
+    if (button ? !section && kind !== "next" && kind !== "previous" && kind !== "chapter" : !href) continue;
     const identity = href || "button:" + label;
     if (seen.has(identity)) continue;
     seen.add(identity);

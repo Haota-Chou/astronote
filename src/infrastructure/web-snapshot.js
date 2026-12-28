@@ -4,12 +4,12 @@ const { labelText, pickControls } = require("../core/web-browse.js");
 const { guardedRead } = require("./web-viewer.js");
 
 // This function runs inside the connected tab. It returns data, never page
-// code. Only numeric scroll/offset values and a validated paging label can
-// enter the fixed script. No model-supplied selectors, script or URLs.
+// code. Commands use JSON data. A search term is matched as plain text,
+// never as a selector, expression, script, or URL.
 function pageProbe(command) {
   if (!document.body || document.readyState === "loading") return null;
   const privateArea = "form,input,textarea,select,option,[contenteditable]:not([contenteditable=false]),[role=textbox]," +
-    "[hidden],[aria-hidden=true],[inert],dialog:not([open]),[aria-modal=true]";
+    "[hidden],[aria-hidden=true],[inert],dialog:not([open]),[aria-modal=true],details:not([open]) > :not(summary)";
   const ignore = privateArea + ",script,noscript,style,template,object,embed,canvas,audio,video,svg,button,[role=button]";
   const hidden = el => {
     const s = el.ownerDocument.defaultView.getComputedStyle(el);
@@ -27,7 +27,9 @@ function pageProbe(command) {
     .replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g, " ").trim();
   const controls = [];
   let ordinal = 0;
-  for (const el of document.querySelectorAll("a[href], button, [role=button], [role=link]")) {
+  const base = "a[href], button, [role=button], [role=link]";
+  const selector = command.automatic ? base + ",details > summary,[role=tab]" : base;
+  for (const el of document.querySelectorAll(selector)) {
     if (++ordinal > 1200 || controls.length >= 240) break;
     if (!visible(el) || el.matches("[disabled],[aria-disabled=true],[download],[ping],[form],[formaction],[popovertarget],button[type=submit],button[type=reset]")) continue;
     const label = labelFor(el) || (el.rel === "next" ? "Next" : el.rel === "prev" ? "Previous" : "");
@@ -37,12 +39,23 @@ function pageProbe(command) {
         controls.push({ label, href: el.href, rel: el.rel === "next" || el.rel === "prev" ? el.rel : "" });
       }
     } else if (!el.closest("a, [href], [data-href], [data-url], [data-action], [role=menuitem]") && typeof el.click === "function") {
+      let section;
+      if (command.automatic && el.matches("details > summary")) {
+        if (el.parentElement.open || el.querySelector("a,button,input")) continue;
+        section = "details";
+      } else if (command.automatic && el.matches("[role=tab]")) {
+        const panel = document.getElementById(el.getAttribute("aria-controls") || "");
+        if (!panel?.matches("[role=tabpanel]") || !el.closest("[role=tablist]") ||
+            el.getAttribute("aria-selected") === "true" || el.querySelector("a,button,input")) continue;
+        section = "tab";
+      }
       if (command.kind === "activate" && label === command.label && ordinal === command.ordinal &&
-          command.epoch === performance.timeOrigin) {
-        el.click();
+          command.epoch === performance.timeOrigin && section === command.section) {
+        if (section === "details") el.parentElement.open = true;
+        else el.click();
         return true;
       }
-      controls.push({ label, button: true, ordinal });
+      controls.push({ label, button: true, ordinal, ...(section ? { section } : {}) });
     }
   }
   if (command.kind === "activate") return false;
@@ -72,7 +85,9 @@ function pageProbe(command) {
     return { before, after: scroll.scrollTop };
   }
 
-  const offset = command.offset || 0, cap = offset + 6400;
+  const needle = command.automatic && command.query;
+  const offset = command.offset || 0, cap = needle ? 96000 : offset + 6400;
+  const locations = [];
   const text = [], bounds = scroll === document.scrollingElement ? { top: 0, bottom: innerHeight } : scroll.getBoundingClientRect();
   let size = 0, count = 0, blockedFrames = 0, readableFrames = 0, viewportStart = -1;
   function visit(doc, root, level) {
@@ -105,7 +120,7 @@ function pageProbe(command) {
         } catch (_) { blockedFrames++; }
         continue;
       }
-      if (!n.data || !n.parentElement || !n.data.trim() && n.data.length > 8) continue;
+      if (!n.data || !n.parentElement || n.parentElement.matches("details:not([open])") || !n.data.trim() && n.data.length > 8) continue;
       range.selectNodeContents(n);
       const rects = range.getClientRects();
       if (!rects.length) continue;
@@ -119,6 +134,7 @@ function pageProbe(command) {
         const box = rects[0];
         if (box.bottom > bounds.top && box.top < bounds.bottom) viewportStart = size;
       }
+      if (needle) locations.push({ start: size, end: size + fragment.length, node: n });
       text.push(fragment);
       size += fragment.length;
       block = row;
@@ -128,8 +144,15 @@ function pageProbe(command) {
   visit(document, main, 0);
   const all = text.join("");
   let start = command.viewport && viewportStart > 0 ? viewportStart : offset;
+  if (needle) {
+    const at = all.toLowerCase().indexOf(needle.toLowerCase());
+    if (at < 0) return { missing: true, limited: size > cap || count > 24000 };
+    const target = locations.find(item => item.start <= at && at < item.end);
+    target?.node.parentElement?.scrollIntoView({ block: "center", behavior: "instant" });
+    start = Math.max(0, at - 500);
+  }
   if (/[\uDC00-\uDFFF]/.test(all.charAt(start))) start++;
-  let part = all.slice(start, start + 6000).replace(/[\uD800-\uDBFF]$/, "");
+  let part = all.slice(start, start + (needle ? 2000 : 6000)).replace(/[\uD800-\uDBFF]$/, "");
   const end = start + part.length;
   return {
     title: document.title.slice(0, 160), text: part.trim(), controls, epoch: performance.timeOrigin,
@@ -148,14 +171,16 @@ function probe(guest, command) {
 
 async function scanPage(view, page, signal, options = {}) {
   const read = await guardedRead(view, page, signal, guest => probe(guest, {
-    kind: "read", offset: options.offset || 0, viewport: !!options.viewport
+    kind: "read", offset: options.offset || 0, viewport: !!options.viewport,
+    automatic: options.automatic === true, query: options.query
   }));
   if (read.error) return { error: read.error };
   const data = read.result;
+  if (options.query && data?.missing) return { error: data.limited ? "not_found_in_scanned_text" : "not_found_on_page" };
   if (data?.loading === true || typeof data?.text === "string" &&
       /^(?:正在加载|加载中|请稍候|请稍等|loading|please wait)[.。\s…]*$/i.test(data.text)) return { error: "loading" };
   if (typeof data?.text !== "string" || data.text.length > 6000 || !Number.isFinite(data.epoch)) return { error: "unavailable" };
-  const controls = pickControls(page.url, data.controls);
+  const controls = pickControls(page.url, data.controls, options.automatic);
   const title = labelText(data.title).slice(0, 120);
   const heading = labelText(data.heading).slice(0, 80);
   return {

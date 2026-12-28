@@ -175,7 +175,9 @@ You can also open the sidebar, quote a selection, capture a region, browse sessi
 
 Enable [Web viewer](https://help.obsidian.md/plugins/web-viewer) in Obsidian’s desktop core plugins. Use the main pane in the same window. Automatic note attachment pauses while a web page is active.
 
-**Automatic browsing.** Open the gear in the sidebar and enable **Automatic web browsing** once. It starts off and remembers your choice. Ask for a site or a course by name, even with no web tab open. Pause or resume in this chat with **Auto browse** or the attachment menu. Switch it off in settings to revoke access.
+**Automatic browsing.** Open the gear in the sidebar and enable **Automatic web browsing** once. It starts off and remembers your choice. Ask it to compare two sources or find a site by name, even with no web tab open. Pause or resume in this chat with **Auto browse** or the attachment menu. Switch it off in settings to revoke access.
+
+Compare open web tabs, check several results from the same search, locate a phrase in a long article, follow external references, expand details or switch between content tabs. You can also read a course chapter by chapter. Results depend on the text, links and standard controls the site exposes.
 
 The model can find matching tabs, bookmarks, links in the current note and visible links on the active page. It can search Bing, refine its query, choose a result or visit a public HTTPS site or a web address you supply. Page text is not attached by default. Searches go to Bing. Sites use your Web viewer session. Matching titles, snippets and readable text go to the model. Chat-only mode skips note contents. An explicit page quote or a request not to browse withholds the automatic tool.
 

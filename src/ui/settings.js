@@ -87,8 +87,12 @@ class MultiAISettingTab extends PluginSettingTab {
               await saveViewState(plugin);
             }
           } finally {
-            plugin._changingWebAccess = false;
-            toggle.setValue(plugin.settings.autoBrowseWeb).setDisabled(false);
+            // Restoring a failed toggle can synchronously fire onChange again.
+            try {
+              toggle.setValue(plugin.settings.autoBrowseWeb).setDisabled(false);
+            } finally {
+              plugin._changingWebAccess = false;
+            }
             for (const view of views()) view.renderContextRow?.();
           }
         });

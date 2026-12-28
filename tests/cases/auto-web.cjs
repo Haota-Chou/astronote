@@ -116,3 +116,45 @@ test("Bing destination decoding returns only vetted results", () => {
     "https://www.bing.com/search?q=x","https://evil.test/ck/a?u=a1abc",wrap("http://192.168.32.3/")])
     assert.equal(read(u),null,u);
 });
+
+test("general browsing enumerates tabs, compares links and searches within an article without a special prompt", () => {
+  for (const action of ["tabs","links","full"]) {
+    assert.ok(autoTool.inputSchema.properties.action.enum.includes(action));
+    assert.equal(validAutoAction({action},"compare changes"),true);
+    assert.equal(validAutoAction({action,url:"https://other.test/"},"compare changes"),false);
+  }
+  for (const action of ["locate","links","tabs"]) {
+    assert.equal(validAutoAction({action,query:"保修条款"},"比较"),true);
+    assert.equal(validAutoAction({action,query:"article",script:"x"},"比较"),false);
+    assert.equal(validAutoAction({action,query:""},"比较"),false);
+  }
+  assert.equal(validAutoAction({action:"locate"},"比较"),false);
+  assert.equal(validAutoAction({action:"locate",query:"x".repeat(181)},"比较"),false);
+  assert.equal(validAutoAction({action:"full",query:"x"},"比较"),false);
+  for (const action of ["tabs","links","full","locate"]) assert.equal(require("../../src/core/web-browse.js").validAction({action}),false);
+});
+
+test("listing browser entries is bounded and excludes sensitive, malformed and duplicate targets", () => {
+  const { listEntries } = require("../../src/core/web-entry.js");
+  const a={title:"市场观察",url:"https://one.test/report",source:"tab"};
+  const b={title:"手册",url:"https://other.test/document",source:"tab"};
+  const rows=[a,{...a,title:"重复"},b,{...a,title:"登录",url:"https://other.test/private-screen"},
+    {...a,title:"x?token=hidden",url:"https://other.test/item"},{title:"",url:"file:///x"}];
+  assert.deepEqual(listEntries(rows),[a,b]);
+  assert.deepEqual(listEntries(rows,"手册"),[b]);
+  assert.deepEqual(listEntries(rows,"不存在"),[]);
+  assert.equal(listEntries(Array.from({length:80},(_,i)=>({...a,url:a.url+i}))).length,32);
+});
+
+test("read-only disclosure controls are opt-in and cannot convert unsafe links to buttons", () => {
+  const {pickControls}=require("../../src/core/web-browse.js");
+  const rows = [{label:"参数细节",button:true,ordinal:1,section:"details"},
+    {label:"安装说明",button:true,ordinal:2,section:"tab"},
+    {label:"提交",button:true,ordinal:3,section:"tab"},
+    {label:"退出",button:true,ordinal:4,section:"details"},
+    {label:"操作",button:true,ordinal:5,section:"other"},
+    {label:"查看",href:"javascript:bad",button:true,ordinal:6,section:"tab"}];
+  assert.deepEqual(pickControls("https://docs.test/guide",rows),[]);
+  assert.deepEqual(pickControls("https://docs.test/guide",rows,true).map(c=>[c.kind,c.label,c.ordinal]),
+    [["details","参数细节",1],["tab","安装说明",2]]);
+});

@@ -1,6 +1,6 @@
 "use strict";
 
-const { entryUrl, isSearch, localMatches, noteEntries, searchEntry } = require("../core/web-entry.js");
+const { entryUrl, isSearch, listEntries, localMatches, noteEntries, searchEntry } = require("../core/web-entry.js");
 const { sensitive } = require("../core/web-browse.js");
 const { currentPage, guardedRead, mainLeaf, samePage } = require("./web-viewer.js");
 const { delay, within } = require("./web-navigation.js");
@@ -47,7 +47,7 @@ function linksInView(search) {
   let visited = 0;
   for (const a of document.querySelectorAll(selector)) {
     if (++visited > 1200 || results.length >= (search ? 14 : 200)) break;
-    if (!a.getClientRects().length || a.closest("[hidden],[inert],[aria-hidden=true],[aria-disabled=true],form,[contenteditable],dialog,[aria-modal=true],.b_ad,.b_adTop,.b_adBottom,[download],[ping]")) continue;
+    if (!a.getClientRects().length || a.closest("[hidden],[inert],[aria-hidden=true],[aria-disabled=true],form,[role=textbox],[contenteditable],dialog,[aria-modal=true],details:not([open]) > :not(summary),.b_ad,.b_adTop,.b_adBottom,[download],[ping]")) continue;
     let visible = true;
     for (let p = a; p; p = p.parentElement) {
       const css = getComputedStyle(p);
@@ -67,15 +67,29 @@ async function anchors(view, page, signal, search) {
   return Array.isArray(result) ? result.slice(0, 200) : [];
 }
 
+function openTabs(view, query) {
+  const current = mainLeaf(view);
+  const rows = tabs(view).map(row => ({ ...row, active: current === row.leaf }));
+  rows.sort((a, b) => Number(b.active) - Number(a.active));
+  return listEntries(rows, query);
+}
+
+async function pageLinks(view, active, signal, query) {
+  if (!active) return [];
+  const origin = new URL(active.url).origin;
+  const rows = [];
+  for (const item of await anchors(view, active, signal, false)) {
+    const url = entryUrl(item?.url, true);
+    if (!url || url === active.url || (new URL(url).origin !== origin && !entryUrl(url))) continue;
+    rows.push({ title: item.title, source: "link", url, page: active });
+  }
+  return listEntries(rows, query);
+}
+
 async function localEntries(view, query, active, signal, canReadNotes) {
   const rows = [...tabs(view), ...bookmarks(view)];
   if (active) {
-    const origin = new URL(active.url).origin;
-    for (const item of await anchors(view, active, signal, false)) {
-      const url = entryUrl(item?.url, true);
-      if (!url || (new URL(url).origin !== origin && !entryUrl(url)) || sensitive.test(item.title)) continue;
-      rows.push({ title: item.title, source: "link", url });
-    }
+    rows.push(...await pageLinks(view, active, signal, query));
   } else if (canReadNotes) {
     const leaf = mainLeaf(view);
     const file = leaf?.view?.getViewType?.() === "markdown" ? leaf.view.file : null;
@@ -152,4 +166,4 @@ async function showEntry(view, entry, session, query = "") {
   }
 }
 
-module.exports = { localEntries, searchResults, showEntry, viewerReady };
+module.exports = { localEntries, openTabs, pageLinks, searchResults, showEntry, viewerReady };

@@ -3,7 +3,7 @@
 const { autoGuide, autoTool, validAutoAction } = require("../core/web-intent.js");
 const { searchAddress } = require("../core/web-entry.js");
 const { currentPage, mainLeaf, samePage } = require("../infrastructure/web-viewer.js");
-const { localEntries, searchResults, showEntry, viewerReady } = require("../infrastructure/web-open.js");
+const { localEntries, openTabs, pageLinks, searchResults, showEntry, viewerReady } = require("../infrastructure/web-open.js");
 const { connectTab } = require("./web-link.js");
 const { tr } = require("../i18n/index.js");
 
@@ -73,16 +73,19 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   function choices(rows, type) {
     results.clear();
     const seq = ++counter;
-    const heading = type === "search" ? tr("Web search", "搜索网页") : tr("Find in Obsidian", "在 Obsidian 中查找");
+    const heading = type === "search" ? tr("Web search", "搜索网页") :
+      type === "tabs" ? tr("Web tabs", "网页标签") : type === "links" ? tr("Page links", "页面链接") :
+        tr("Find in Obsidian", "在 Obsidian 中查找");
     const label = tr("{0} · {1} results", "{0} · {1} 个结果", heading, rows.length);
     budget.trace.push(label);
     hooks.addStep?.({ id: "find-" + seq, kind: "read", title: label, detail: "" });
     const items = rows.map((row,i) => {
       const ref = "w" + seq + "-" + (i + 1);
-      results.set(ref, row);
-      return { ref, source: row.source, title: row.title, host: new URL(row.url).hostname, ...(row.snippet ? { snippet:row.snippet } : {}) };
+      results.set(ref, { ...row, reusable: type === "tabs" || type === "search" });
+      return { ref, source: row.source, title: row.title, host: new URL(row.url).hostname,
+        ...(row.active ? { active:true } : {}), ...(row.snippet ? { snippet:row.snippet } : {}) };
     });
-    return { results:items, hint:items.length ? "Open the best matching ref and check its text." :
+    return { results:items, hint:items.length ? "Open a relevant ref and verify its text. Search or tab refs can be compared until a new list or visit." :
       type === "search" ? "Try different terms or visit the known public site." : "Try search for public results or visit a known URL." };
   }
 
@@ -90,7 +93,9 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     if (!session.current()) return ended();
     active = currentPage(view);
     detach();
-    results.clear();
+    // A model may compare several entries from one result set. Page links
+    // remain tied to the document. New lookups replace the entire ref set.
+    if (!entry.reusable) results.clear();
     session.creating = true;
     session.arrived = false;
     let page;
@@ -126,16 +131,24 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       if (!link) return ended();
       reader = makeBrowser(view, link, hooks, budget);
       view.renderContextRow();
-      if (arg.action !== "read" && arg.action !== "course") {
+      if (!["read", "course", "full", "locate"].includes(arg.action)) {
         const initial = await reader.call({ action: "read" });
         if (initial.error) return initial;
       }
     }
-    if (arg.action === "course") return { pages: await reader.initial("course", false) };
+    if (arg.action === "course" || arg.action === "full") return { pages: await reader.initial(arg.action, false) };
     return reader.call(arg);
   }
 
   async function perform(arg) {
+    if (arg.action === "tabs") return choices(openTabs(view, arg.query), "tabs");
+    if (arg.action === "links") {
+      const page = currentPage(view);
+      if (!page || blocked) return { error: "Open a page before listing its links." };
+      const rows = await pageLinks(view, page, session.signal, arg.query);
+      if (!session.current() || !samePage(page, currentPage(view))) return ended();
+      return choices(rows, "links");
+    }
     if (arg.action === "find") {
       hooks.setStatus(tr("Find in Obsidian", "在 Obsidian 中查找"));
       const allowed = () => hooks.runCtx.context.permissionMode !== "chat-only" &&
@@ -154,6 +167,17 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     if (arg.action === "open" && arg.ref.startsWith("w")) {
       const entry = results.get(arg.ref);
       if (!entry) return { error: "Stale result. Use the latest refs." };
+      if (entry.source === "note" && (hooks.runCtx.context.permissionMode === "chat-only" ||
+          view.plugin.settings.permissionMode === "chat-only" || !hooks.runCtx.context.useObsidianVault)) {
+        return { error: "Note access ended." };
+      }
+      if (entry.source === "link") {
+        if (!samePage(entry.page, currentPage(view))) return { error: "Stale link. List page links again." };
+        const fresh = await pageLinks(view, entry.page, session.signal, entry.title);
+        if (!fresh.some(row => row.url === entry.url && row.title === entry.title)) {
+          return { error: "Stale link. List page links again." };
+        }
+      }
       return go(entry);
     }
     return read(arg);
