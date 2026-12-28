@@ -450,7 +450,8 @@
   color: var(--text-muted);
   background: var(--background-secondary);
 }
-.mais-web-auto.is-paused .mais-web-link-status { max-width: none; }
+/* Leave the full label visible while Web viewer is still resolving the host. */
+.mais-web-auto .mais-web-link-status:nth-last-child(2) { max-width: none; }
 .mais-web-link-status, .mais-web-domain {
   white-space: nowrap;
   overflow: hidden;

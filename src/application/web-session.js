@@ -110,7 +110,10 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     active = currentPage(view);
     blocked = !page || !samePage(active, page) || !!query;
     if (!page || !samePage(active, page)) return { error: "Page did not load or redirected. Do not read a login screen. Try a different entry." };
-    if (query) return choices(await searchResults(view, page, session.signal, query), "search");
+    if (query) {
+      view.renderContextRow();
+      return choices(await searchResults(view, page, session.signal, query), "search");
+    }
     return read({ action: "read" });
   }
 
