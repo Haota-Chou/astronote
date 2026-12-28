@@ -171,9 +171,13 @@ const chatQuestionsMethods = {
     const inputWrap = footer.createDiv({ cls: "mais-q-input-wrap" });
     const editIcon = inputWrap.createSpan({ cls: "mais-q-input-icon" });
     setIcon(editIcon, "edit-3");
+    const inputHint = tr("Add your own answer (Enter to submit)…", "输入自定义补充或其它想法（Enter 提交）…");
     customInput = inputWrap.createEl("input", {
       cls: "mais-q-input",
-      attr: { type: "text", placeholder: tr("Add your own answer (Enter to submit)…", "输入自定义补充或其它想法（Enter 提交）…") }
+      attr: {
+        type: "text", placeholder: tr("Your answer…", "补充回答…"),
+        "aria-label": inputHint, title: inputHint, "aria-keyshortcuts": "Enter"
+      }
     });
 
     if (previous) customInput.value = previous.note;

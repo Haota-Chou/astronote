@@ -52,6 +52,7 @@
 
 .mais-q-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -90,6 +91,8 @@
 }
 
 .mais-q-hint-pill {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: 10.5px;
   font-weight: 500;
   color: var(--mais-text-faint);
@@ -97,7 +100,7 @@
   border-radius: 999px;
   background-color: var(--mais-glass-bg-subtle);
   border: 1px solid var(--mais-glass-border);
-  white-space: nowrap;
+  white-space: normal;
   flex: 0 0 auto;
 }
 
@@ -108,6 +111,7 @@
 }
 
 .mais-q-title {
+  overflow-wrap: anywhere;
   font-family: var(--mais-font-display);
   font-size: 13.5px;
   font-weight: 600;
@@ -153,6 +157,7 @@
 }
 
 .mais-q-group-title {
+  overflow-wrap: anywhere;
   flex: 1 1 auto;
   min-width: 0;
   font-size: 12.8px;
@@ -167,9 +172,15 @@
   color: var(--mais-text-faint);
 }
 
+/* Obsidian buttons have a fixed height. Each choice must contain its own
+   description, including when the label is a long identifier. */
 .mais-root button.mais-q-opt {
   width: 100%;
-  padding: 9px 10px;
+  height: auto;
+  min-height: 32px;
+  padding: 6px 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
   border-radius: 11px;
   border: 1px solid var(--mais-glass-border);
   background-color: var(--mais-glass-bg-subtle);
@@ -247,6 +258,7 @@
 
 .mais-q-opt-label-row {
   display: block;
+  font-size: 12.6px;
   line-height: 1.4;
 }
 
@@ -259,6 +271,7 @@
 
 .mais-q-rec-badge {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   vertical-align: 1px;
   margin-left: 6px;
@@ -354,6 +367,7 @@
 
 .mais-q-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
@@ -462,4 +476,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@container mais-sidebar (max-width: 290px) {
+  .mais-question-card { padding-inline: 9px; }
+  .mais-q-head { gap: 5px 4px; }
+  .mais-q-head-left { gap: 4px; }
+  .mais-q-icon-pill { width: 18px; height: 18px; }
+  .mais-root button.mais-q-opt { padding-inline: 7px; gap: 6px; }
+  .mais-root button.mais-q-btn { padding-inline: 7px; }
 }

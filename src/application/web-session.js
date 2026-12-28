@@ -1,9 +1,9 @@
 "use strict";
 
-const { autoArguments, autoTool, validAutoAction, webGuidance, webListHint } = require("../core/web-intent.js");
+const { bookmarkLookup, webStartHint, autoArguments, autoTool, validAutoAction, webGuidance, webListHint } = require("../core/web-intent.js");
 const { searchAddress } = require("../core/web-entry.js");
 const { currentPage, mainLeaf, samePage } = require("../infrastructure/web-viewer.js");
-const { localEntries, openTabs, pageLinks, searchResults, showEntry, viewerReady } = require("../infrastructure/web-open.js");
+const { bookmarkEntries, localEntries, openTabs, pageLinks, searchResults, showEntry, viewerReady } = require("../infrastructure/web-open.js");
 const { connectTab } = require("./web-link.js");
 const { getCurrentLanguage, tr } = require("../i18n/index.js");
 const { usesCli } = require("../core/permissions.js");
@@ -18,6 +18,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const results = new Map();
   const { vendorId, context } = hooks.runCtx;
   const textOnly = vendorId !== "codex" && usesCli(vendorId, context.cfg || {});
+  const personalBookmarks = bookmarkLookup(prompt);
   let attempted = false;
   const session = {
     auto: true, tool: autoTool, signal: controller.signal, trace: budget.trace,
@@ -95,6 +96,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
         ...(row.active ? { active:true } : {}), ...(row.snippet ? { snippet:row.snippet } : {}) };
     });
     return { results:items, contentType: "links_only", hint:items.length ? webListHint(getCurrentLanguage()) :
+      type === "find" && personalBookmarks ? "No matching link in Obsidian. Try shorter local keywords with find. Keep personal searches local." :
       type === "search" ? "Try different terms or visit the known public site." : "Try search for public results or visit a known URL." };
   }
 
@@ -135,7 +137,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     if (blocked || !session.current()) return { error: "No readable page. Open a result or visit a site first." };
     if (!reader) {
       const page = currentPage(view);
-      if (!page) return { error: "No visible web page. Use find, search or visit yourself." };
+      if (!page) return { error: "No visible web page.", hint: webStartHint(getCurrentLanguage(), textOnly) };
       link = connectTab(view, page, true);
       if (!link) return ended();
       reader = makeBrowser(view, link, hooks, budget);
@@ -157,6 +159,12 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       const rows = await pageLinks(view, page, session.signal, arg.query);
       if (!session.current() || !samePage(page, currentPage(view))) return ended();
       return choices(rows, "links");
+    }
+    // Some models put the entire personal bookmark request in a public
+    // search. Resolve that request against saved URLs without fetching pages.
+    if (arg.action === "search" && personalBookmarks && bookmarkLookup(arg.query)) {
+      hooks.setStatus(tr("Find in Obsidian", "在 Obsidian 中查找"));
+      return choices(bookmarkEntries(view, arg.query), "find");
     }
     if (arg.action === "find") {
       hooks.setStatus(tr("Find in Obsidian", "在 Obsidian 中查找"));

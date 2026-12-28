@@ -29,6 +29,7 @@ require("./cases/auto-web.cjs");
 require("./cases/web-evidence.cjs");
 require("./cases/web-scan-limits.cjs");
 require("./cases/web-optional.cjs");
+require("./cases/web-start.cjs");
 require("./cases/web-command.cjs");
 require("./cases/browser-transport.cjs");
 require("./cases/starters.cjs");

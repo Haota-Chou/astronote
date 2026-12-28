@@ -23,6 +23,10 @@ function tabs(view) {
   return rows;
 }
 
+function bookmarkEntries(view, query) {
+  return localMatches(query, bookmarks(view));
+}
+
 function bookmarks(view) {
   const items = view.app.internalPlugins?.getPluginById?.("bookmarks")?.instance?.items;
   if (!Array.isArray(items)) return [];
@@ -166,4 +170,4 @@ async function showEntry(view, entry, session, query = "") {
   }
 }
 
-module.exports = { localEntries, openTabs, pageLinks, searchResults, showEntry, viewerReady };
+module.exports = { bookmarkEntries, localEntries, openTabs, pageLinks, searchResults, showEntry, viewerReady };
