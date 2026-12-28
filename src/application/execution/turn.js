@@ -58,6 +58,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       return { kind: "image", name: att.name, source: att.source, dataUrl: keepThumb ? att.dataUrl : "" };
     }
     if (att.kind === "quote") {
+      if (att.web) return { kind: "quote", web: att.web, text: att.text };
       return { kind: "quote", source: att.source, sourcePath: att.sourcePath, lineInfo: att.lineInfo, text: att.text };
     }
     return { kind: "file", name: att.name };

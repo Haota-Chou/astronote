@@ -374,6 +374,74 @@
   overflow-wrap: anywhere;
 }
 
+.mais-web-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  color: var(--text-muted);
+  font: 12px/1.45 var(--font-interface);
+}
+
+.mais-web-prompt {
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
+}
+
+.mais-root .mais-web-offer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 26px;
+  padding: 4px 8px;
+  color: var(--text-normal);
+  font: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 7px;
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+  background-color: transparent;
+}
+.mais-root .mais-web-offer .mais-web-quote {
+  background-color: var(--background-secondary);
+  padding: 3px 7px;
+  text-align: start;
+}
+.mais-web-quote span:first-child, .mais-web-quote span:last-child {
+  display: flex;
+  color: var(--text-muted);
+}
+.mais-web-quote span:first-child svg { width: 14px; height: 14px; }
+.mais-web-quote span:last-child svg { width: 13px; height: 13px; }
+.mais-root .mais-web-offer button:hover { background-color: var(--background-modifier-hover); }
+.mais-root .mais-web-offer .mais-web-send {
+  color: var(--text-on-accent);
+  background-color: var(--interactive-accent);
+}
+.mais-root .mais-web-offer .mais-web-send:hover { background-color: var(--interactive-accent-hover); }
+.mais-web-title { overflow-wrap: anywhere; }
+.mais-web-text {
+  max-height: 58vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  line-height: var(--line-height-normal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  padding: 10px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  background-color: var(--background-primary-alt);
+}
+.mais-web-text:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+
 .mais-quote-chip {
   border-color: var(--mais-tint-border);
   background-color: var(--mais-tint-bg);

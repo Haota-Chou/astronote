@@ -17,6 +17,8 @@ const { prepareReadingBlocks } = require("./reading.js");
 const { bindReplyLinks, replyOrigin } = require("./links.js");
 const { copyReply } = require("../clipboard.js");
 const { astralButton } = require("../shared/controls.js");
+const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
+const { pageButton } = require("../modal/page.js");
 const { ResearchNoteModal } = require("../modal/research.js");
 const { formatCompactCount, formatTokenSpeed } = require("../../core/telemetry.js");
 
@@ -27,7 +29,9 @@ const chatMessagesMethods = {
     const sources = attachments.map(att => quoteDocument(att, this.app.vault.configDir));
     for (const [index, att] of attachments.entries()) {
       const source = sources[index];
-      if (source) {
+      if (att.kind === "quote" && att.web) {
+        pageButton(this.app, row, att, "mais-msg-att-pill");
+      } else if (source) {
         const label = sourceLabel(source, sources);
         const excerpt = (source.excerpt || "").replace(/\s+/g, " ").trim().slice(0, 32);
         sourceButton(this, row, source, excerpt ? label + " · " + excerpt : label,
@@ -68,6 +72,7 @@ const chatMessagesMethods = {
 
     const renderSeq = (this._renderSeq = (this._renderSeq || 0) + 1);
     if (!opts.earlier) {
+      this._syncStarter = null;
       this._externalLiveRowEl = null;
       // Embedded notes register render children with the owner. Removing
       // their DOM alone would keep every old embed alive until sidebar close.
@@ -132,15 +137,25 @@ const chatMessagesMethods = {
         { icon: "folder-open", prompt: tr("Explore the workspace", "浏览工作空间目录"), needsNote: false }
       ];
       const starterList = empty.createDiv({ cls: "mais-starter-list" });
-      for (const { prompt, needsNote, icon } of starters) {
+      for (const [index, { prompt, needsNote, icon }] of starters.entries()) {
         const chip = starterList.createEl("button", {
           cls: "mais-starter-chip",
           attr: { type: "button" }
         });
-        setIcon(chip.createSpan({ cls: "mais-starter-icon", attr: { "aria-hidden": "true" } }), icon);
-        chip.createSpan({ cls: "mais-starter-text", text: prompt });
+        const mark = chip.createSpan({ cls: "mais-starter-icon", attr: { "aria-hidden": "true" } });
+        const label = chip.createSpan({ cls: "mais-starter-text" });
+        let web;
+        const sync = () => {
+          const next = index === 0 && !!foregroundWebView(this);
+          if (web === next) return;
+          web = next;
+          setIcon(mark, web ? "globe" : icon);
+          label.setText(web ? tr("Summarize this page", "总结当前网页要点") : prompt);
+        };
+        sync();
+        if (!index) this._syncStarter = sync;
         setIcon(chip.createSpan({ cls: "mais-starter-tail", attr: { "aria-hidden": "true" } }), "arrow-up-left");
-        chip.addEventListener("click", () => this.stageStarter(prompt, needsNote));
+        chip.addEventListener("click", () => this.stageStarter(label.textContent, !web && needsNote));
       }
       restore(null);
       return;

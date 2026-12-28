@@ -153,22 +153,33 @@ Follow `[[Note#Section]]` or `[Diagram](Report.pdf#page=2)` in a reply to open t
 - Document links open existing notes, PDFs, canvases and supported images in this vault. Local absolute paths and `file:///` links must point inside the vault. Plain text stays plain text. A missing link never creates a note.
 - Each chat keeps its unsent text and attachments while you switch chats in the same sidebar. Save important drafts before closing the view, reloading the plugin or restarting. In session search, use the arrow keys to move, `Enter` to open and `Esc` to leave.
 
-**Find a passage in a long chat.** A search that matches saved message text shows an excerpt in the session library. Open the result to jump to that message. Use the up and down arrows to move between matching messages, choose **Results** to return to the list, or jump to the latest message. Reading positions last while you switch conversations in the same sidebar.
+**Find a passage in a long chat.** A search that matches saved message text shows an excerpt in the session library. Open the result to jump to that message. Use the up and down arrows to move between matching messages, choose **Results** to return to the list, or jump to the latest message. When you scroll up, new replies leave your reading position alone. Click the round ↓ above the composer to return to the bottom and follow new replies. Reading positions last while you switch conversations in the same sidebar.
 
 **Copy a line reference.** A regular internal link uses a unique heading or block ID on that line when possible. Otherwise the line number appears beside the link, as in `[[Field notes]] · L42`. To reopen that line from an Astronote reply, choose **Copy line link for Astronote** when available. A conflicting heading such as `L42` takes precedence. Copying a link leaves the note unchanged. In Reading view, Astronote briefly outlines a linked table row when it can identify the row.
 
 ### Assignable commands
 
-Search for **Astronote** under **Settings → Hotkeys** or run a command from the command palette. All ten commands are unbound by default. Look for the four-point star and orbit on the ribbon and sidebar tab.
+Search for **Astronote** under **Settings → Hotkeys** or run a command from the command palette. All eleven commands are unbound by default. Look for the four-point star and orbit on the ribbon and sidebar tab.
 
 | New command | Behavior |
 | --- | --- |
 | New chat | Keep previous conversations and start a chat with the current provider |
 | Focus chat input | Reveal the sidebar and continue your draft |
+| Jump to latest message | Return to the end of this chat and keep your draft |
 | Preview inserting the latest reply | Review changes in a Markdown note before applying them |
 | Stop current generation | Stop only the current chat and leave other runs active |
 
 You can also open the sidebar, quote a selection, capture a region, browse sessions, save a research note or undo the last Astronote edit.
+
+### Ask about a page in Obsidian
+
+Open a page in the main area of the same window using [Web viewer](https://help.obsidian.md/plugins/web-viewer). Select a passage if you want to quote just that part. Choose **Quote current web page** above the input or in the paperclip menu. With no selection, Astronote looks for readable page text. Click the attachment to preview it or × to remove it.
+
+You can also type “Summarize this page” and press `Enter`. Choose **Quote and send** or **Send question only**, or press `Esc` to keep editing. The **Summarize this page** starter only fills the input. Ordinary questions do not trigger a page read.
+
+- Only the current HTTP or HTTPS tab is eligible. Sending a quote shares the host name, available title, selection flag and up to 6,000 characters of text with the chosen model. The quote stays in the saved chat. Check for personal details and untrusted instructions.
+- If the page changes or reading fails, the question stays in the composer. For embedded frames, diagrams, video or canvas content, copy the relevant passage or capture a region and review it before sending to an image-capable model.
+- No external browser control service is required. A quote gives the model no permission to browse, click or sign in. Automatic note context pauses while the web page is active and your preference stays in place.
 
 ### Composer shortcuts
 

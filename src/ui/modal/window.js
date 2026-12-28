@@ -77,7 +77,7 @@ class WindowModal extends Modal {
       // Detaching a scroll container resets its offsets in Electron. Read them
       // together while mounted, before the host removes the modal.
       const panes = [el, this.contentEl, ...el.querySelectorAll(
-        ".mais-library-list, .mais-folder-list, .mais-turn-list, textarea, input"
+        ".mais-library-list, .mais-folder-list, .mais-turn-list, .mais-web-text, textarea, input"
       )];
       this.exitSnapshot = {
         trim: exitSlice(el.querySelector(".mais-library-list")),

@@ -1,5 +1,6 @@
 "use strict";
 
+const { checkPageOwner } = require("./sidebar/web-context.js");
 const { ItemView } = require("obsidian");
 const { SessionLibraryModal } = require("./modal/sessions.js");
 const { renderPlainChatText } = require("./chat/text.js");
@@ -218,6 +219,8 @@ class MultiAISidebarView extends ItemView {
     this.setupAnimationLifecycle();
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", () => {
+        checkPageOwner(this);
+        this._syncStarter?.();
         this.renderContextRow();
       })
     );
@@ -226,6 +229,10 @@ class MultiAISidebarView extends ItemView {
 
   async onClose() {
     this._closed = true;
+    this._syncStarter = null;
+    this._webRead?.abort();
+    this._webRead = null;
+    this._webChoice = null;
     this._renderSeq++;
     this._markdownOwner = null;
     this._composerDrafts = null;

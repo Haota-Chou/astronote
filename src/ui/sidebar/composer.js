@@ -1,5 +1,8 @@
 "use strict";
 
+const { addPageMenuItem, offerPage, renderPageOffer } = require("./web-context.js");
+const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
+const { pageButton } = require("../modal/page.js");
 const { sectionAttached } = require("../../core/sections.js");
 const { imageAttachment, quoteAttachment } = require("./attachments.js");
 const { composerReady, startFileBatch } = require("../../application/sessions/drafts.js");
@@ -238,7 +241,8 @@ const sidebarComposerMethods = {
       },
       (pop) => {
       const list = this.createPopElement(pop, "div", "mais-pop-list");
-      const activeFile = this.app.workspace.getActiveFile();
+      addPageMenuItem(this, list);
+      const activeFile = foregroundWebView(this) ? null : this.app.workspace.getActiveFile();
       const current = activeFile?.extension?.toLowerCase() === "md" ? activeFile : null;
       const paused = this.plugin.settings.permissionMode === "chat-only";
       const enabled = Boolean(this.plugin.settings.includeActiveNote);
@@ -305,11 +309,16 @@ const sidebarComposerMethods = {
     const previousTop = this.contextRowEl.scrollTop;
     this.contextRowEl.empty();
 
-    const activeFile = this.app.workspace.getActiveFile();
+    const activeFile = foregroundWebView(this) ? null : this.app.workspace.getActiveFile();
+    if (activeFile || this.pendingAttachments.length) this._webChoice = null;
     const hasNote = enabled && activeFile?.extension === "md" &&
       !sectionAttached(this.pendingAttachments, activeFile.path);
     if (!this.inputEl?.value.trim()) this._starterDraft = null;
     if (!hasNote && this.pendingAttachments.length === 0) {
+      if (renderPageOffer(this)) {
+        this.autoResizeTextarea();
+        return;
+      }
       const suggested = this.suggestedNote();
       if (suggested) {
         this.renderStarterSuggestion(suggested);
@@ -367,15 +376,16 @@ const sidebarComposerMethods = {
         const source = quoteDocument(att, this.app.vault.configDir);
         const chip = this.contextRowEl.createDiv({
           cls: isQuote ? "mais-note-chip mais-quote-chip" : "mais-note-chip mais-att-chip",
-          attr: { title: source ? source.path : isQuote ? att.text : att.name }
+          attr: { title: att.web ? att.web.host : source ? source.path : isQuote ? att.text : att.name }
         });
         const iconSpan = chip.createSpan({ cls: "mais-note-chip-icon" });
-        setIcon(iconSpan, isQuote ? "quote" : "file-code");
+        setIcon(iconSpan, att.web ? "globe" : isQuote ? "quote" : "file-code");
         const label = att.sectionTitle ? att.sectionTitle + " · " + sourceLabel(att.source, sources)
           : att.vaultNote ? sourceLabel(att.source, sources) : isQuote
           ? `${att.sourcePath ? `${att.source ? sourceLabel(att.source) : path.basename(att.sourcePath)}：` : ""}${att.text.replace(/\s+/g, " ").slice(0, 24)}`
           : att.name;
-        if (source) sourceButton(this, chip, source, label, null, "mais-note-chip-name");
+        if (att.web) pageButton(this.app, chip, att, "mais-note-chip-name");
+        else if (source) sourceButton(this, chip, source, label, null, "mais-note-chip-name");
         else chip.createSpan({ cls: "mais-note-chip-name", text: label });
         if (att.truncated) {
           const limit = tr("First 6,000 characters", "仅引用前 6,000 个字符");
@@ -420,7 +430,7 @@ const sidebarComposerMethods = {
 
   suggestedNote() {
     const draft = this._starterDraft;
-    if (this._closed || !draft?.needsNote || !this.inputEl?.value.trim() || this.pendingAttachments.length ||
+    if (this._closed || !draft?.needsNote || foregroundWebView(this) || !this.inputEl?.value.trim() || this.pendingAttachments.length ||
         this.plugin.settings.includeActiveNote || this.plugin.settings.permissionMode === "chat-only" ||
         this.getCurrentConversation() !== draft.conv || this.isConvBusy(draft.conv.id)) return null;
     const file = this.app.workspace.getActiveFile();
@@ -464,8 +474,10 @@ const sidebarComposerMethods = {
     });
   },
 
-  async handleSend() {
+  async handleSend({ skipWebOffer = false } = {}) {
     if (!composerReady(this)) return;
+    if (!skipWebOffer && offerPage(this)) return;
+    this._webChoice = null;
     const conv = this.getCurrentConversation();
     if (conv && this.isConvBusy(conv.id)) {
       this.enqueueCurrentDraft();

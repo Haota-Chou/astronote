@@ -1,5 +1,6 @@
 "use strict";
 
+const { captureWebRegion } = require("../../infrastructure/web-region.js");
 const { tr } = require("../../i18n/index.js");
 const { regionSource } = require("../sources/selection.js");
 const { cropPdfPage } = require("../sources/reveal.js");
@@ -161,13 +162,25 @@ const selectionRegionMethods = {
 
       if (rect.width < 16 || rect.height < 16) return;
 
-      await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+      const vendor = this.settings.activeVendor;
+      const chat = this.settings.activeConversationByVendor[vendor];
+      const web = captureWebRegion(this.app, hostDoc, rect);
+      const sameChat = () => vendor === this.settings.activeVendor && chat === this.settings.activeConversationByVendor[vendor];
+      const shot = web && await web;
+      if (this._unloading || (web && !sameChat())) return;
+      if (shot?.error) {
+        new Notice(shot.error === "changed"
+          ? tr("The page changed or is loading. Check the active tab and try again.", "页面已切换或正在加载。请确认当前标签页后重试。")
+          : tr("No text or screenshot available. Select text directly or paste a screenshot with Ctrl+V.", "未从框选区域检测到文本或截图接口不可用，可尝试划词或 Ctrl+V 粘贴截图"));
+        return;
+      }
+      if (!shot) await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
       const node = hostDoc.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
-      const source = regionSource(this.app, node, rect);
-      const dataUrl = (source?.page && cropPdfPage(node, rect)) || await this.captureScreenRegionDataUrl(rect);
+      const source = shot ? null : regionSource(this.app, node, rect);
+      const dataUrl = shot?.result || (source?.page && cropPdfPage(node, rect)) || await this.captureScreenRegionDataUrl(rect);
       const extracted = dataUrl ? "" : this.extractTextInsideRect(rect);
       const view = await this.activateView();
-      if (!view) return;
+      if (!view || (web && chat && !sameChat())) return;
       if (dataUrl) {
         const name = tr("Capture-{0}x{1}.png", "框选区域-{0}x{1}.png", Math.round(rect.width), Math.round(rect.height));
         view.addImageDataUrlAttachment(dataUrl, source?.page ? sourceLabel(source) + " · " + name : name, true, source);

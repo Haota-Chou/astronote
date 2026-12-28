@@ -1,5 +1,6 @@
 "use strict";
 
+const { handlePageKey } = require("./web-context.js");
 const { bindMessageScroll } = require("../chat/scroll.js");
 const { bindComposerDrop } = require("./drop.js");
 const { handleMentionInput } = require("./note-picker.js");
@@ -273,7 +274,11 @@ const sidebarShellMethods = {
       }
     });
     this.inputEl.addEventListener("input", (ev) => {
-      if (this._starterDraft && !this.inputEl.value.trim()) this.renderContextRow();
+      if (this._webChoice) this._webRead?.abort();
+      if (this._webChoice || (this._starterDraft && !this.inputEl.value.trim())) {
+        this._webChoice = null;
+        this.renderContextRow();
+      }
       this.resetInputHistoryNav();
       this.autoResizeTextarea();
       handleMentionInput(this, ev);
@@ -309,6 +314,7 @@ const sidebarShellMethods = {
         return;
       }
       if (this._notePicker?.inline && this._notePicker.keydown(ev)) return;
+      if (handlePageKey(this, ev)) return;
       if (ev.key === "Enter" && !ev.shiftKey) {
         ev.preventDefault();
         // Holding Enter to confirm a suggestion must never send the draft.

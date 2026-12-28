@@ -26,6 +26,9 @@ function switchComposer(view) {
   const next = view.getCurrentConversation();
   const previous = view._composerOwner;
   if (!next || next === previous) return;
+  view._webChoice = null;
+  view._webRead?.abort();
+  view._webRead = null;
   if (!previous) {
     view._composerOwner = next;
     return;
