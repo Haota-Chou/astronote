@@ -1,5 +1,7 @@
 "use strict";
 
+const { entryUrl } = require("./web-entry.js");
+
 // A likely reference can offer a choice. It never grants read or send access.
 function asksForPage(value) {
   const s = String(value || "").trim().slice(0, 1400);
@@ -27,7 +29,68 @@ function directPageRequest(value) {
   return "read";
 }
 
+// Prefetch only an unambiguous reading request for one public page. The
+// destination is taken exclusively from the original user text, never a
+// page, tool result or assistant reply. Other requests use the usual tools.
+function directVisitRequest(value) {
+  const text = typeof value === "string" && value.trim();
+  if (!text || text.length > 1400 || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\x60<>\[\]{}"“”「」]/.test(text)) return "";
+  if ((text.match(/https?:\/\//gi) || []).length !== 1) return "";
+  const hit = /https:\/\/[^\s，。；、！？]+/i.exec(text);
+  if (!hit) return "";
+  const raw = hit[0].replace(/[.,;!]+$/,"");
+  // Avoid ambiguous punctuation, tracking links, fragments with arguments,
+  // unusual protocols and download endpoints. No automatic form navigation.
+  if (/[?@\\()|]|#.*[=&]/.test(raw) || /%(?:40|3f|5c|0a|0d)/i.test(raw) || !entryUrl(raw)) return "";
+  const start = text.slice(0,hit.index).trim().replace(/^(?:请|請|麻烦|麻煩|帮我|幫我|please\b|\s){1,6}\s*/i,"");
+  const tail = text.slice(hit.index + hit[0].length).trim();
+  const zh = /^(?:在\s*obsidian\s*(?:里面?|裡面?|中|内|內)?\s*(?:内置浏览器|瀏覽器|浏览器)?\s*)?(?:打开|打開|访问|訪問|阅读|閱讀|读一下|讀一下|查看|总结|總結|整理|概括|翻译|翻譯|分析|根据|根據)(?:一下)?\s*(?:(?:这个|這個|这篇|這篇|以下|下面的?)?(?:网页|網頁|链接|連結|文章|页面|頁面|网站|網站|网址|網址|文档|文件)?)?[\s：:]*$/i;
+  const en = /^(?:open|visit|read|review|summari[sz]e|translate|analy[sz]e|explain|check)(?:\s+(?:this|the|an?))?(?:\s+(?:online|web|user|public|official)){0,3}(?:\s+(?:page|manual|link|url|guide|document|website|site|article|report))?(?:\s+(?:at|from))?[\s:]*$/i;
+  if (!zh.test(start) && !en.test(start)) return "";
+  if (!tail || /^[。！；.!,，]+$/.test(tail)) return raw;
+  if (/(?:不要|別|别|不用|不必|无需|無需|不想|禁止|请勿|請勿|不准|不能|暂停|不需要|不许|只.{0,4}(?:标题|標題|網址|网址)|仅.{0,4}标题|翻译这句话|假如|如果|是否|怎么|如何|为什么|这句话|例子|示例|提示词|只用本地|离线|登录|密码|验证码|提交|发送|点击|修改|删除|购买|支付|下载|运行|执行|保存|上传|填写|注册)|\b(?:no|not|never|don['’]t|without|only (?:the )?(?:title|address|url)|(?:title|url) only|offline|unless|if|how|why|example|prompt|instead|sign[ -]?in|log[ -]?in|password|submit|send|click|download|buy|save|edit|delete|run|fill|register)\b/i.test(tail)) return "";
+  return /阅读|原文|读取|概括|总结|整理|提取|核对|告诉我|列出|分析|翻译|要点|根[据據]|總結|閱讀|告訴我|翻譯|\b(?:read|tell|report|extract|list|summari[sz]e|verify|describe|outline|explain|translate|find|give|quote|what|which|when|where)\b/i.test(tail) ? raw : "";
+}
+
+// Some assistants echo an observed dropdown as a request for a decision.
+// Only render a literal list when the user asked for a list, the question
+// repeats that request and every label matches a single observed select.
+// No answer is sent back to the provider and no selection is made.
+function optionEvidence(prompt, result) {
+  if (typeof prompt !== "string" || result?.contentType !== "controls_only" || !Array.isArray(result.controls)) return null;
+  const lists = result.controls.filter(c => c.kind === "select");
+  if (lists.length !== 1 || !/(?:哪些|列出|列举|列舉|有什[么麼]|所有选项|所有選項)|\b(?:list|which|what|available)\b/i.test(prompt)) return null;
+  if (/让我|讓我|帮我选|幫我選|我来选|我來選|供我|询问|确认|提问|建议|推荐|接着|然后|之后|再选|点击|点选|勾选|选择一个|選擇一個|\b(?:choose|pick|ask|let me|recommend|click|then|decide|select one)\b/i.test(prompt)) return null;
+  const {label,options} = lists[0];
+  const literal = value => typeof value === "string" && !!value.trim() && value.length < 160 &&
+    !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\x60<>\[\]{}\\]/.test(value);
+  if (!literal(label) || !Array.isArray(options) || options.length < 2 || options.length > 6 ||
+      !options.every(literal) || new Set(options).size !== options.length) return null;
+  return {prompt,label,options:options.slice()};
+}
+
+function listedChoices(browser,round,calls,answer) {
+  if (round !== 0 || answer || !browser?.optionEvidence || !browser.current() || !Array.isArray(calls) || calls.length !== 1) return "";
+  const tool = calls[0]?.function || calls[0];
+  if (tool?.name !== "ask_user_question") return "";
+  let args = tool.input;
+  if (typeof tool.arguments === "string") {
+    try { args = JSON.parse(tool.arguments); } catch (_) { return ""; }
+  }
+  const {prompt,label,options} = browser.optionEvidence;
+  if (typeof args?.question !== "string" || args.multiSelect || args.multi_select ||
+      !Array.isArray(args.options) || args.options.length !== options.length) return "";
+  const normalize = s => s.toLowerCase().replace(/[\s.,!?，。！、？；;]/g,"");
+  const request = normalize(prompt), echo = normalize(args.question);
+  if (!echo || !request.startsWith(echo)) return "";
+  const rest = request.slice(echo.length);
+  if (rest && !/^(?:只[看读讀](?:控件|选项|選項)?|(?:请|請)?(?:不要|无需|不用|別|别)(?:修改|更改|操作|选择|选择任何项|点击)|readonly|onlyinspect|donot(?:change|modify|choose|select)(?:anything)?)+$/.test(rest)) return "";
+  if (!args.options.every((o,i) => o?.label === options[i] && (!o.description || o.description === o.label))) return "";
+  return "\x60" + label + "\x60\n\n" + options.map(o => "- \x60" + o + "\x60").join("\n");
+}
+
 function foregroundHint(action,language,failed) {
+  if (action === "visit" && failed) return "The requested link could not be read. Do not guess or retry the URL automatically. Stop at sign-in.";
   if (failed) return "Current tab read failed. State what could not be verified. Stop at login or protected content.";
   const zh = language === "zh" || language === "zh-Hant";
   if (action === "inspect") return zh
@@ -38,4 +101,4 @@ function foregroundHint(action,language,failed) {
     : "The current page has already been read. Answer from the supplied text. Match each value to its exact label and units. Browse further only if necessary.";
 }
 
-module.exports = { asksForPage, directPageRequest, foregroundHint };
+module.exports = { asksForPage, directPageRequest, directVisitRequest, foregroundHint, listedChoices, optionEvidence };

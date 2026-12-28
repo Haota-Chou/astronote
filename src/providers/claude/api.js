@@ -6,6 +6,7 @@ const { requestHistory } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
 const { workspaceHint, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
 const { toolImages } = require("../../core/tool-images.js");
+const { listedChoices } = require("../../core/web-request.js");
 const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 const { requestUrl } = require("obsidian");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
@@ -168,7 +169,8 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       }
     }
 
-    if (toolUses.length === 0) {
+    const list = listedChoices(runCtx?.browser,round,toolUses,textParts.join("").trim());
+    if (list || toolUses.length === 0) {
       const usage = data.usage || {};
       const endMs = Date.now();
       const telemetry =
@@ -187,7 +189,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
             })
           : null;
       return {
-        content: textParts.join("\n").trim(),
+        content: list ? tr("Page controls","网页控件") + " · " + list : textParts.join("\n").trim(),
         reasoning: reasoningParts.join("\n\n").trim(),
         toolTrace: trace,
         telemetry

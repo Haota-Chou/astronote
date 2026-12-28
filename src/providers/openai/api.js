@@ -7,6 +7,7 @@ const { requestHistory } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
 const { workspaceHint, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
 const { toolImages } = require("../../core/tool-images.js");
+const { listedChoices } = require("../../core/web-request.js");
 const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 const { requestUrl } = require("obsidian");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
@@ -232,7 +233,8 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     }
 
     const toolCalls = assistantMsg.tool_calls;
-    if (!Array.isArray(toolCalls) || toolCalls.length === 0) {
+    const list = listedChoices(runCtx?.browser,round,toolCalls,assistantMsg.content);
+    if (list || !Array.isArray(toolCalls) || toolCalls.length === 0) {
       const usage = data.usage || {};
       const inTok = Number(usage.prompt_tokens ?? usage.input_tokens ?? 0);
       const cacheTok = Number(
@@ -256,7 +258,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
             })
           : null;
       return {
-        content: assistantMsg.content || "",
+        content: list ? tr("Page controls","网页控件") + " · " + list : assistantMsg.content || "",
         reasoning: reasoningParts.join("\n\n").trim(),
         toolTrace: trace,
         telemetry
