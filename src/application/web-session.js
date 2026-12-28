@@ -18,7 +18,7 @@ const ended = () => ({ error: "The user changed tabs, stopped, or disabled web a
 
 function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const controller = new AbortController();
-  const enhanced = ticket.enhanced === true, localOnly = enhanced && ticket.localOnly === true;
+  const { enhanced, localOnly } = ticket.scope();
   const budget = { calls:0, chars:0, sequence:0, trace:[], maxCalls:enhanced ? 40 : 16, maxChars:enhanced ? 160000 : 48000 };
   let source = mainLeaf(view), active = currentPage(view), reader, link, busy = false;
   let file = source?.view?.file, counter = 0, operations = 0, blocked = false;

@@ -149,3 +149,37 @@ test("two running CLI turns cannot exchange browser credentials and disconnect c
   b.channel.close();b.channel.close();
   assert.equal(getEventListeners(b.signal.signal,"abort").length,0);
 });
+
+test("the wire shape of a queued automatic request excludes the in-memory action scope", () => {
+  for (const enhanced of [false,true]) {
+    const {view,guest}=mockTab();
+    const leaf=view.app.workspace.getMostRecentLeaf();
+    view.app.workspace.getMostRecentLeaf=()=>leaf;
+    Object.assign(view.plugin.settings,{autoBrowseWeb:true,enhancedActions:enhanced,activeWorkspace:"vault-private",permissionMode:"read-only"});
+    const ticket=browserTicket(view,"访问一个网页",[]);
+    assert.equal(ticket.valid(true),true);
+    assert.equal(JSON.stringify(ticket),'{"auto":true,"separate":true}');
+    assert.deepEqual(ticket.scope(),{enhanced,localOnly:false});
+    view.plugin.settings.enhancedActions=!enhanced;
+    assert.equal(ticket.valid(),false);
+    assert.equal(guest.url,"https://lesson.example.edu/s1?private=hidden");
+  }
+});
+
+test("local-only queued access is immutable and cannot survive serialization or changes of workspace", () => {
+  const {view}=mockTab();
+  const leaf=view.app.workspace.getMostRecentLeaf();
+  view.app.workspace.getMostRecentLeaf=()=>leaf;
+  Object.assign(view.plugin.settings,{autoBrowseWeb:true,enhancedActions:true,activeWorkspace:"private",permissionMode:"workspace-write"});
+  const ticket=browserTicket(view,"只用本地资料，查阅笔记",[]);
+  assert.equal(ticket.valid(true),true);
+  assert.deepEqual(ticket.scope(),{enhanced:true,localOnly:true});
+  assert.ok(Object.isFrozen(ticket.scope()));
+  assert.equal(({...ticket}).scope().localOnly,true);
+  const restored=JSON.parse(JSON.stringify(ticket));
+  assert.deepEqual(restored,{auto:true,separate:false});
+  assert.equal(restored.valid,undefined);
+  assert.equal(restored.scope,undefined);
+  view.plugin.settings.activeWorkspace="other";
+  assert.equal(ticket.valid(),false);
+});

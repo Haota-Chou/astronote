@@ -91,15 +91,20 @@ function automaticTicket(view, prompt, localOnly = false) {
   const epoch = view._webAccessEpoch, enhanced = settings.enhancedActions === true;
   const workspace = settings.activeWorkspace, permission = settings.permissionMode;
   const leaf = mainLeaf(view), before = currentPage(view), file = leaf?.view?.file;
+  // Capability details live with valid() in this turn's closure. A queued
+  // request retains its scope in memory, never in a serialized snapshot.
+  const scope = Object.freeze({enhanced,localOnly});
   return {
-    auto: true, enhanced, localOnly,
+    auto: true,
     separate: !localOnly && separateWebContext(prompt),
+    scope: () => scope,
     valid(start = false) {
       const now = view.plugin.settings, cfg = now.vendors[vendor] || {};
       if (view._closed || !owner || owner !== view.getCurrentConversation() || !autoEnabled(view) ||
           epoch !== view._webAccessEpoch || now.activeVendor !== vendor || cfg.mode !== mode ||
           cfg.baseUrl !== baseUrl || cfg.cliPath !== cliPath) return false;
-      if (enhanced && (now.enhancedActions !== true || now.activeWorkspace !== workspace || now.permissionMode !== permission)) return false;
+      if (enhanced !== (now.enhancedActions === true)) return false;
+      if (enhanced && (now.activeWorkspace !== workspace || now.permissionMode !== permission)) return false;
       return !start || (leaf === mainLeaf(view) && file === leaf?.view?.file && (before ? samePage(before, currentPage(view)) : !currentPage(view)));
     }
   };
