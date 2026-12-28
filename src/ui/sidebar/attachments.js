@@ -25,17 +25,19 @@ function imageAttachment(dataUrl, name, source) {
   };
 }
 
-function quoteAttachment({ text, sourcePath, lineInfo, source, vaultNote }) {
+function quoteAttachment({ text, sourcePath, lineInfo, source, vaultNote, sectionTitle }) {
   const clean = String(text || "").trim();
   if (!clean) return;
   return {
     id: `quote-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     kind: "quote",
     ...(vaultNote && { vaultNote: true }),
+    ...(vaultNote && sectionTitle && { sectionTitle }),
+    ...(clean.length > 6000 && { truncated: true }),
     source,
     sourcePath: sourcePath || "",
     lineInfo: lineInfo || (source?.page ? "p. " + source.page : source?.line ? "L" + source.line : ""),
-    text: clean.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", clean.slice(0, 6000)) : clean
+    text: clean.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", clean.slice(0, 6000).replace(/[\uD800-\uDBFF]$/, "")) : clean
   };
 }
 

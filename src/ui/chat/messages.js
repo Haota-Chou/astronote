@@ -4,11 +4,13 @@ const { reportSaveFailure } = require("../../infrastructure/storage/settings.js"
 const { RUN_FAILED, tr } = require("../../i18n/index.js");
 const { quoteDocument, sourceLabel } = require("../../core/sources.js");
 const { renderAttachmentImage, renderSources, sourceButton } = require("../sources/reveal.js");
-const { MarkdownRenderer, setIcon } = require("obsidian");
+const { Component, MarkdownRenderer, setIcon } = require("obsidian");
 const { getVendorMeta } = require("../../core/models/vendors.js");
 const path = require("path");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
-const { ASTRAL_ICON, CHAT_PAGE_SIZE } = require("../../constants.js");
+const { trackMessage } = require("./anchors.js");
+const { planTranscript, markMatch } = require("./position.js");
+const { ASTRAL_ICON } = require("../../constants.js");
 const { normalizeChatMath, renderPlainChatText } = require("./text.js");
 const { parseQuestionBlocksFromText } = require("../../core/questions.js");
 const { prepareReadingBlocks } = require("./reading.js");
@@ -48,7 +50,9 @@ const chatMessagesMethods = {
 
   async renderMessages(opts = {}) {
     const container = this.messagesEl;
-    if (!container) return;
+    if (!container || this._closed) return;
+    const conv = this.getCurrentConversation();
+    if (opts.earlier && (!opts.earlier.isConnected || this._readingPage?.conversation !== conv)) return;
     const page = opts.earlier ? container.ownerDocument.createElement("div") : container;
     this.cancelProgressiveReveal();
     const preserveScroll = Boolean(opts && opts.preserveScroll);
@@ -56,6 +60,7 @@ const chatMessagesMethods = {
     const prevScrollTop = container.scrollTop;
     const prevScrollHeight = container.scrollHeight;
     const reading = this.messageScroll?.begin() ?? null;
+    const plan = planTranscript(this, conv, opts, reading);
     const restore = pos => {
       if (this.messageScroll) this.messageScroll.restore(pos);
       else container.scrollTop = pos ?? container.scrollHeight;
@@ -64,13 +69,17 @@ const chatMessagesMethods = {
     const renderSeq = (this._renderSeq = (this._renderSeq || 0) + 1);
     if (!opts.earlier) {
       this._externalLiveRowEl = null;
+      // Embedded notes register render children with the owner. Removing
+      // their DOM alone would keep every old embed alive until sidebar close.
+      if (this._markdownOwner) this.removeChild(this._markdownOwner);
+      this._markdownOwner = null;
       container.empty();
     }
+    const owner = this._markdownOwner || (this._markdownOwner = this.addChild(new Component()));
 
     const vendorId = this.plugin.settings.activeVendor;
     const vendorMeta = getVendorMeta(vendorId);
     const cfg = this.plugin.settings.vendors[vendorId] || {};
-    const conv = this.getCurrentConversation();
     if (!opts.earlier && conv?._unconfirmed?.length) {
       const recovery = container.createEl("details", { cls: "mais-trace" });
       recovery.createEl("summary", { text: tr("Delivery unconfirmed. Copy the text before closing.", "发送状态未确认，关闭前请复制原文。") });
@@ -133,23 +142,12 @@ const chatMessagesMethods = {
         setIcon(chip.createSpan({ cls: "mais-starter-tail", attr: { "aria-hidden": "true" } }), "arrow-up-left");
         chip.addEventListener("click", () => this.stageStarter(prompt, needsNote));
       }
-      this._firstVisibleMessage = null;
       restore(null);
       return;
     }
 
     const total = conv.messages.length;
-    if (this._historyConvId !== conv.id) {
-      this._historyConvId = conv.id;
-      this._visibleMessages = CHAT_PAGE_SIZE;
-    } else if (preserveScroll && reading !== null && this._firstVisibleMessage) {
-      // While reading older replies, appended turns must not shift the page boundary.
-      const first = conv.messages.indexOf(this._firstVisibleMessage);
-      if (first >= 0) this._visibleMessages = Math.max(this._visibleMessages, total - first);
-    }
-    const end = opts.before ?? total;
-    const start = Math.max(0, total - this._visibleMessages);
-    this._firstVisibleMessage = conv.messages[start];
+    const { start, end } = plan;
     let earlier;
     if (start > 0) {
       earlier = page.createEl("button", {
@@ -161,8 +159,7 @@ const chatMessagesMethods = {
       earlier.addEventListener("click", () => {
         if (renderSeq !== this._renderSeq) return;
         earlier.disabled = true;
-        this._visibleMessages += CHAT_PAGE_SIZE;
-        void this.renderMessages({ earlier, before: start });
+        void this.renderMessages({ earlier });
       });
     }
     const pending = [];
@@ -179,6 +176,7 @@ const chatMessagesMethods = {
       const msg = conv.messages[idx];
       if (msg.role === "user") {
         const uWrap = page.createDiv({ cls: "mais-msg-user" });
+        trackMessage(uWrap, msg, idx);
         explicitAttachments = msg.attachments;
         this.renderUserAttachments(uWrap, msg.attachments);
         if (msg.content) {
@@ -192,6 +190,7 @@ const chatMessagesMethods = {
         cls: isError ? "mais-msg-assistant mais-msg-error" : "mais-msg-assistant"
       });
 
+      trackMessage(wrap, msg, idx);
       if (msg.reasoning) {
         this.createTraceBlock(wrap, "brain", tr("Reasoning", "已思考"), (body) => {
           body.createDiv({ cls: "mais-reasoning-body", text: msg.reasoning });
@@ -213,7 +212,7 @@ const chatMessagesMethods = {
       const sourcePath = replyOrigin(this.app.vault, explicitAttachments, activePath, msg.sources);
       bindReplyLinks(this, bodyEl, sourcePath);
       const markdown = normalizeChatMath(cleanText || msg.content || "");
-      pending.push(MarkdownRenderer.render(this.app, markdown, bodyEl, sourcePath || tr("Home.md", "主页.md"), this)
+      pending.push(MarkdownRenderer.render(this.app, markdown, bodyEl, sourcePath || tr("Home.md", "主页.md"), owner)
         .then(() => prepareReadingBlocks(bodyEl), () => bodyEl.setText(cleanText || msg.content || "")));
 
       let qCardEl = null;
@@ -320,12 +319,24 @@ const chatMessagesMethods = {
     }
 
     await Promise.all(pending);
-    if (renderSeq !== this._renderSeq) return;
+    if (this._closed || renderSeq !== this._renderSeq) return;
     if (earlier) earlier.disabled = false;
     if (opts.earlier) {
       opts.earlier.replaceWith(...page.childNodes);
       restore(prevScrollTop + container.scrollHeight - prevScrollHeight);
       return;
+    }
+    if (plan.page.partial) {
+      const later = page.createEl("button", {
+        cls: "mais-starter-chip mais-later",
+        text: tr("Show later messages ({0} remaining)", "查看后续消息（还有 {0} 条）", total - end),
+        attr: { type: "button" }
+      });
+      later.addEventListener("click", () => {
+        if (!later.isConnected || this._readingPage !== plan.page || this.getCurrentConversation() !== conv) return;
+        later.disabled = true;
+        void this.renderMessages({ later: true, preserveScroll: true });
+      });
     }
     if (revealLast) revealLast();
     if (this.externalLiveState && this.externalLiveState.active && !convBusy) {
@@ -354,7 +365,8 @@ const chatMessagesMethods = {
       }
     }
 
-    restore(preserveScroll ? reading : null);
+    const target = markMatch(this, plan);
+    restore(target ?? plan.position?.() ?? (preserveScroll ? reading : null));
   }
 };
 

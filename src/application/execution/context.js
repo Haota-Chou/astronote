@@ -1,15 +1,18 @@
 "use strict";
 
+const { sectionAttached } = require("../../core/sections.js");
 const { restrictPermission, usesCli } = require("../../core/permissions.js");
 const { normalizePathForCompare } = require("../../core/paths.js");
 const fs = require("fs");
 const { tr } = require("../../i18n/index.js");
 const { sourceLabel } = require("../../core/sources.js");
 
-function captureTurnContext(view, vendorId) {
+function captureTurnContext(view, vendorId, attachments) {
   const settings = view.plugin.settings;
   const workspacePath = view.getActiveWorkspacePath();
   const permissionMode = restrictPermission(settings.permissionMode, settings.permissionMode);
+  const path = permissionMode !== "chat-only" && settings.includeActiveNote ? view.app.workspace.getActiveFile()?.path : "";
+  const sectionOnly = sectionAttached(attachments, path);
   return Object.freeze({
     workspacePath,
     useObsidianVault: normalizePathForCompare(workspacePath) === normalizePathForCompare(view.getVaultBasePath()),
@@ -17,8 +20,8 @@ function captureTurnContext(view, vendorId) {
     cfg: Object.freeze({ ...settings.vendors[vendorId] }),
     profile: view.getActiveModelProfile(vendorId),
     // Start the read while the sender's note is still active. Never persist this snapshot.
-    notePath: permissionMode !== "chat-only" && settings.includeActiveNote ? view.app.workspace.getActiveFile()?.path : "",
-    note: permissionMode === "chat-only" ? "" : view.getActiveNoteContext()
+    notePath: sectionOnly ? "" : path,
+    note: permissionMode === "chat-only" || sectionOnly ? "" : view.getActiveNoteContext()
   });
 }
 
@@ -50,7 +53,7 @@ async function getActiveNoteContext(view) {
   const notePath = file.path;
   try {
     const content = await view.app.vault.cachedRead(file);
-    const trimmed = content.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", content.slice(0, 6000)) : content;
+    const trimmed = content.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", content.slice(0, 6000).replace(/[\uD800-\uDBFF]$/, "")) : content;
     return tr("\n\n[Attached note]\nPath: {0}\nContents:\n```markdown\n{1}\n```", "\n\n[随消息附带的笔记]\n路径: {0}\n内容:\n```markdown\n{1}\n```", notePath, trimmed);
   } catch (_) {
     return "";

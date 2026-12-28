@@ -1,5 +1,6 @@
 "use strict";
 
+const { sectionAttached } = require("../../core/sections.js");
 const { imageAttachment, quoteAttachment } = require("./attachments.js");
 const { composerReady, startFileBatch } = require("../../application/sessions/drafts.js");
 const { openNotePicker } = require("./note-picker.js");
@@ -305,7 +306,8 @@ const sidebarComposerMethods = {
     this.contextRowEl.empty();
 
     const activeFile = this.app.workspace.getActiveFile();
-    const hasNote = enabled && activeFile?.extension === "md";
+    const hasNote = enabled && activeFile?.extension === "md" &&
+      !sectionAttached(this.pendingAttachments, activeFile.path);
     if (!this.inputEl?.value.trim()) this._starterDraft = null;
     if (!hasNote && this.pendingAttachments.length === 0) {
       const suggested = this.suggestedNote();
@@ -331,7 +333,7 @@ const sidebarComposerMethods = {
       chip.createSpan({ cls: "mais-note-chip-name", text: activeFile.name });
       const closeBtn = chip.createEl("button", {
         cls: "mais-note-chip-close",
-        attr: { type: "button", title: tr("Turn off automatic note attachment", "关闭自动附带笔记"), "aria-label": tr("Remove current note", "移除当前笔记") }
+        attr: { type: "button", title: tr("Turn off automatic note attachment", "关闭自动附带笔记"), "aria-label": tr("Turn off automatic note attachment", "关闭自动附带笔记") }
       });
       setIcon(closeBtn, "x");
       closeBtn.addEventListener("click", async (ev) => {
@@ -369,11 +371,19 @@ const sidebarComposerMethods = {
         });
         const iconSpan = chip.createSpan({ cls: "mais-note-chip-icon" });
         setIcon(iconSpan, isQuote ? "quote" : "file-code");
-        const label = att.vaultNote ? sourceLabel(att.source, sources) : isQuote
+        const label = att.sectionTitle ? att.sectionTitle + " · " + sourceLabel(att.source, sources)
+          : att.vaultNote ? sourceLabel(att.source, sources) : isQuote
           ? `${att.sourcePath ? `${att.source ? sourceLabel(att.source) : path.basename(att.sourcePath)}：` : ""}${att.text.replace(/\s+/g, " ").slice(0, 24)}`
           : att.name;
         if (source) sourceButton(this, chip, source, label, null, "mais-note-chip-name");
         else chip.createSpan({ cls: "mais-note-chip-name", text: label });
+        if (att.truncated) {
+          const limit = tr("First 6,000 characters", "仅引用前 6,000 个字符");
+          chip.createSpan({
+            cls: "mais-quote-limit", text: tr("First 6,000", "前 6,000 字"),
+            attr: { title: limit, "aria-label": limit }
+          });
+        }
         const rmBtn = chip.createEl("button", {
           cls: "mais-note-chip-close",
           attr: { type: "button", title: tr("Remove attachment", "移除附件"), "aria-label": tr("Remove attachment", "移除附件") }

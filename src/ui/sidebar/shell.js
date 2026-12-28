@@ -267,7 +267,8 @@ const sidebarShellMethods = {
       cls: "mais-textarea",
       attr: {
         rows: "2",
-        "aria-label": tr("Ask a question, paste an image, or drop a file…", "输入指令，或直接粘贴图片 / 拖拽文件（Enter 发送）…"),
+        "aria-label": tr("Ask a question or type @ to quote a note…", "输入问题，@ 引用笔记…"),
+        "aria-description": tr("Paste images or drop files. Enter sends, Shift+Enter adds a line.", "可粘贴图片或拖放文件。Enter 发送，Shift+Enter 换行。"),
         placeholder: tr("Ask a question or type @ to quote a note…", "输入问题，@ 引用笔记…")
       }
     });

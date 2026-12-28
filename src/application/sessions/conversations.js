@@ -9,7 +9,7 @@ const { scanAgySessions } = require("../../providers/antigravity/history.js");
 const { scanKimiSessions } = require("../../providers/kimi/history.js");
 const { scanClaudeSessions } = require("../../providers/claude/history.js");
 const { MAX_CODEX_SESSIONS } = require("../../constants.js");
-const { NATIVE_HISTORY, historyPrefix, nativeSnapshot, sessionLibrary } = require("./library.js");
+const { NATIVE_HISTORY, historyIsFresh, historyPrefix, nativeSnapshot, sessionLibrary } = require("./library.js");
 const { Notice } = require("obsidian");
 
 function upgradeCachedCodexTitles(view) {
@@ -42,7 +42,7 @@ async function loadSessionList(view, vendorId, force = false) {
   }[vendorId];
   if (!Array.isArray(source)) return;
   if (view._sessionLoads.has(vendorId)) return view._sessionLoads.get(vendorId);
-  if (!force && Date.now() - (view._sessionCache.get(vendorId) || 0) < 30000) return;
+  if (!force && historyIsFresh(view, vendorId)) return;
   const [field, scan] = source;
   const load = scan(MAX_CODEX_SESSIONS).then(async (items) => {
     if (view._closed) return;
@@ -120,7 +120,7 @@ async function openThread(view, rawVal, resumeSession) {
   return view.selectConversation(rawVal);
 }
 
-async function selectConversation(view, rawVal, snapshot = null) {
+async function selectConversation(view, rawVal, snapshot = null, find = null) {
   if (!view._composerOwner) switchComposer(view);
   const vendorId = view.plugin.settings.activeVendor;
   view.stopLiveSessionSync();
@@ -132,8 +132,10 @@ async function selectConversation(view, rawVal, snapshot = null) {
     view.plugin.settings.activeConversationByVendor[vendorId] = id;
     switchComposer(view);
     await saveViewState(view.plugin);
+    if (view._closed || view.plugin.settings.activeVendor !== vendorId ||
+        view.plugin.settings.activeConversationByVendor[vendorId] !== id) return;
     view.updateControlsDisplay();
-    await view.renderMessages();
+    await view.renderMessages(find ? { find } : {});
     await view.syncActiveConversationFromDisk({ force: true, animateNew: false });
     view.startLiveSessionSync();
     return;

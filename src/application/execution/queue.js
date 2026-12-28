@@ -78,7 +78,7 @@ function enqueueCurrentDraft(view, question = null) {
     id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     convId: conv.id,
     vendorId,
-    context: view.captureTurnContext(vendorId),
+    context: view.captureTurnContext(vendorId, attachmentsToSend),
     rawPrompt,
     effectivePrompt,
     attachments: attachmentsToSend,
@@ -178,7 +178,7 @@ async function resumeQueueForConv(view, convId) {
 
 async function interruptAndRunPayload(view, payload) {
   if (!payload) return;
-  if (!payload.context) payload.context = view.captureTurnContext(payload.vendorId || view.plugin.settings.activeVendor);
+  if (!payload.context) payload.context = view.captureTurnContext(payload.vendorId || view.plugin.settings.activeVendor, payload.attachments);
   const targetConvId = payload.convId || (view.getCurrentConversation() && view.getCurrentConversation().id) || "";
   view.clearQueueDrainTimer(targetConvId);
 

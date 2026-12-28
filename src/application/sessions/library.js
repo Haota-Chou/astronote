@@ -3,6 +3,7 @@
 const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { readCodexSessionSnapshot } = require("../../providers/codex/history.js");
 const { readAgySessionSnapshot } = require("../../providers/antigravity/history.js");
+const { bodyMatch } = require("../../core/sessions/find.js");
 const { CHAT_PAGE_SIZE } = require("../../constants.js");
 const { readKimiSessionSnapshot } = require("../../providers/kimi/history.js");
 const { readClaudeSessionSnapshot } = require("../../providers/claude/history.js");
@@ -10,6 +11,13 @@ const { VENDORS, getVendorMeta } = require("../../core/models/vendors.js");
 const { conversationTitle } = require("../../i18n/index.js");
 
 const NATIVE_HISTORY = { codex: "codexSessions", antigravity: "agySessions", kimi: "kimiSessions", claude: "claudeSessions" };
+
+// A cached empty list is also a valid result. Never skip a pending refresh.
+function historyIsFresh(view, vendor, now = Date.now()) {
+  if (view._sessionLoads?.has(vendor)) return false;
+  const saved = view._sessionCache?.get(vendor);
+  return Number.isFinite(saved) && now >= saved && now - saved < 30000;
+}
 
 function historyPrefix(vendor) {
   return (vendor === "antigravity" ? "agy" : vendor) + "_hist:";
@@ -54,11 +62,17 @@ function sessionLibrary(view) {
 
 function searchSessions(records, query, favorites) {
   const words = String(query).toLowerCase().trim().split(/\s+/).filter(Boolean);
-  return records.filter(item => {
-    if (favorites && !item.favoriteKey) return false;
+  const result = [];
+  for (const item of records) {
+    if (favorites && !item.favoriteKey) continue;
+    if (!words.length) { result.push(item); continue; }
     const fields = [getVendorMeta(item.vendor).label, item.vendor, item.title, item.cwd, item.date].join(" ").toLowerCase();
-    return words.every(q => fields.includes(q) || item.local?.messages?.some(m => String(m.content || "").toLowerCase().includes(q)));
-  });
+    const bodyWords = words.filter(word => !fields.includes(word));
+    if (!bodyWords.length) { result.push(item); continue; }
+    const hit = bodyMatch(item.local?.messages, bodyWords);
+    if (hit) result.push({ ...item, hit });
+  }
+  return result;
 }
 
 async function toggleFavorite(plugin, item) {
@@ -75,6 +89,7 @@ async function toggleFavorite(plugin, item) {
 
 module.exports = {
   NATIVE_HISTORY,
+  historyIsFresh,
   historyPrefix,
   nativeSnapshot,
   searchSessions,

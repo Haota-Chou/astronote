@@ -2,6 +2,7 @@
 
 const { Menu, Notice } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
+const { lineDestination } = require("../../core/line-links.js");
 const { copyText } = require("../clipboard.js");
 
 // Generate the label and syntax using Obsidian's preferences. Disambiguate
@@ -59,12 +60,25 @@ function documentMenu(view, event, link, target, resolve, sourcePath) {
   });
   if (fileManager?.generateMarkdownLink) {
     menu.addSeparator();
-    action(tr("Copy internal link", "复制内部链接"), "link", () => {
+    const lineTarget = () => Number.isSafeInteger(eState.line)
+      ? lineDestination(view.app.metadataCache.getFileCache?.(file), eState.line) : null;
+    const copy = sidebarOnly => {
       const active = workspace.getActiveFile();
       const destination = active?.extension === "md" ? active.path : sourcePath;
-      const text = internalLink(view.app, file, destination || "", eState.subpath || "");
+      const line = lineTarget();
+      if (sidebarOnly && !line?.precise) return unavailable();
+      const anchor = sidebarOnly ? line.precise : line?.anchor || eState.subpath || "";
+      const linkText = internalLink(view.app, file, destination || "", anchor);
+      // A native file link cannot guarantee a line jump. Keep the coordinate
+      // visible outside the link, without mutating the note to add a block ID.
+      const text = line && !anchor ? linkText + " · " + line.label : linkText;
       return copyText(text, tr("Could not copy this link.", "无法复制此链接。"));
-    });
+    };
+    action(tr("Copy internal link", "复制内部链接"), "link", () => copy(false));
+    const line = lineTarget();
+    if (!line?.anchor && line?.precise) {
+      action(tr("Copy line link for Astronote", "复制行链接到 Astronote"), "text-cursor-input", () => copy(true));
+    }
   }
   event.preventDefault();
   event.stopPropagation();

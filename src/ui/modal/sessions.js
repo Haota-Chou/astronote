@@ -5,7 +5,8 @@ const { Modal, Notice, setIcon } = require("obsidian");
 const { markChoice, navigateChoices, rememberChoice } = require("../menus/navigation.js");
 const { astralButton, styleModal } = require("../shared/controls.js");
 const { tr } = require("../../i18n/index.js");
-const { NATIVE_HISTORY, historyPrefix, searchSessions, sessionLibrary, toggleFavorite } = require("../../application/sessions/library.js");
+const { matchingMessages } = require("../../core/sessions/find.js");
+const { NATIVE_HISTORY, historyIsFresh, historyPrefix, searchSessions, sessionLibrary, toggleFavorite } = require("../../application/sessions/library.js");
 const { getVendorMeta } = require("../../core/models/vendors.js");
 const path = require("path");
 const { groupSessionsByProject } = require("../../core/sessions/identity.js");
@@ -15,8 +16,9 @@ const { normalizePathForCompare } = require("../../core/paths.js");
 const { readClaudeSessionSnapshot } = require("../../providers/claude/history.js");
 
 class SessionLibraryModal extends Modal {
-  constructor(view) {
+  constructor(view, filters = {}) {
     super(view.app);
+    this.filters = filters;
     this.view = view;
   }
   onOpen() {
@@ -28,7 +30,8 @@ class SessionLibraryModal extends Modal {
     const filter = tools.createDiv({ cls: "mais-library-search" });
     setIcon(filter.createSpan({ cls: "mais-pop-search-icon", attr: { "aria-hidden": "true" } }), "search");
     const input = filter.createEl("input", { cls: "mais-modal-input", attr: { type: "search", placeholder: label, "aria-label": label } });
-    let favorites = false, grouped = false;
+    input.value = this.filters.query || "";
+    let { favorites = false, grouped = false } = this.filters;
     const star = astralButton(tools, tr("Favorites", "收藏"), "star", () => {
       favorites = !favorites;
       star.setAttribute("aria-pressed", String(favorites));
@@ -39,14 +42,16 @@ class SessionLibraryModal extends Modal {
       group.setAttribute("aria-pressed", String(grouped));
       draw();
     }, "mais-btn", true);
-    star.setAttribute("aria-pressed", "false");
-    group.setAttribute("aria-pressed", "false");
+    star.setAttribute("aria-pressed", String(favorites));
+    group.setAttribute("aria-pressed", String(grouped));
     const refresh = astralButton(tools, tr("Refresh local history", "刷新本机历史"), "refresh-cw", () => load(true), "mais-btn", true);
     const status = root.createDiv({ cls: "mais-modal-hint", attr: { "aria-live": "polite" } });
     const list = root.createDiv({ cls: "mais-library-list" });
     let records = sessionLibrary(view);
     const choices = [], pins = new Map();
     const current = view.getCurrentConversation();
+    const previous = this.filters.selected;
+    let preferred;
     const row = (entry) => {
       const wrap = list.createDiv({ cls: "mais-library-row" });
       const caption = [hasComposerDraft(view, entry.local) ? tr("Draft", "草稿") : "",
@@ -55,6 +60,17 @@ class SessionLibraryModal extends Modal {
       const open = astralButton(wrap, entry.title, "", () => this.resume(entry), "mais-library-open");
       open.title = [entry.title, entry.cwd, caption].join("\n");
       open.createSpan({ text: caption, cls: "mais-library-meta" });
+      if (entry.hit) {
+        const excerpts = [entry.hit, entry.hit.other].filter(Boolean);
+        for (const { before, text, after } of excerpts) {
+          const excerpt = open.createSpan({ cls: "mais-library-excerpt" });
+          excerpt.append(before);
+          excerpt.createEl("mark", { text });
+          excerpt.append(after);
+        }
+        open.setAttribute("aria-description", excerpts.map(e => e.before + e.text + e.after).join("\n"));
+      }
+      if (entry.key === previous) preferred = open;
       choices.push(open);
       markChoice(open, entry.key);
       if (entry.local === current) open.setAttribute("aria-current", "true");
@@ -79,8 +95,10 @@ class SessionLibraryModal extends Modal {
       this.timer = null;
       const restoreFocus = rememberChoice(list, input);
       choices.length = 0;
+      preferred = null;
       pins.clear();
       list.empty();
+      this.filters = { query: input.value, favorites, grouped };
       const matches = searchSessions(records, input.value, favorites);
       status.setText(tr("Chats · {0}", "会话 · {0}", matches.length));
       if (!matches.length) list.createDiv({ cls: "mais-modal-hint", text: tr("No matching chats", "没有匹配的对话") });
@@ -94,8 +112,11 @@ class SessionLibraryModal extends Modal {
       restoreFocus();
     };
     const load = async (force) => {
+      const vendors = Object.keys(NATIVE_HISTORY);
+      const now = Date.now();
+      if (!force && vendors.every(k => historyIsFresh(view, k, now))) return;
       refresh.disabled = true;
-      const results = await Promise.allSettled(Object.keys(NATIVE_HISTORY).map(k => view.loadSessionList(k, force)));
+      const results = await Promise.allSettled(vendors.map(k => view.loadSessionList(k, force)));
       if (this.closed || view._closed) return;
       refresh.disabled = false;
       records = sessionLibrary(view);
@@ -127,6 +148,18 @@ class SessionLibraryModal extends Modal {
     draw();
     void load(false);
     input.focus();
+    if (preferred && preferred !== choices[0]) {
+      // Modal.open focuses its first input after onOpen. Restore the chosen
+      // row once that finishes, unless the user has already taken over.
+      const query = input.value;
+      const doc = input.ownerDocument;
+      doc.defaultView.requestAnimationFrame(() => {
+        if (this.closed || view._closed || !preferred?.isConnected ||
+            input.value !== query || doc.activeElement !== input) return;
+        preferred.focus({ preventScroll: true });
+        preferred.scrollIntoView({ block: "nearest", behavior: "instant" });
+      });
+    }
   }
   async resume(item) {
     return SessionLibraryModal.resumeSession(this.view, item, this);
@@ -167,10 +200,22 @@ class SessionLibraryModal extends Modal {
     if (useCli) settings.vendors[item.vendor].mode = "cli";
     if (changeFolder) settings.activeWorkspace = item.cwd;
     settings.activeVendor = item.vendor;
+    const filters = library?.filters;
+    const find = item.hit && filters ? {
+      ...item.hit, conversation: item.local, matches: matchingMessages(item.local.messages, item.hit.words),
+      back: reopenLibrary(view, { ...filters, selected: item.key })
+    } : null;
     library?.close();
-    await view.selectConversation(item.local ? "local:" + item.local.id : historyPrefix(item.vendor) + item.sid, snapshot);
+    await view.selectConversation(item.local ? "local:" + item.local.id : historyPrefix(item.vendor) + item.sid, snapshot, find);
   }
   onClose() { this.closed = true; window.clearTimeout(this.timer); this.contentEl.empty(); }
+}
+
+// Retain just the search filters, not an entire closed dialog and its rows.
+function reopenLibrary(view, filters) {
+  return () => {
+    if (!view._closed) new SessionLibraryModal(view, filters).open();
+  };
 }
 
 module.exports = { SessionLibraryModal };

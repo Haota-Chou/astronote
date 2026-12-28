@@ -1,5 +1,6 @@
 "use strict";
 
+const { visibleAnchor, anchorPosition } = require("./anchors.js");
 const { setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
 
@@ -17,30 +18,36 @@ function bindMessageScroll(view, bar) {
   let pinned = true;
   let rebuilding = false;
   let top = 0;
+  let anchor = null;
+  const partial = () => !!view._readingPage?.partial;
 
   const gap = () => list.scrollHeight - list.clientHeight - list.scrollTop;
   const indicator = () => {
-    const hide = pinned || !list.clientHeight || gap() < Math.min(100, list.clientHeight / 3);
+    const hide = !list.clientHeight || (!partial() && (pinned || gap() < Math.min(100, list.clientHeight / 3)));
     if (button.hidden === hide) return;
     button.hidden = hide;
     bar.classList.toggle("is-reading", !hide);
   };
   const read = () => {
     if (rebuilding || !list.clientHeight) return;
-    if (gap() <= 2) pinned = true;
+    if (partial()) pinned = false;
+    else if (gap() <= 2) pinned = true;
     else if (list.scrollTop + 1 < top) pinned = false;
+    if (pinned) anchor = null;
+    else if (list.scrollTop !== top) anchor = visibleAnchor(list);
     top = list.scrollTop;
     indicator();
   };
   const restore = (position = null) => {
     rebuilding = false;
-    pinned = position === null;
+    pinned = position === null && !partial();
     top = position ?? 0;
     if (list.clientHeight) {
       list.scrollTop = pinned ? list.scrollHeight : top;
       top = list.scrollTop;
-      if (gap() <= 2) pinned = true;
+      if (!partial() && gap() <= 2) pinned = true;
     }
+    anchor = pinned ? null : visibleAnchor(list);
     indicator();
   };
   const refresh = () => {
@@ -52,14 +59,17 @@ function bindMessageScroll(view, bar) {
   button.addEventListener("mousedown", ev => ev.preventDefault());
   button.addEventListener("click", () => {
     const focused = button.ownerDocument.activeElement === button;
-    restore();
+    if (partial() || view._readingPage?.find) void view.renderMessages({ latest: true });
+    else restore();
     if (focused) view.inputEl?.focus({ preventScroll: true });
   });
   list.addEventListener("scroll", read, { passive: true });
   list.addEventListener("load", refresh, true);
 
   const observer = new ResizeObserver(() => {
-    if (!rebuilding && !view._closed && list.clientHeight) restore(pinned ? null : top);
+    if (rebuilding || view._closed || !list.clientHeight) return;
+    const pos = anchor && anchorPosition(list, anchor.index, anchor);
+    restore(pinned && !partial() ? null : pos ?? top);
   });
   observer.observe(list);
   view.register(() => {
@@ -72,7 +82,7 @@ function bindMessageScroll(view, bar) {
     begin() {
       read();
       rebuilding = true;
-      return pinned ? null : top;
+      return pinned && !partial() ? null : top;
     },
     restore,
     refresh

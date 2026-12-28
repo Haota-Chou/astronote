@@ -22,7 +22,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const convList = view.plugin.settings.conversationsByVendor[vendorId] || [];
   const conv = convList.find((c) => c.id === payload.convId);
   if (!conv) return;
-  const context = payload.context || view.captureTurnContext(vendorId);
+  const context = payload.context || view.captureTurnContext(vendorId, payload.attachments);
   // Preserve identity across retries, including drafts without an initial queue id.
   const draftToken = payload.draftToken || Symbol("draft");
   const queueItem = () => ({

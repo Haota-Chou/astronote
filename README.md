@@ -151,6 +151,10 @@ Follow `[[Note#Section]]` or `[Diagram](Report.pdf#page=2)` in a reply to open t
 - Document links open existing notes, PDFs, canvases and supported images in this vault. Local absolute paths and `file:///` links must point inside the vault. Plain text stays plain text. A missing link never creates a note.
 - Each chat keeps its unsent text and attachments while you switch chats in the same sidebar. Save important drafts before closing the view, reloading the plugin or restarting. In session search, use the arrow keys to move, `Enter` to open and `Esc` to leave.
 
+**Find a passage in a long chat.** A search that matches saved message text shows an excerpt in the session library. Open the result to jump to that message. Use the up and down arrows to move between matching messages, choose **Results** to return to the list, or jump to the latest message. Reading positions last while you switch conversations in the same sidebar.
+
+**Copy a line reference.** A regular internal link uses a unique heading or block ID on that line when possible. Otherwise the line number appears beside the link, as in `[[Field notes]] · L42`. To reopen that line from an Astronote reply, choose **Copy line link for Astronote** when available. A conflicting heading such as `L42` takes precedence. Copying a link leaves the note unchanged.
+
 ### Assignable commands
 
 Search for **Astronote** under **Settings → Hotkeys** or run a command from the command palette. All ten commands are unbound by default. Look for the four-point star and orbit on the ribbon and sidebar tab.
@@ -169,14 +173,17 @@ You can also open the sidebar, quote a selection, capture a region, browse sessi
 | Action | Shortcut |
 | --- | --- |
 | Ask about selected text | Selection toolbar or assign **Quote selection in Astronote** under **Settings → Hotkeys** |
-| Attach another note | Type `@` and search by file name, folder or alias. For queries with spaces, use **Quote a vault note** in the paperclip menu |
+| Attach another note | Type `@` and search by file name, folder or alias. You can also choose **Quote a vault note** in the paperclip menu |
+| Quote one section | Type `@Field notes#Equipment` or choose **# Section** in the picker. Use `@#` to list headings in the active note. Check the folder when names overlap |
 | Pick a note | Move with `↑` / `↓`, add with `Enter` or `Tab`, cancel with `Esc`. Choosing a note leaves the question unsent |
 | Drop a note | Drag one Markdown note from the same window’s file explorer into the composer. Hold `Alt` on drop to insert just the link |
 | Send or add a line break | `Enter` or `Shift + Enter` |
 | Queue another message during a run | `Enter` |
 | Interrupt the current run and send a new instruction | `Ctrl / Cmd + Enter` |
 
-Search uses metadata. Selecting a note reads its contents and keeps up to the first 6,000 characters. Review or remove attachments above the input before sending. The suggested questions in a new chat fill in an editable draft.
+The picker searches metadata. It reads the file only after you confirm. A section includes its heading and nested subsections up to the next heading of the same or higher level. The chip shows when a quote is limited to the first 6,000 characters of the selected range. Choosing a section of the active note skips automatic inclusion of that same file for this message. Your preference stays in place.
+
+Click an attachment to check the source or use its × to remove it. The × on the automatic note chip turns off automatic attachment. You can turn it back on in the paperclip menu. The suggested questions in a new chat fill in an editable draft.
 
 Queued messages keep the note, model, and workspace selected when you queued them. Switching notes won't attach the new page to a waiting message. Stopping a run does not undo a completed file operation.
 

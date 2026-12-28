@@ -2,13 +2,14 @@
 
 const { Notice, setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
-const { noteAtCursor, noteMatches } = require("../../core/note-mentions.js");
+const { sectionPicker } = require("./heading-picker.js");
+const { noteAtCursor } = require("../../core/note-mentions.js");
 const { indexNotes, notePickerContext, readNoteQuote } = require("../../application/note-quotes.js");
 
 let pickerId = 0;
 
-function tokenAt(input) {
-  return noteAtCursor(input.value, input.selectionStart, input.selectionEnd);
+function tokenAt(input, live = true) {
+  return noteAtCursor(input.value, input.selectionStart, input.selectionEnd, live);
 }
 
 function handleMentionInput(view, ev) {
@@ -17,7 +18,7 @@ function handleMentionInput(view, ev) {
   if (picker?.inline) {
     picker.update(tokenAt(view.inputEl));
   } else if (ev.inputType === "insertText" && ev.data === "@") {
-    const token = tokenAt(view.inputEl);
+    const token = tokenAt(view.inputEl, false);
     if (token) openNotePicker(view, token);
   }
 }
@@ -27,8 +28,8 @@ function mountNotePicker(view, outer, inline) {
   const heading = tr("Quote a vault note", "引用库内笔记");
   const head = el(outer, "div", "mais-mention-head");
   setIcon(el(head, "span", "mais-mention-mark"), inline ? "files" : "search");
-  let field = view.inputEl;
-  if (inline) el(head, "span", "mais-mention-title", heading);
+  let field = view.inputEl, title;
+  if (inline) title = el(head, "span", "mais-mention-title", heading);
   else {
     field = el(head, "input", "mais-mention-search");
     field.type = "text";
@@ -38,6 +39,10 @@ function mountNotePicker(view, outer, inline) {
     field.setAttribute("role", "combobox");
     field.setAttribute("aria-expanded", "true");
   }
+  const sections = el(head, "button", "mais-mention-sections");
+  sections.hidden = true;
+  sections.type = "button";
+  sections.tabIndex = -1;
   const esc = el(head, "button", "mais-mention-dismiss", "Esc");
   esc.type = "button";
   esc.tabIndex = -1;
@@ -56,7 +61,7 @@ function mountNotePicker(view, outer, inline) {
   field.setAttribute("aria-controls", list.id);
   field.setAttribute("aria-describedby", [previous.get("aria-describedby"), hint.id].filter(Boolean).join(" "));
   field.setAttribute("aria-autocomplete", "list");
-  return { el, esc, field, list, status, previous };
+  return { el, esc, field, list, status, previous, sections, title, heading };
 }
 
 function openNotePicker(view, token = null) {
@@ -75,7 +80,9 @@ function openNotePicker(view, token = null) {
     popoverClass: "mais-note-picker", onClose: () => picker.dispose?.()
   }, (pop, reposition) => {
     view._notePicker = picker;
-    const { el, esc, field, list, status, previous } = mountNotePicker(view, pop, inline);
+    const controls = mountNotePicker(view, pop, inline);
+    const { el, esc, field, list, status, previous, sections } = controls;
+    const scope = sectionPicker(view, controls, inline);
     let notes, firstPage, rows = [], cursor = -1, reading = false, composing = false;
     const current = () => view._notePicker === picker && sameContext();
     const validToken = () => {
@@ -87,6 +94,10 @@ function openNotePicker(view, token = null) {
     const choose = async note => {
       if (reading || !note) return;
       if (!current() || !validToken()) return close();
+      if (scope.choosing && !note.section) {
+        scope.select(note);
+        return draw();
+      }
       reading = true;
       list.setAttribute("aria-busy", "true");
       let quote;
@@ -110,13 +121,15 @@ function openNotePicker(view, token = null) {
       field.setAttribute("aria-activedescendant", row.id);
       if (scroll) row.scrollIntoView({ block: "nearest", inline: "nearest" });
       cursor = index;
+      scope.button(rows[index]);
     };
 
     const draw = () => {
       if (!current()) return close();
       const query = inline ? token.query : field.value;
       const page = notes || (!query && firstPage);
-      const next = page ? noteMatches(page, query) : [];
+      const { rows: next, empty } = scope.lookup(page, query);
+      if (inline && notes && query.includes(" ") && !scope.choosing && !next.length) return close();
       if (rows.length && rows.length === next.length && rows.every((n, i) => n === next[i]) && !query) return;
       rows = next;
       cursor = -1;
@@ -124,19 +137,21 @@ function openNotePicker(view, token = null) {
       list.scrollTop = 0;
       field.removeAttribute("aria-activedescendant");
       status.hidden = rows.length > 0;
-      status.textContent = rows.length ? "" : !page ? tr("Searching…", "搜索中…") : tr("No matching notes", "没有匹配的笔记");
-      const q = query.trim().normalize("NFKC").toLowerCase();
+      status.textContent = rows.length ? "" : !page ? tr("Searching…", "搜索中…") : empty;
+      const q = scope.base.trim().normalize("NFKC").toLowerCase();
       for (const [i, note] of rows.entries()) {
         const row = el(list, "div", "mais-mention-item");
         row.id = list.id + "-" + i;
-        row.title = note.path;
+        const h = note.section;
+        row.title = h ? note.path + " · L" + h.line + "\n" + h.title : note.path;
         row.setAttribute("role", "option");
         row.setAttribute("aria-selected", "false");
-        setIcon(el(row, "span", "mais-mention-icon"), "file-text");
+        setIcon(el(row, "span", "mais-mention-icon"), h ? "heading-" + h.level : "file-text");
         const text = el(row, "span", "mais-mention-label");
-        el(text, "span", "mais-mention-name", note.title);
+        el(text, "span", "mais-mention-name", h ? h.title : note.title);
         const alias = q && !note.full.includes(q) && note.aliases.find((_, j) => note.labels[j].includes(q));
-        const detail = [alias, note.folder].filter(Boolean).join(" · ");
+        const detail = h ? "L" + h.line + " · " + (h.parent || note.title)
+          : [alias, note.folder].filter(Boolean).join(" · ");
         if (detail) el(text, "span", "mais-mention-detail", detail);
         setIcon(el(row, "span", "mais-mention-enter"), "corner-down-left");
         row.addEventListener("mousemove", ev => {
@@ -172,6 +187,7 @@ function openNotePicker(view, token = null) {
       if (key === "Escape") close(true);
       else if (!current() || !validToken()) close();
       else if (key === "Tab" || key === "Enter") {
+        if (ev.repeat) return true;
         if (rows.length) void choose(rows[cursor]);
         else if (key === "Tab") close(true);
       } else if (rows.length && !reading) {
@@ -200,6 +216,21 @@ function openNotePicker(view, token = null) {
       field.focus({ preventScroll: true });
     }
     pop.addEventListener("mousedown", ev => { if (ev.target !== field) ev.preventDefault(); });
+    sections.addEventListener("click", () => {
+      if (reading || !current() || !validToken()) return;
+      if (!scope.choosing) {
+        if (!rows[cursor] || (inline && token.end - token.start >= 128)) return;
+        scope.select(rows[cursor]);
+      }
+      const value = scope.base + (scope.choosing ? "" : "#");
+      if (inline) {
+        field.setRangeText(value, token.start + 1, token.end, "end");
+        view.resetInputHistoryNav();
+        view.autoResizeTextarea();
+      } else field.value = value;
+      field.focus({ preventScroll: true });
+      picker.update(inline ? tokenAt(input) : null);
+    });
     esc.addEventListener("click", () => close(true));
     picker.dispose = () => {
       view._notePicker = null;

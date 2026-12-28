@@ -25,6 +25,21 @@ const mockFs = {
   writeFileSync: (p, content) => mockWrites.push(p),
 };
 const testIcons = new Map();
+class MockComponent {
+  addChild(child) {
+    (this._children ??= new Set()).add(child);
+    return child;
+  }
+  removeChild(child) {
+    assert.ok(this._children?.delete(child));
+    child.unload();
+  }
+  unload() {
+    for (const child of this._children || []) this.removeChild(child);
+    this.unloaded = true;
+  }
+}
+
 const mockObs = {
   parseFrontMatterAliases: data => data.aliases,
   Keymap: { isModEvent: ev => ev.ctrlKey || ev.metaKey ? "tab" : false },
@@ -49,7 +64,8 @@ const mockObs = {
   removeIcon: key => testIcons.delete(key),
   getLanguage: () => "zh-CN",
   Plugin: class {},
-  ItemView: class {},
+  Component: MockComponent,
+  ItemView: class extends MockComponent {},
   Modal: class { constructor(app) { this.app = app; } },
   PluginSettingTab: class {},
   Setting: class {},

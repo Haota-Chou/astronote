@@ -3,7 +3,8 @@
 const { ItemView } = require("obsidian");
 const { SessionLibraryModal } = require("./modal/sessions.js");
 const { renderPlainChatText } = require("./chat/text.js");
-const { ASTRAL_ICON, CHAT_PAGE_SIZE, VIEW_TYPE_MULTI_AI } = require("../constants.js");
+const { resetTranscript } = require("./chat/position.js");
+const { ASTRAL_ICON, VIEW_TYPE_MULTI_AI } = require("../constants.js");
 const os = require("os");
 const { normalizePathForCompare } = require("../core/paths.js");
 const {
@@ -164,8 +165,6 @@ class MultiAISidebarView extends ItemView {
     this._isViewVisible = true;
     this._renderSeq = 0;
     this._codexLog = {};
-    this._historyConvId = "";
-    this._visibleMessages = CHAT_PAGE_SIZE;
 
     this._liveSyncTimer = null;
     this._liveWatcher = null;
@@ -227,9 +226,11 @@ class MultiAISidebarView extends ItemView {
 
   async onClose() {
     this._closed = true;
+    this._renderSeq++;
+    this._markdownOwner = null;
     this._composerDrafts = null;
     this._composerOwner = null;
-    this._firstVisibleMessage = null;
+    resetTranscript(this);
     this._starterDraft = null;
     this.pendingAttachments = [];
     if (this.inputEl) this.inputEl.value = "";

@@ -4,14 +4,16 @@ const { protectedFolder } = require("./paths.js");
 const { validSource } = require("./sources.js");
 
 // A mention is an editing gesture. It never expands persisted text or what a
-// model wrote. A space finishes literal text, while the menu accepts spaces.
-function noteAtCursor(text, start, end) {
+// model wrote. Only a picker that is already open can extend a matching
+// file name across a normal space. New lines, code and email still end it.
+function noteAtCursor(text, start, end, live = false) {
   if (start !== end || start < 1 || start > text.length) return null;
   const trigger = text.lastIndexOf("@", start - 1);
   if (trigger < 0 || start - trigger > 128) return null;
   if (trigger && !/[\s\p{Script=Han}，、。；：!?！？(（\[【“「『]/u.test(text[trigger - 1])) return null;
   const query = text.slice(trigger + 1, start);
-  if (/[\s@#`\[\]<>|:，、。；：!?！？()（）【】]/u.test(query)) return null;
+  if (query.startsWith(" ") || query.indexOf("#") !== query.lastIndexOf("#")) return null;
+  if (/[\s@`\[\]<>|:，、。；：!?！？()（）【】]/u.test(live ? query.replace(/ /g, "") : query)) return null;
   const prefix = text.slice(0, trigger);
   if ((prefix.match(/^(?: {0,3})(?:`{3,}|~{3,})/gm) || []).length % 2) return null;
   if ((prefix.slice(prefix.lastIndexOf("\n") + 1).match(/`+/g) || []).length % 2) return null;
@@ -51,11 +53,13 @@ function relevance(note, query, parts) {
   return -1;
 }
 
-function noteMatches(notes, raw, limit = 32) {
+function noteMatches(notes, raw, limit = 32, live = false) {
   const query = fold(raw.trim()).replace(/\.md$/, "");
   const parts = query.split(/\s+/);
+  const phrase = live && raw.includes(" ") ? fold(raw).replace(/\.md$/, "") : "";
   const matches = [], counts = [];
   for (const note of notes) {
+    if (phrase && !note.full.includes(phrase) && !note.labels.some(s => s.includes(phrase))) continue;
     const rank = relevance(note, query, parts);
     // Keep bounded buckets for common queries. A later recent note can still
     // outrank an earlier match. Ordinary ties preserve the original order.
@@ -69,4 +73,13 @@ function noteMatches(notes, raw, limit = 32) {
   return matches.slice(0, limit).map(({ note }) => note);
 }
 
-module.exports = { allowedNote, noteAtCursor, noteCandidate, noteMatches };
+// Resolve only unambiguous names. Similar titles, repeated basenames and
+// shared aliases must leave a choice of files before showing any headings.
+function exactNote(matches, raw) {
+  const query = fold(raw.trim()).replace(/\.md$/, "");
+  if (!query) return null;
+  const exact = matches.filter(n => n.name === query || n.full === query || n.labels.includes(query));
+  return exact.length === 1 ? exact[0] : null;
+}
+
+module.exports = { allowedNote, noteAtCursor, noteCandidate, noteMatches, exactNote };

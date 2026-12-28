@@ -1,0 +1,86 @@
+/* Search stays within the library and its destination transcript. */
+.mais-library-open .mais-library-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+  margin-block-start: 1px;
+}
+.mais-library-open .mais-library-excerpt mark {
+  color: var(--text-normal);
+  background-color: color-mix(in srgb, var(--interactive-accent) 22%, transparent);
+  border-radius: 2px;
+  font-weight: 600;
+}
+.mais-messages ::highlight(astronote-match) {
+  color: var(--text-normal);
+  background-color: color-mix(in srgb, var(--interactive-accent) 24%, transparent);
+}
+.mais-messages > .is-mais-match { position: relative; }
+.mais-messages > .is-mais-match::before {
+  content: "";
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-start: -8px;
+  width: 2px;
+  background: var(--interactive-accent);
+  border-radius: 1px;
+  pointer-events: none;
+}
+.mais-messages > .mais-later {
+  flex: none;
+  align-self: center;
+}
+.mais-search-location {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 2px 8px 5px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.mais-root .mais-search-location button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 0 6px;
+  height: 26px;
+  box-shadow: none;
+  color: var(--text-normal);
+  background: transparent;
+  font: inherit;
+}
+.mais-root .mais-search-location > button:last-child {
+  flex: none;
+  color: var(--text-muted);
+}
+.mais-root .mais-search-location button:hover { background: var(--background-modifier-hover); }
+.mais-root .mais-search-location button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -1px;
+}
+.mais-search-location svg { display: block; width: 14px; height: 14px; }
+.mais-search-location button span + span,
+.mais-match-count {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mais-match-count { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.mais-match-nav {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+  flex: none;
+}
+.mais-root .mais-match-nav button {
+  flex: none;
+  padding-inline: 4px;
+}
+.mais-match-nav .mais-match-count { padding-inline: 3px; }

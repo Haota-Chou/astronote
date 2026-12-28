@@ -1,5 +1,6 @@
 "use strict";
 
+const { headingSections, sameSection, sectionText } = require("../core/sections.js");
 const { parseFrontMatterAliases } = require("obsidian");
 const { allowedNote, noteCandidate } = require("../core/note-mentions.js");
 
@@ -80,10 +81,33 @@ function isNoteAttached(view, path) {
     view.pendingAttachments.some(a => a.vaultNote && a.sourcePath === path);
 }
 
-function selectable(view, { file, path }) {
+// The active file can be requested explicitly via @# even when automatic
+// whole-note context would normally exclude it from the picker.
+function activeSectionNote(view) {
+  const file = view.app.workspace.getActiveFile();
+  if (!allowedNote(file, view.app.vault.configDir) ||
+      view.pendingAttachments.some(a => a.vaultNote && a.sourcePath === file.path)) return null;
+  let aliases;
+  try {
+    const frontmatter = view.app.metadataCache?.getFileCache(file)?.frontmatter;
+    if (frontmatter) aliases = parseFrontMatterAliases(frontmatter);
+  } catch (_) { /* Keep an otherwise valid file available. */ }
+  return noteCandidate(file, aliases);
+}
+
+function noteHeadings(view, note) {
+  try { return view.app.metadataCache?.getFileCache(note.file)?.headings || []; }
+  catch (_) { return []; }
+}
+
+function selectable(view, { file, path, section, activeOnly }) {
   const { vault } = view.app;
-  return file.path === path && allowedNote(file, vault.configDir) &&
-    vault.getAbstractFileByPath(path) === file && !isNoteAttached(view, path);
+  return (!activeOnly || view.app.workspace.getActiveFile() === file) &&
+    file.path === path && allowedNote(file, vault.configDir) &&
+    vault.getAbstractFileByPath(path) === file && (section ?
+      !view.pendingAttachments.some(a => a.vaultNote && a.sourcePath === path) &&
+        headingSections(noteHeadings(view, { file }), file.stat).some(s => sameSection(s, section))
+      : !isNoteAttached(view, path));
 }
 
 // Only a deliberate choice starts a read. Revalidate both the file identity
@@ -95,7 +119,13 @@ async function readNoteQuote(view, note, current) {
   if (!valid()) return null;
   const text = await view.app.vault.cachedRead(note.file);
   if (!valid() || !text.trim()) return null;
-  return { text, sourcePath: note.path, source: { path: note.path }, vaultNote: true };
+  if (!note.section) return { text, sourcePath: note.path, source: { path: note.path }, vaultNote: true };
+  const part = sectionText(text, note.section);
+  if (!part) return null;
+  return {
+    text: part, sourcePath: note.path, sectionTitle: note.section.title, vaultNote: true,
+    source: { path: note.path, line: note.section.line, ch: 0, excerpt: part.slice(0, 240) }
+  };
 }
 
-module.exports = { indexNotes, isNoteAttached, notePickerContext, readNoteQuote };
+module.exports = { activeSectionNote, noteHeadings, indexNotes, isNoteAttached, notePickerContext, readNoteQuote };

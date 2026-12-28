@@ -120,3 +120,26 @@ test("rebuilding the transcript ignores a transient empty list and supports resu
   assert.equal(list.scrollTop, 2300);
   assert.equal(scroll.begin(), null);
 });
+
+test("the end of a partial transcript is never treated as the latest message", t => {
+  const { list, scroll, button, view, resize, focused } = scrollHarness(t);
+  const calls = [];
+  view.renderMessages = opts => calls.push(opts.latest);
+  view._readingPage = { partial: true };
+  list.clientHeight = 400;
+  scroll.restore(800);
+  assert.equal(button.hidden, false);
+  assert.equal(scroll.begin(), 800);
+  scroll.restore(800);
+  list.scrollHeight += 400;
+  resize();
+  assert.equal(list.scrollTop, 800);
+  button.ownerDocument.activeElement = button;
+  button.click();
+  assert.deepEqual(calls, [true]);
+  assert.equal(focused(), 1);
+  view._readingPage = { partial: false };
+  scroll.restore();
+  assert.equal(list.scrollTop, 1200);
+  assert.equal(button.hidden, true);
+});
