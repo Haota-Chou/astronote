@@ -426,6 +426,20 @@
   scrollbar-gutter: stable;
 }
 
+/* A long unfiltered list has two single-line labels per row. Reserve their
+   line boxes, gap and padding so scrolling to an unpainted row stays exact.
+   Search excerpts retain their natural height. */
+@supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 49.5px) {
+  .mais-library-list.is-long .mais-library-row {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto calc(1.25 * (14px + 12px) + 3px + 14px);
+  }
+
+  .mais-library-list.is-long .mais-library-open > span {
+    line-height: 1.25;
+  }
+}
+
 .mais-library-row {
   padding: 3px 6px 3px 0;
   border-bottom: 1px solid var(--mais-glass-border);

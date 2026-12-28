@@ -6,7 +6,25 @@
   border: 1px solid var(--mais-glass-border-strong);
   box-shadow: var(--mais-glass-shadow), var(--mais-glass-specular);
   border-radius: 16px;
+}
+
+.modal.mais-dialog:not(.mais-window) {
   animation: mais-modal-in 210ms cubic-bezier(0.22, 1.12, 0.36, 1);
+}
+
+/* Closing pixels sit below the next native modal and never capture input. */
+.mais-window-exit {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: calc(var(--layer-modal, 50) - 1);
+  overflow: hidden;
+}
+.mais-window-exit,
+.mais-window-exit * {
+  pointer-events: none;
 }
 
 .modal.mais-folder-modal-dialog {
@@ -246,16 +264,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mais-popover,
-  .mais-popover.is-closing,
   .mais-stage-forward,
   .mais-stage-back,
   .mais-question-card,
-  .mais-sel-bar,
-  .mais-sel-bar.is-closing,
-  .mais-sel-ask-box,
-  .mais-sel-ask-box.is-closing,
-  .modal.mais-dialog,
+  .modal.mais-dialog:not(.mais-window),
   .mais-orbit-ring .mais-orbit-spinner,
   .mais-orbit-ring .mais-orbit-particle,
   .mais-warp-stream *,

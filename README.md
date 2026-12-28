@@ -14,6 +14,8 @@ Astronote brings your command-line sessions and model conversations into the sid
 
 Suppose you analyzed two field trials with Codex. A few days later, while writing the report, you need to check which samples were excluded. Open the **Session library**, find the project and resume the original conversation with its context intact.
 
+Start typing as soon as the window opens. Press `Esc` to shrink it back to the sidebar button. You can type or reopen the library during the transition. Astronote skips these animations when your system requests reduced motion.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/en-sessions-dark.png">
   <img src="docs/images/en-sessions-light.png" alt="Five sample conversations with Codex, DeepSeek, Ollama, Kimi and Qwen grouped under Field trials and Literature review." width="680">

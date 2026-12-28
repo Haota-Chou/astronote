@@ -1,5 +1,6 @@
 "use strict";
 
+const { dismissSurface, menuPath, moveSurface, stopMotion } = require("../shared/motion.js");
 const { computePopoverRect } = require("../shared/geometry.js");
 const { setIcon } = require("obsidian");
 const { addRemoveAction, bindMenuKeys, markChoice } = require("./navigation.js");
@@ -24,46 +25,27 @@ const menusPopoverMethods = {
       this.activePopoverAnchor = null;
     }
     this.activePopoverEl = null;
+    if (opts.immediate) stopMotion(this._closingPopover?.el);
     if (!pop) return;
 
-    const reduceMotion =
-      Boolean(opts && opts.immediate) ||
-      (typeof window !== "undefined" &&
-        window.matchMedia &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-
-    if (reduceMotion || !pop.isConnected) {
-      pop.remove();
-      return;
-    }
-
-    pop.classList.remove("is-open");
-    pop.classList.add("is-closing");
-    pop.inert = true;
-
-    const finishClose = () => {
-      for (const entry of Array.from(this._closingPopovers)) {
-        if (entry.el === pop) {
-          window.clearTimeout(entry.timer);
-          this._closingPopovers.delete(entry);
-        }
-      }
-      pop.removeEventListener("animationend", onAnimEnd);
-      if (pop.isConnected) pop.remove();
-    };
-    const onAnimEnd = (ev) => {
-      if (ev.target === pop) finishClose();
-    };
-    pop.addEventListener("animationend", onAnimEnd);
-    const timer = window.setTimeout(finishClose, 140);
-    this._closingPopovers.add({ el: pop, timer });
+    this._closingPopover = { el: pop, anchor };
+    dismissSurface(pop, menuPath(pop.dataset.placement === "top"), opts.immediate, () => {
+      if (this._closingPopover?.el === pop) this._closingPopover = null;
+    });
   },
 
   openPopover(anchorEl, opts, renderFn) {
+    if (!anchorEl?.isConnected || this._closed) {
+      this.closePopover({ immediate: true });
+      return;
+    }
     if (this.activePopoverAnchor === anchorEl && this.activePopoverEl) {
       this.closePopover();
       return;
     }
+    stopMotion(this.rootEl);
+    const previous = this._closingPopover;
+    const fold = previous?.anchor === anchorEl ? stopMotion(previous.el, 1) : 1;
     this.closePopover({ immediate: true });
 
     const hostDoc = anchorEl?.ownerDocument || activeDocument;
@@ -81,7 +63,7 @@ const menusPopoverMethods = {
 
     const reposition = () => {
       if (!pop.isConnected || pop.classList.contains("is-closing")) return;
-      if (!anchorEl || !anchorEl.isConnected) {
+      if (!anchorEl.isConnected) {
         this.closePopover({ immediate: true });
         return;
       }
@@ -131,14 +113,13 @@ const menusPopoverMethods = {
       pop.style.left = `${finalRect.left}px`;
       pop.style.top = `${finalRect.top}px`;
       pop.style.transformOrigin = `${finalRect.originX}px ${finalRect.originY}px`;
-      pop.style.setProperty("--mais-pop-offset", finalRect.actualPlacement === "top" ? "2px" : "-2px");
       pop.setAttribute("data-placement", finalRect.actualPlacement);
     };
 
     renderFn(viewportEl, reposition, pop);
     reposition();
-    void pop.offsetWidth;
     pop.classList.add("is-open");
+    moveSurface(pop, menuPath(pop.dataset.placement === "top"), fold, 0);
 
     anchorEl.classList.add("is-open");
     this.activePopoverEl = pop;
@@ -172,7 +153,7 @@ const menusPopoverMethods = {
       resizeObserver.observe(this.rootEl || this.contentEl);
     }
 
-    const timer = window.setTimeout(() => {
+    const timer = hostWindow.setTimeout(() => {
       hostDoc.addEventListener("mousedown", onMouseDown);
       hostDoc.addEventListener("keydown", onKeyDown);
       hostWindow.addEventListener("resize", scheduleReposition);
@@ -180,7 +161,7 @@ const menusPopoverMethods = {
 
     this.popoverCleanup = () => {
       unbindMenuKeys();
-      window.clearTimeout(timer);
+      hostWindow.clearTimeout(timer);
       if (rafId) hostWindow.cancelAnimationFrame(rafId);
       hostDoc.removeEventListener("mousedown", onMouseDown);
       hostDoc.removeEventListener("keydown", onKeyDown);

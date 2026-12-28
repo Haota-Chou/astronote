@@ -1,6 +1,7 @@
 "use strict";
 
-const { Modal, Notice, setIcon } = require("obsidian");
+const { Notice, setIcon } = require("obsidian");
+const { WindowModal } = require("./window.js");
 const os = require("os");
 const fs = require("fs");
 const path = require("path");
@@ -8,7 +9,7 @@ const { styleModal } = require("../shared/controls.js");
 const { tr } = require("../../i18n/index.js");
 const { listLocalDrives, pickFolderViaWindowsDialog } = require("../../infrastructure/folders.js");
 
-class WorkspacePickerModal extends Modal {
+class WorkspacePickerModal extends WindowModal {
   constructor(app, { defaultPath, vaultPath, onSelect }) {
     super(app);
     this.vaultPath = vaultPath || os.homedir();
@@ -201,10 +202,6 @@ class WorkspacePickerModal extends Modal {
       setIcon(chev, "chevron-right");
       itemBtn.addEventListener("click", () => this.navigateTo(fullPath));
     }
-  }
-
-  onClose() {
-    this.contentEl.empty();
   }
 }
 

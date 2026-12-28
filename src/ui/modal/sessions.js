@@ -2,6 +2,7 @@
 
 const { hasComposerDraft } = require("../../application/sessions/drafts.js");
 const { Modal, Notice, setIcon } = require("obsidian");
+const { WindowModal } = require("./window.js");
 const { markChoice, navigateChoices, rememberChoice } = require("../menus/navigation.js");
 const { astralButton, styleModal } = require("../shared/controls.js");
 const { tr } = require("../../i18n/index.js");
@@ -15,7 +16,7 @@ const { usesCli } = require("../../core/permissions.js");
 const { normalizePathForCompare } = require("../../core/paths.js");
 const { readClaudeSessionSnapshot } = require("../../providers/claude/history.js");
 
-class SessionLibraryModal extends Modal {
+class SessionLibraryModal extends WindowModal {
   constructor(view, filters = {}) {
     super(view.app);
     this.filters = filters;
@@ -100,6 +101,7 @@ class SessionLibraryModal extends Modal {
       list.empty();
       this.filters = { query: input.value, favorites, grouped };
       const matches = searchSessions(records, input.value, favorites);
+      list.classList.toggle("is-long", matches.length >= 80 && !input.value.trim());
       status.setText(tr("Chats · {0}", "会话 · {0}", matches.length));
       if (!matches.length) list.createDiv({ cls: "mais-modal-hint", text: tr("No matching chats", "没有匹配的对话") });
       if (grouped) {
@@ -208,13 +210,13 @@ class SessionLibraryModal extends Modal {
     library?.close();
     await view.selectConversation(item.local ? "local:" + item.local.id : historyPrefix(item.vendor) + item.sid, snapshot, find);
   }
-  onClose() { this.closed = true; window.clearTimeout(this.timer); this.contentEl.empty(); }
+  onClose() { this.closed = true; window.clearTimeout(this.timer); super.onClose(); }
 }
 
 // Retain just the search filters, not an entire closed dialog and its rows.
 function reopenLibrary(view, filters) {
   return () => {
-    if (!view._closed) new SessionLibraryModal(view, filters).open();
+    if (!view._closed) new SessionLibraryModal(view, filters).open(view.libraryBtnEl);
   };
 }
 

@@ -345,7 +345,7 @@ const selectionLayoutMethods = {
       el.style.top = `${Math.round(top)}px`;
       const originX = Math.round(Math.max(12, Math.min(elW - 12, selCenterX - left)));
       el.style.transformOrigin = `${originX}px ${placement === "top" ? `${Math.round(elH)}px` : "0px"}`;
-      el.style.setProperty("--mais-genie-y", placement === "top" ? "2px" : "-2px");
+      el._placement = placement;
       return;
     }
 
@@ -427,7 +427,7 @@ const selectionLayoutMethods = {
     el.style.transformOrigin = `${originX}px ${
       placement === "top" ? `${Math.round(elH)}px` : placement === "bottom" ? "0px" : "18px"
     }`;
-    el.style.setProperty("--mais-genie-y", placement === "top" ? "2px" : placement === "bottom" ? "-2px" : "0px");
+    el._placement = placement;
     this.reconcileTranslatorPopup();
   },
 

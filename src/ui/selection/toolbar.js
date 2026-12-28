@@ -1,5 +1,6 @@
 "use strict";
 
+const { dismissSurface, moveSurface, selectionPath, stopMotion } = require("../shared/motion.js");
 const { ASTRAL_ICON } = require("../../constants.js");
 const { setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
@@ -17,29 +18,12 @@ const selectionToolbarMethods = {
       window.clearTimeout(this.selRepositionTimer);
       this.selRepositionTimer = null;
     }
-    const immediate =
-      Boolean(opts && opts.immediate) ||
-      (typeof window !== "undefined" &&
-        window.matchMedia &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-
-    const dismiss = (el) => {
-      if (!el) return;
-      if (immediate || !el.isConnected) {
-        el.remove();
-        return;
-      }
-      el.classList.remove("is-open");
-      el.classList.add("is-closing");
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        el.removeEventListener("transitionend", finish);
-        if (el.isConnected) el.remove();
-      };
-      el.addEventListener("transitionend", finish);
-      window.setTimeout(finish, 180);
+    if (opts.immediate) stopMotion(this.closingSelection);
+    const dismiss = el => {
+      this.closingSelection = el;
+      dismissSurface(el, selectionPath(el._placement), opts.immediate, () => {
+        if (this.closingSelection === el) this.closingSelection = null;
+      });
     };
 
     if (this.selBarEl) {
@@ -114,8 +98,8 @@ const selectionToolbarMethods = {
     activeDocument.body.appendChild(bar);
     this.selBarEl = bar;
     this.positionFloatingNode(bar, ctx.rect);
-    void bar.offsetWidth;
     bar.classList.add("is-open");
+    moveSurface(bar, selectionPath(bar._placement), 1, 0);
     this.scheduleSelectionReposition();
   },
 
@@ -206,8 +190,8 @@ const selectionToolbarMethods = {
     activeDocument.body.appendChild(box);
     this.selAskBoxEl = box;
     this.positionFloatingNode(box, ctx.rect);
-    void box.offsetWidth;
     box.classList.add("is-open");
+    moveSurface(box, selectionPath(box._placement), 1, 0);
     this.scheduleSelectionReposition();
     window.setTimeout(() => {
       if (box.isConnected && !box.classList.contains("is-closing")) {

@@ -1,5 +1,14 @@
 "use strict";
 
+function firstBelow(items, top) {
+  let lo = 0, hi = items.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (items[mid].getBoundingClientRect().bottom <= top) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
 
 function computePopoverRect({
   anchorRect,
@@ -102,4 +111,4 @@ function computePopoverRect({
   };
 }
 
-module.exports = { computePopoverRect };
+module.exports = { computePopoverRect, firstBelow };

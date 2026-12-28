@@ -286,7 +286,7 @@ const chatMessagesMethods = {
 
       if (!isError) {
         astralButton(actBar, tr("Save this reply", "保存此回复"), "file-plus",
-          () => new ResearchNoteModal(this.plugin, conv, idx).open(), "mais-action-btn", true);
+          button => new ResearchNoteModal(this.plugin, conv, idx).open(button), "mais-action-btn", true);
       }
 
       if (msg.telemetry) {

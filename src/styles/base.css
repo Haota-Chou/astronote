@@ -130,11 +130,6 @@
   }
 }
 
-@keyframes mais-menu-out {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateY(var(--mais-pop-offset, 2px)); }
-}
-
 @keyframes mais-stage-forward {
   from {
     opacity: 0;

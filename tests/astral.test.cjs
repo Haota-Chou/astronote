@@ -22,6 +22,7 @@ require("./cases/desktop-table.cjs");
 require("./cases/desktop-search.cjs");
 require("./cases/desktop-sections.cjs");
 require("./cases/menu.cjs");
+require("./cases/motion.cjs");
 require("./cases/starters.cjs");
 require("./cases/note-mentions.cjs");
 require("./cases/note-drop.cjs");

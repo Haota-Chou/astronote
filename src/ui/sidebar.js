@@ -160,7 +160,7 @@ class MultiAISidebarView extends ItemView {
     this.activePopoverEl = null;
     this.activePopoverAnchor = null;
     this.popoverCleanup = null;
-    this._closingPopovers = new Set();
+    this._closingPopover = null;
     this._animLifecycleCleanup = null;
     this._isViewVisible = true;
     this._renderSeq = 0;
@@ -238,13 +238,6 @@ class MultiAISidebarView extends ItemView {
     this.cancelProgressiveReveal();
     this.stopLiveSessionSync();
     this.closePopover({ immediate: true });
-    if (this._closingPopovers && this._closingPopovers.size > 0) {
-      for (const item of Array.from(this._closingPopovers)) {
-        window.clearTimeout(item.timer);
-        if (item.el && item.el.isConnected) item.el.remove();
-      }
-      this._closingPopovers.clear();
-    }
     if (this._animLifecycleCleanup) {
       try {
         this._animLifecycleCleanup();

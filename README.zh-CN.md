@@ -14,6 +14,8 @@
 
 假设你用 Codex 分析过两组实验数据。几天后写报告时，你想确认当时排除了哪些样本。打开 **会话库**，按项目找到那次讨论，就能沿用原来的上下文继续提问。
 
+打开后可以直接输入关键词。按 `Esc` 会让窗口收回到侧栏按钮，打字或重新打开都不需要等动画结束。系统开启「减少动态效果」时，Astronote 会跳过收放动画。
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/zh-sessions-dark.png">
   <img src="docs/images/zh-sessions-light.png" alt="会话库按野外观测和文献综述分组，显示 Codex、DeepSeek、Ollama、Kimi 和 Qwen 的五条示例会话。" width="680">

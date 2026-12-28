@@ -18,19 +18,11 @@
   overflow: visible;
   color: var(--mais-text);
   font-variant-numeric: tabular-nums;
-  opacity: 0;
-  transform: translateY(var(--mais-pop-offset, 2px));
-  transition: transform 120ms ease-out, opacity 100ms ease;
-}
-
-.mais-popover.is-open {
-  opacity: 1;
-  transform: none;
 }
 
 .mais-popover.is-closing {
+  z-index: calc(var(--layer-modal, 50) - 2);
   pointer-events: none;
-  animation: mais-menu-out 85ms ease-out forwards;
 }
 
 .mais-popover-viewport {

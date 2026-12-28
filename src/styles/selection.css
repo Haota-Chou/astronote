@@ -10,18 +10,9 @@
   color: var(--text-normal);
   font: 13px/1.45 var(--font-interface);
   box-shadow: var(--shadow-s);
-  opacity: 0;
-  transform: translateY(var(--mais-genie-y, 2px));
-  transition: opacity 100ms ease, transform 125ms ease-out;
-}
-.mais-sel-bar.is-open,
-.mais-sel-ask-box.is-open {
-  opacity: 1;
-  transform: none;
 }
 .mais-sel-bar.is-closing,
 .mais-sel-ask-box.is-closing {
-  opacity: 0;
   pointer-events: none;
 }
 .mais-sel-bar {

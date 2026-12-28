@@ -5,6 +5,8 @@ const { ASTRAL_ICON, ASTRAL_SVG, VIEW_TYPE_MULTI_AI } = require("./constants.js"
 const { MultiAISidebarView } = require("./ui/sidebar.js");
 const { AGY_ERROR, RUN_FAILED, tr } = require("./i18n/index.js");
 const { undoAstralEdit } = require("./ui/review/undo.js");
+const { closeWindows } = require("./ui/modal/window.js");
+const { stopAllMotion } = require("./ui/shared/motion.js");
 const { SessionLibraryModal } = require("./ui/modal/sessions.js");
 const { ResearchNoteModal } = require("./ui/modal/research.js");
 const { sourceFromView } = require("./ui/sources/selection.js");
@@ -44,14 +46,14 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
       id: "session-library", name: tr("Session library", "会话库"),
       callback: async () => {
         const view = await this.activateView();
-        if (view) new SessionLibraryModal(view).open();
+        if (view) new SessionLibraryModal(view).open(view.libraryBtnEl);
       }
     });
     this.addCommand({
       id: "save-research-note", name: tr("Save research note", "整理为研究笔记"),
       callback: async () => {
         const view = await this.activateView();
-        if (view) new ResearchNoteModal(this, view.getCurrentConversation()).open();
+        if (view) new ResearchNoteModal(this, view.getCurrentConversation()).open(view.researchBtnEl);
       }
     });
 
@@ -141,6 +143,8 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
 
   onunload() {
     this._unloading = true;
+    closeWindows(this.app);
+    stopAllMotion();
     this._sidebarReady = null;
     this._sidebarOpening = null;
     this.hideSelectionUi({ immediate: true });

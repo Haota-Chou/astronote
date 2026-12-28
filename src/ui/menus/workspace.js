@@ -149,7 +149,7 @@ const menusWorkspaceMethods = {
         if (!dirPath) return;
         await this.addAndActivateWorkspace(dirPath);
       }
-    }).open();
+    }).open(this.wsBtnEl);
   },
 
   openCustomModelModal(vendorId) {
@@ -174,7 +174,7 @@ const menusWorkspaceMethods = {
         await saveViewState(this.plugin);
         this.updateControlsDisplay();
       }
-    }).open();
+    }).open(this.modelPillBtnEl);
   },
 
   async addAndActivateWorkspace(dirPath) {

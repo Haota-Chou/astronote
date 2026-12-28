@@ -1,5 +1,7 @@
 "use strict";
 
+const { firstBelow } = require("../shared/geometry.js");
+
 // Save only positions and message identity, never detached DOM nodes or a
 // second copy of a conversation. Non-message rows include paging controls.
 const rows = new WeakMap();
@@ -7,16 +9,6 @@ const rows = new WeakMap();
 function trackMessage(node, message, index) {
   rows.set(node, { message, index });
   node.dataset.maisRow = String(index);
-}
-
-function firstBelow(items, top) {
-  let lo = 0, hi = items.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (items[mid].getBoundingClientRect().bottom <= top) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
 }
 
 // A tall paragraph may itself be several screens long. Capture a character

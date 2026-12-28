@@ -1,10 +1,10 @@
 "use strict";
 
-const { Modal } = require("obsidian");
+const { WindowModal } = require("./window.js");
 const { styleModal } = require("../shared/controls.js");
 const { tr } = require("../../i18n/index.js");
 
-class TextInputModal extends Modal {
+class TextInputModal extends WindowModal {
   constructor(app, { title, placeholder, defaultValue, hint, confirmText, onSubmit }) {
     super(app);
     this.opts = { title, placeholder, defaultValue, hint, confirmText, onSubmit };
@@ -43,11 +43,9 @@ class TextInputModal extends Modal {
         submit();
       }
     });
-    window.setTimeout(() => input.focus(), 30);
-  }
-
-  onClose() {
-    this.contentEl.empty();
+    window.setTimeout(() => {
+      if (input.isConnected && !input.closest("[inert]")) input.focus();
+    }, 30);
   }
 }
 

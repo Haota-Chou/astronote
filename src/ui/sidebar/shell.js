@@ -161,13 +161,13 @@ const sidebarShellMethods = {
     });
 
     const headerActions = header.createDiv({ cls: "mais-header-actions" });
-    astralButton(headerActions, tr("Session library", "会话库"), "library", () => {
+    this.libraryBtnEl = astralButton(headerActions, tr("Session library", "会话库"), "library", button => {
       this.closePopover();
-      new SessionLibraryModal(this).open();
+      new SessionLibraryModal(this).open(button);
     }, "mais-icon-btn", true);
-    astralButton(headerActions, tr("Save research note", "整理为研究笔记"), "notebook-pen", () => {
+    this.researchBtnEl = astralButton(headerActions, tr("Save research note", "整理为研究笔记"), "notebook-pen", button => {
       this.closePopover();
-      new ResearchNoteModal(this.plugin, this.getCurrentConversation()).open();
+      new ResearchNoteModal(this.plugin, this.getCurrentConversation()).open(button);
     }, "mais-icon-btn", true);
     this.undoBtnEl = astralButton(headerActions, tr("Undo last Astronote change", "撤销上次 Astronote 修改"), "undo-2",
       () => undoAstralEdit(this.plugin), "mais-icon-btn", true);

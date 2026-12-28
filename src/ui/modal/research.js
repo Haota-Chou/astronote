@@ -1,12 +1,12 @@
 "use strict";
 
-const { Modal } = require("obsidian");
+const { WindowModal } = require("./window.js");
 const { researchMarkdown, researchTurns, safeNoteTitle, turnSummary } = require("../../core/notes.js");
 const { conversationTitle, tr } = require("../../i18n/index.js");
 const { astralButton, styleModal } = require("../shared/controls.js");
 const { rememberEdit } = require("../../core/review/history.js");
 
-class ResearchNoteModal extends Modal {
+class ResearchNoteModal extends WindowModal {
   constructor(plugin, conv, index) {
     super(plugin.app);
     this.plugin = plugin;
@@ -77,7 +77,6 @@ class ResearchNoteModal extends Modal {
     name.focus();
     name.select();
   }
-  onClose() { this.contentEl.empty(); }
 }
 
 module.exports = { ResearchNoteModal };
