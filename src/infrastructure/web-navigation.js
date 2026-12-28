@@ -87,4 +87,4 @@ async function navigate(view, run, previous, target) {
   }
 }
 
-module.exports = { delay, navigate };
+module.exports = { delay, navigate, within };

@@ -2,6 +2,8 @@
 
 const { currentPage, samePage } = require("../infrastructure/web-viewer.js");
 const { excluded } = require("../core/web-browse.js");
+const { separateWebContext, webDeclined } = require("../core/web-intent.js");
+const { mainLeaf } = require("../infrastructure/web-viewer.js");
 
 // The permission lives only in this sidebar. A fresh grant has a unique
 // identity. Queued turns carry no guest handle, address, text or credential.
@@ -15,7 +17,7 @@ function connectedTab(view) {
   return link;
 }
 
-function connectTab(view, expected) {
+function connectTab(view, expected, auto = false) {
   const page = currentPage(view);
   if (!page || !samePage(page, expected)) return null;
   const { guest } = page, origin = new URL(page.url).origin;
@@ -27,7 +29,7 @@ function connectTab(view, expected) {
   view._browseLink?.disconnect();
 
   const link = {
-    key: Symbol("web-viewer"), guest, origin, host: new URL(page.url).host, run: null, revision: 0,
+    auto, key: Symbol("web-viewer"), guest, origin, host: new URL(page.url).host, run: null, revision: 0,
     current() {
       if (view._browseLink !== link || view._closed || owner !== view.getCurrentConversation() ||
           view.plugin.settings.activeVendor !== vendor) return null;
@@ -68,10 +70,44 @@ function connectTab(view, expected) {
   return link;
 }
 
+function autoEnabled(view) {
+  return view.plugin.settings.autoBrowseWeb === true && !view.plugin._changingWebAccess &&
+    !view._webPaused?.has(view.getCurrentConversation());
+}
+
+function resetWebAccess(view) {
+  view._webAccessEpoch = Symbol("browser scope");
+  view._webSession?.close();
+  view._browseLink?.disconnect();
+  view._webChoice = null;
+}
+
+// A queued capability is scoped to the sender, service, window and grant.
+// No browser content or URL is serialized into a message or settings.
+function automaticTicket(view, prompt) {
+  const { settings } = view.plugin;
+  const vendor = settings.activeVendor, owner = view.getCurrentConversation();
+  const { mode, baseUrl, cliPath } = settings.vendors[vendor] || {};
+  const epoch = view._webAccessEpoch;
+  const leaf = mainLeaf(view), before = currentPage(view), file = leaf?.view?.file;
+  return {
+    auto: true,
+    separate: separateWebContext(prompt),
+    valid(start = false) {
+      const now = view.plugin.settings, cfg = now.vendors[vendor] || {};
+      if (view._closed || !owner || owner !== view.getCurrentConversation() || !autoEnabled(view) ||
+          epoch !== view._webAccessEpoch || now.activeVendor !== vendor || cfg.mode !== mode ||
+          cfg.baseUrl !== baseUrl || cfg.cliPath !== cliPath) return false;
+      return !start || (leaf === mainLeaf(view) && file === leaf?.view?.file && (before ? samePage(before, currentPage(view)) : !currentPage(view)));
+    }
+  };
+}
+
 function browserTicket(view, prompt, attachments) {
   if (!prompt || excluded(prompt) || attachments?.some(a => a.web)) return;
   const link = connectedTab(view);
-  if (link) return { key: link.key, revision: link.revision };
+  if (link && !link.auto) return { key: link.key, revision: link.revision };
+  if (autoEnabled(view) && !webDeclined(prompt)) return automaticTicket(view, prompt);
 }
 
-module.exports = { browserTicket, connectTab, connectedTab };
+module.exports = { autoEnabled, browserTicket, connectTab, connectedTab, resetWebAccess };

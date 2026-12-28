@@ -1,6 +1,7 @@
 "use strict";
 
 const fs = require("fs");
+const { runWithWeb } = require("./cli-web.js");
 const os = require("os");
 const path = require("path");
 
@@ -10,6 +11,8 @@ async function dispatchTurn(view, {
 }) {
   const extraAttachText = view.formatAttachmentsAsText(attachmentsToSend) + (liveHooks?.runCtx?.browser?.packet || "");
   let reply = { content: "", reasoning: "", toolTrace: [] };
+  const cli = invoke => runWithWeb(view, conv, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, onStreamDelta,
+    liveHooks, invoke, liveHooks?.runCtx?.browser?.stopped);
 
   if (vendorId === "codex" || ((vendorId === "antigravity" || vendorId === "kimi") && context.cfg.mode === "cli")) {
     for (const att of attachmentsToSend) {
@@ -23,13 +26,13 @@ async function dispatchTurn(view, {
     if (vendorId === "codex") {
       reply = await view.runCodexTurn(conv, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks);
     } else if (vendorId === "antigravity") {
-      reply = await view.runAgyTurn(conv, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks);
+      reply = await cli((text, images, stream) => view.runAgyTurn(conv, text, images, setLiveStatus, stream, turnStartMs, liveHooks));
     } else {
-      reply = await view.runKimiTurn(conv, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks);
+      reply = await cli((text, images, stream) => view.runKimiTurn(conv, text, images, setLiveStatus, stream, turnStartMs, liveHooks));
     }
   } else if (vendorId === "claude") {
     if (context.cfg.mode === "cli") {
-      reply = await view.runClaudeTurn(conv, effectivePrompt + extraAttachText + activeCtx, setLiveStatus, onStreamDelta, liveHooks);
+      reply = await cli((text, images, stream) => view.runClaudeTurn(conv, text, setLiveStatus, stream, liveHooks));
     } else {
       reply = await view.runAnthropicTurn(conv, activeCtx, attachmentsToSend, setLiveStatus, turnStartMs, liveHooks);
     }

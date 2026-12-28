@@ -6,6 +6,7 @@ const { deduplicateLocalConversations } = require("./sessions/identity.js");
 
 const DEFAULT_SETTINGS = {
   language: "auto",
+  autoBrowseWeb: false,
   favoriteSessions: [],
   activeVendor: "codex",
   activeWorkspace: "",
@@ -200,6 +201,7 @@ function isolateUnconfirmed(conv) {
 function mergeSettings(saved, exists) {
   const base = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
   if (!saved || typeof saved !== "object") return base;
+  base.autoBrowseWeb = saved.autoBrowseWeb === true;
   if (Object.hasOwn(UI_LANGUAGES, saved.language)) base.language = saved.language;
   if (typeof saved.activeVendor === "string") base.activeVendor = saved.activeVendor;
   if (Array.isArray(saved.favoriteSessions)) {

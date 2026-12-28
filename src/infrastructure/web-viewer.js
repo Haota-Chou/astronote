@@ -2,7 +2,7 @@
 
 // Only the most recent tab in this window's main workspace is eligible. A
 // background web tab must never stand in for the file the user is looking at.
-function foregroundWebView(view) {
+function mainLeaf(view) {
   const w = view.app?.workspace;
   if (!w || view._closed) return null;
   const doc = view.rootEl?.ownerDocument;
@@ -10,7 +10,12 @@ function foregroundWebView(view) {
   let leaf;
   try { leaf = w.getMostRecentLeaf?.(root) ?? w.activeLeaf; }
   catch (_) { return null; }
-  const page = leaf?.view;
+  return leaf || null;
+}
+
+function foregroundWebView(view) {
+  const doc = view.rootEl?.ownerDocument;
+  const page = mainLeaf(view)?.view;
   if (page?.getViewType?.() !== "webviewer" || !doc || page.containerEl?.ownerDocument !== doc) return null;
   const container = page.contentEl || page.containerEl;
   return container?.isConnected && container.getClientRects().length ? container : null;
@@ -136,4 +141,4 @@ async function readCurrentPage(view, page, signal) {
   };
 }
 
-module.exports = { currentPage, foregroundWebView, guardedRead, readCurrentPage, samePage };
+module.exports = { currentPage, foregroundWebView, guardedRead, mainLeaf, readCurrentPage, samePage };

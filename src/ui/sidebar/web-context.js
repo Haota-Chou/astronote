@@ -5,7 +5,7 @@ const { tr } = require("../../i18n/index.js");
 const { composerReady, startFileBatch } = require("../../application/sessions/drafts.js");
 const { currentPage, foregroundWebView, readCurrentPage, samePage } = require("../../infrastructure/web-viewer.js");
 const { asksToBrowse } = require("../../core/web-browse.js");
-const { connectTab, connectedTab } = require("../../application/web-link.js");
+const { autoEnabled, connectTab, connectedTab, resetWebAccess } = require("../../application/web-link.js");
 const { asksForPage } = require("../../core/web-request.js");
 const { quoteAttachment } = require("./attachments.js");
 
@@ -26,7 +26,7 @@ function pageIssue(code) {
 function offerPage(view, connectOnly = false) {
   if (view.pendingAttachments?.length || !view.inputEl) return false;
   const text = view.inputEl.value.trim();
-  if (connectedTab(view)) return false;
+  if (connectedTab(view) || autoEnabled(view)) return false;
   const browsing = connectOnly || asksToBrowse(text);
   // A specific request for the built-in browser should not fall through to
   // an unrelated model or attach an old page from a background tab.
@@ -97,7 +97,29 @@ async function quotePage(view, choice = null) {
   if (submit) await view.handleSend();
 }
 
+function autoLabel(view) {
+  return autoEnabled(view) ? tr("Pause automatic browsing in this chat", "暂停本会话的自动浏览")
+    : tr("Resume automatic browsing", "恢复自动浏览");
+}
+
+function toggleAuto(view) {
+  const owner = view.getCurrentConversation();
+  if (!owner) return;
+  view._webPaused ||= new WeakSet();
+  if (autoEnabled(view)) view._webPaused.add(owner);
+  else view._webPaused.delete(owner);
+  resetWebAccess(view);
+  view.renderContextRow();
+  view.inputEl.focus({ preventScroll: true });
+}
+
 function addPageMenuItem(view, list) {
+  if (view.plugin.settings.autoBrowseWeb) {
+    view.createPopItem(list, {
+      title: autoLabel(view), icon: autoEnabled(view) ? "pause" : "play",
+      onClick: () => { view.closePopover(); toggleAuto(view); }
+    });
+  }
   if (!foregroundWebView(view)) return;
   view.createPopItem(list, {
     title: quoteLabel(), sub: scopeHint(), icon: "globe",
@@ -110,6 +132,7 @@ function addPageMenuItem(view, list) {
 }
 
 function checkPageOwner(view) {
+  view._webSession?.observe();
   connectedTab(view);
   if (view._webChoice?.needsTab && foregroundWebView(view)) view._webChoice = null;
   const previous = view._webRead?.page || view._webChoice?.page;
@@ -193,6 +216,22 @@ function showConnected(view, link, row, action) {
   link.refresh();
 }
 
+function showAuto(view, link, row, action) {
+  const active = autoEnabled(view);
+  const label = autoLabel(view);
+  const badge = action(label, "mais-web-connected mais-web-auto" + (active ? "" : " is-paused"), () => toggleAuto(view));
+  badge.title = label;
+  badge.setAttribute("aria-pressed", String(active));
+  setIcon(badge.createSpan(), "globe");
+  const status = badge.createSpan({ cls: "mais-web-link-status", attr: { role: "status" } });
+  const host = link?.host || currentPage(view)?.host;
+  if (host && active) badge.createSpan({ cls: "mais-web-domain", text: host });
+  setIcon(badge.createSpan(), active ? "pause" : "play");
+  const refresh = () => status.setText(!active ? tr("Resume", "继续") : link?.progress || tr("Auto browse", "自动浏览"));
+  if (link) link.refresh = refresh;
+  refresh();
+}
+
 function renderPageOffer(view) {
   if (!foregroundWebView(view) && !(view._webChoice?.needsTab && stillAsking(view, view._webChoice))) {
     view._webChoice = null;
@@ -212,6 +251,11 @@ function renderPageOffer(view) {
     return el;
   };
   const link = connectedTab(view);
+  if (link?.auto || autoEnabled(view)) {
+    view._webChoice = null;
+    showAuto(view, link, row, action);
+    return true;
+  }
   if (link) {
     view._webChoice = null;
     showConnected(view, link, row, action);
@@ -224,6 +268,10 @@ function renderPageOffer(view) {
     setIcon(button.createSpan(), "globe");
     button.createSpan({ text: quoteLabel() });
     setIcon(button.createSpan(), "plus");
+    if (view.plugin.settings.autoBrowseWeb && view._webPaused?.has(view.getCurrentConversation())) {
+      showAuto(view, null, row, action);
+      return true;
+    }
     const connect = action(connectLabel(), "mais-web-connect", () => offerPage(view, true));
     setIcon(connect.createSpan(), "link");
     connect.createSpan({ text: connectLabel() });

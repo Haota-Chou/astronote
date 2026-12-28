@@ -1,6 +1,7 @@
 "use strict";
 
 const { Notice } = require("obsidian");
+const { resetWebAccess } = require("../web-link.js");
 const { tr } = require("../../i18n/index.js");
 
 // Views hold drafts by conversation object, not its title or a reusable ID.
@@ -26,8 +27,7 @@ function switchComposer(view) {
   const next = view.getCurrentConversation();
   const previous = view._composerOwner;
   if (!next || next === previous) return;
-  view._browseLink?.disconnect();
-  view._webChoice = null;
+  resetWebAccess(view);
   view._webRead?.abort();
   view._webRead = null;
   if (!previous) {

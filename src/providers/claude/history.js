@@ -1,5 +1,7 @@
 "use strict";
 
+const { webCommand } = require("../../core/web-command.js");
+
 const path = require("path");
 const os = require("os");
 const fs = require("fs");
@@ -102,7 +104,7 @@ function readClaudeSessionSnapshot(filePath, id) {
   const lines = readTailTextUtf8(filePath, 4 * 1024 * 1024).split(/\r?\n/);
   for (const event of claudeEvents(lines, id)) {
     const content = claudeText(event);
-    if (content) messages.push({ role: event.type, content });
+    if (content && !(event.type === "assistant" && webCommand(content))) messages.push({ role: event.type, content });
   }
   return { messages: messages.slice(-CHAT_PAGE_SIZE) };
 }

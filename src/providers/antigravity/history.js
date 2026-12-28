@@ -1,5 +1,7 @@
 "use strict";
 
+const { webCommand } = require("../../core/web-command.js");
+
 const path = require("path");
 const os = require("os");
 const fs = require("fs");
@@ -57,7 +59,7 @@ function readAgySessionSnapshot(filePath, maxMessages = 28, codexCatalog = []) {
 
   const flushTurn = () => {
     if (!curTurn) return;
-    if (curTurn.content || curTurn.questionSpec) {
+    if ((curTurn.content && !webCommand(curTurn.content)) || curTurn.questionSpec) {
       msgs.push({
         role: "assistant",
         content: curTurn.content || tr("Choose an option below.", "请在下方选项卡片中确认："),

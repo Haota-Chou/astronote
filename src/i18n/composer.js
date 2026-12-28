@@ -4,6 +4,14 @@
 // Keep each gesture together across locales. Other labels stay in the shared dictionaries.
 const composerLabels = {
   "ja": {
+    "Automatic web browsing": "ウェブの自動閲覧",
+    "The model can find tabs, bookmarks and links in the current note, open pages and read them in Web viewer. Searches go to Bing. Page text goes to your model. Pause in any chat.": "タブ、ブックマーク、現在のノートのリンクを探し、ウェブビューアーでページを開いて読み取ります。検索語は Bing、本文は選択中のモデルに送信されます。チャットごとに一時停止できます。",
+    "Auto browse": "自動閲覧",
+    "Pause automatic browsing in this chat": "このチャットの自動閲覧を一時停止",
+    "Resume automatic browsing": "自動閲覧を再開",
+    "Find in Obsidian": "Obsidian 内を検索",
+    "Web search": "ウェブ検索",
+    "{0} · {1} results": "{0} · {1} 件",
     "Focus a loaded Web viewer tab in the main pane, then press Enter again.": "メイン領域で読み込み済みのウェブタブを選択し、もう一度 Enter を押してください。",
     "Send without web access": "接続せずに送信",
     "Web browsing · {0} steps": "ウェブ閲覧 · {0} ステップ",
@@ -78,6 +86,14 @@ const composerLabels = {
     "No matching notes": "該当するノートがありません"
   },
   "ko": {
+    "Automatic web browsing": "자동 웹 탐색",
+    "The model can find tabs, bookmarks and links in the current note, open pages and read them in Web viewer. Searches go to Bing. Page text goes to your model. Pause in any chat.": "모델이 탭, 북마크, 현재 노트의 링크를 찾아 웹 뷰어에서 엽니다. 검색어는 Bing에, 페이지 본문은 현재 모델에 전송됩니다. 채팅별로 일시 중지할 수 있습니다.",
+    "Auto browse": "자동 탐색",
+    "Pause automatic browsing in this chat": "이 채팅에서 자동 탐색 일시 중지",
+    "Resume automatic browsing": "자동 탐색 재개",
+    "Find in Obsidian": "Obsidian에서 찾기",
+    "Web search": "웹 검색",
+    "{0} · {1} results": "{0} · 결과 {1}개",
     "Focus a loaded Web viewer tab in the main pane, then press Enter again.": "기본 화면에서 로드된 웹 탭을 선택한 뒤 Enter를 다시 누르세요.",
     "Send without web access": "연결하지 않고 전송",
     "Web browsing · {0} steps": "웹 탐색 · {0}단계",
@@ -152,6 +168,14 @@ const composerLabels = {
     "No matching notes": "일치하는 노트가 없습니다"
   },
   "es": {
+    "Automatic web browsing": "Navegación web automática",
+    "The model can find tabs, bookmarks and links in the current note, open pages and read them in Web viewer. Searches go to Bing. Page text goes to your model. Pause in any chat.": "El modelo puede buscar pestañas, marcadores y enlaces de la nota actual y abrir páginas en el visor web. Las búsquedas se envían a Bing y el texto al modelo. Puedes pausarlo en cada chat.",
+    "Auto browse": "Automático",
+    "Pause automatic browsing in this chat": "Pausar la navegación automática en este chat",
+    "Resume automatic browsing": "Reanudar la navegación automática",
+    "Find in Obsidian": "Buscar en Obsidian",
+    "Web search": "Búsqueda web",
+    "{0} · {1} results": "{0} · {1} resultados",
     "Focus a loaded Web viewer tab in the main pane, then press Enter again.": "Activa la pestaña web ya cargada en el panel principal y vuelve a pulsar Intro.",
     "Send without web access": "Enviar sin conectar",
     "Web browsing · {0} steps": "Navegación · {0} pasos",
@@ -226,6 +250,14 @@ const composerLabels = {
     "No matching notes": "No se encontraron notas"
   },
   "fr": {
+    "Automatic web browsing": "Navigation web automatique",
+    "The model can find tabs, bookmarks and links in the current note, open pages and read them in Web viewer. Searches go to Bing. Page text goes to your model. Pause in any chat.": "Le modèle peut trouver des onglets, des favoris et des liens dans la note active et lire les pages dans la visionneuse. Les recherches sont envoyées à Bing et le texte au modèle. Pause possible par discussion.",
+    "Auto browse": "Navigation auto",
+    "Pause automatic browsing in this chat": "Suspendre la navigation automatique dans cette discussion",
+    "Resume automatic browsing": "Reprendre la navigation automatique",
+    "Find in Obsidian": "Rechercher dans Obsidian",
+    "Web search": "Recherche web",
+    "{0} · {1} results": "{0} · {1} résultats",
     "Focus a loaded Web viewer tab in the main pane, then press Enter again.": "Activez un onglet Web chargé dans la zone principale et appuyez à nouveau sur Entrée.",
     "Send without web access": "Envoyer sans connexion",
     "Web browsing · {0} steps": "Navigation · {0} étapes",
@@ -300,6 +332,14 @@ const composerLabels = {
     "No matching notes": "Aucune note correspondante"
   },
   "de": {
+    "Automatic web browsing": "Automatisches Surfen",
+    "The model can find tabs, bookmarks and links in the current note, open pages and read them in Web viewer. Searches go to Bing. Page text goes to your model. Pause in any chat.": "Das Modell kann Tabs, Lesezeichen und Links in der aktuellen Notiz finden und Seiten im Webviewer lesen. Suchanfragen gehen an Bing, Seiteninhalte an das Modell. In jedem Chat pausierbar.",
+    "Auto browse": "Automatisch",
+    "Pause automatic browsing in this chat": "Automatisches Surfen in diesem Chat pausieren",
+    "Resume automatic browsing": "Automatisches Surfen fortsetzen",
+    "Find in Obsidian": "In Obsidian suchen",
+    "Web search": "Websuche",
+    "{0} · {1} results": "{0} · {1} Treffer",
     "Focus a loaded Web viewer tab in the main pane, then press Enter again.": "Geladenen Web-Tab im Hauptbereich wählen und erneut Enter drücken.",
     "Send without web access": "Ohne Tab senden",
     "Web browsing · {0} steps": "Webseiten · {0} Schritte",
@@ -374,6 +414,14 @@ const composerLabels = {
     "No matching notes": "Keine passenden Notizen"
   },
   "zh-Hant": {
+    "自动浏览网页": "自動瀏覽網頁",
+    "允许模型查找标签、书签和当前笔记中的链接，在内置浏览器打开并阅读网页。搜索词发给必应，网页正文发给当前模型。可在会话中暂停。": "允許模型尋找分頁、書籤和目前筆記中的連結，在內建瀏覽器開啟並閱讀網頁。搜尋詞送至 Bing，網頁正文送至目前模型。可在對話中暫停。",
+    "自动浏览": "自動瀏覽",
+    "暂停本会话的自动浏览": "暫停此對話的自動瀏覽",
+    "恢复自动浏览": "恢復自動瀏覽",
+    "在 Obsidian 中查找": "在 Obsidian 中尋找",
+    "搜索网页": "搜尋網頁",
+    "{0} · {1} 个结果": "{0} · {1} 個結果",
     "请先在主区选中已加载的内置网页标签，再按 Enter。": "請先在主區選取已載入的內建網頁分頁，再按 Enter。",
     "不连接网页，直接发送": "不連接網頁，直接傳送",
     "网页浏览 · {0} 步": "網頁瀏覽 · {0} 步",

@@ -122,4 +122,4 @@ function validAction(arg) {
     : keys.length === 1;
 }
 
-module.exports = { asksToBrowse, browserTool, excluded, labelText, pickControls, safeLink, travel, validAction };
+module.exports = { asksToBrowse, browserTool, excluded, labelText, pickControls, safeLink, sensitive, travel, validAction };

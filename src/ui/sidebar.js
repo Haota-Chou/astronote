@@ -1,6 +1,7 @@
 "use strict";
 
 const { checkPageOwner } = require("./sidebar/web-context.js");
+const { resetWebAccess } = require("../application/web-link.js");
 const { ItemView } = require("obsidian");
 const { closeWindows } = require("./modal/window.js");
 const { SessionLibraryModal } = require("./modal/sessions.js");
@@ -232,7 +233,7 @@ class MultiAISidebarView extends ItemView {
     this._closed = true;
     if (this.rootEl) closeWindows(this.app, this.rootEl);
     this._syncStarter = null;
-    this._browseLink?.disconnect();
+    resetWebAccess(this);
     this._webRead?.abort();
     this._webRead = null;
     this._webChoice = null;

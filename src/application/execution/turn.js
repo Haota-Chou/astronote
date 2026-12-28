@@ -23,7 +23,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const convList = view.plugin.settings.conversationsByVendor[vendorId] || [];
   const conv = convList.find((c) => c.id === payload.convId);
   if (!conv) return;
-  const context = payload.context || view.captureTurnContext(vendorId, payload.attachments);
+  const context = payload.context || view.captureTurnContext(vendorId, payload.attachments, payload.webTicket);
   // Preserve identity across retries, including drafts without an initial queue id.
   const draftToken = payload.draftToken || Symbol("draft");
   const queueItem = () => ({
@@ -381,7 +381,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     if (payload.webTicket) {
       await prepareBrowser(view, payload.webTicket, effectivePrompt, liveHooks);
       if (!isRunCurrent()) return;
-      estInputTok += estimateTokensFromText(runCtx.browser.packet);
+      if (runCtx.browser?.packet) estInputTok += estimateTokensFromText(runCtx.browser.packet);
     }
     const reply = await dispatchTurn(view, {
       conv, vendorId, context, attachmentsToSend, effectivePrompt, activeCtx,

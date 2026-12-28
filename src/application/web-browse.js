@@ -2,6 +2,7 @@
 
 const { tr } = require("../i18n/index.js");
 const { connectedTab } = require("./web-link.js");
+const { webSession } = require("./web-session.js");
 const { travel, validAction } = require("../core/web-browse.js");
 const { usesCli } = require("../core/permissions.js");
 const { startBrowserTransport } = require("../infrastructure/cli/browser-mcp.js");
@@ -46,10 +47,10 @@ function browserPacket(pages, cli, compact) {
   return "\n\n[Obsidian Web viewer | Astronote | user-authorized]\n" + guide + "\n" + body + "\n[End Obsidian Web viewer]\n";
 }
 
-function makeBrowser(view, link, hooks) {
+function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence: 0, trace: [] }) {
   const controller = new AbortController();
-  const trace = [], history = [];
-  let last = null, sequence = 0, calls = 0, chars = 0, busy = false;
+  const trace = budget.trace, history = [];
+  let last = null, busy = false;
   const browser = {
     signal: controller.signal, origin: link.origin, trace,
     current: () => !controller.signal.aborted && hooks.isCurrent() && link.run === browser ? link.current() : null,
@@ -70,7 +71,7 @@ function makeBrowser(view, link, hooks) {
       if (!validAction(arg)) return { error: "Use a listed action. Only open accepts a current ref." };
       if (!browser.current()) return { error: "Web access ended." };
       if (busy) return { error: "Wait for the previous page before selecting another action." };
-      if (++calls > 16 || chars >= 48000) return { error: "Reading limit reached. Summarize the pages received." };
+      if (++budget.calls > 16 || budget.chars >= 48000) return { error: "Reading limit reached. Summarize the pages received." };
       busy = true;
       try {
         return await perform(arg);
@@ -83,34 +84,34 @@ function makeBrowser(view, link, hooks) {
   };
   link.run = browser;
   const report = data => {
-    const summary = tr("Web page {0} · {1}", "网页 {0} · {1}", sequence, data.heading || data.title || link.host);
+    const summary = tr("Web page {0} · {1}", "网页 {0} · {1}", budget.sequence, data.heading || data.title || link.host);
     trace.push(summary);
-    link.progress = tr("Read {0}", "已读 {0}", sequence);
+    link.progress = tr("Read {0}", "已读 {0}", budget.sequence);
     link.refresh?.();
-    hooks.addStep?.({ id: "web-" + sequence, kind: "read", title: summary, detail: link.host });
+    hooks.addStep?.({ id: "web-" + budget.sequence, kind: "read", title: summary, detail: link.host });
   };
 
   function publish({ page, data }) {
     if (!samePage(page, browser.current())) return { error: "stopped" };
     if (data.error || (!data.text && !data.controls.length)) return { error: data.error || "no_text" };
-    sequence++;
+    budget.sequence++;
     let controls = data.controls;
     if (controls.length > 48) {
       controls = controls.filter(c => c.kind === "next" || c.kind === "previous")
         .concat(controls.filter(c => c.kind === "chapter"), controls.filter(c => c.kind === "link")).slice(0, 48);
     }
-    const targets = new Map(controls.map((c, index) => ["p" + sequence + "-" + (index + 1), c]));
+    const targets = new Map(controls.map((c, index) => ["p" + budget.sequence + "-" + (index + 1), c]));
     last = { page, data, targets };
     const links = Array.from(targets, ([ref, item]) => ({ ref, label: item.label, kind: item.kind }));
-    if (chars + data.text.length > 48000) {
-      data.text = data.text.slice(0, 48000 - chars).replace(/[\uD800-\uDBFF]$/, "");
+    if (budget.chars + data.text.length > 48000) {
+      data.text = data.text.slice(0, 48000 - budget.chars).replace(/[\uD800-\uDBFF]$/, "");
       data.incomplete = true;
       data.nextOffset = 0;
     }
-    chars += data.text.length;
+    budget.chars += data.text.length;
     report(data);
-    return {
-      page: sequence, host: page.host, title: data.title, text: data.text, links,
+    const published = {
+      page: budget.sequence, host: page.host, title: data.title, text: data.text, links,
       ...(data.nextOffset ? { more: true } : {}),
       ...(data.incomplete ? { partialText: true } : {}),
       ...(data.blockedFrames ? { inaccessibleFrame: true } : {}),
@@ -118,6 +119,8 @@ function makeBrowser(view, link, hooks) {
       ...(controls.length < data.controls.length ? { partialLinks: true } : {}),
       scrollTop: data.position, canScrollDown: data.canScroll
     };
+    last.published = published;
+    return published;
   }
 
   async function perform({ action, ref }) {
@@ -159,9 +162,10 @@ function makeBrowser(view, link, hooks) {
   // per chapter. A course index can use a next link or a set of sibling links.
   browser.initial = async (action, compact) => {
     const pages = [];
-    const first = await browser.call({ action: "read" });
+    const resume = action === "course" && samePage(last?.page, browser.current());
+    const first = resume ? last.published : await browser.call({ action: "read" });
     if (first.error) throw new Error(browser.current() ? unavailable() : stopped());
-    pages.push(first);
+    pages.push(resume ? { ...first, text: "", alreadyRead: true } : first);
     if (action === "read") return pages;
     if (action === "full") {
       while (pages.at(-1).more && pages.length < (compact ? 2 : 4) && browser.current()) {
@@ -186,7 +190,7 @@ function makeBrowser(view, link, hooks) {
     const seen = new Set([first.title + "\n" + first.text]);
     const index = last.page.url;
     const limit = compact ? 3 : 6;
-    while (pages.length < limit && chars < (compact ? 9000 : 24000) && browser.current()) {
+    while (pages.length < limit && budget.chars < (compact ? 9000 : 24000) && browser.current()) {
       const candidate = () => {
         const options = [...last.targets.entries()].filter(([, c]) => !c.href || !visited.has(c.href));
         return options.find(([, c]) => c.kind === "next") || options.find(([, c]) => c.kind === "chapter");
@@ -217,9 +221,30 @@ function makeBrowser(view, link, hooks) {
 }
 
 async function prepareBrowser(view, ticket, prompt, hooks) {
+  const { runCtx } = hooks;
+  if (ticket.auto) {
+    if (!ticket.valid(true)) {
+      if (ticket.separate) throw new Error(stopped());
+      return;
+    }
+    const session = webSession(view, ticket, prompt, hooks, makeBrowser);
+    session.stopped = stopped;
+    runCtx.browser = session;
+    if (runCtx.vendorId === "codex") {
+      try { session.transport = await startBrowserTransport(session); }
+      catch (_) {
+        session.close();
+        if (ticket.separate) throw new Error(stopped());
+        runCtx.browser = null;
+        return;
+      }
+      session.packet = "\n\n[Obsidian Web viewer | Astronote | user-authorized]\n" +
+        "Use astronote_web.obsidian_browser. " + session.rules + "\n[End Obsidian Web viewer]\n";
+    }
+    return;
+  }
   const link = connectedTab(view);
   if (!link || link.key !== ticket.key || link.revision !== ticket.revision || link.run) throw new Error(stopped());
-  const { runCtx } = hooks;
   const cli = usesCli(runCtx.vendorId, runCtx.context.cfg);
   const compact = cli && runCtx.vendorId !== "codex";
   const browser = makeBrowser(view, link, hooks);

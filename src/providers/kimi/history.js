@@ -1,5 +1,7 @@
 "use strict";
 
+const { webCommand } = require("../../core/web-command.js");
+
 const fs = require("fs");
 const { readTailTextUtf8 } = require("../../infrastructure/history.js");
 const { cleanSessionTitle, stripCliInjectedFooter } = require("../../core/sessions/protocol.js");
@@ -40,7 +42,7 @@ function readKimiSessionSnapshot(wirePath, maxMessages = 28, codexCatalog = []) 
       if (role !== "user" && role !== "assistant") continue;
       const rawTxt = extractKimiWireText(obj.message.content).trim();
       const txt = role === "user" ? stripCliInjectedFooter(rawTxt) : rawTxt;
-      if (txt) msgs.push({ role, content: txt });
+      if (txt && !(role === "assistant" && webCommand(txt))) msgs.push({ role, content: txt });
     } else if (obj.type === "token_counting.turn_recorded" && Number(obj.tokens) > 0) {
       latestTokens = Number(obj.tokens);
       lastTimeMs = Number(obj.time || 0);

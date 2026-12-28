@@ -8,7 +8,10 @@ test("settings cover all providers using the same searchable rows and legacy fal
   const tab = new local.MultiAISettingTab({}, plugin);
   const groups = tab.getSettingDefinitions();
   assert.equal(groups.length, 13);
-  assert.equal(groups.flatMap(g => g.items).length, 41);
+  const controls = groups.flatMap(g => g.items);
+  assert.equal(controls.filter(c => c.name !== "Automatic web browsing").length, 41);
+  assert.equal(controls.length, 42);
+  assert.equal(groups[0].items[1].name, "Automatic web browsing");
   assert(groups.every(g => g.heading && g.items.every(i => i.name && typeof i.render === "function")));
 });
 

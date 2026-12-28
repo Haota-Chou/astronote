@@ -4,7 +4,7 @@ const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { requestHistory } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
-const { getAgentToolsForPermissionMode } = require("../../core/tools.js");
+const { getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
 const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 const { requestUrl } = require("obsidian");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
@@ -78,9 +78,11 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     view.activeAbort = controller;
   }
 
-  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+  for (let round = 0; ; round++) {
+    const allowedTools = roundTools(anthropicTools, round, runCtx?.browser);
+    if (!allowedTools) break;
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
-    if (runCtx?.browser && !runCtx.browser.current()) {
+    if (runCtx?.browser && (!runCtx.browser.auto || runCtx.browser.engaged) && !runCtx.browser.current()) {
       throw new Error(tr("Web access ended. Check the active tab, reconnect and resend.", "网页连接已断开。请确认当前标签，重新连接后发送。"));
     }
     const roundStepId = `claude-round-${round}`;
@@ -103,8 +105,8 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     if (profile.effectiveEffort) {
       body.output_config = { effort: profile.effectiveEffort };
     }
-    if (anthropicTools.length > 0) {
-      body.tools = anthropicTools;
+    if (allowedTools.length > 0) {
+      body.tools = allowedTools;
     }
 
     if (permMode !== "chat-only" && restrictPermission(permMode, view.plugin.settings.permissionMode) === "chat-only") {
@@ -188,6 +190,9 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     for (const tu of toolUses) {
       if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
       const stepId = `claude-tool-${round}-${tu.id || trace.length}`;
+      if (round >= MAX_TOOL_ROUNDS && (!allowedTools.length || tu.name !== "obsidian_browser")) {
+        throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
+      }
       if (tu.name === "obsidian_browser") {
         const result = runCtx?.browser ? await runCtx.browser.call(tu.input || {}) : { error: "Tab not connected." };
         toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify(result) });

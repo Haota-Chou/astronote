@@ -5,7 +5,7 @@ const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { requestHistory } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
-const { getAgentToolsForPermissionMode } = require("../../core/tools.js");
+const { getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
 const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 const { requestUrl } = require("obsidian");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
@@ -77,9 +77,11 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
   }
 
   let deniedWriteOnly = false;
-  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+  for (let round = 0; ; round++) {
+    const allowedTools = roundTools(tools, round, runCtx?.browser);
+    if (!allowedTools) break;
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
-    if (runCtx?.browser && !runCtx.browser.current()) {
+    if (runCtx?.browser && (!runCtx.browser.auto || runCtx.browser.engaged) && !runCtx.browser.current()) {
       throw new Error(tr("Web access ended. Check the active tab, reconnect and resend.", "网页连接已断开。请确认当前标签，重新连接后发送。"));
     }
     const roundStepId = `oai-round-${round}`;
@@ -96,8 +98,8 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       model,
       messages: apiMessages
     };
-    if (tools.length > 0) {
-      body.tools = tools;
+    if (allowedTools.length > 0) {
+      body.tools = allowedTools;
       body.tool_choice = "auto";
     }
     if (vendorId === "antigravity" && profile.reasoningMode === "slider" && profile.effectiveEffort) {
@@ -264,6 +266,9 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
         fnArgs = tc.function && tc.function.arguments ? JSON.parse(tc.function.arguments) : {};
       } catch (_) { /* Leave arguments empty so the tool can reject missing fields. */ }
       const stepId = `oai-tool-${round}-${tc.id || trace.length}`;
+      if (round >= MAX_TOOL_ROUNDS && (!allowedTools.length || fnName !== "obsidian_browser")) {
+        throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
+      }
       if (fnName === "obsidian_browser") {
         const result = runCtx?.browser ? await runCtx.browser.call(fnArgs) : { error: "Tab not connected." };
         apiMessages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) });

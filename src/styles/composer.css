@@ -446,6 +446,11 @@
   gap: 5px;
 }
 .mais-web-connected span:first-child { color: var(--mais-tint); }
+.mais-root .mais-web-offer .mais-web-auto.is-paused {
+  color: var(--text-muted);
+  background: var(--background-secondary);
+}
+.mais-web-auto.is-paused .mais-web-link-status { max-width: none; }
 .mais-web-link-status, .mais-web-domain {
   white-space: nowrap;
   overflow: hidden;

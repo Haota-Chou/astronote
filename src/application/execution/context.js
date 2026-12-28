@@ -8,11 +8,11 @@ const { tr } = require("../../i18n/index.js");
 const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
 const { sourceLabel } = require("../../core/sources.js");
 
-function captureTurnContext(view, vendorId, attachments) {
+function captureTurnContext(view, vendorId, attachments, webTicket) {
   const settings = view.plugin.settings;
   const workspacePath = view.getActiveWorkspacePath();
   const permissionMode = restrictPermission(settings.permissionMode, settings.permissionMode);
-  const path = permissionMode !== "chat-only" && settings.includeActiveNote && !foregroundWebView(view) ? view.app.workspace.getActiveFile()?.path : "";
+  const path = !webTicket?.separate && permissionMode !== "chat-only" && settings.includeActiveNote && !foregroundWebView(view) ? view.app.workspace.getActiveFile()?.path : "";
   const sectionOnly = sectionAttached(attachments, path);
   return Object.freeze({
     workspacePath,
@@ -22,7 +22,7 @@ function captureTurnContext(view, vendorId, attachments) {
     profile: view.getActiveModelProfile(vendorId),
     // Start the read while the sender's note is still active. Never persist this snapshot.
     notePath: sectionOnly ? "" : path,
-    note: permissionMode === "chat-only" || sectionOnly ? "" : view.getActiveNoteContext()
+    note: webTicket?.separate || permissionMode === "chat-only" || sectionOnly ? "" : view.getActiveNoteContext()
   });
 }
 
