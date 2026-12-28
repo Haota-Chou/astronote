@@ -144,18 +144,26 @@ function pageProbe(command) {
   visit(document, main, 0);
   const all = text.join("");
   let start = command.viewport && viewportStart > 0 ? viewportStart : offset;
+  // A question supplied with read is a hint, not a mandatory match.
+  // Return the opening passage from this same snapshot on a miss. A strict
+  // locate still fails. Neither case retries a different tab or a network search.
+  let missing = false;
   if (needle) {
     const at = all.toLowerCase().indexOf(needle.toLowerCase());
-    if (at < 0) return { missing: true, limited: size > cap || count > 24000 };
-    const target = locations.find(item => item.start <= at && at < item.end);
-    target?.node.parentElement?.scrollIntoView({ block: "center", behavior: "instant" });
-    start = Math.max(0, at - 500);
+    missing = at < 0;
+    if (missing && !command.readOnMiss) return { missing: true, limited: size > cap || count > 24000 };
+    if (!missing) {
+      const target = locations.find(item => item.start <= at && at < item.end);
+      target?.node.parentElement?.scrollIntoView({ block: "center", behavior: "instant" });
+      start = Math.max(0, at - 500);
+    }
   }
   if (/[\uDC00-\uDFFF]/.test(all.charAt(start))) start++;
-  let part = all.slice(start, start + (needle ? 2000 : 6000)).replace(/[\uD800-\uDBFF]$/, "");
+  let part = all.slice(start, start + (needle && !missing ? 2000 : 6000)).replace(/[\uD800-\uDBFF]$/, "");
   const end = start + part.length;
   return {
     title: document.title.slice(0, 160), text: part.trim(), controls, epoch: performance.timeOrigin,
+    ...(missing ? { hintMiss: true, limited: size > cap || count > 24000 } : {}),
     heading: Array.from(main.querySelectorAll("h1")).find(visible)?.innerText?.slice(0, 90) || "",
     offset: start, nextOffset: end < all.length && end < 48000 ? end : 0,
     truncated: count > 24000 || end < all.length || start > 0,
@@ -172,7 +180,8 @@ function probe(guest, command) {
 async function scanPage(view, page, signal, options = {}) {
   const read = await guardedRead(view, page, signal, guest => probe(guest, {
     kind: "read", offset: options.offset || 0, viewport: !!options.viewport,
-    automatic: options.automatic === true, query: options.query
+    automatic: options.automatic === true, query: options.query,
+    readOnMiss: options.automatic === true && options.readOnMiss === true
   }));
   if (read.error) return { error: read.error };
   const data = read.result;
@@ -185,6 +194,8 @@ async function scanPage(view, page, signal, options = {}) {
   const heading = labelText(data.heading).slice(0, 80);
   return {
     text: data.text.replace(/\u0000/g, "").trim(),
+    ...(options.readOnMiss && data.hintMiss === true
+      ? { queryMiss: data.limited ? "not_found_in_scanned_text" : "not_found_on_page" } : {}),
     title: /https?:\/\/|[?&#]\S+=/i.test(title) ? "" : title,
     heading: /https?:\/\/|[?&#]\S+=/i.test(heading) ? "" : heading,
     controls, epoch: data.epoch, position: Number(data.position) || 0,

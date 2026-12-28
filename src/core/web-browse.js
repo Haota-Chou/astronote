@@ -124,4 +124,17 @@ function validAction(arg) {
     : keys.length === 1;
 }
 
-module.exports = { asksToBrowse, browserTool, excluded, labelText, pickControls, safeLink, sensitive, travel, validAction };
+// Keep web activity separate from the rest of the tool history. Existing
+// rows without the optional flag retain their previous appearance.
+function webTraceFields(browser, workspaceTrace, unavailable) {
+  const rows = [...(browser?.trace || [])];
+  const noText = browser?.auto === true && browser.noPageText === true;
+  if (noText && !rows.length) rows.push(unavailable);
+  return {
+    ...(rows.length ? { webSteps: rows.length } : {}),
+    ...(noText ? { webNoText: true } : {}),
+    toolTrace: [...rows, ...(workspaceTrace || [])]
+  };
+}
+
+module.exports = { webTraceFields, asksToBrowse, browserTool, excluded, labelText, pickControls, safeLink, sensitive, travel, validAction };

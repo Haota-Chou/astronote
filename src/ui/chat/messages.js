@@ -217,7 +217,12 @@ const chatMessagesMethods = {
         const rows = list => body => {
           for (const t of list) body.createDiv({ cls: "mais-trace-item", text: t });
         };
-        if (count) this.createTraceBlock(wrap, "globe", tr("Web browsing · {0} steps", "网页浏览 · {0} 步", count), rows(msg.toolTrace.slice(0, count)));
+        if (count) {
+          const label = msg.webNoText === true
+            ? tr("Web · No page text", "网页 · 未读正文")
+            : tr("Web browsing · {0} steps", "网页浏览 · {0} 步", count);
+          this.createTraceBlock(wrap, "globe", label, rows(msg.toolTrace.slice(0, count)));
+        }
         const rest = msg.toolTrace.slice(count);
         if (rest.length) this.createTraceBlock(wrap, "wrench", tr("Workspace · Steps: {0}", "工作空间操作 · {0} 步", rest.length), rows(rest));
       }

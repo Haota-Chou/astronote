@@ -26,6 +26,7 @@ require("./cases/motion.cjs");
 require("./cases/web-viewer.cjs");
 require("./cases/web-browse.cjs");
 require("./cases/auto-web.cjs");
+require("./cases/web-evidence.cjs");
 require("./cases/web-command.cjs");
 require("./cases/browser-transport.cjs");
 require("./cases/starters.cjs");

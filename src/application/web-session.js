@@ -1,11 +1,12 @@
 "use strict";
 
-const { autoGuide, autoTool, validAutoAction } = require("../core/web-intent.js");
+const { autoTool, validAutoAction, webGuidance, webListHint } = require("../core/web-intent.js");
 const { searchAddress } = require("../core/web-entry.js");
 const { currentPage, mainLeaf, samePage } = require("../infrastructure/web-viewer.js");
 const { localEntries, openTabs, pageLinks, searchResults, showEntry, viewerReady } = require("../infrastructure/web-open.js");
 const { connectTab } = require("./web-link.js");
-const { tr } = require("../i18n/index.js");
+const { getCurrentLanguage, tr } = require("../i18n/index.js");
+const { usesCli } = require("../core/permissions.js");
 
 const ended = () => ({ error: "The user changed tabs, stopped, or disabled web access. Do not retry." });
 
@@ -15,9 +16,15 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   let source = mainLeaf(view), active = currentPage(view), reader, link, busy = false;
   let file = source?.view?.file, counter = 0, operations = 0, blocked = false;
   const results = new Map();
+  const { vendorId, context } = hooks.runCtx;
+  const textOnly = vendorId !== "codex" && usesCli(vendorId, context.cfg || {});
+  let attempted = false;
   const session = {
     auto: true, tool: autoTool, signal: controller.signal, trace: budget.trace,
-    rules: autoGuide, packet: "", engaged: false, moving: null, owned: null,
+    rules: webGuidance(prompt, getCurrentLanguage(), textOnly),
+    // A lookup, an empty page or a failed call never counts as a body read.
+    get noPageText() { return (attempted || budget.trace.length > 0) && budget.chars === 0; },
+    packet: "", engaged: false, moving: null, owned: null,
     get anchor() { return active; },
     current() {
       if (controller.signal.aborted || !hooks.isCurrent() || !ticket.valid() || view._webSession !== session) return false;
@@ -47,6 +54,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     },
     async call(arg) {
       if (!session.current()) return ended();
+      attempted = true;
       if (!validAutoAction(arg, prompt)) return { error: "Invalid action or unsafe destination. Use public pages and the listed arguments." };
       if (busy) return { error: "Wait for the current browser operation." };
       if (++operations > 24 || budget.calls >= 16 || budget.chars >= 48000) return { error: "Reading limit reached. Summarize the evidence received." };
@@ -85,7 +93,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       return { ref, source: row.source, title: row.title, host: new URL(row.url).hostname,
         ...(row.active ? { active:true } : {}), ...(row.snippet ? { snippet:row.snippet } : {}) };
     });
-    return { results:items, hint:items.length ? "Open a relevant ref and verify its text. Search or tab refs can be compared until a new list or visit." :
+    return { results:items, contentType: "links_only", hint:items.length ? webListHint(getCurrentLanguage()) :
       type === "search" ? "Try different terms or visit the known public site." : "Try search for public results or visit a known URL." };
   }
 

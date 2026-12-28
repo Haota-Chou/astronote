@@ -70,8 +70,8 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
       }
     },
     async call(arg) {
-      const locate = browser.automatic && arg?.action === "locate" && validAutoAction(arg);
-      if (!locate && !validAction(arg)) return { error: "Use a listed action. Only open accepts a current ref." };
+      const focused = browser.automatic && (arg?.action === "locate" || arg?.action === "read") && validAutoAction(arg);
+      if (!focused && !validAction(arg)) return { error: "Use a listed action. Only open accepts a current ref." };
       if (!browser.current()) return { error: "Web access ended." };
       if (busy) return { error: "Wait for the previous page before selecting another action." };
       if (++budget.calls > 16 || budget.chars >= 48000) return { error: "Reading limit reached. Summarize the pages received." };
@@ -120,7 +120,8 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
       ...(data.blockedFrames ? { inaccessibleFrame: true } : {}),
       ...(data.readableFrames ? { includesSameOriginFrame: true } : {}),
       ...(controls.length < data.controls.length ? { partialLinks: true } : {}),
-      scrollTop: data.position, canScrollDown: data.canScroll
+      scrollTop: data.position, canScrollDown: data.canScroll,
+      ...(data.queryMiss ? { queryMiss: data.queryMiss } : {})
     };
     last.published = published;
     return published;
@@ -132,7 +133,11 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
     if (action === "read" || action === "more" || action === "locate") {
       if (action === "more" && (!last?.data.nextOffset || !samePage(page, last.page))) return { error: "no_more_text" };
       const offset = action === "more" ? last.data.nextOffset : 0;
-      const options = { offset, automatic: browser.automatic, query: action === "locate" ? query.trim() : undefined };
+      const options = {
+        offset, automatic: browser.automatic,
+        query: browser.automatic && action !== "more" ? query?.trim() : undefined,
+        readOnMiss: action === "read" && browser.automatic && !!query
+      };
       let data = await scanPage(view, page, browser.signal, options);
       // The tab may be visible before the site has populated its article.
       // Retry only positive loading indicators. Never retry a denied read.

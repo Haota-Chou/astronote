@@ -10,6 +10,7 @@ const { extractLatestCodexTurnQuestion, findCodexRolloutPathBySessionId } = requ
 const { extractLatestAgyPendingQuestion, findAgyTranscriptPathBySessionId } = require("../../providers/antigravity/history.js");
 const path = require("path");
 const { attachmentSource, recordSource, uniqueSources } = require("../../core/sources.js");
+const { webTraceFields } = require("../../core/web-browse.js");
 const { prepareBrowser } = require("../web-browse.js");
 const { releaseRun } = require("./lifecycle.js");
 const { dispatchTurn } = require("./dispatch.js");
@@ -422,8 +423,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       content: reply.content || (finalQuestionSpec ? tr("Choose an option below.", "请在下方选项卡片中确认：") : tr("(No text output)", "(无文本输出)")),
       reasoning: reply.reasoning || "",
       sources: uniqueSources(runCtx.sources || []),
-      ...(runCtx.browser?.trace.length ? { webSteps: runCtx.browser.trace.length } : {}),
-      toolTrace: [...(runCtx.browser?.trace || []), ...(reply.toolTrace || [])],
+      ...webTraceFields(runCtx.browser, reply.toolTrace, tr("Page unavailable", "网页不可用")),
       telemetry: reply.telemetry,
       ...(finalQuestionSpec ? { questionSpec: finalQuestionSpec } : {}),
       ...(finalQuestionSpec && liveQuestionState.answered
