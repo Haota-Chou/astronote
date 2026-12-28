@@ -93,10 +93,12 @@ function pickControls(url, rows, automatic = false) {
     if (row.section && !section) continue;
     const kind = section ? row.section : controlKind(label, button ? "" : row.rel, href);
     if (button ? !section && kind !== "next" && kind !== "previous" && kind !== "chapter" : !href) continue;
-    const identity = href || "button:" + label;
+    // A document may repeat the same heading across distinct disclosures.
+    // Keep their existing position checks and give each its own page ref.
+    const ordinal = button && Number.isInteger(row.ordinal) && row.ordinal >= 1 && row.ordinal <= 1200 ? row.ordinal : 0;
+    const identity = href || (section && ordinal ? "section:" + kind + ":" + ordinal + ":" + label : "button:" + label);
     if (seen.has(identity)) continue;
     seen.add(identity);
-    const ordinal = button && Number.isInteger(row.ordinal) && row.ordinal >= 1 && row.ordinal <= 1200 ? row.ordinal : 0;
     list.push({ label, href, kind, button, ordinal });
   }
   return list;

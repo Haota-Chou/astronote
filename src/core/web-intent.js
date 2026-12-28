@@ -60,6 +60,31 @@ function validQuery(value) {
     !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069@\\]|:\/{2}|(?:[?&]|^)\w+=|[a-z0-9_-]{40,}|\d{11,}|(?:密码|口令|密钥|验证码|token|password|bearer|secret|api[_ -]?key)\s*[:=： ]\s*\S{4,}/i.test(value);
 }
 
+// Some tool providers emit the empty string for an omitted optional field.
+// Accept just that wire representation of a plain read. Keep strict argument
+// validation for every other field, mixed request and explicit lookup.
+function autoArguments(value) {
+  if (value && typeof value === "object" && !Array.isArray(value) &&
+      Object.hasOwn(value, "action") && value.action === "read" &&
+      Object.hasOwn(value, "query") && value.query === "" && Object.keys(value).length === 2) {
+    return { action: "read" };
+  }
+  return value;
+}
+
+// A closed section can match a query even though only its heading is visible.
+// Use plugin-issued references. Never turn untrusted labels into instructions.
+function webControlHint(links, query, language) {
+  if (!query) return "";
+  const term = query.trim().toLowerCase();
+  const same = links.filter(item => item.label.trim().toLowerCase() === term);
+  if (same.length !== 1 || !["details", "tab"].includes(same[0].kind) || !/^p[1-9]\d?-[1-9]\d?$/.test(same[0].ref)) return "";
+  const action = JSON.stringify({ action: "open", ref: same[0].ref });
+  return language === "zh" || language === "zh-Hant"
+    ? "这里只是标题，没有读到里面的正文。请继续调用 obsidian_browser，action 用 open，ref 填匹配结果的编号，打开核实后再回答。不要把编号当作来源。下一步：" + action + "。"
+    : "The matching section is still closed. Call obsidian_browser with " + action + " and read the section before answering. The ref is an internal handle, never a value from the page.";
+}
+
 function validAutoAction(arg, prompt) {
   if (!arg || typeof arg !== "object" || Array.isArray(arg) || !Object.hasOwn(arg, "action")) return false;
   const keys = Object.keys(arg);
@@ -80,4 +105,4 @@ function validAutoAction(arg, prompt) {
   return validAction(arg);
 }
 
-module.exports = { autoGuide, autoTool, separateWebContext, validAutoAction, webDeclined, webGuidance, webListHint };
+module.exports = { autoArguments, autoGuide, autoTool, webControlHint, separateWebContext, validAutoAction, webDeclined, webGuidance, webListHint };

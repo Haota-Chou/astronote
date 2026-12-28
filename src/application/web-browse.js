@@ -1,10 +1,10 @@
 "use strict";
 
-const { tr } = require("../i18n/index.js");
+const { getCurrentLanguage, tr } = require("../i18n/index.js");
 const { connectedTab } = require("./web-link.js");
 const { webSession } = require("./web-session.js");
 const { travel, validAction } = require("../core/web-browse.js");
-const { validAutoAction } = require("../core/web-intent.js");
+const { validAutoAction, webControlHint } = require("../core/web-intent.js");
 const { usesCli } = require("../core/permissions.js");
 const { startBrowserTransport } = require("../infrastructure/cli/browser-mcp.js");
 const { scanPage } = require("../infrastructure/web-snapshot.js");
@@ -94,7 +94,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
     hooks.addStep?.({ id: "web-" + budget.sequence, kind: "read", title: summary, detail: link.host });
   };
 
-  function publish({ page, data }) {
+  function publish({ page, data }, query) {
     if (!samePage(page, browser.current())) return { error: "stopped" };
     if (data.error || (!data.text && !data.controls.length)) return { error: data.error || "no_text" };
     budget.sequence++;
@@ -113,6 +113,8 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
     }
     budget.chars += data.text.length;
     report(data);
+    const hint = browser.automatic && controls.length === data.controls.length &&
+      webControlHint(links, query, getCurrentLanguage());
     const published = {
       page: budget.sequence, host: page.host, title: data.title, text: data.text, links,
       ...(data.nextOffset ? { more: true } : {}),
@@ -121,7 +123,8 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
       ...(data.readableFrames ? { includesSameOriginFrame: true } : {}),
       ...(controls.length < data.controls.length ? { partialLinks: true } : {}),
       scrollTop: data.position, canScrollDown: data.canScroll,
-      ...(data.queryMiss ? { queryMiss: data.queryMiss } : {})
+      ...(data.queryMiss ? { queryMiss: data.queryMiss } : {}),
+      ...(hint ? { hint } : {})
     };
     last.published = published;
     return published;
@@ -147,7 +150,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
         data = await scanPage(view, page, browser.signal, options);
       }
       if (action === "more" && !data.error && data.epoch !== last.data.epoch) return { error: "changed" };
-      return publish({ page, data });
+      return publish({ page, data }, action === "read" ? options.query : undefined);
     }
     if (!last || !samePage(page, last.page)) return { error: "Read the current page first." };
     let target;

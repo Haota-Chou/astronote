@@ -1,6 +1,6 @@
 "use strict";
 
-const { autoTool, validAutoAction, webGuidance, webListHint } = require("../core/web-intent.js");
+const { autoArguments, autoTool, validAutoAction, webGuidance, webListHint } = require("../core/web-intent.js");
 const { searchAddress } = require("../core/web-entry.js");
 const { currentPage, mainLeaf, samePage } = require("../infrastructure/web-viewer.js");
 const { localEntries, openTabs, pageLinks, searchResults, showEntry, viewerReady } = require("../infrastructure/web-open.js");
@@ -52,9 +52,10 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
         if (!view._closed) view.renderContextRow();
       }
     },
-    async call(arg) {
+    async call(input) {
       if (!session.current()) return ended();
       attempted = true;
+      const arg = autoArguments(input);
       if (!validAutoAction(arg, prompt)) return { error: "Invalid action or unsafe destination. Use public pages and the listed arguments." };
       if (busy) return { error: "Wait for the current browser operation." };
       if (++operations > 24 || budget.calls >= 16 || budget.chars >= 48000) return { error: "Reading limit reached. Summarize the evidence received." };
