@@ -98,6 +98,9 @@ async function quotePage(view, choice = null) {
 }
 
 function autoLabel(view) {
+  if (view.plugin.settings.enhancedActions) return autoEnabled(view)
+    ? tr("Pause web and vault actions in this chat","暂停本会话的网页与笔记操作")
+    : tr("Resume web and vault actions","恢复网页与笔记操作");
   return autoEnabled(view) ? tr("Pause automatic browsing in this chat", "暂停本会话的自动浏览")
     : tr("Resume automatic browsing", "恢复自动浏览");
 }

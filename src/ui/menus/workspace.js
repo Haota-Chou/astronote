@@ -1,5 +1,7 @@
 "use strict";
 
+const { accessName, accessScope, changeWebAccess } = require("../../application/web-access.js");
+const { resetWebAccess } = require("../../application/web-link.js");
 const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { normalizePathForCompare } = require("../../core/paths.js");
 const path = require("path");
@@ -46,6 +48,7 @@ const menusWorkspaceMethods = {
           active: norm === activeNorm,
           onClick: async () => {
             this.closePopover();
+            if (this.plugin.settings.enhancedActions && this.plugin.settings.activeWorkspace !== dirPath) resetWebAccess(this);
             this.plugin.settings.activeWorkspace = dirPath;
             await saveViewState(this.plugin);
             await this.refreshStateAndRender();
@@ -108,7 +111,7 @@ const menusWorkspaceMethods = {
         minWidth: 252,
         maxWidth: 288,
         popoverClass: "mais-access-panel",
-        maxHeight: 320,
+        maxHeight: 346,
         boundsEl: this.rootEl || this.contentEl
       },
       (pop) => {
@@ -124,12 +127,31 @@ const menusWorkspaceMethods = {
           active: current === pm.value,
           onClick: async () => {
             this.closePopover();
+            if (this.plugin.settings.enhancedActions && current !== pm.value) resetWebAccess(this);
             this.plugin.settings.permissionMode = pm.value;
             await saveViewState(this.plugin);
             this.updateControlsDisplay();
           }
         });
       }
+      this.createPopElement(list,"div","mais-pop-divider");
+      const active = this.plugin.settings.enhancedActions === true;
+      this.createPopItem(list,{
+        title:accessName(), icon:"globe", badge:active ? tr("On","已开启") : tr("Off","未开启"),
+        sub:active ? tr("Turn off extra tools","关闭增强工具") : tr("Read documents, use controls and work with notes","读文档、操作控件与笔记"),
+        onClick: async () => {
+          this.closePopover();
+          const owner = this.getCurrentConversation();
+          const valid = () => !this._closed && owner === this.getCurrentConversation() &&
+            active === this.plugin.settings.enhancedActions && !this.plugin._changingWebAccess;
+          if (!valid()) return;
+          if (!active && !await this.confirmAction({
+            title:tr("Enable web and vault actions?","开启网页与笔记操作？"),
+            target:tr("Until you turn it off","开启后持续有效"),detail:accessScope(),approve:tr("Enable","开启")
+          },new AbortController().signal,valid)) return;
+          if (valid()) await changeWebAccess(this.plugin,"enhancedActions",!active);
+        }
+      });
     });
   },
 
@@ -188,6 +210,7 @@ const menusWorkspaceMethods = {
       saved.unshift(clean);
       this.plugin.settings.savedWorkspaces = saved.slice(0, 15);
     }
+    if (this.plugin.settings.enhancedActions && this.plugin.settings.activeWorkspace !== clean) resetWebAccess(this);
     this.plugin.settings.activeWorkspace = clean;
     await saveViewState(this.plugin);
     await this.refreshStateAndRender();

@@ -1,5 +1,7 @@
 "use strict";
 
+const { documentKind } = require("./document.js");
+
 // The intent detector can offer a connection. Only an explicit UI action grants it.
 function excluded(value) {
   return /只[发發]问题|(?:不要|不用|别|別|无需|不需要|無需|禁止|停止).{0,16}(?:浏览|瀏覽|网页|網頁|页面|頁面|本站|联网|聯網|访问)|\b(?:don't|don’t|do not|without|never)\b.{0,32}\b(?:page|site|browser|browse|web|tab)\b/i.test(value);
@@ -46,7 +48,11 @@ function travel(value) {
 }
 
 const sensitive = /(?:^|[^\p{L}])(?:log[\s_-]?(?:in|out|off)|sign[\s_-]?(?:in|out|up)|register|oauth|account|profile|auth|password|payments?|pay|orders?|withdraw|checkout|buy|purchase|cart|delete|erase|remove|unenroll|reset|unsubscribe|subscribe|cancel|post|upload|download|export|share|admin|confirm|submit|save|update|send|apply|join|enroll|complete|finish|grade|exam|startquiz|attempt|settings|logout|disconnect|destroy|redirect|callback|token|access_token|api_key|secret|signature|sessionid|private|inbox|messages|mail)(?:[^\p{L}]|$)|登录|登入|退出|登出|注销|密码|注册|删除|移除|提交|交卷|考试|保存|报名|选课|退课|加课|支付|购买|付款|转账|结算|下载|上传|打卡|签到|签退|点名|发送|分享|个人中心|账号|帐号|修改|清空|发布|订阅|取消|退订|授权|加入|標記完成|标记完成/iu;
-function safeLink(current, raw) {
+function sensitiveLabel(label,documents,url) {
+  return sensitive.test(documents && documentKind(url) ? label.replace(/\bdownload\b|下载|下載/gi," ") : label);
+}
+
+function safeLink(current, raw, documents = false) {
   if (typeof raw !== "string" || !raw.trim() || raw.trim() === "#" || raw.length > 2048 || /[\u0000-\u001f\\]/.test(raw)) return null;
   try {
     const base = new URL(current);
@@ -58,8 +64,14 @@ function safeLink(current, raw) {
       if (decoded === path) break;
       path = decoded;
     }
-    if (sensitive.test(path) || /[\u0000-\u001f\\]|%[0-9a-f]{2}|\/\/|(?:javascript|data|file|https?):|(?:[?&#])(?:action|act|op|target|url|return|returnto|next|goto|redirect_uri|authkey|key|code|sid|csrf|auth_token|ticket|token|sig)=/i.test(path)) return null;
-    if (/\.(?:pdf|zip|gz|tar|rar|7z|exe|docx?|pptx?|xlsx?|xlsm|msi|dmg|apk|csv|js|cmd|bat|ps1|bin|mp[34]|mov|webm|mkv|avi|jpg|png|svg|gif)(?:[?#/]|$)/i.test(path)) return null;
+    const doc = documents && !!documentKind(dest.href);
+    const checked = doc ? path.replace(/(^|\/)download(?=\/)/gi,"$1docs") : path;
+    if (sensitive.test(checked) || /[\u0000-\u001f\\]|%[0-9a-f]{2}|\/\/|(?:javascript|data|file|https?):|(?:[?&#])(?:action|act|op|target|url|return|returnto|next|goto|redirect_uri|authkey|key|code|sid|csrf|auth_token|ticket|token|sig)=/i.test(path)) return null;
+    // Allow only a terminal document suffix. A blocked path component or
+    // another binary extension in the query must still reject the whole URL.
+    const filtered = doc
+      ? path.replace(/\.(?:pdf|docx|pptx|xlsx|csv)(?=[?#]|$)/i, "") : path;
+    if (/\.(?:pdf|zip|gz|tar|rar|7z|exe|docx?|pptx?|xlsx?|xlsm|docm|pptm|msi|dmg|apk|csv|js|cmd|bat|ps1|bin|mp[34]|mov|webm|mkv|avi|jpg|png|svg|gif)(?:[?#/]|$)/i.test(filtered)) return null;
     return dest.href;
   } catch (_) {
     return null;
@@ -79,19 +91,19 @@ function labelText(raw) {
   return typeof raw === "string" ? raw.replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g, " ").trim() : "";
 }
 
-function pickControls(url, rows, automatic = false) {
+function pickControls(url, rows, automatic = false, documents = false) {
   const list = [], seen = new Set();
   if (!Array.isArray(rows)) return list;
   for (const row of rows.slice(0, 240)) {
     const label = labelText(row?.label);
-    if (!label || label.length > 160 || sensitive.test(label) || /(?:\b\w+:\/\/|[?&#]\S+=)/i.test(label)) continue;
-    const href = safeLink(url, row.href);
+    const href = safeLink(url, row.href, documents);
+    if (!label || label.length > 160 || sensitiveLabel(label,documents,href) || /(?:\b\w+:\/\/|[?&#]\S+=)/i.test(label)) continue;
     // An unsafe href cannot be reinterpreted as a button. Non-link actions
     // are deliberately limited to recognizable reading controls.
     const button = row.button === true && row.href === undefined;
     const section = automatic && button && (row.section === "details" || row.section === "tab");
     if (row.section && !section) continue;
-    const kind = section ? row.section : controlKind(label, button ? "" : row.rel, href);
+    const kind = documents && documentKind(href) ? "document" : section ? row.section : controlKind(label, button ? "" : row.rel, href);
     if (button ? !section && kind !== "next" && kind !== "previous" && kind !== "chapter" : !href) continue;
     // A document may repeat the same heading across distinct disclosures.
     // Keep their existing position checks and give each its own page ref.
@@ -135,8 +147,8 @@ function webTraceFields(browser, workspaceTrace, unavailable) {
   return {
     ...(rows.length ? { webSteps: rows.length } : {}),
     ...(noText ? { webNoText: true } : {}),
-    toolTrace: [...rows, ...(workspaceTrace || [])]
+    toolTrace: [...rows, ...(browser?.vaultTrace || []), ...(workspaceTrace || [])]
   };
 }
 
-module.exports = { webTraceFields, asksToBrowse, browserTool, excluded, labelText, pickControls, safeLink, sensitive, travel, validAction };
+module.exports = { webTraceFields, asksToBrowse, browserTool, excluded, labelText, pickControls, safeLink, sensitive, sensitiveLabel, travel, validAction };

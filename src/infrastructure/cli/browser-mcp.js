@@ -2,7 +2,7 @@
 
 const http = require("http");
 const { randomBytes, timingSafeEqual } = require("crypto");
-const { browserTool } = require("../../core/web-browse.js");
+const { actionTools, callActionTool } = require("../../core/action-channel.js");
 
 // A stateless Streamable HTTP endpoint for one Codex child, bound only while
 // its turn owns the connected tab. No global config file, cookie or URL token.
@@ -23,15 +23,15 @@ async function dispatch(browser, method, params) {
       serverInfo: { name: service, version: "1.0.0" }
     };
     case "ping": return {};
-    case "tools/list": return { tools: browser.current() ? [browser.tool || browserTool] : [] };
+    case "tools/list": return { tools: actionTools(browser) };
     case "resources/list": return { resources: [] };
     case "resources/templates/list": return { resourceTemplates: [] };
     case "prompts/list": return { prompts: [] };
     case "tools/call": {
-      const result = params?.name === browserTool.name && browser.current()
-        ? await browser.call(params.arguments)
-        : { error: "Tool unavailable." };
-      return { content: [{ type: "text", text: JSON.stringify(result) }], isError: !!result.error };
+      const {image,...result} = await callActionTool(browser,params?.name,params?.arguments);
+      const content = [{type:"text",text:JSON.stringify(result)}];
+      if (image) content.push({type:"image",data:image.data,mimeType:image.mimeType});
+      return {content,isError:!!result.error};
     }
     default: return null;
   }
@@ -41,7 +41,7 @@ async function processRequest(browser, req, res) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
-    if ((size += chunk.length) > 16384) return res.writeHead(413).end();
+    if ((size += chunk.length) > (browser.enhanced ? 262144 : 16384)) return res.writeHead(413).end();
     chunks.push(chunk);
   }
   let message;
@@ -69,7 +69,7 @@ function startBrowserTransport(browser) {
       if (!authorized(req.headers.authorization, token)) return res.writeHead(401).end();
       if (req.method !== "POST") return res.writeHead(405, { Allow: "POST" }).end();
       if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")) return res.writeHead(415).end();
-      if (Number(req.headers["content-length"]) > 16384) return res.writeHead(413).end();
+      if (Number(req.headers["content-length"]) > (browser.enhanced ? 262144 : 16384)) return res.writeHead(413).end();
       processRequest(browser, req, res).catch(() => {
         if (!res.destroyed && !res.headersSent) res.writeHead(400).end();
       });
@@ -91,19 +91,20 @@ function startBrowserTransport(browser) {
     server.on("error", close);
     server.requestTimeout = 10000;
     server.headersTimeout = 6000;
-    server.setTimeout(23000);
+    server.setTimeout(browser.enhanced ? 140000 : 23000);
     if (browser.signal.aborted) return close();
     browser.signal.addEventListener("abort", close, { once: true });
     server.listen({ host: "127.0.0.1", port: 0, exclusive: true }, () => {
       if (closed) { server.close(); return; }
       host = "127.0.0.1:" + server.address().port;
       const url = "http://" + host + "/mcp";
+      const grants = actionTools(browser).map(t => t.name + '={approval_mode="approve"}').join(",");
       resolve({
         url, close,
         // exec has no interactive approvals. The sidebar's affirmative grant
-        // covers only this one bounded tool, on this ephemeral server.
+        // covers only the tools exposed for this turn, on this ephemeral server.
         config: 'mcp_servers.' + service + '={url="' + url + '",bearer_token_env_var="' + tokenEnv +
-          '",enabled=true,startup_timeout_sec=5,tool_timeout_sec=20,tools={obsidian_browser={approval_mode="approve"}}}',
+          '",enabled=true,startup_timeout_sec=5,tool_timeout_sec=' + (browser.enhanced ? 135 : 20) + ',tools={' + grants + '}}',
         grant(env) { if (!closed) env[tokenEnv] = token; }
       });
     });

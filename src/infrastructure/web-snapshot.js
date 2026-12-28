@@ -31,7 +31,8 @@ function pageProbe(command) {
   const selector = command.automatic ? base + ",details > summary,[role=tab]" : base;
   for (const el of document.querySelectorAll(selector)) {
     if (++ordinal > 1200 || controls.length >= 240) break;
-    if (!visible(el) || el.matches("[disabled],[aria-disabled=true],[download],[ping],[form],[formaction],[popovertarget],button[type=submit],button[type=reset]")) continue;
+    if (el.hasAttribute("download") && (!command.documents || !el.matches("a[href]") || !/\.(?:pdf|docx|xlsx|pptx|csv)$/i.test(el.pathname))) continue;
+    if (!visible(el) || el.matches("[disabled],[aria-disabled=true],[ping],[form],[formaction],[popovertarget],button[type=submit],button[type=reset]")) continue;
     const label = labelFor(el) || (el.rel === "next" ? "Next" : el.rel === "prev" ? "Previous" : "");
     if (!label || label.length > 160) continue;
     if (el.matches("a[href]")) {
@@ -234,7 +235,7 @@ function probe(guest, command) {
 async function scanPage(view, page, signal, options = {}) {
   const read = await guardedRead(view, page, signal, guest => probe(guest, {
     kind: "read", offset: options.offset || 0, viewport: !!options.viewport,
-    automatic: options.automatic === true, query: options.query,
+    automatic: options.automatic === true, documents: options.documents === true, query: options.query,
     readOnMiss: options.automatic === true && options.readOnMiss === true
   }));
   if (read.error) return { error: read.error };
@@ -243,7 +244,7 @@ async function scanPage(view, page, signal, options = {}) {
   if (data?.loading === true || typeof data?.text === "string" &&
       /^(?:正在加载|加载中|请稍候|请稍等|loading|please wait)[.。\s…]*$/i.test(data.text)) return { error: "loading" };
   if (typeof data?.text !== "string" || data.text.length > 6000 || !Number.isFinite(data.epoch)) return { error: "unavailable" };
-  const controls = pickControls(page.url, data.controls, options.automatic);
+  const controls = pickControls(page.url, data.controls, options.automatic, options.documents);
   const title = labelText(data.title).slice(0, 120);
   const heading = labelText(data.heading).slice(0, 80);
   return {

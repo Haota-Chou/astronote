@@ -1,0 +1,143 @@
+/* One approval, anchored to the conversation that requested it. */
+.mais-root .mais-action-check {
+  min-width: 0;
+  margin: 3px;
+  padding: 9px 10px 8px;
+  background: var(--mais-glass-bg-subtle);
+  border-radius: 11px;
+  color: var(--mais-text);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.mais-action-head,
+.mais-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.mais-action-head {
+  font-weight: 600;
+}
+
+.mais-action-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--mais-text-muted);
+  --icon-size: 15px;
+}
+
+.mais-action-summary {
+  max-height: min(18vh, 136px);
+  margin-block: 6px 9px;
+  color: var(--mais-text-muted);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+
+.mais-action-target {
+  margin-bottom: 2px;
+  color: var(--mais-text);
+  font-weight: 500;
+}
+
+
+.mais-action-target.is-pinned {
+  position: sticky;
+  top: 0;
+  background: linear-gradient(var(--mais-glass-bg-subtle), var(--mais-glass-bg-subtle)), var(--background-primary);
+}
+
+.mais-root .mais-dock.mais-confirming {
+  max-height: var(--mais-approval-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mais-root .mais-action-check.is-short {
+  padding-block: 6px;
+}
+
+.mais-action-check.is-short .mais-action-summary {
+  max-height: 60px;
+  margin-block: 3px 6px;
+}
+
+.mais-root .mais-dock.mais-approval-short .mais-telemetry-bar {
+  display: none;
+}
+
+.mais-root .mais-action-check.is-short ~ textarea.mais-textarea {
+  min-height: 34px;
+  max-height: 46px;
+  padding-block: 3px;
+}
+
+.mais-root .mais-action-check.is-short ~ .mais-context-row {
+  max-height: 36px;
+  padding-top: 4px;
+}
+
+.mais-action-buttons {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.mais-root .mais-action-buttons button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mais-text-muted);
+  font-size: 12px;
+  line-height: 1.35;
+  min-height: 28px;
+  max-width: 100%;
+  height: auto;
+  padding: 5px 11px;
+  box-shadow: none;
+  white-space: normal;
+}
+
+.mais-root .mais-action-buttons button:hover {
+  background: var(--mais-glass-hover);
+  color: var(--mais-text);
+}
+
+.mais-root .mais-action-buttons button.is-confirm {
+  background: var(--mais-cta-bg);
+  color: var(--mais-cta-fg);
+}
+
+.mais-root .mais-action-buttons button.is-confirm:hover {
+  background: var(--mais-cta-hover);
+}
+
+.mais-root .mais-action-buttons button.is-destructive {
+  background: var(--mais-danger-bg);
+  color: var(--text-error, var(--mais-danger));
+}
+
+.mais-root .mais-action-buttons button.is-destructive:hover {
+  background: var(--mais-danger-border);
+}
+
+.mais-root .mais-action-check :focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mais-action-check {
+    animation: mais-confirm-in 150ms cubic-bezier(.22,.68,.32,1);
+  }
+}
+
+@keyframes mais-confirm-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}

@@ -54,7 +54,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
   const trace = budget.trace, history = [];
   let last = null, busy = false;
   const browser = {
-    signal: controller.signal, origin: link.origin, automatic: link.auto === true, trace,
+    documents: !!budget.readDocument, signal: controller.signal, origin: link.origin, automatic: link.auto === true, trace,
     current: () => !controller.signal.aborted && hooks.isCurrent() && link.run === browser ? link.current() : null,
     close() {
       if (controller.signal.aborted) return;
@@ -74,7 +74,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
       if (!focused && !validAction(arg)) return { error: "Use a listed action. Only open accepts a current ref." };
       if (!browser.current()) return { error: "Web access ended." };
       if (busy) return { error: "Wait for the previous page before selecting another action." };
-      if (++budget.calls > 16 || budget.chars >= 48000) return { error: "Reading limit reached. Summarize the pages received." };
+      if (++budget.calls > (budget.maxCalls || 16) || budget.chars >= (budget.maxChars || 48000)) return { error: "Reading limit reached. Summarize the pages received." };
       busy = true;
       try {
         return await perform(arg);
@@ -101,13 +101,13 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
     let controls = data.controls;
     if (controls.length > 48) {
       controls = controls.filter(c => c.kind === "next" || c.kind === "previous")
-        .concat(controls.filter(c => ["chapter", "details", "tab"].includes(c.kind)), controls.filter(c => c.kind === "link")).slice(0, 48);
+        .concat(controls.filter(c => ["chapter", "details", "tab", "document"].includes(c.kind)), controls.filter(c => c.kind === "link")).slice(0, 48);
     }
     const targets = new Map(controls.map((c, index) => ["p" + budget.sequence + "-" + (index + 1), c]));
     last = { page, data, targets };
     const links = Array.from(targets, ([ref, item]) => ({ ref, label: item.label, kind: item.kind }));
-    if (budget.chars + data.text.length > 48000) {
-      data.text = data.text.slice(0, 48000 - budget.chars).replace(/[\uD800-\uDBFF]$/, "");
+    if (budget.chars + data.text.length > (budget.maxChars || 48000)) {
+      data.text = data.text.slice(0, (budget.maxChars || 48000) - budget.chars).replace(/[\uD800-\uDBFF]$/, "");
       data.incomplete = true;
       data.nextOffset = 0;
     }
@@ -137,7 +137,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
       if (action === "more" && (!last?.data.nextOffset || !samePage(page, last.page))) return { error: "no_more_text" };
       const offset = action === "more" ? last.data.nextOffset : 0;
       const options = {
-        offset, automatic: browser.automatic,
+        offset, automatic: browser.automatic, documents: browser.documents,
         query: browser.automatic && action !== "more" ? query?.trim() : undefined,
         readOnMiss: action === "read" && browser.automatic && !!query
       };
@@ -163,12 +163,23 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
       target = action === "open" ? last.targets.get(ref) : [...last.targets.values()].find(c => c.kind === action);
       if (!target) return { error: "No matching link on this page. Use the latest refs." };
     }
+    if (target.kind === "document") return browser.readDocument({action,ref});
     const changed = await navigate(view, browser, last, target);
     if (changed.error) return { error: changed.error };
     if (target.back) history.pop();
     else if (page.url !== changed.page.url) history.push(page.url);
     return publish(changed);
   }
+
+  browser.readDocument = async arg => {
+    const target = last?.targets.get(arg.ref);
+    const page = browser.current();
+    if (!browser.documents || target?.kind !== "document" || !samePage(page,last?.page)) return {error:"Use a current document link."};
+    const fresh = await scanPage(view,page,browser.signal,{automatic:true,documents:true});
+    if (fresh.error || !samePage(browser.current(),page) || fresh.epoch !== last?.data.epoch ||
+        !fresh.controls.some(c => c.kind === "document" && c.href === target.href && c.label === target.label)) return {error:"Stale document link."};
+    return budget.readDocument(arg,{url:target.href,page});
+  };
 
   // Follow an explicit multi-chapter request without needing one model call
   // per chapter. A course index can use a next link or a set of sibling links.
@@ -240,6 +251,7 @@ async function prepareBrowser(view, ticket, prompt, hooks) {
       return;
     }
     const session = webSession(view, ticket, prompt, hooks, makeBrowser);
+    if (session.localOnly && !session.vaultTool) { session.close(); return; }
     session.stopped = autoStopped;
     runCtx.browser = session;
     if (runCtx.vendorId === "codex") {
@@ -251,7 +263,7 @@ async function prepareBrowser(view, ticket, prompt, hooks) {
         return;
       }
       session.packet = "\n\n[Obsidian Web viewer | Astronote | user-authorized]\n" +
-        "Use astronote_web.obsidian_browser. " + session.rules + "\n[End Obsidian Web viewer]\n";
+        (session.localOnly ? "Use astronote_web.obsidian_vault. " : "Use astronote_web.obsidian_browser. ") + session.rules + "\n[End Obsidian Web viewer]\n";
     }
     return;
   }

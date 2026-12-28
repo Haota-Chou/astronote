@@ -84,27 +84,35 @@ function resetWebAccess(view) {
 
 // A queued capability is scoped to the sender, service, window and grant.
 // No browser content or URL is serialized into a message or settings.
-function automaticTicket(view, prompt) {
+function automaticTicket(view, prompt, localOnly = false) {
   const { settings } = view.plugin;
   const vendor = settings.activeVendor, owner = view.getCurrentConversation();
   const { mode, baseUrl, cliPath } = settings.vendors[vendor] || {};
-  const epoch = view._webAccessEpoch;
+  const epoch = view._webAccessEpoch, enhanced = settings.enhancedActions === true;
+  const workspace = settings.activeWorkspace, permission = settings.permissionMode;
   const leaf = mainLeaf(view), before = currentPage(view), file = leaf?.view?.file;
   return {
-    auto: true,
-    separate: separateWebContext(prompt),
+    auto: true, enhanced, localOnly,
+    separate: !localOnly && separateWebContext(prompt),
     valid(start = false) {
       const now = view.plugin.settings, cfg = now.vendors[vendor] || {};
       if (view._closed || !owner || owner !== view.getCurrentConversation() || !autoEnabled(view) ||
           epoch !== view._webAccessEpoch || now.activeVendor !== vendor || cfg.mode !== mode ||
           cfg.baseUrl !== baseUrl || cfg.cliPath !== cliPath) return false;
+      if (enhanced && (now.enhancedActions !== true || now.activeWorkspace !== workspace || now.permissionMode !== permission)) return false;
       return !start || (leaf === mainLeaf(view) && file === leaf?.view?.file && (before ? samePage(before, currentPage(view)) : !currentPage(view)));
     }
   };
 }
 
 function browserTicket(view, prompt, attachments) {
-  if (!prompt || excluded(prompt) || attachments?.some(a => a.web)) return;
+  if (!prompt) return;
+  const localOnly = excluded(prompt) || attachments?.some(a => a.web);
+  if (autoEnabled(view) && view.plugin.settings.enhancedActions === true && (localOnly || webDeclined(prompt))) {
+    if (view.plugin.settings.permissionMode !== "chat-only") return automaticTicket(view,prompt,true);
+    return;
+  }
+  if (localOnly) return;
   const link = connectedTab(view);
   if (link && !link.auto) return { key: link.key, revision: link.revision };
   if (autoEnabled(view) && !webDeclined(prompt)) return automaticTicket(view, prompt);

@@ -11,23 +11,23 @@ function viewerReady(view) {
     app.internalPlugins?.getPluginById?.("webviewer")?.enabled !== false;
 }
 
-function tabs(view) {
+function tabs(view, documents = false) {
   const w = view.app.workspace;
   const rows = [];
   for (const leaf of w.getLeavesOfType("webviewer")) {
     if (leaf.getRoot() !== w.rootSplit) continue;
     const state = leaf.getViewState().state;
-    const url = entryUrl(state?.url, true);
+    const url = entryUrl(state?.url, true, documents);
     if (url) rows.push({ source: "tab", leaf, title: state.title || leaf.getDisplayText?.() || new URL(url).hostname, url });
   }
   return rows;
 }
 
-function bookmarkEntries(view, query) {
-  return localMatches(query, bookmarks(view));
+function bookmarkEntries(view, query, documents = false) {
+  return localMatches(query, bookmarks(view, documents));
 }
 
-function bookmarks(view) {
+function bookmarks(view, documents = false) {
   const items = view.app.internalPlugins?.getPluginById?.("bookmarks")?.instance?.items;
   if (!Array.isArray(items)) return [];
   const queue = items.slice(0, 600), rows = [];
@@ -35,7 +35,7 @@ function bookmarks(view) {
     const item = queue[i];
     if (Array.isArray(item?.items)) queue.push(...item.items.slice(0, 600 - queue.length));
     if (item?.type !== "url") continue;
-    const url = entryUrl(item.url);
+    const url = entryUrl(item.url, false, documents);
     if (url) rows.push({ source: "bookmark", title: item.title || new URL(url).hostname, url });
   }
   return rows;
@@ -43,7 +43,7 @@ function bookmarks(view) {
 
 // Fixed guest code. It returns link labels, not the source document, input
 // values, surrounding notes, cookies or account information.
-function linksInView(search) {
+function linksInView(search, documents) {
   if (!document.body || document.readyState === "loading" ||
       [...document.querySelectorAll("input[type=password]")].some(el => el.getClientRects().length)) return [];
   const results = [];
@@ -51,7 +51,8 @@ function linksInView(search) {
   let visited = 0;
   for (const a of document.querySelectorAll(selector)) {
     if (++visited > 1200 || results.length >= (search ? 14 : 200)) break;
-    if (!a.getClientRects().length || a.closest("[hidden],[inert],[aria-hidden=true],[aria-disabled=true],form,[role=textbox],[contenteditable],dialog,[aria-modal=true],details:not([open]) > :not(summary),.b_ad,.b_adTop,.b_adBottom,[download],[ping]")) continue;
+    if (a.hasAttribute("download") && (!documents || !/\.(?:pdf|docx|xlsx|pptx|csv)$/i.test(a.pathname))) continue;
+    if (!a.getClientRects().length || a.closest("[hidden],[inert],[aria-hidden=true],[aria-disabled=true],form,[role=textbox],[contenteditable],dialog,[aria-modal=true],details:not([open]) > :not(summary),.b_ad,.b_adTop,.b_adBottom,[ping]")) continue;
     let visible = true;
     for (let p = a; p; p = p.parentElement) {
       const css = getComputedStyle(p);
@@ -65,55 +66,55 @@ function linksInView(search) {
   return results;
 }
 
-async function anchors(view, page, signal, search) {
-  const script = "(" + linksInView.toString() + ")(" + (search ? "true" : "false") + ")";
+async function anchors(view, page, signal, search, documents) {
+  const script = "(" + linksInView.toString() + ")(" + JSON.stringify(!!search) + "," + JSON.stringify(!!documents) + ")";
   const { result } = await guardedRead(view, page, signal, guest => guest.executeJavaScript(script, false));
   return Array.isArray(result) ? result.slice(0, 200) : [];
 }
 
-function openTabs(view, query) {
+function openTabs(view, query, documents = false) {
   const current = mainLeaf(view);
-  const rows = tabs(view).map(row => ({ ...row, active: current === row.leaf }));
+  const rows = tabs(view, documents).map(row => ({ ...row, active: current === row.leaf }));
   rows.sort((a, b) => Number(b.active) - Number(a.active));
-  return listEntries(rows, query);
+  return listEntries(rows, query, documents);
 }
 
-async function pageLinks(view, active, signal, query) {
+async function pageLinks(view, active, signal, query, documents = false) {
   if (!active) return [];
   const origin = new URL(active.url).origin;
   const rows = [];
-  for (const item of await anchors(view, active, signal, false)) {
-    const url = entryUrl(item?.url, true);
-    if (!url || url === active.url || (new URL(url).origin !== origin && !entryUrl(url))) continue;
+  for (const item of await anchors(view, active, signal, false, documents)) {
+    const url = entryUrl(item?.url, true, documents);
+    if (!url || url === active.url || (new URL(url).origin !== origin && !entryUrl(url, false, documents))) continue;
     rows.push({ title: item.title, source: "link", url, page: active });
   }
-  return listEntries(rows, query);
+  return listEntries(rows, query, documents);
 }
 
-async function localEntries(view, query, active, signal, canReadNotes) {
-  const rows = [...tabs(view), ...bookmarks(view)];
+async function localEntries(view, query, active, signal, canReadNotes, documents = false) {
+  const rows = [...tabs(view, documents), ...bookmarks(view, documents)];
   if (active) {
-    rows.push(...await pageLinks(view, active, signal, query));
+    rows.push(...await pageLinks(view, active, signal, query, documents));
   } else if (canReadNotes) {
     const leaf = mainLeaf(view);
     const file = leaf?.view?.getViewType?.() === "markdown" ? leaf.view.file : null;
     if (file?.extension === "md" && file.stat?.size < 2e6) {
       const source = await within(signal, 2000, () => view.app.vault.cachedRead(file));
       if (typeof source === "string" && leaf.view.file === file && mainLeaf(view) === leaf) {
-        for (const item of noteEntries(source)) rows.push({ ...item, source: "note" });
+        for (const item of noteEntries(source, documents)) rows.push({ ...item, source: "note" });
       }
     }
   }
   return localMatches(query, rows);
 }
 
-async function searchResults(view, page, signal, query) {
+async function searchResults(view, page, signal, query, documents = false) {
   if (!isSearch(page.url, query)) return [];
   const until = Date.now() + 2100;
   do {
     const entries = new Map();
-    for (const row of await anchors(view, page, signal, true)) {
-      const item = searchEntry(row);
+    for (const row of await anchors(view, page, signal, true, documents)) {
+      const item = searchEntry(row, documents);
       if (item) entries.set(item.url, { ...item, source: "search" });
     }
     if (entries.size) return [...entries.values()].slice(0, 10);

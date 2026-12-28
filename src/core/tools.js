@@ -1,5 +1,6 @@
 "use strict";
 
+const { actionTools, callActionTool } = require("./action-channel.js");
 const { browserTool } = require("./web-browse.js");
 const { MAX_TOOL_ROUNDS } = require("../constants.js");
 const { tr } = require("../i18n/index.js");
@@ -103,11 +104,13 @@ function getToolsForPermissionMode(permissionMode) {
 
 function getAgentToolsForPermissionMode(permissionMode, browser = null) {
   const tools = [...getToolsForPermissionMode(permissionMode), ASK_USER_QUESTION_TOOL];
-  const tool = browser?.tool || browserTool;
-  if (browser?.current()) tools.push({
+  for (const tool of actionTools(browser)) {
+    if (tool.name === "obsidian_vault" && permissionMode === "chat-only") continue;
+    tools.push({
     type: "function",
-    function: { name: tool.name, description: tool.description, parameters: tool.inputSchema }
-  });
+      function: { name: tool.name, description: tool.description, parameters: tool.inputSchema }
+    });
+  }
   return tools;
 }
 
@@ -115,9 +118,14 @@ function getAgentToolsForPermissionMode(permissionMode, browser = null) {
 // answer round. Workspace / file tools keep their original limit.
 function roundTools(tools, round, browser) {
   if (round < MAX_TOOL_ROUNDS) return tools;
+  if (browser?.enhanced && browser.engaged) {
+    if (round > 32) return null;
+    const allowed = new Set(actionTools(browser).map(t => t.name));
+    return round === 32 ? [] : tools.filter(t => allowed.has(t.function?.name || t.name));
+  }
   if (!browser?.auto || !browser.engaged || round > MAX_TOOL_ROUNDS + 3) return null;
   if (round === MAX_TOOL_ROUNDS + 3) return [];
   return tools.filter(t => (t.function?.name || t.name) === browserTool.name);
 }
 
-module.exports = { getAgentToolsForPermissionMode, getToolsForPermissionMode, roundTools };
+module.exports = { callActionTool, getAgentToolsForPermissionMode, getToolsForPermissionMode, roundTools };

@@ -8,7 +8,7 @@ const path = require("node:path");
 const { Script } = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const src = path.join(root, "src");
-const hosts = new Set(["obsidian", "electron", "fs", "path", "os", "child_process", "string_decoder", "crypto", "http"]);
+const hosts = new Set(["obsidian", "electron", "fs", "path", "os", "child_process", "string_decoder", "crypto", "http", "https", "dns"]);
 const read = name => fs.readFileSync(path.join(src, name), "utf8").replace(/\r\n/g, "\n");
 
 // This repository uses a small CommonJS subset. Only declarations in the
@@ -27,9 +27,14 @@ function declarations(code, id) {
     offset = importLine.lastIndex;
   }
   // Optional host functionality stays lazy. No local require outside the header.
-  const body = code.slice(offset);
-  if (body.includes('require("electron")')) entries.push(["electron", "electron"]);
-  assert(!/\brequire\s*\(/.test(body.replaceAll('require("electron")', "")), "Unexpected require in " + id);
+  let body = code.slice(offset);
+  const lazy = id === "infrastructure/documents/remote.js" ? ["https","dns"] : ["electron"];
+  for (const spec of lazy) {
+    const call = 'require("' + spec + '")';
+    if (body.includes(call)) entries.push([spec, spec]);
+    body = body.replaceAll(call, "");
+  }
+  assert(!/\brequire\s*\(/.test(body), "Unexpected require in " + id);
   return entries;
 }
 

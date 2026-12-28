@@ -9,8 +9,11 @@ test("settings cover all providers using the same searchable rows and legacy fal
   const groups = tab.getSettingDefinitions();
   assert.equal(groups.length, 13);
   const controls = groups.flatMap(g => g.items);
-  assert.equal(controls.filter(c => c.name !== "Automatic web browsing").length, 41);
-  assert.equal(controls.length, 42);
+  const existing = controls.filter(c => c.name !== "Web and vault actions");
+  assert.equal(existing.filter(c => c.name !== "Automatic web browsing").length, 41);
+  assert.equal(existing.length, 42);
+  assert.equal(controls.length, 43);
+  assert.equal(groups[0].items[2].name, "Web and vault actions");
   assert.equal(groups[0].items[1].name, "Automatic web browsing");
   assert(groups.every(g => g.heading && g.items.every(i => i.name && typeof i.render === "function")));
 });

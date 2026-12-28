@@ -98,7 +98,7 @@ function extractVisibleText() {
 
 const script = "(" + extractVisibleText.toString() + ")()";
 
-async function guardedRead(view, page, signal, read) {
+async function guardedRead(view, page, signal, read, timeout = 3500) {
   if (!samePage(page, currentPage(view))) return { error: "changed" };
   const { guest } = page;
   const win = guest.ownerDocument.defaultView;
@@ -114,7 +114,7 @@ async function guardedRead(view, page, signal, read) {
     if (signal?.aborted || guest.isLoadingMainFrame?.()) return { error: "changed" };
     for (const event of events) guest.addEventListener(event, invalidate);
     signal?.addEventListener("abort", invalidate);
-    timer = win.setTimeout(cancel, 3500);
+    timer = win.setTimeout(cancel, timeout);
     const result = await Promise.race([read(guest), stopped]);
     if (changed || !samePage(page, currentPage(view)) || guest.isLoadingMainFrame?.()) return { error: "changed" };
     return result == null ? { error: "unavailable" } : { result };

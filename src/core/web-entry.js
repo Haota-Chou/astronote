@@ -1,8 +1,8 @@
 "use strict";
 
-const { labelText, safeLink, sensitive } = require("./web-browse.js");
+const { labelText, safeLink, sensitive, sensitiveLabel } = require("./web-browse.js");
 
-function entryUrl(raw, typed = false) {
+function entryUrl(raw, typed = false, documents = false) {
   if (typeof raw !== "string" || raw.length > 2048 || !/^https?:\/\//i.test(raw) ||
       /[\s\\\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(raw)) return null;
   try {
@@ -13,8 +13,9 @@ function entryUrl(raw, typed = false) {
           /(?:^|\.)(?:local|lan|localhost|localdomain|home|internal|intranet|arpa|onion|invalid|nip\.io|sslip\.io)$/i.test(host)) return null;
     }
     if (sensitive.test(host) || /(?:^|\.)(?:idp|passport|sso|accounts|auth|wallet|bank|safelinks)\./i.test(host) ||
-        /\/(?:sso|signin|logon|checkout|unsubscribe|billing|oauth2?|redirect|download|password)(?:[./?#]|$)/i.test(url.pathname)) return null;
-    return safeLink(url.origin + "/?entry-validation", url.href);
+        /\/(?:sso|signin|logon|checkout|unsubscribe|billing|oauth2?|redirect|password)(?:[./?#]|$)/i.test(url.pathname) ||
+        !documents && /\/download(?:[./?#]|$)/i.test(url.pathname)) return null;
+    return safeLink(url.origin + "/?entry-validation", url.href, documents);
   } catch (_) { return null; }
 }
 
@@ -40,12 +41,12 @@ function localMatches(query, rows) {
   return [...selected.values()].sort((a,b) => b.rank - a.rank).slice(0,12).map(hit => hit.row);
 }
 
-function listEntries(rows, query) {
+function listEntries(rows, query, documents = false) {
   const available = new Map();
   for (const row of rows) {
     const title = labelText(row?.title);
-    if (!title || title.length > 180 || /[?&#]\w+=|:\/\//.test(title) || sensitive.test(title)) continue;
-    const url = entryUrl(row.url, true);
+    if (!title || title.length > 180 || /[?&#]\w+=|:\/\//.test(title) || sensitiveLabel(title,documents,row.url)) continue;
+    const url = entryUrl(row.url, true, documents);
     if (!url || available.has(url)) continue;
     available.set(url, { ...row, title, url });
   }
@@ -53,15 +54,15 @@ function listEntries(rows, query) {
   return query ? localMatches(query, all) : all.slice(0, 32);
 }
 
-function noteEntries(source) {
+function noteEntries(source, documents = false) {
   // Limit work to the visible note. Ignore code samples, images and comments.
   const result = [];
   const text = source.slice(0, 128000).replace(/^(?:~{3,}|\x60{3,})[^\n]*\n[\s\S]*?(?:^(?:~{3,}|\x60{3,}).*$|(?![\s\S]))/gm, "")
     .replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%|\x60[^\x60\n]*\x60/g, "");
   const links = /(?<!!)\[([^\]\n]{1,160})\]\(\s*<?(https?:\/\/[^\s<>)]+)>?(?:\s+"[^"\n]*")?\s*\)|(?:^|\s)<?(https?:\/\/[^\s<>)，。；]+)>?/gi;
   for (const m of text.matchAll(links)) {
-    const url = entryUrl(m[2] || m[3]);
-    if (url && !sensitive.test(m[1] || "")) result.push({ title: m[1] || new URL(url).hostname, url });
+    const url = entryUrl(m[2] || m[3], false, documents);
+    if (url && !sensitiveLabel(m[1] || "",documents,url)) result.push({ title: m[1] || new URL(url).hostname, url });
     if (result.length >= 160) break;
   }
   return result;
@@ -79,7 +80,7 @@ function isSearch(url, query) {
   } catch (_) { return false; }
 }
 
-function searchEntry(row) {
+function searchEntry(row, documents = false) {
   try {
     let destination = new URL(row.url);
     if (destination.pathname.startsWith("/ck/")) {
@@ -90,7 +91,7 @@ function searchEntry(row) {
       destination = new URL(decodeURIComponent(Array.from(binary, c => "%" + c.charCodeAt(0).toString(16).padStart(2, "0")).join("")));
     }
     if (/(^|\.)bing\.com$/i.test(destination.hostname)) return null;
-    const url = entryUrl(destination.href);
+    const url = entryUrl(destination.href, false, documents);
     const title = labelText(row.title);
     if (!url || !title || /[?&#]\w+=|:\/\//.test(title)) return null;
     const snippet = labelText(row.snippet).slice(0, 260);

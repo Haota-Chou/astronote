@@ -57,7 +57,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
 
   const storedAttachments = attachmentsToSend.map((att) => {
     if (att.kind === "image") {
-      const keepThumb = att.dataUrl && att.dataUrl.length <= 420000;
+      const keepThumb = !att.documentPage && att.dataUrl && att.dataUrl.length <= 420000;
       return { kind: "image", name: att.name, source: att.source, dataUrl: keepThumb ? att.dataUrl : "" };
     }
     if (att.kind === "quote") {

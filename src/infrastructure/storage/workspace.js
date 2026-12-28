@@ -46,8 +46,8 @@ async function replaceReviewedText(app, edit, expected, next, allowed, onPublish
 }
 
 // Defend disk operations against linked directories, including Windows junctions.
-async function verifyDiskTarget(root, check) {
-  const physicalRoot = await fs.promises.realpath(root);
+async function verifyDiskTarget(root, check, knownRoot) {
+  const physicalRoot = knownRoot || await fs.promises.realpath(root);
   let target = check.absPath;
   while (!fs.existsSync(target)) {
     const parent = path.dirname(target);
@@ -60,23 +60,36 @@ async function verifyDiskTarget(root, check) {
       path.relative(physicalRoot, real) !== path.relative(path.resolve(root), target)) throw changedFileError();
 }
 
-async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAllowed) {
+async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAllowed, expected = null) {
   const context = runCtx.context;
   const { workspacePath: root, useObsidianVault } = context;
   const { app, plugin } = view;
   const target = check.relPath;
   const stopped = () => ({ error: tr("Permissions changed or task stopped. Write canceled.", "权限已更改或任务已停止，已取消写入") });
-  if (!useObsidianVault) await verifyDiskTarget(root, check);
+  const verifyPath = !useObsidianVault || !!runCtx.browser?.enhanced;
+  if (verifyPath) await verifyDiskTarget(root, check);
+  if (!stillAllowed()) return stopped();
   const snapshot = await loadWriteTarget(app, context, check);
   if (!stillAllowed()) return stopped();
+  if (expected && (expected.file !== snapshot.file || snapshot.before !== expected.before)) throw changedFileError();
   if (!snapshot.created && content === snapshot.before) return { status: "unchanged", path: target };
+  if (mode !== "workspace-ask" && runCtx.browser?.enhanced && !snapshot.created && snapshot.before.trim() &&
+      (!content.trim() || content.trim().length < snapshot.before.trim().length / 2)) {
+    const ok = await runCtx.browser.confirm({
+      title:tr("Replace most of this file?","覆盖文件中的大部分内容？"),target,
+      detail:tr("{0} characters will become {1}.","原文 {0} 字，修改后 {1} 字。",snapshot.before.length,content.length),
+      approve:tr("Replace","替换"),danger:true
+    });
+    if (!ok || !runCtx.browser.current()) return stopped();
+  }
   if (mode === "workspace-ask") {
     const ok = await view.requestWriteConfirmation(root, target, content, runCtx, false, snapshot.before);
     if (!ok) return { error: tr("User denied write to {0}", "用户拒绝写入文件：{0}", target) };
   }
   if (!stillAllowed()) return stopped();
   const edit = { ...snapshot, root, target, after: content };
-  if (!useObsidianVault) await verifyDiskTarget(root, check);
+  if (verifyPath) await verifyDiskTarget(root, check);
+  if (!stillAllowed()) return stopped();
   // Record disk edits at publication. Trash operations may finish out of order.
   const onPublished = () => rememberEdit(plugin, edit);
   if (!snapshot.created) {
@@ -89,6 +102,8 @@ async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAll
       if (!app.vault.getAbstractFileByPath(curr)) await app.vault.createFolder(curr);
       if (!stillAllowed()) return stopped();
     }
+    if (verifyPath && parts.length) await verifyDiskTarget(root, check);
+    if (!stillAllowed()) return stopped();
     if (app.vault.getAbstractFileByPath(target)) throw changedFileError();
     edit.file = await app.vault.create(target, content);
   } else {

@@ -4,7 +4,7 @@ const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { requestHistory } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
-const { getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
+const { callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
 const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 const { requestUrl } = require("obsidian");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
@@ -190,12 +190,14 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     for (const tu of toolUses) {
       if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
       const stepId = `claude-tool-${round}-${tu.id || trace.length}`;
-      if (round >= MAX_TOOL_ROUNDS && (!allowedTools.length || tu.name !== "obsidian_browser")) {
+      if (round >= MAX_TOOL_ROUNDS && !allowedTools.some(t => (t.function?.name || t.name) === tu.name)) {
         throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
       }
-      if (tu.name === "obsidian_browser") {
-        const result = runCtx?.browser ? await runCtx.browser.call(tu.input || {}) : { error: "Tab not connected." };
-        toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify(result) });
+      if (tu.name === "obsidian_browser" || tu.name === "obsidian_vault") {
+        const {image,...result} = await callActionTool(runCtx?.browser,tu.name,tu.input || {});
+        const text = JSON.stringify(result);
+        const content = image ? [{type:"text",text},{type:"image",source:{type:"base64",media_type:image.mimeType,data:image.data}}] : text;
+        toolResults.push({type:"tool_result",tool_use_id:tu.id,content});
         continue;
       }
       if (tu.name === "ask_user_question") {

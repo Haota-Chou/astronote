@@ -1,8 +1,7 @@
 "use strict";
 
 const { saveViewState } = require("../infrastructure/storage/settings.js");
-const { VIEW_TYPE_MULTI_AI } = require("../constants.js");
-const { resetWebAccess } = require("../application/web-link.js");
+const { accessName, accessScope, changeWebAccess } = require("../application/web-access.js");
 const { Notice, PluginSettingTab, SecretComponent, Setting } = require("obsidian");
 const { UI_LANGUAGES, getCurrentLanguage, resolveLanguage, tr } = require("../i18n/index.js");
 const { getVendorKey } = require("../infrastructure/credentials.js");
@@ -64,39 +63,23 @@ class MultiAISettingTab extends PluginSettingTab {
         });
     });
 
+    const switches = new Map();
+    const accessSwitch = key => toggle => {
+      const plugin = this.plugin;
+      switches.set(key,toggle);
+      const sync = disabled => {
+        for (const [name,item] of switches) item.setValue(plugin.settings[name] === true).setDisabled(disabled);
+      };
+      toggle.setValue(plugin.settings[key] === true).onChange(enabled => changeWebAccess(plugin,key,enabled,sync));
+    };
     add(tr("Automatic web browsing", "自动浏览网页"), setting => {
       setting.setDesc(tr(
         "The model can find tabs, bookmarks and links in the current note, open pages and read them in Web viewer. Searches go to Bing. Page text goes to your model. Pause in any chat.",
         "允许模型查找标签、书签和当前笔记中的链接，在内置浏览器打开并阅读网页。搜索词发给必应，网页正文发给当前模型。可在会话中暂停。"
-      )).addToggle(toggle => {
-        const plugin = this.plugin;
-        toggle.setValue(plugin.settings.autoBrowseWeb === true).onChange(async enabled => {
-          if (plugin._changingWebAccess) return;
-          plugin._changingWebAccess = true;
-          toggle.setDisabled(true);
-          const views = () => plugin.app.workspace.getLeavesOfType(VIEW_TYPE_MULTI_AI).map(leaf => leaf.view);
-          try {
-            for (const view of views()) {
-              resetWebAccess(view);
-              view._webPaused = null;
-            }
-            plugin.settings.autoBrowseWeb = enabled === true;
-            if (!await saveViewState(plugin)) {
-              // Fail closed even if the first write succeeded but readback failed.
-              plugin.settings.autoBrowseWeb = false;
-              await saveViewState(plugin);
-            }
-          } finally {
-            // Restoring a failed toggle can synchronously fire onChange again.
-            try {
-              toggle.setValue(plugin.settings.autoBrowseWeb).setDisabled(false);
-            } finally {
-              plugin._changingWebAccess = false;
-            }
-            for (const view of views()) view.renderContextRow?.();
-          }
-        });
-      });
+      )).addToggle(accessSwitch("autoBrowseWeb"));
+    });
+    add(accessName(), setting => {
+      setting.setDesc(accessScope()).addToggle(accessSwitch("enhancedActions"));
     });
 
     // 1. Codex (OpenAI)

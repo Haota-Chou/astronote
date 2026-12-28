@@ -3,6 +3,8 @@
 const { addPageMenuItem, offerPage, renderPageOffer } = require("./web-context.js");
 const { browserTicket, connectedTab } = require("../../application/web-link.js");
 const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
+const { documentKind, documentLimit } = require("../../core/document.js");
+const { documentAttachment } = require("../../infrastructure/documents/read.js");
 const { pageButton } = require("../modal/page.js");
 const { sectionAttached } = require("../../core/sections.js");
 const { imageAttachment, quoteAttachment } = require("./attachments.js");
@@ -160,7 +162,13 @@ const sidebarComposerMethods = {
         if (!file) continue;
         const name = file.name || tr("Pasted-image-{0}.png", "粘贴图片-{0}.png", Date.now());
         const isImage = file.type?.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(name);
-        if (file.size > (isImage ? 10 * 1024 * 1024 : 512 * 1024)) {
+        const kind = !isImage && documentKind(name);
+        const documentFile = kind && kind !== "csv";
+        if (documentFile && file.size > documentLimit) {
+          new Notice(tr("Document {0} exceeds 24 MiB","文档 {0} 超过 24 MiB 上限",name));
+          continue;
+        }
+        if (!documentFile && file.size > (isImage ? 10 * 1024 * 1024 : 512 * 1024)) {
           new Notice(isImage ? tr("Image {0} exceeds the 10 MiB limit", "图片 {0} 超过 10 MB 上限", name)
             : tr("File {0} exceeds the 512 KiB text limit", "文件 {0} 超过 512 KB 文本直传上限", name));
           continue;
@@ -172,6 +180,24 @@ const sidebarComposerMethods = {
             const image = imageAttachment(dataUrl, name, null);
             if (!image) continue;
             batch.add(image);
+          } else if (documentFile) {
+            const data = await file.arrayBuffer();
+            if (!batch.alive()) break;
+            const attachment = await documentAttachment(kind,data,batch.alive);
+            if (!batch.alive()) break;
+            if (attachment.error) {
+              new Notice(tr("No readable text in {0}. Select a page or capture a region.","未能读取 {0} 的正文，请指定页面或框选截图。",name));
+              continue;
+            }
+            if (attachment.image) {
+              const img = imageAttachment("data:image/jpeg;base64," + attachment.image.data,name,null);
+              if (!img) continue;
+              batch.add({...img,documentPage:true});
+            } else {
+              const {text,truncated} = attachment;
+              batch.add({id:"doc-" + Date.now() + "-" + Math.random().toString(36).slice(2,8),
+                kind:"file",name,documentExcerpt:truncated,textContent:truncated ? tr("{0}\n…(truncated)","{0}\n...(已截断)",text) : text});
+            }
           } else {
             const txt = await this.readFileAsText(file);
             if (!batch.alive()) break;
@@ -388,7 +414,7 @@ const sidebarComposerMethods = {
           attr: { title: att.web ? att.web.host : source ? source.path : isQuote ? att.text : att.name }
         });
         const iconSpan = chip.createSpan({ cls: "mais-note-chip-icon" });
-        setIcon(iconSpan, att.web ? "globe" : isQuote ? "quote" : "file-code");
+        setIcon(iconSpan, att.web ? "globe" : isQuote ? "quote" : documentKind(att.name) ? "file-text" : "file-code");
         const label = att.sectionTitle ? att.sectionTitle + " · " + sourceLabel(att.source, sources)
           : att.vaultNote ? sourceLabel(att.source, sources) : isQuote
           ? `${att.sourcePath ? `${att.source ? sourceLabel(att.source) : path.basename(att.sourcePath)}：` : ""}${att.text.replace(/\s+/g, " ").slice(0, 24)}`
@@ -396,6 +422,10 @@ const sidebarComposerMethods = {
         if (att.web) pageButton(this.app, chip, att, "mais-note-chip-name");
         else if (source) sourceButton(this, chip, source, label, null, "mais-note-chip-name");
         else chip.createSpan({ cls: "mais-note-chip-name", text: label });
+        if (att.documentExcerpt) {
+          const limit = tr("First 16,000 characters or 48 pages","最多附带前 16,000 个字符或 48 页");
+          chip.createSpan({cls:"mais-quote-limit",text:tr("Excerpt","节选"),attr:{title:limit,"aria-label":limit}});
+        }
         if (att.truncated) {
           const limit = tr("First 6,000 characters", "仅引用前 6,000 个字符");
           chip.createSpan({

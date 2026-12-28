@@ -39,3 +39,6 @@ require("./cases/composer-drafts.cjs");
 require("./cases/selection-ask.cjs");
 require("./cases/commands.cjs");
 require("./cases/build-contract.cjs");
+require("./cases/enhanced-actions.cjs");
+require("./cases/action-tools.cjs");
+require("./cases/action-network.cjs");

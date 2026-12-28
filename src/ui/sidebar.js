@@ -1,5 +1,6 @@
 "use strict";
 
+const { actionConfirmMethods } = require("./sidebar/action-confirm.js");
 const { checkPageOwner } = require("./sidebar/web-context.js");
 const { resetWebAccess } = require("../application/web-link.js");
 const { ItemView } = require("obsidian");
@@ -233,6 +234,7 @@ class MultiAISidebarView extends ItemView {
     this._closed = true;
     if (this.rootEl) closeWindows(this.app, this.rootEl);
     this._syncStarter = null;
+    this._actionPending?.();
     resetWebAccess(this);
     this._webRead?.abort();
     this._webRead = null;
@@ -323,6 +325,7 @@ installViewMethods(MultiAISidebarView, [
   sidebarAnimationsMethods,
   sidebarShellMethods,
   sidebarComposerMethods,
+  actionConfirmMethods,
   menusPopoverMethods,
   menusThreadsMethods,
   menusModelsMethods,

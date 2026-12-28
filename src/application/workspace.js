@@ -1,5 +1,6 @@
 "use strict";
 
+const { documentKind } = require("../core/document.js");
 const { restrictPermission } = require("../core/permissions.js");
 const { tr } = require("../i18n/index.js");
 const { resolvePathInsideRoot } = require("../infrastructure/paths.js");
@@ -24,7 +25,16 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
     return { error: tr("Read-only mode blocks file writes", "当前为只读模式，禁止写入文件") };
   }
 
-  const cannotRead = () => stopped() || permission() === "chat-only";
+  const session = runCtx.browser?.enhanced ? runCtx.browser : null;
+  const cannotRead = () => stopped() || permission() === "chat-only" || !!session && !session.current();
+  // The existing file tools are also available to the same turn. Apply
+  // the native vault boundary even when a provider uses those tools.
+  const checkVault = async (check, root) => {
+    if (!check.ok || check.relPath.split("/").some(part => part.startsWith("."))) return false;
+    try { await verifyDiskTarget(workspacePath,check,root); }
+    catch (_) { return false; }
+    return !cannotRead();
+  };
   const denied = () => ({ error: tr("Permissions changed. Run canceled.", "权限已更改，已取消运行。") });
 
   if (name === "list_files") {
@@ -33,6 +43,7 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
       const check = resolvePathInsideRoot(workspacePath, folderArg, configDir);
       if (!check.ok) return { error: check.error };
       if (useObsidianVault) {
+        if (session && !await checkVault(check)) return denied();
         const folder = view.app.vault.getAbstractFileByPath(check.relPath);
         if (!folder || !Array.isArray(folder.children)) {
           return { error: tr("Folder not found: {0}", "目录不存在：{0}", check.relPath) };
@@ -90,7 +101,12 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
   if (name === "read_file") {
     const check = resolvePathInsideRoot(workspacePath, args && args.path, configDir);
     if (!check.ok) return { error: check.error };
+    if (useObsidianVault && runCtx.browser?.callVault && documentKind(check.relPath)) {
+      const value = await runCtx.browser.callVault({action:"read",path:check.relPath});
+      return value.error ? value : {...value,content:value.text,text:undefined};
+    }
     if (useObsidianVault) {
+      if (session && !await checkVault(check)) return denied();
       const file = view.app.vault.getAbstractFileByPath(check.relPath);
       if (!file || Array.isArray(file.children)) {
         return { error: tr("File not found: {0}", "文件不存在：{0}", check.relPath) };
@@ -128,9 +144,12 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
       const vault = view.app.vault;
       const root = scope ? vault.getAbstractFileByPath(scope.relPath) : vault.getRoot();
       if (!Array.isArray(root?.children)) return { error: tr("Folder not found: {0}", "目录不存在：{0}", folder) };
+      const physicalRoot = session && await fs.promises.realpath(workspacePath);
+      if (session && scope && !await checkVault(scope,physicalRoot)) return denied();
       const hits = [];
       for (const f of markdownInFolder(root, configDir, interrupted)) {
         if (f.path.split("/").some(part => protectedFolder(part, configDir))) continue;
+        if (session && !await checkVault(resolvePathInsideRoot(workspacePath,f.path,configDir),physicalRoot)) continue;
         const titleHit = f.path.toLowerCase().includes(q);
         const body = await vault.cachedRead(f);
         if (interrupted()) return searchStopped();
@@ -204,8 +223,12 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
     const check = resolvePathInsideRoot(workspacePath, args && args.path, configDir);
     if (!check.ok) return { error: check.error };
     if (typeof args.content !== "string") return { error: tr("Missing file contents. Write canceled.", "缺少文件内容，已取消写入") };
+    if (session && (/\.(?:pdf|doc[xm]?|ppt[xm]?|xls[xmb]?|od[pts]|zip)$/i.test(check.relPath) ||
+        useObsidianVault && check.relPath.split("/").some(part => part.startsWith(".")))) {
+      return {error:"Only visible text files can be edited here. Create a separate Markdown note."};
+    }
     const content = args.content;
-    const stillAllowed = () => !stopped() && permission() === permMode;
+    const stillAllowed = () => !cannotRead() && permission() === permMode;
     try {
       return await writeWorkspaceChange(view, check, content, runCtx, permMode, stillAllowed);
     } catch (error) {
