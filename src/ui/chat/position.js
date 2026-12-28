@@ -3,7 +3,7 @@
 const { setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
 const { CHAT_PAGE_SIZE } = require("../../constants.js");
-const { matchIndex, aroundMessage } = require("../../core/sessions/find.js");
+const { sourceRange, matchIndex, aroundMessage } = require("../../core/sessions/find.js");
 const { visibleAnchor, anchorPosition } = require("./anchors.js");
 
 function clearSearch(page) {
@@ -130,11 +130,13 @@ function markMatch(view, plan) {
   if (body && text && win?.CSS?.highlights && win.Highlight) {
     const walker = doc.createTreeWalker(body, 4);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const start = node.data.toLowerCase().indexOf(text);
-      if (start < 0 || start + text.length > node.length || !node.parentElement?.getClientRects().length) continue;
+      const lower = node.data.toLowerCase();
+      const at = lower.indexOf(text);
+      if (at < 0 || !node.parentElement?.getClientRects().length) continue;
+      const [start, end] = sourceRange(node.data, lower, at, text.length);
       range = doc.createRange();
       range.setStart(node, start);
-      range.setEnd(node, start + text.length);
+      range.setEnd(node, end);
       registry = win.CSS.highlights;
       if (!registry.has("astronote-match")) registry.set("astronote-match", new win.Highlight());
       registry.get("astronote-match").add(range);

@@ -14,31 +14,71 @@ function occurrence(message, index, words, missing) {
     found++;
   }
   if (!found) return null;
-  // Some capital letters expand during lowercasing. Keep the excerpt's
-  // offsets in the original text, including astral code points.
-  if (lower.length !== content.length) {
-    let src = 0, dst = 0;
-    const stop = first + length;
-    for (const c of content) {
-      const next = dst + c.toLowerCase().length;
-      if (dst <= first && next > first) first = src;
-      src += c.length;
-      if (next >= stop) { length = src - first; break; }
-      dst = next;
-    }
-  }
-  const text = content.slice(first, first + Math.min(length, 80));
-  return { message, index, found, offset: first, text };
+  const [start, end] = sourceRange(content, lower, first, length);
+  const text = content.slice(start, safeEnd(content, Math.min(end, start + 80)));
+  return { message, index, found, offset: start, text };
 }
 
-function excerpt(hit) {
+// Some capital letters expand during lowercasing. Use the same original
+// UTF-16 offsets for the library text and the rendered message highlight.
+function sourceRange(content, lower, first, length) {
+  const stop = first + length;
+  if (content.length === lower.length) return [first, stop];
+  let src = 0, dst = 0, start = 0;
+  for (const c of content) {
+    const next = dst + c.toLowerCase().length;
+    if (dst <= first && next > first) start = src;
+    src += c.length;
+    if (next >= stop) return [start, src];
+    dst = next;
+  }
+  return [start, content.length];
+}
+
+function safeEnd(content, end) {
+  const last = content.charCodeAt(end - 1);
+  return last >= 0xd800 && last <= 0xdbff ? end - 1 : end;
+}
+
+// Shorten only complete, simple Markdown forms near a reply hit. Never
+// re-render Markdown in the library or resolve a note to build this preview.
+// A query for a path, delimiter or other hidden text keeps its literal form.
+function readableContext(raw, start, end, words) {
+  const syntax = /(?<![\\`])(?:`([^`\n]+)`|\[\[(?:[^\[\]|\n]+\|)?([^\[\]|\n]+)\]\]|\[([^\[\]\n]+)\]\([^()\n]+\)|\*\*([^*\n]+)\*\*)/gd;
+  let value = "", at = 0, offset = start;
+  for (const token of raw.matchAll(syntax)) {
+    const [a, b] = token.indices[0];
+    const [left, right] = token.indices.slice(1).find(Boolean);
+    const inside = start >= left && end <= right;
+    if (end > a && start < b && !inside) continue;
+    if (words.length > 1) {
+      const removed = (raw.slice(a, left) + raw.slice(right, b)).toLowerCase();
+      if (words.some(word => removed.includes(word))) continue;
+    }
+    value += raw.slice(at, a) + raw.slice(left, right);
+    if (b <= start) offset -= (b - a) - (right - left);
+    else if (inside) offset -= left - a;
+    at = b;
+  }
+  return { value: value + raw.slice(at), offset };
+}
+
+function excerpt(hit, words) {
   const content = String(hit.message.content);
-  const fragment = (a, b) => content.slice(a, b).replace(/\s+/g, " ");
-  const start = hit.offset, end = start + hit.text.length;
+  const left = safeEnd(content, Math.max(0, hit.offset - 180));
+  const right = safeEnd(content, hit.offset + hit.text.length + 260);
+  const raw = content.slice(left, right);
+  const local = hit.offset - left;
+  const { value, offset } = hit.message.role === "assistant" && /[`\[*]/.test(raw)
+    ? readableContext(raw, local, local + hit.text.length, words)
+    : { value: raw, offset: local };
+  const end = offset + hit.text.length;
+  const from = safeEnd(value, Math.max(0, offset - 18));
+  const to = safeEnd(value, Math.min(value.length, end + 58));
   return {
     ...hit,
-    before: (start > 18 ? "…" : "") + fragment(Math.max(0, start - 18), start),
-    after: fragment(end, end + 58) + (end + 58 < content.length ? "…" : "")
+    before: (left || from ? "…" : "") + value.slice(from, offset).replace(/\s+/g, " "),
+    after: value.slice(end, to).replace(/\s+/g, " ") + (to < value.length || right < content.length ? "…" : "")
   };
 }
 
@@ -55,13 +95,13 @@ function bodyMatch(messages, words) {
     if (hit.found === words.length) break;
   }
   if (!hit || missing.size) return null;
-  const result = { ...excerpt(hit), words };
+  const result = { ...excerpt(hit, words), words };
   if (hit.found < words.length) {
     const lower = String(hit.message.content).toLowerCase();
     const rest = words.filter(w => !lower.includes(w));
     for (let i = 0; i < messages.length; i++) {
       const other = occurrence(messages[i], i, rest);
-      if (other) { result.other = excerpt(other); break; }
+      if (other) { result.other = excerpt(other, words); break; }
     }
   }
   return result;
@@ -96,4 +136,4 @@ function aroundMessage(total, index) {
   return { start, end: Math.min(total, start + CHAT_PAGE_SIZE) };
 }
 
-module.exports = { bodyMatch, matchingMessages, matchIndex, aroundMessage };
+module.exports = { sourceRange, bodyMatch, matchingMessages, matchIndex, aroundMessage };

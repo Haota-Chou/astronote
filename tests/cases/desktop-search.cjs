@@ -56,3 +56,46 @@ test("message navigation favors complete matches and separately labels distribut
   const same = { ...subset[0] };
   assert.equal(matchIndex([same, subset[0]], mixed), 1);
 });
+
+test("library excerpts use readable assistant labels, keeping literal paths and syntax searchable", () => {
+  const content = "**回程偏差**最早出现在第 81 次，打开[第 81 次记录](扩展记录/时钟复查.md#L89)，核对 [[资料/基线|标定]]。";
+  const row = { role:"assistant", content };
+  const visible = hit => hit.before + hit.text + hit.after;
+  const hit = bodyMatch([row], ["回程偏差"]);
+  assert.equal(visible(hit), "回程偏差最早出现在第 81 次，打开第 81 次记录，核对 标定。");
+  assert.equal(hit.offset, 2);
+  assert.equal(hit.message.content, content);
+  assert.equal(bodyMatch([row], ["第","次记录"]).message, row);
+  for (const word of ["时钟复查.md", "标定", "基线", "次记录", "最早", "**", "#l89", "核对", "开["]) {
+    const match = bodyMatch([row], [word]);
+    assert.equal(match.text.toLowerCase(), word);
+    assert.equal(content.slice(match.offset,match.offset+match.text.length),match.text);
+    assert.ok(visible(match).includes(match.text));
+  }
+  assert.match(visible(bodyMatch([row],["回程偏差","时钟复查"])),/时钟复查/);
+  assert.equal(visible(bodyMatch([{role:"user",content:"**原样** [稿子](doc)"}],["原样"])), "**原样** [稿子](doc)");
+  assert.equal(visible(bodyMatch([{role:"assistant",content:"`[参数](42)` 与 (半径)"}],["参数"])), "[参数](42) 与 (半径)");
+  assert.equal(visible(bodyMatch([{role:"assistant",content:"**校验** [[时间戳]] [正文](Note.md)"}],["正文"])), "校验 时间戳 正文");
+});
+
+test("excerpt edges and long matches never create a broken UTF-16 pair", () => {
+  const row = { role:"assistant", content:"🪐" + "a".repeat(17) + "目标" + "b".repeat(57) + "🪐" };
+  const near = bodyMatch([row], ["目标"]);
+  assert.doesNotMatch(near.before + near.text + near.after, /[\ud800-\udfff]/u);
+  const needle="a".repeat(79)+"🪐";
+  const long=bodyMatch([{role:"assistant",content:needle+" 记号"}],[needle]);
+  assert.ok(long.text.length<=80);
+  assert.doesNotMatch(long.text, /[\ud800-\udfff]/u);
+  assert.doesNotMatch(long.after, /[\ud800-\udfff]/u);
+});
+
+test("rendered highlight offsets point to the original characters after expanded lowercase matches", () => {
+  const { sourceRange } = require("../../src/core/sessions/find.js");
+  const input = "İlk 🪐 ASTRO 时间";
+  const lower = input.toLowerCase();
+  const range = sourceRange(input, lower, lower.indexOf("astro"), 5);
+  assert.equal(input.slice(...range), "ASTRO");
+  for (const query of ["i", "i\u0307", "\u0307"]) {
+    assert.equal(input.slice(...sourceRange(input, lower, lower.indexOf(query), query.length)), "İ");
+  }
+});

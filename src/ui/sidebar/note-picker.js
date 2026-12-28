@@ -54,7 +54,7 @@ function mountNotePicker(view, outer, inline) {
   const status = el(outer, "div", "mais-mention-empty", tr("Searching…", "搜索中…"));
   status.setAttribute("role", "status");
   const hint = el(outer, "div", "mais-mention-hint",
-    tr("Up to 6,000 characters. Sent quotes stay in this chat.", "引用前 6,000 字，发送后保存在会话里"));
+    tr("Up to 6,000 characters. Sent quotes stay in this chat.", "最多引用 6,000 字，发送后保存在会话里"));
   hint.id = list.id + "-hint";
   const previous = new Map(["aria-controls", "aria-describedby", "aria-autocomplete", "aria-activedescendant"]
     .map(attr => [attr, field.getAttribute(attr)]));

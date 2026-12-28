@@ -454,7 +454,7 @@ const sidebarComposerMethods = {
     action.createSpan({ cls: "mais-note-chip-name", text: label });
     row.createDiv({
       cls: "mais-starter-caption",
-      text: tr("Up to 6,000 characters. Sent quotes stay in this chat.", "引用前 6,000 字，发送后保存在会话里")
+      text: tr("Up to 6,000 characters. Sent quotes stay in this chat.", "最多引用 6,000 字，发送后保存在会话里")
     });
     action.addEventListener("click", async () => {
       if (action.disabled) return;
