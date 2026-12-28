@@ -1,15 +1,16 @@
 "use strict";
 
+const { moveSurface, stopMotion } = require("../shared/motion.js");
 const { visibleAnchor, anchorPosition } = require("./anchors.js");
 const { setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
 
 // Reading intent is separate from distance. A newly inserted paragraph can
 // make the bottom very far away even if the user never scrolled.
-function bindMessageScroll(view, bar) {
+function bindMessageScroll(view, bar, controls = bar) {
   const list = view.messagesEl;
   const title = tr("Jump to latest message", "回到最新消息");
-  const button = bar.createEl("button", {
+  const button = controls.createEl("button", {
     cls: "mais-jump-latest",
     attr: { type: "button", title, "aria-label": title }
   });
@@ -23,10 +24,12 @@ function bindMessageScroll(view, bar) {
 
   const gap = () => list.scrollHeight - list.clientHeight - list.scrollTop;
   const indicator = () => {
-    const hide = !list.clientHeight || (!partial() && (pinned || gap() < Math.min(100, list.clientHeight / 3)));
+    const hide = !list.clientHeight || (!partial() && (pinned || gap() < Math.min(44, list.clientHeight / 3)));
     if (button.hidden === hide) return;
     button.hidden = hide;
     bar.classList.toggle("is-reading", !hide);
+    if (hide) stopMotion(button);
+    else moveSurface(button, { x: 0, y: 5, scale: 0.8, open: 155 }, 1, 0);
   };
   const read = () => {
     if (rebuilding || !list.clientHeight) return;
@@ -57,12 +60,13 @@ function bindMessageScroll(view, bar) {
     if (pinned) restore();
   };
   button.addEventListener("mousedown", ev => ev.preventDefault());
-  button.addEventListener("click", () => {
+  const latest = () => {
     const focused = button.ownerDocument.activeElement === button;
     if (partial() || view._readingPage?.find) void view.renderMessages({ latest: true });
     else restore();
     if (focused) view.inputEl?.focus({ preventScroll: true });
-  });
+  };
+  button.addEventListener("click", latest);
   list.addEventListener("scroll", read, { passive: true });
   list.addEventListener("load", refresh, true);
 
@@ -75,6 +79,7 @@ function bindMessageScroll(view, bar) {
   view.register(() => {
     list.removeEventListener("scroll", read);
     list.removeEventListener("load", refresh, true);
+    stopMotion(button);
     observer.disconnect();
   });
 
@@ -85,6 +90,7 @@ function bindMessageScroll(view, bar) {
       return pinned && !partial() ? null : top;
     },
     restore,
+    latest,
     refresh
   };
 }

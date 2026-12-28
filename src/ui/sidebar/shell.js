@@ -219,6 +219,7 @@ const sidebarShellMethods = {
     inBadge.createSpan({ cls: "mais-tele-arrow", text: "↑" });
     this.teleInSpeedEl = inBadge.createSpan({ cls: "mais-tele-val", text: "--" });
 
+    this.messageScroll = bindMessageScroll(this, this.teleBarEl, speedsWrap);
     const outBadge = speedsWrap.createSpan({ cls: "mais-tele-metric is-out", attr: { title: tr("Output speed", "输出生成速度") } });
     outBadge.createSpan({ cls: "mais-tele-arrow", text: "↓" });
     this.teleOutSpeedEl = outBadge.createSpan({ cls: "mais-tele-val", text: "--" });
@@ -234,7 +235,6 @@ const sidebarShellMethods = {
     });
 
     mountSaveStatus(this, dock);
-    this.messageScroll = bindMessageScroll(this, this.teleBarEl);
     this.queueTrayEl = dock.createDiv({ cls: "mais-queue-tray is-hidden" });
 
     this.composerCardEl = dock.createDiv({ cls: "mais-composer-card" });

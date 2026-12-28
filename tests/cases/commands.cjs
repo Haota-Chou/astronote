@@ -100,9 +100,10 @@ async function commandFixture(t) {
     run: id => commands.get(id).callback() };
 }
 
-test("ten unbound commands and one shared, disposable Astronote icon", async t => {
+test("eleven unbound commands and one shared, disposable Astronote icon", async t => {
   const { commands, icons, cleanup, ribbon, v } = await commandFixture(t);
-  assert.equal(commands.size, 10);
+  assert.equal(commands.size, 11);
+  assert.ok(commands.has("jump-to-latest"));
   for (const id of ["session-library", "save-research-note", "open-multi-ai-sidebar",
     "quote-selection-to-ai", "box-select-region-to-ai", "undo-astral-change"]) assert(commands.has(id));
   const manifest = require("../../manifest.json");
@@ -118,6 +119,18 @@ test("ten unbound commands and one shared, disposable Astronote icon", async t =
   assert.match(icons.get(ribbon), /currentColor/);
   cleanup.forEach(fn => fn());
   assert.equal(icons.size, 0);
+});
+
+test("jump to latest reuses the visible chat without editing or submitting its draft", async t => {
+  const { v, run } = await commandFixture(t);
+  const conv = v.getCurrentConversation();
+  let jumps = 0;
+  v.messageScroll = { latest() { jumps++; } };
+  v.inputEl.value = "Keep this draft";
+  await run("jump-to-latest");
+  assert.equal(jumps, 1);
+  assert.equal(v.getCurrentConversation(), conv);
+  assert.equal(v.inputEl.value, "Keep this draft");
 });
 
 test("focus keeps the current draft and new chat preserves the previous session", async t => {

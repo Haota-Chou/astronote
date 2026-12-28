@@ -1,7 +1,7 @@
 /* Frosted Liquid Glass Composer Dock + Precision Telemetry Strip */
 .mais-dock {
   flex-shrink: 0;
-  padding: 2px 10px 8px 10px;
+  padding: 7px 10px 8px;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -11,7 +11,8 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  min-height: 20px;
+  min-height: 22px;
+  margin-block-end: 2px;
   padding: 0 4px;
   font-family: var(--mais-font-mono);
   font-size: 11px;
@@ -183,6 +184,62 @@
 @container mais-sidebar (max-width: 242px) {
   .mais-telemetry-bar.has-speed .mais-ctx-ring-svg { display: none; }
   .mais-telemetry-bar.has-speed .mais-tele-ctx { flex-basis: 4ch; }
+}
+
+/* Keep a single hit target in the centre as throughput and queue labels
+   change. The existing strip stays the same height while reading. */
+.mais-telemetry-bar.is-reading {
+  --mais-jump-size: 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--mais-jump-size) minmax(0, 1fr);
+  gap: 4px;
+  padding-inline: 0;
+}
+.mais-telemetry-bar.is-reading.has-speed {
+  grid-template-columns: minmax(0, 1fr) auto var(--mais-jump-size) auto minmax(0, 1fr);
+}
+.mais-telemetry-bar.is-reading .mais-tele-speeds { display: contents; }
+.mais-telemetry-bar.is-reading .mais-tele-sep,
+.mais-telemetry-bar.is-reading:not(.has-speed) .mais-tele-metric { display: none; }
+.mais-telemetry-bar.is-reading .mais-tele-ctx {
+  min-width: 0;
+  width: 100%;
+  max-width: 18ch;
+}
+.mais-root .mais-telemetry-bar.is-reading .mais-tele-sync { max-width: 100%; }
+.mais-root button.mais-jump-latest {
+  flex: 0 0 auto;
+  width: var(--mais-jump-size);
+  height: var(--mais-jump-size);
+  margin-block: -5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border-hover);
+  border-radius: 50%;
+  box-shadow: var(--shadow-s);
+  cursor: pointer;
+  z-index: 1;
+  transition: color 110ms ease, background-color 110ms ease, border-color 110ms ease;
+}
+.mais-root button.mais-jump-latest[hidden] { display: none; }
+.mais-root button.mais-jump-latest:is(:hover, :focus-visible) {
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.mais-root button.mais-jump-latest svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+
+@container mais-sidebar (max-width: 268px) {
+  .mais-telemetry-bar.is-reading { --mais-jump-size: 28px; gap: 3px; }
+  .mais-root button.mais-jump-latest { margin-block: -3px; }
 }
 
 .mais-tele-sync-dot {

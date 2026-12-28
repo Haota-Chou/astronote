@@ -216,6 +216,13 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
       callback: () => openComposer(false)
     });
     this.addCommand({
+      id: "jump-to-latest", name: tr("Jump to latest message", "回到最新消息"),
+      callback: async () => {
+        const view = await this.activateView();
+        view?.messageScroll?.latest();
+      }
+    });
+    this.addCommand({
       id: "preview-latest-reply", name: tr("Preview inserting the latest reply", "预览插入最新回复"),
       callback: () => {
         // Keep the Markdown target and selection intact. Do not activate a leaf.
