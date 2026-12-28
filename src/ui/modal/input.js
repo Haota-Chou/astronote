@@ -38,14 +38,12 @@ class TextInputModal extends WindowModal {
     };
     okBtn.addEventListener("click", submit);
     input.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter") {
+      if (ev.key === "Enter" && !ev.isComposing && ev.keyCode !== 229) {
         ev.preventDefault();
         submit();
       }
     });
-    window.setTimeout(() => {
-      if (input.isConnected && !input.closest("[inert]")) input.focus();
-    }, 30);
+    input.focus();
   }
 }
 

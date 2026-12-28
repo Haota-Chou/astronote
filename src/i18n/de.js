@@ -567,6 +567,7 @@ const dictionaryde = {
   "Stop current generation": "Aktuelle Generierung stoppen",
   "No generation in this chat": "In diesem Chat wird gerade keine Antwort generiert",
   "Session library": "Sitzungsbibliothek",
+  "Search chats": "Chats durchsuchen",
   "Search projects, titles and saved messages": "Projekte, Titel und gespeicherte Nachrichten durchsuchen",
   "Favorites": "Favoriten",
   "Remove favorite": "Aus Favoriten entfernen",

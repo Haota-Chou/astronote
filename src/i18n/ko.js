@@ -567,6 +567,7 @@ const dictionaryko = {
   "Stop current generation": "현재 생성 중지",
   "No generation in this chat": "이 채팅에서 생성 중인 답변이 없습니다",
   "Session library": "세션 보관함",
+  "Search chats": "대화 검색",
   "Search projects, titles and saved messages": "프로젝트, 제목 및 저장된 메시지 검색",
   "Favorites": "즐겨찾기",
   "Remove favorite": "즐겨찾기에서 제거",

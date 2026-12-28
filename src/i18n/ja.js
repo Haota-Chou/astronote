@@ -567,6 +567,7 @@ const dictionaryja = {
   "Stop current generation": "現在の生成を停止",
   "No generation in this chat": "このチャットで生成中の回答はありません",
   "Session library": "セッション一覧",
+  "Search chats": "会話を検索",
   "Search projects, titles and saved messages": "プロジェクト、タイトル、保存済みメッセージを検索",
   "Favorites": "お気に入り",
   "Remove favorite": "お気に入りから削除",

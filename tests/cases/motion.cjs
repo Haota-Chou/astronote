@@ -53,6 +53,38 @@ test("window endpoints follow the actual button centre on either side", () => {
   assert.ok(path.close < path.open && path.open < 300);
 });
 
+test("folding stays within both edges of narrow left and right panes", () => {
+  for (const left of [45, 940]) {
+    const bounds = { left, top: 40, right: left + 232, bottom: 520 };
+    const panel = { left: left + 5, top: 87, width: 222, height: 380 };
+    for (const x of [left + 3, left + 201]) {
+      for (const y of [43, 479]) {
+        const p = windowPath(panel, { left: x, top: y, width: 24, height: 28 }, bounds);
+        assert.ok(p.scale > 0);
+        const cx = panel.left + panel.width / 2 + p.x, cy = panel.top + panel.height / 2 + p.y;
+        assert.equal(cx, x + 12);
+        assert.equal(cy, y + 14);
+        assert.ok(cx - panel.width * p.scale / 2 >= left && cx + panel.width * p.scale / 2 <= bounds.right);
+        assert.ok(cy - panel.height * p.scale / 2 >= bounds.top && cy + panel.height * p.scale / 2 <= bounds.bottom);
+      }
+    }
+  }
+});
+
+test("a source scrolled behind the composer cannot drag the panel out of its pane", () => {
+  const p = windowPath(rect, { ...source, top: 980 }, { top: 40, left: 220, right: 1000, bottom: 720 });
+  assert.equal(p.y, 0);
+  assert.equal(p.x, 0);
+  assert.ok(p.scale > 0.9);
+});
+
+test("menu motion leaves room for fractional pixels inside the six pixel anchor gap", () => {
+  for (const above of [true, false]) {
+    const p = menuPath(above);
+    assert.ok(Math.abs(p.y) <= 4);
+  }
+});
+
 test("no visible trigger uses a small local reveal without travelling to a screen corner", () => {
   for (const trigger of [undefined, null, { ...source, width: 0 }, { ...source, height: 0 }]) {
     const p = windowPath(rect, trigger);

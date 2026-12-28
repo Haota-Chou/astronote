@@ -25,12 +25,15 @@ class SessionLibraryModal extends WindowModal {
   onOpen() {
     const root = this.contentEl, view = this.view;
     styleModal(this, "mais-review");
+    this.modalEl.addClass("mais-library-panel");
     root.createEl("h3", { text: tr("Session library", "会话库") });
     const tools = root.createDiv({ cls: "mais-library-tools" });
     const label = tr("Search projects, titles and saved messages", "搜索项目、标题和已保存的消息");
     const filter = tools.createDiv({ cls: "mais-library-search" });
     setIcon(filter.createSpan({ cls: "mais-pop-search-icon", attr: { "aria-hidden": "true" } }), "search");
-    const input = filter.createEl("input", { cls: "mais-modal-input", attr: { type: "search", placeholder: label, "aria-label": label } });
+    const input = filter.createEl("input", { cls: "mais-modal-input", attr: {
+      type: "search", placeholder: tr("Search chats", "搜索会话和消息"), "aria-label": label, title: label
+    } });
     input.value = this.filters.query || "";
     let { favorites = false, grouped = false } = this.filters;
     const star = astralButton(tools, tr("Favorites", "收藏"), "star", () => {
@@ -151,8 +154,7 @@ class SessionLibraryModal extends WindowModal {
     void load(false);
     input.focus();
     if (preferred && preferred !== choices[0]) {
-      // Modal.open focuses its first input after onOpen. Restore the chosen
-      // row once that finishes, unless the user has already taken over.
+      // Restore the chosen row after layout unless the user has taken over.
       const query = input.value;
       const doc = input.ownerDocument;
       doc.defaultView.requestAnimationFrame(() => {

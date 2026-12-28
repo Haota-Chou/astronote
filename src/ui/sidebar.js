@@ -2,6 +2,7 @@
 
 const { checkPageOwner } = require("./sidebar/web-context.js");
 const { ItemView } = require("obsidian");
+const { closeWindows } = require("./modal/window.js");
 const { SessionLibraryModal } = require("./modal/sessions.js");
 const { renderPlainChatText } = require("./chat/text.js");
 const { resetTranscript } = require("./chat/position.js");
@@ -229,6 +230,7 @@ class MultiAISidebarView extends ItemView {
 
   async onClose() {
     this._closed = true;
+    if (this.rootEl) closeWindows(this.app, this.rootEl);
     this._syncStarter = null;
     this._webRead?.abort();
     this._webRead = null;

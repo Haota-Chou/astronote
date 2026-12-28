@@ -567,6 +567,7 @@ const dictionaryfr = {
   "Stop current generation": "Arrêter la génération en cours",
   "No generation in this chat": "Aucune génération en cours dans cette discussion",
   "Session library": "Bibliothèque de sessions",
+  "Search chats": "Rechercher une discussion",
   "Search projects, titles and saved messages": "Rechercher un projet, titre ou message enregistré",
   "Favorites": "Favoris",
   "Remove favorite": "Retirer des favoris",

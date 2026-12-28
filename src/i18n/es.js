@@ -567,6 +567,7 @@ const dictionaryes = {
   "Stop current generation": "Detener la generación actual",
   "No generation in this chat": "No se está generando ninguna respuesta en este chat",
   "Session library": "Biblioteca de sesiones",
+  "Search chats": "Buscar chats",
   "Search projects, titles and saved messages": "Buscar proyectos, títulos y mensajes guardados",
   "Favorites": "Favoritos",
   "Remove favorite": "Quitar de favoritos",

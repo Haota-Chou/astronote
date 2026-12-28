@@ -19,7 +19,9 @@ class PageQuoteModal extends WindowModal {
     const { text, web } = this.quote;
     styleModal(this, "mais-review");
     const root = this.contentEl;
-    root.createEl("h3", { text: web.title || labelForPage(web), cls: "mais-web-title" });
+    root.addClass("mais-page-preview");
+    const title = web.title || labelForPage(web);
+    root.createEl("h3", { text: title, cls: "mais-web-title", attr: { title } });
     root.createDiv({ cls: "mais-modal-hint", text: labelForPage(web) + " · " + web.host });
     root.createDiv({ cls: "mais-web-text", text, attr: { tabindex: "0" } }).focus();
   }

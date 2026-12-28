@@ -11,20 +11,30 @@ function motionEnabled(el) {
     !doc.defaultView.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 }
 
-function windowPath(rect, trigger) {
+function windowPath(rect, trigger, bounds) {
   if (!trigger || trigger.width <= 0 || trigger.height <= 0 || !rect.width || !rect.height) {
     return { x: 0, y: 12, scale: 0.92, open: 185, close: 130 };
   }
+  const cx = trigger.left + trigger.width / 2, cy = trigger.top + trigger.height / 2;
+  let scale = Math.min(0.32, Math.max(0.12, 88 / Math.max(rect.width, rect.height)));
+  if (bounds) {
+    // The last frame is centred on a small toolbar button near the edge.
+    const dx = Math.min(cx - bounds.left, bounds.right - cx);
+    const dy = Math.min(cy - bounds.top, bounds.bottom - cy);
+    // A source can scroll out of view while a response is streaming.
+    if (dx <= 0 || dy <= 0) return { x: 0, y: 0, scale: 0.92, open: 185, close: 130 };
+    scale = Math.min(scale, 2 * dx / rect.width, 2 * dy / rect.height);
+  }
   return {
-    x: trigger.left + trigger.width / 2 - (rect.left + rect.width / 2),
-    y: trigger.top + trigger.height / 2 - (rect.top + rect.height / 2),
-    scale: Math.min(0.32, Math.max(0.12, 88 / Math.max(rect.width, rect.height))),
+    x: cx - (rect.left + rect.width / 2),
+    y: cy - (rect.top + rect.height / 2),
+    scale,
     open: 275, close: 195, easing: "cubic-bezier(.24,.76,.23,1)"
   };
 }
 
 function menuPath(above) {
-  return { x: 0, y: above ? 7 : -7, scale: 0.8, open: 165, close: 115 };
+  return { x: 0, y: above ? 4 : -4, scale: 0.8, open: 165, close: 115 };
 }
 
 function selectionPath(placement) {

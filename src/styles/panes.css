@@ -1,0 +1,154 @@
+/* One clipping boundary covers the shade, panel and both motion paths. */
+.workspace-leaf-content .view-content.mais-root {
+  position: relative;
+  overflow: hidden;
+}
+.mais-root > .mais-pane-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 48px 8px 12px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  contain: paint;
+  overflow: hidden;
+  z-index: 12;
+  animation: none;
+}
+.mod-right-split .mais-root > .mais-pane-host {
+  padding-bottom: calc(var(--status-bar-height, 26px) + 8px);
+}
+.mais-root > .mais-pane-host.is-low {
+  align-items: flex-end;
+  padding-block: 10px 42px;
+}
+.mais-pane-host > .modal-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: color-mix(in srgb, var(--background-primary) 68%, transparent);
+  opacity: 1;
+  animation: none;
+  backdrop-filter: none;
+}
+.mais-pane-host > .modal.mais-window {
+  position: relative;
+  width: min(100%, 420px);
+  min-width: 0;
+  max-width: 100%;
+  max-height: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: var(--shadow-s);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  backdrop-filter: none;
+  animation: none;
+  transform-origin: center;
+}
+.mais-pane-host.mais-window-exit,
+.mais-pane-host.mais-window-exit * { pointer-events: none; }
+.mais-pane-host .modal-content {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.mais-pane-host .mais-modal > h3 {
+  padding-inline-end: 30px;
+  margin: 0 0 9px;
+  font: 600 14px/1.5 var(--font-interface);
+  text-wrap: balance;
+  padding-block: 2.5px;
+  color: var(--text-normal);
+}
+.mais-pane-host .mais-window > button.modal-header-button {
+  position: absolute;
+  inset: 10px auto auto;
+  inset-inline-end: 12px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  z-index: 1;
+}
+.mais-pane-host .mais-window > button.modal-header-button:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.mais-pane-host .modal-header-button svg { width: 16px; height: 16px; }
+.mais-pane-host .mais-library-panel { height: min(100%, max(300px, 84%), 480px); }
+.mais-library-panel > .mais-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 28px) 26px;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  row-gap: 8px;
+  height: 100%;
+  overflow: hidden;
+}
+.mais-pane-host .mais-library-panel h3 {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding-inline: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.mais-library-panel .mais-library-tools { display: contents; }
+.mais-library-panel .mais-library-tools button.mais-btn {
+  grid-row: 1;
+  width: 26px;
+  height: 26px;
+  align-self: center;
+}
+.mais-library-panel .mais-library-search { grid-area: 2 / 1 / 3 / -1; }
+.mais-library-panel .mais-modal-hint {
+  grid-area: 3 / 1 / 4 / -1;
+  margin: 0 2px;
+}
+.mais-library-panel .mais-library-list {
+  grid-area: 4 / 1 / 5 / -1;
+  height: auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.mais-library-panel .mais-library-row { padding-inline-end: 0; }
+.mais-library-panel .mais-library-row button.mais-btn { width: 26px; }
+.mais-pane-host .mais-folder-list { min-height: 100px; }
+.mais-pane-host .mais-folder-quick .mais-folder-chip { max-width: 100%; }
+.mais-pane-host .mais-folder-modal > :not(.mais-folder-list) { flex-shrink: 0; }
+.mais-pane-host .mais-page-preview {
+  display: flex;
+  flex-direction: column;
+}
+.mais-pane-host .mais-web-text { min-height: 56px; }
+.mais-pane-host .mais-modal > h3.mais-web-title {
+  flex: none;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@container mais-sidebar (max-width: 282px) {
+  .mais-root > .mais-pane-host { padding-inline: 5px; }
+  .mais-root > .mais-pane-host:not(.is-low) { padding-top: 78px; }
+  .mais-pane-host > .modal.mais-window { padding-inline: 8px; }
+  .mais-pane-host .mais-window > button.modal-header-button { inset-inline-end: 8px; }
+  .mais-library-panel > .mais-review {
+    grid-template-columns: minmax(0, 1fr) repeat(4, 26px);
+  }
+}
