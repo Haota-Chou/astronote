@@ -225,3 +225,48 @@ test("non-page request text on a Web viewer still follows the normal send path",
   assert.equal(calls[0].attachments.length, 0);
   assert.equal(view.inputEl.value, "");
 });
+
+const {readWebFragment}=require("../../src/infrastructure/web-viewer.js");
+
+test("a web fragment returns a single field without the page URL, adjacent data or unsafe title",async()=>{
+  const {view,guest}=tab(),page=currentPage(view),scripts=[];
+  const part=type=>readWebFragment(view,page,undefined,type);
+  guest.executeJavaScript=(source,gesture)=>{
+    scripts.push(source);
+    assert.equal(gesture,false);
+    assert.doesNotMatch(source,/example\.org|token123|localStorage|fetch\(|XMLHttpRequest|cookie/);
+    return source.endsWith('("title")')?"  Visible\n title ":"  Selected only  ";
+  };
+  assert.deepEqual(await part("title"),{contentType:"title_only",title:"Visible title"});
+  assert.deepEqual(await part("selection"),{contentType:"selection_only",text:"Selected only"});
+  assert.notEqual(scripts[0],scripts[1]);
+  assert.ok((await part("unknown")).error);
+  assert.equal(scripts.length,2);
+  for(const value of [null,"https://example.org/?key=123","test#id=11","",{}, "a".repeat(141)]) {
+    guest.executeJavaScript=()=>value;
+    assert.ok((await part("title")).error);
+  }
+  guest.executeJavaScript=()=>"文".repeat(5999)+"🚲";
+  const long=await part("selection");
+  assert.ok(long.truncated);assert.equal(long.text,"文".repeat(5999));
+  guest.executeJavaScript=()=>({title:"Wrong",text:"Not a selection",selection:false});
+  assert.ok((await part("selection")).error);
+});
+
+test("navigation, abort or a detached guest invalidates a scoped read",async()=>{
+  for (const reason of ["navigation","abort","closed"]) {
+    const {view,guest}=tab(),controller=new AbortController();
+    let finish;
+    guest.executeJavaScript=()=>new Promise(r=>{finish=r});
+    const value=readWebFragment(view,currentPage(view),controller.signal,"selection");
+    if(reason==="abort")controller.abort();
+    if(reason==="navigation")guest.dispatchEvent(new Event("did-start-navigation"));
+    if(reason==="closed")guest.isConnected=false;
+    finish("A stale selection");
+    const data=await value;
+    assert.ok(data.error);
+    assert.doesNotMatch(JSON.stringify(data),/A stale selection/);
+    assert.equal(getEventListeners(controller.signal,"abort").length,0);
+    assert.equal(getEventListeners(guest,"did-start-navigation").length,0);
+  }
+});

@@ -19,7 +19,7 @@ const ended = () => ({ error: "The user changed tabs, stopped, or disabled web a
 
 function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const controller = new AbortController();
-  const { enhanced, localOnly } = ticket.scope();
+  const { enhanced, localOnly, fragment } = ticket.scope();
   const budget = { calls:0, chars:0, sequence:0, trace:[], maxCalls:enhanced ? 40 : 16, maxChars:enhanced ? 160000 : 48000 };
   let source = mainLeaf(view), active = currentPage(view), reader, link, busy = false;
   let file = source?.view?.file, counter = 0, operations = 0, blocked = false;
@@ -36,12 +36,18 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const session = {
     visual:enhanced && !textOnly,
     reserveImage:() => !textOnly && ++pageImages <= 6,
-    auto: true, enhanced, localOnly, tool: enhanced ? enhancedBrowserTool(!textOnly) : autoTool, signal: controller.signal, trace: budget.trace,
+    auto: true, enhanced, localOnly, fragment, tool: enhanced ? enhancedBrowserTool(!textOnly) : autoTool, signal: controller.signal, trace: budget.trace,
     rules: enhanced ? "" : webGuidance(prompt, getCurrentLanguage(), textOnly),
     // A lookup, an empty page or a failed call never counts as a body read.
     get noPageText() { return (attempted || budget.trace.length > 0) && budget.chars === 0 && !sawImage; },
     packet: "", engaged: false, moving: null, owned: null,
     get anchor() { return active; },
+    recordFragment(data) {
+      session.engaged = true;
+      const label = data.error ? tr("Page unavailable","网页不可用") : fragment === "title"
+        ? tr("Web tabs","网页标签") : tr("Read selection","读取选区");
+      reportAction(label,false,data.text?.length);
+    },
     receivedForeground(action,failed) {
       initialHint = foregroundHint(action,getCurrentLanguage(),failed);
       session.rules = guidance();

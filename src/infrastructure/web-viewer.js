@@ -44,13 +44,19 @@ function samePage(a, b) {
 
 // Runs verbatim in the visible guest on explicit user action. No page data,
 // prompts, URLs or selectors from the caller are interpolated into the script.
-function extractVisibleText() {
+function extractVisibleText(part) {
   if (!document.body || document.readyState === "loading") return null;
+  if (part) {
+    if (document.querySelector('input[type="password"],input[autocomplete="one-time-code"]') ||
+        /(?:^|\/)(?:login|logon|signin|checkout|payment|oauth2?|sso|password|authorize)(?:[/.]|$)/i.test(location.pathname)) return null;
+    if (part === "title") return document.title.slice(0, 140);
+  }
   const ignore = "script, style, noscript, template, iframe, object, embed, canvas, svg, audio, video, " +
     "input, textarea, select, button, form, [role=textbox], [contenteditable]:not([contenteditable=false]), " +
     "[hidden], [inert], [aria-hidden=true]";
   const selection = window.getSelection();
   const range = selection && !selection.isCollapsed && selection.rangeCount ? selection.getRangeAt(0) : null;
+  if (part === "selection" && !range) return null;
   if (document.activeElement?.closest("input, textarea, [contenteditable=true], [role=textbox], iframe")) return null;
   const main = document.querySelector("main, [role=main]");
   const scope = range?.commonAncestorContainer;
@@ -93,6 +99,7 @@ function extractVisibleText() {
   }
   const body = text.trim();
   if (!body) return null;
+  if (part === "selection") return body.slice(0, 6001);
   return { title: document.title.slice(0, 140), text: body.slice(0, 6001), selection: !!range };
 }
 
@@ -127,6 +134,26 @@ async function guardedRead(view, page, signal, read, timeout = 3500) {
   }
 }
 
+// Keep fragment reads separate from full-page extraction. Only one fixed
+// field can leave the guest. In particular a selection never includes title,
+// URL, surrounding text, control labels or a fallback document.
+const titleScript = "(" + extractVisibleText.toString() + ')("title")';
+const selectedScript = "(" + extractVisibleText.toString() + ')("selection")';
+
+async function readWebFragment(view,page,signal,part) {
+  const failure = {error:"Requested title or selection unavailable. Do not read other content."};
+  if (!page || part !== "title" && part !== "selection") return failure;
+  const source = part === "title" ? titleScript : selectedScript;
+  const {result} = await guardedRead(view,page,signal,guest => guest.executeJavaScript(source,false));
+  if (typeof result !== "string" || result.length > (part === "title" ? 140 : 6001)) return failure;
+  if (part === "title") {
+    const title = result.replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g," ").trim();
+    return !title || /https?:\/\/|[?&#]\S+=/i.test(title) ? failure : {contentType:"title_only",title};
+  }
+  const text = result.slice(0,6000).replace(/[\uD800-\uDBFF]$/,"").replace(/\u0000/g,"").trim();
+  return text ? {contentType:"selection_only",text,...(result.length > 6000 ? {truncated:true} : {})} : failure;
+}
+
 async function readCurrentPage(view, page, signal) {
   const { result, error } = await guardedRead(view, page, signal, guest => guest.executeJavaScript(script, false));
   if (error) return { error };
@@ -141,4 +168,4 @@ async function readCurrentPage(view, page, signal) {
   };
 }
 
-module.exports = { currentPage, foregroundWebView, guardedRead, mainLeaf, readCurrentPage, samePage };
+module.exports = { currentPage, foregroundWebView, guardedRead, mainLeaf, readCurrentPage, readWebFragment, samePage };

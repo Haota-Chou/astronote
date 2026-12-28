@@ -10,7 +10,7 @@ const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 // provider configuration file, or other provider is needed for this bridge.
 async function runWithWeb(view, conv, prompt, images, stream, hooks, invoke, stopped) {
   const browser = hooks?.runCtx?.browser;
-  if (!browser?.auto) return invoke(prompt, images, stream);
+  if (!browser?.auto || browser.localOnly && !browser.vaultTool) return invoke(prompt, images, stream);
   const header = "[Obsidian Web viewer | Astronote | browser turn]";
   const tag = randomBytes(6).toString("hex");
   const prefix = "[web-" + tag + "]";

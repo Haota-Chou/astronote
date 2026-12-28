@@ -183,3 +183,22 @@ test("local-only queued access is immutable and cannot survive serialization or 
   view.plugin.settings.activeWorkspace="other";
   assert.equal(ticket.valid(),false);
 });
+
+test("a queued fragment is local-only for follow-up tools, cannot be persisted or upgraded by changing file access",()=>{
+  for(const mode of ["chat-only","read-only","full-access"]) {
+    const {view}=mockTab(),w=view.app.workspace,leaf=w.getMostRecentLeaf();
+    w.getMostRecentLeaf=()=>leaf;
+    Object.assign(view.plugin.settings,{autoBrowseWeb:true,enhancedActions:true,permissionMode:mode});
+    const t=browserTicket(view,"阅读当前网页，只要标题。",[]);
+    assert.equal(t.valid(true),true);
+    assert.deepEqual(t.scope(),{enhanced:true,localOnly:true,fragment:"title"});
+    assert.ok(Object.isFrozen(t.scope()));
+    assert.equal(JSON.stringify(t),'{"auto":true,"separate":true}');
+    const other=browserTicket(view,"请阅读当前网页，只看选区。",[{kind:"image"}]);
+    assert.ok(mode==="chat-only"?!other:other.scope().localOnly&&!other.scope().fragment);
+    const held=browserTicket(view,"请阅读当前网页，等我确认再读。",[]);
+    assert.ok(mode==="chat-only"?!held:held.scope().localOnly&&!held.scope().fragment);
+    view.plugin.settings.permissionMode="workspace-ask";
+    assert.equal(t.valid(),false);
+  }
+});

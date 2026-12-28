@@ -119,3 +119,53 @@ test("the choice shortcut rejects markup, ambiguous or incomplete lists and unob
     ...[["A","A"],["A",""],["A","\x60mark"],["A","<data>"],["x","y".repeat(160)],["A","B","C","D","E","F","G"]].map(options=>[{...dropdown,options}])
   ])assert.equal(optionEvidence(request,menu(values)),null);
 });
+
+const {webRequestLimit}=require("../../src/core/web-request.js");
+
+test("a title request does not authorize a page scan, visit or control list",()=>{
+  for(const prompt of [
+    "请阅读当前网页，只要标题。","只告诉我当前网页的标题，不要正文。","请翻译当前网页的标题，不要读取正文。",
+    "Read the current page title.","Read this tab, title only.","What is the title of the current webpage?",
+    "Read the current page title, not the body.","請讀取目前網頁的標題。"
+  ]) {
+    assert.equal(webRequestLimit(prompt),"title",prompt);
+    assert.equal(directPageRequest(prompt),"");
+    assert.equal(directVisitRequest(prompt),"");
+  }
+});
+
+test("an explicit selection caps access even if there is no actual selection",()=>{
+  for(const prompt of [
+    "只翻译当前网页中选中的文字。","请阅读当前网页，只看看我选中的段落。","请总结这页的选区。","請讀取目前網頁的選區。",
+    "Read the current page, selection only.","Summarize the selected paragraph on this web page."
+  ]) {
+    assert.equal(webRequestLimit(prompt),"selection",prompt);
+    assert.equal(directPageRequest(prompt),"");
+    assert.equal(directVisitRequest(prompt),"");
+  }
+});
+
+test("deferred reading and explicit restrictions on transferring page content block both fast paths",()=>{
+  for(const prompt of [
+    "请阅读当前网页，先等我确认再读正文。","请总结当前网页，别把正文发给模型。","阅读当前网页，先不要把正文发出去。",
+    "阅读当前网页，只读选区，不能发给模型。","阅读 https://example.org/manual 请等我同意再告诉我结论。",
+    "Summarize this page, but ask me first before reading any of it.","Read this page only after I confirm.",
+    "Read the current page without sharing it with a remote model.","“只读当前网页标题”这句话是什么意思？",
+    "如果我想只读当前页的标题，该怎么做？","Read this page, title only, if I approve."
+  ]) {
+    assert.equal(webRequestLimit(prompt),"hold",prompt);
+    assert.equal(directPageRequest(prompt),"");
+    assert.equal(directVisitRequest(prompt),"");
+  }
+});
+
+test("a separate future approval or a two-part question still permits normal reading",()=>{
+  for (const prompt of [
+    "请阅读当前网页，把标题和主要内容列出来。","请读取当前网页的标题和作者","请阅读当前网页，提交之前先问我。",
+    "请阅读当前网页，写笔记前请先等我确认。","Read the current page. Ask me before submitting anything.",
+    "Read this page and list the title and key findings.","翻译笔记选区","只看当前笔记的标题","列出所有文件"
+  ])assert.equal(webRequestLimit(prompt),"",prompt);
+  assert.equal(directPageRequest("请阅读当前网页，提交之前先问我。"),"read");
+  assert.equal(directPageRequest("Read the current page. Ask me before submitting anything."),"read");
+  assert.equal(directVisitRequest("Open https://example.org/manual and tell me its name."),"https://example.org/manual");
+});

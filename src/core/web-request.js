@@ -14,9 +14,45 @@ function asksForPage(value) {
       /\b(?:summari[sz]e|explain|translate|extract|organize|read|outline|analy[sz]e|condense)\b/i.test(s));
 }
 
+// Separate waiting for permission to read from a later approval to submit,
+// edit or share. An explicit request not to pass the content on takes priority.
+function deferWebRead(text,fragment) {
+  const noTransfer = /(?:别|別|不要|不必|不能|无需|無需|禁止|请勿|請勿|不得|不准|勿).{0,20}(?:[发發][给給](?:任何|远程|遠端|外部|第三方)?\s*(?:模型|大模型|AI|服务|服務|他人|别人)|[发發]出去|[发發]往外|(?:上传|上傳|外传|外傳|外发|外發|传给|傳給|发送|發送|分享)(?!邮件|郵件|通知|消息|信息|表单|表單|评论|評論|回复|回覆|按钮|按鈕))/i;
+  const noShare = /\b(?:never|not|without|don['’]t)\b.{0,28}\b(?:transmit(?:ting)?|upload(?:ing)?|send(?:ing)?|share|sharing|forward(?:ing)?)\b(?! (?:a |an |the )?(?:emails?|notifications?|messages?|forms?|comments?|replies)\b)/i;
+  if (noTransfer.test(text) || noShare.test(text)) return true;
+  const later = /(?:提交|外发|发送|发信|发帖|登录|删除|写入|写笔记|修改|保存|操作|分享|下单|发布)(?:之前|前|时|的时候|后|请先|先)[^，。!?\n]{0,18}?(?:问我|我确认|我批准|我同意)/g;
+  const approve = /\b(?:ask me first before|ask me before|before)\s+(?:you )?(?:send|submit|writ|edit|delet|shar|post|publish|purchas|making a purchase)(?:e|ing|ting)?\b/gi;
+  const s = text.replace(later,"").replace(approve,"");
+  const pending = /(?:先|需要|须|需|必須|必须|请|請)(?:等|问|問|征得|徵得).{0,7}(?:我|同意|批准|许可|確認|确认)|(?:得到|等|待|经|經)我.{0,6}(?:同意|批准|许可|确认|確認).{0,4}(?:再|后|後|前|才)/;
+  if (pending.test(s) || /\b(?:ask me first|ask (?:me )?before|before (?:you )?(?:read|access|open)|wait for (?:me|my)|only after (?:I|my)|until (?:I|you get))\b/i.test(s)) return true;
+  const intent = fragment ? s.replace(/(?:别|不要|请勿|不用)(?:阅读|读取|看|读)(?:正文|全文|整页)|\b(?:do not|don['’]t) read (?:the )?(?:body|full text)\b/gi,"") : s;
+  return /(?:别|別|不要|不必|请勿|請勿|禁止|不用|暂缓|暫緩)(?:自动|擅自|立即|直接|提前|继续|先|再|帮我|现在|开始|自行|去){0,3}(?:阅读|閱讀|读|讀|看|查阅|查閱|提取正文|取全文)|\b(?:never|don['’]t|do not|without) (?:automatically )?(?:read|access|open)(?:ing)?\b/i.test(intent);
+}
+
+// A narrower request is a ceiling for this turn. Never turn a missing
+// selection into permission to read a page, or a title into a page scan.
+function webRequestLimit(value) {
+  if (typeof value !== "string") return "";
+  const s = value.trim();
+  if (!/(?:网[页站]|網[頁站]|页面|頁面|这页|這頁|当前页|當前頁|浏览器|瀏覽器|标签页|分頁|https?:\/\/)|\b(?:web\s*)?(?:page|site|browser|tab|viewer)\b/i.test(s)) return "";
+  const title = /(?:只(?!有)|仅|僅)[^，。；、!?\n]{0,16}(?:标题|標題)|(?:网页|網頁|页面|頁面|这页|這頁|当前页|當前頁|标签页|分頁)(?:的)?(?:标题|標題)(?=即可|就好|是什么|是什麼|是啥|[，。！？\s]|$)/.test(s) ||
+    /\b(?:title only|only (?:the )?(?:(?:current|active|web|page|tab) ){0,4}title|(?:page|tab|site)(?:['’]s)? title(?=[\s.,?!]*(?:$|not |don['’]t |do not ))|title of (?:this|the current|the active) (?:web\s*)?(?:page|tab|site)(?=[\s.,?!]*$))\b/i.test(s);
+  const selection = /(?:选区|選區|选中的?(?:文字|文本|段落|部分|范围|内容|句子|片段|一段|这段|这句|第.{1,3}段|网页文字)|選取的?(?:文字|內容|段落|部分)|划选|劃選)|\b(?:selection|(?:selected|highlighted) (?:text|passage|paragraph|part|sentence))\b/i.test(s);
+  if (deferWebRead(s,title || selection)) return "hold";
+  if (!title && !selection) return "";
+  if (/(?:标题|標題)(?:和|与|與|及|以及|、|还有|還有)|(?:选中|选区|選區).{0,12}(?:以及|对比|比較|比较|结合|結合)|\b(?:title|selection|selected text) (?:and|with|against)\b/i.test(s)) return "";
+  // Capability questions, examples and addresses never gain a foreground read.
+  if (s.length > 1400 || /https?:\/\/|[\r\n\x60<>“”「」"]|(?:怎么|怎麼|为什么|為什麼|假如|如果|例子|示例|提示词|提示詞|这句话|這句話|密码|密碼|登录|登入|验证码|驗證碼)|\b(?:if|how|why|examples?|prompt|password|credentials?|login|sign in)\b/i.test(s)) return "hold";
+  const start = s.replace(/^(?:请|請|先|麻烦|麻煩|帮我|幫我|please\b|\s){1,6}\s*/i,"");
+  const current = /(?:当前|當前|这[个一]?|這[個一]?|目前|已?打开的|已?開啟的)的?(?:网页|網頁|页面|頁面|页|頁|网站|網站|标签页|分頁|选中的网页文字)|\b(?:current|this|active|open)\s+(?:web\s*)?(?:page|tab|site)\b/i;
+  if (!current.test(s) || !/^(?:只|仅|僅|阅读|閱讀|读取|讀取|查看|检查|檢查|整理|分析|提取|读|翻译|翻譯|总结|總結|看|列出|告诉我|告訴我|当前|當前|这页|這頁|(?:read|what|check|translate|show|extract|summari[sz]e|inspect|explain|tell|list|give|only)\b)/i.test(start)) return "hold";
+  return title === selection ? "hold" : title ? "title" : "selection";
+}
+
 // Only for the already authorized foreground viewer. An ordinary mention,
 // a capability question or a quoted example must not attach the current tab.
 function directPageRequest(value) {
+  if (webRequestLimit(value)) return "";
   const text = typeof value === "string" && value.trim();
   if (!text || text.length > 1400 || /https?:\/\/|[\r\n<>]|(?:你能|为什么|怎[么麼樣样]|為什麼|能否|是否|如何|可不可以|如果|假[如设設]|例如|提示[词詞]|示例|[转轉]述|这句话|這句話|只用本地|不要联网)|\b(?:how|why|could you|can you|if|unless|prompt|example|offline|without|don't|don’t|never)\b/i.test(text)) return "";
   const start = text.replace(/^(?:请|請|麻烦|麻煩|帮我|幫我|please\b|\s){1,6}\s*/i,"");
@@ -33,6 +69,7 @@ function directPageRequest(value) {
 // destination is taken exclusively from the original user text, never a
 // page, tool result or assistant reply. Other requests use the usual tools.
 function directVisitRequest(value) {
+  if (webRequestLimit(value)) return "";
   const text = typeof value === "string" && value.trim();
   if (!text || text.length > 1400 || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\x60<>\[\]{}"“”「」]/.test(text)) return "";
   if ((text.match(/https?:\/\//gi) || []).length !== 1) return "";
@@ -90,6 +127,9 @@ function listedChoices(browser,round,calls,answer) {
 }
 
 function foregroundHint(action,language,failed) {
+  if (action === "title" || action === "selection") return failed
+    ? "The requested page fragment is unavailable. Say so. Never fall back to reading the page or another tab."
+    : "Only the supplied " + action + " was requested. Do not obtain other web content for this turn.";
   if (action === "visit" && failed) return "The requested link could not be read. Do not guess or retry the URL automatically. Stop at sign-in.";
   if (failed) return "Current tab read failed. State what could not be verified. Stop at login or protected content.";
   const zh = language === "zh" || language === "zh-Hant";
@@ -101,4 +141,4 @@ function foregroundHint(action,language,failed) {
     : "The current page has already been read. Answer from the supplied text. Match each value to its exact label and units. Browse further only if necessary.";
 }
 
-module.exports = { asksForPage, directPageRequest, directVisitRequest, foregroundHint, listedChoices, optionEvidence };
+module.exports = { webRequestLimit, asksForPage, directPageRequest, directVisitRequest, foregroundHint, listedChoices, optionEvidence };

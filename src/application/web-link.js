@@ -1,6 +1,7 @@
 "use strict";
 
 const { currentPage, samePage } = require("../infrastructure/web-viewer.js");
+const { webRequestLimit } = require("../core/web-request.js");
 const { excluded } = require("../core/web-browse.js");
 const { separateWebContext, webDeclined } = require("../core/web-intent.js");
 const { mainLeaf } = require("../infrastructure/web-viewer.js");
@@ -84,7 +85,7 @@ function resetWebAccess(view) {
 
 // A queued capability is scoped to the sender, service, window and grant.
 // No browser content or URL is serialized into a message or settings.
-function automaticTicket(view, prompt, localOnly = false) {
+function automaticTicket(view, prompt, localOnly = false, fragment = "") {
   const { settings } = view.plugin;
   const vendor = settings.activeVendor, owner = view.getCurrentConversation();
   const { mode, baseUrl, cliPath } = settings.vendors[vendor] || {};
@@ -93,10 +94,10 @@ function automaticTicket(view, prompt, localOnly = false) {
   const leaf = mainLeaf(view), before = currentPage(view), file = leaf?.view?.file;
   // Capability details live with valid() in this turn's closure. A queued
   // request retains its scope in memory, never in a serialized snapshot.
-  const scope = Object.freeze({enhanced,localOnly});
+  const scope = Object.freeze({enhanced,localOnly,...(fragment ? {fragment} : {})});
   return {
     auto: true,
-    separate: !localOnly && separateWebContext(prompt),
+    separate: !!fragment || !localOnly && separateWebContext(prompt),
     scope: () => scope,
     valid(start = false) {
       const now = view.plugin.settings, cfg = now.vendors[vendor] || {};
@@ -113,11 +114,14 @@ function automaticTicket(view, prompt, localOnly = false) {
 function browserTicket(view, prompt, attachments) {
   if (!prompt) return;
   const localOnly = excluded(prompt) || attachments?.some(a => a.web);
-  if (autoEnabled(view) && view.plugin.settings.enhancedActions === true && (localOnly || webDeclined(prompt))) {
-    if (view.plugin.settings.permissionMode !== "chat-only") return automaticTicket(view,prompt,true);
+  const limit = webRequestLimit(prompt);
+  if (autoEnabled(view) && view.plugin.settings.enhancedActions === true && (limit || localOnly || webDeclined(prompt))) {
+    // A scoped fragment has no live browser tool, even with full file access.
+    const fragment = !attachments?.length && !webDeclined(prompt) && limit !== "hold" ? limit : "";
+    if (fragment || view.plugin.settings.permissionMode !== "chat-only") return automaticTicket(view,prompt,true,fragment);
     return;
   }
-  if (localOnly) return;
+  if (localOnly || limit === "hold") return;
   const link = connectedTab(view);
   if (link && !link.auto) return { key: link.key, revision: link.revision };
   if (autoEnabled(view) && !webDeclined(prompt)) return automaticTicket(view, prompt);
