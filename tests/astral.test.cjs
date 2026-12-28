@@ -45,3 +45,4 @@ require("./cases/action-network.cjs");
 require("./cases/image-transport.cjs");
 require("./cases/vault-links.cjs");
 require("./cases/foreground-read.cjs");
+require("./cases/public-lookup.cjs");

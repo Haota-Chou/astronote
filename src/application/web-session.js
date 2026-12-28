@@ -2,6 +2,7 @@
 
 const { bookmarkLookup, webStartHint, autoArguments, autoTool, validAutoAction, webGuidance, webListHint } = require("../core/web-intent.js");
 const { actionGuidance, controlActions, enhancedBrowserTool, validEnhancedAction } = require("../core/action-tools.js");
+const { requestsPublicLookup, publicLookupHint, publicTitleRef, publicTitleHint } = require("../core/web-lookup.js");
 const { foregroundHint } = require("../core/web-request.js");
 const { documentKind } = require("../core/document.js");
 const { interactivePage } = require("./web-interact.js");
@@ -27,11 +28,13 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const { vendorId, context } = hooks.runCtx;
   let textOnly = vendorId !== "codex" && usesCli(vendorId, context.cfg || {});
   const personalBookmarks = bookmarkLookup(prompt);
+  const publicLookup = enhanced && !localOnly && !hooks.runCtx.question?.attachments?.length && requestsPublicLookup(prompt);
   let attempted = false, refused = false, sawImage = false, actionCount = 0;
   let pageImages = 0, initialHint = "";
   function guidance() {
     const base = webGuidance(prompt,getCurrentLanguage(),textOnly || !!initialHint,true);
-    return actionGuidance(base,localOnly,!!vault,!textOnly) + (initialHint ? "\n" + initialHint : "");
+    const hint = initialHint || (publicLookup && !textOnly ? publicLookupHint(getCurrentLanguage()) : "");
+    return actionGuidance(base,localOnly,!!vault,!textOnly) + (hint ? "\n" + hint : "");
   }
   const session = {
     visual:enhanced && !textOnly,
@@ -209,7 +212,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     reader = link = null;
   }
 
-  function choices(rows, type) {
+  function choices(rows, type, query) {
     results.clear();
     const seq = ++counter;
     const heading = type === "search" ? tr("Web search", "搜索网页") :
@@ -225,6 +228,9 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
         ...(enhanced && documentKind(row.url) ? {kind:documentKind(row.url)} : {}),
         ...(row.active ? { active:true } : {}), ...(row.snippet ? { snippet:row.snippet } : {}) };
     });
+    // Preserve the host order and every ref. A matching title is a hint, never permission to visit.
+    const match = publicLookup && !textOnly && type === "search" && publicTitleRef(items,query,prompt);
+    if (match) return { results:items, contentType:"links_only", hint:publicTitleHint(match,getCurrentLanguage()) };
     return { results:items, contentType: "links_only", hint:items.length ? webListHint(getCurrentLanguage()) :
       type === "find" && personalBookmarks ? "No matching link in Obsidian. Try shorter local keywords with find. Keep personal searches local." :
       type === "search" ? "Try different terms or visit the known public site." : "Try search for public results or visit a known URL." };
@@ -259,7 +265,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     if (!page || !samePage(active, page)) return { error: "Page did not load or redirected. Do not read a login screen. Try a different entry." };
     if (query) {
       view.renderContextRow();
-      return choices(await searchResults(view, page, session.signal, query, enhanced), "search");
+      return choices(await searchResults(view, page, session.signal, query, enhanced), "search",query);
     }
     return read({ action: "read" });
   }
