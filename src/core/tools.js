@@ -102,12 +102,32 @@ function getToolsForPermissionMode(permissionMode) {
   return WORKSPACE_TOOLS_DEF;
 }
 
+function workspaceHint(mode,workspacePath,browser) {
+  if (mode === "chat-only") return "";
+  if (browser?.enhanced && browser.vaultTool) {
+    return tr("Use paths relative to the current Obsidian vault.","请使用相对于当前 Obsidian 库的路径。");
+  }
+  return tr("Selected workspace: {0}", "当前选定的工作空间目录：{0}", workspacePath);
+}
+
 function getAgentToolsForPermissionMode(permissionMode, browser = null) {
   const tools = [...getToolsForPermissionMode(permissionMode), ASK_USER_QUESTION_TOOL];
   for (const tool of actionTools(browser)) {
     if (tool.name === "obsidian_vault" && permissionMode === "chat-only") continue;
+    if (tool.name === "obsidian_vault") {
+      const index = tools.findIndex(t => t.function.name === "read_file");
+      if (index >= 0) {
+        // Keep the original schema immutable for non-vault or unapproved turns.
+        const { page, offset } = tool.inputSchema.properties;
+        const { parameters } = tools[index].function;
+        tools[index] = {type:"function",function:{name:"read_file",
+          description:"Read a note or PDF, DOCX, PPTX, XLSX or CSV. Set page for a requested page, slide or sheet. Supports [[links]].",
+          parameters:{...parameters,properties:{...parameters.properties,page,offset,query:{type:"string",description:"Find the first matching text."}}}
+        }};
+      }
+    }
     tools.push({
-    type: "function",
+      type: "function",
       function: { name: tool.name, description: tool.description, parameters: tool.inputSchema }
     });
   }
@@ -128,4 +148,4 @@ function roundTools(tools, round, browser) {
   return tools.filter(t => (t.function?.name || t.name) === browserTool.name);
 }
 
-module.exports = { callActionTool, getAgentToolsForPermissionMode, getToolsForPermissionMode, roundTools };
+module.exports = { workspaceHint, callActionTool, getAgentToolsForPermissionMode, getToolsForPermissionMode, roundTools };

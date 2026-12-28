@@ -623,7 +623,9 @@ const dictionaryde = {
   "Document {0} exceeds 24 MiB": "Dokument {0} ist größer als 24 MiB",
   "No readable text in {0}. Select a page or capture a region.": "Kein lesbarer Text in {0}. Wähle eine Seite oder erstelle einen Bildausschnitt.",
   "First 16,000 characters or 48 pages": "Erste 16.000 Zeichen oder 48 Seiten",
-  "Excerpt": "Auszug"
+  "Excerpt": "Auszug",
+  "Continuing with text only": "Nur mit Text fortfahren",
+  "Use paths relative to the current Obsidian vault.": "Verwende relative Pfade im aktuellen Obsidian-Tresor."
 };
 
 module.exports = { dictionaryde };

@@ -623,7 +623,9 @@ const dictionaryja = {
   "Document {0} exceeds 24 MiB": "文書 {0} が 24 MiB を超えています",
   "No readable text in {0}. Select a page or capture a region.": "{0} の文字を読み取れません。ページを指定するか範囲を撮影してください。",
   "First 16,000 characters or 48 pages": "冒頭の 16,000 文字または 48 ページまで",
-  "Excerpt": "抜粋"
+  "Excerpt": "抜粋",
+  "Continuing with text only": "テキストのみで続行",
+  "Use paths relative to the current Obsidian vault.": "現在の Obsidian 保管庫を基準にした相対パスを使ってください。"
 };
 
 module.exports = { dictionaryja };

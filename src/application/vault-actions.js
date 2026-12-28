@@ -1,8 +1,9 @@
 "use strict";
 
 const { makeVaultTool, validVaultAction } = require("../core/action-tools.js");
-const { documentKind, documentLimit, documentPage } = require("../core/document.js");
+const { documentKind, documentLimit, documentPage, requestedPage } = require("../core/document.js");
 const { normalizePathForCompare, protectedFolder } = require("../core/paths.js");
+const { linkedPath, noteRange, vaultLocation } = require("../core/vault-links.js");
 const { restrictPermission } = require("../core/permissions.js");
 const { recordSource } = require("../core/sources.js");
 const { readDocument } = require("../infrastructure/documents/read.js");
@@ -124,6 +125,13 @@ function vaultActions(view,hooks,session,openLocal) {
           !commands(app).some(c => c.id === item.id && c.name === item.name)) return ended();
       return app.commands.executeCommandById(item.id) ? {status:"dispatched",command:item.id} : {error:"Command unavailable here."};
     }
+    if (linkedPath(arg.path) && ["open","read"].includes(action)) {
+      const loc = vaultLocation(app,arg.path,leaf?.view?.file?.path || "");
+      if (!loc || (loc.page && arg.page && loc.page !== arg.page) ||
+          (loc.heading && arg.heading && loc.heading !== arg.heading)) return {error:"Missing or conflicting vault link. Search for its exact path."};
+      arg = {...arg,...loc};
+      if (!validVaultAction(arg,false,session.visual)) return {error:"Invalid link location."};
+    }
     const raw = arg.path || leaf?.view?.file?.path;
     if (!visible(raw)) return {error:"Supply a vault file path or activate a note first."};
     const check = resolvePathInsideRoot(context.workspacePath,raw,vault.configDir);
@@ -134,11 +142,11 @@ function vaultActions(view,hooks,session,openLocal) {
     await verifyDiskTarget(context.workspacePath,check);
     const matches = () => current() && vault.getAbstractFileByPath(path) === file && (!file || file.path === path);
     if (!matches()) return ended();
+    const range = arg.heading && markdown && noteRange(metadataCache.getFileCache(file),arg.heading);
+    if (arg.heading && !range) return {error:"Heading or block missing or ambiguous. Use outline to check."};
     if (action === "open") {
-      if (!markdown && kind !== "pdf" || arg.page && kind !== "pdf" || arg.heading && !markdown) return {error:"Open supports a note with an optional heading or a PDF page."};
-      const heading = arg.heading && metadataCache.getFileCache(file)?.headings?.find(h => h.heading === arg.heading);
-      if (arg.heading && !heading) return {error:"Heading not found."};
-      return openLocal(file,arg.page ? {subpath:"#page=" + arg.page} : heading ? {line:heading.position.start.line,subpath:"#" + heading.heading} : {});
+      if (!markdown && kind !== "pdf" || arg.page && kind !== "pdf") return {error:"Open supports a note with an optional heading or a PDF page."};
+      return openLocal(file,arg.page ? {subpath:"#page=" + arg.page} : range ? {line:range.start,subpath:"#" + arg.heading} : {});
     }
     if (arg.visual && (kind !== "pdf" || !session.reserveImage())) return {error:"Page images require a PDF and an available visual slot."};
     if (action === "read" && kind) {
@@ -147,7 +155,8 @@ function vaultActions(view,hooks,session,openLocal) {
       const valid = () => matches() && file.stat.mtime === revision;
       const data = await vault.readBinary(file);
       if (!valid()) return ended();
-      const result = await readDocument(kind,data,arg,valid,session.signal);
+      const page = !arg.page && !arg.query && arg.offset === undefined && requestedPage(runCtx.question?.content,path);
+      const result = await readDocument(kind,data,page ? {...arg,page} : arg,valid,session.signal);
       if (!valid()) return ended();
       if (result.text || result.image) recordSource(runCtx,{path,...(kind === "pdf" ? {page:result.page} : {})});
       return {path,...result};
@@ -175,9 +184,10 @@ function vaultActions(view,hooks,session,openLocal) {
     const before = !file ? "" : openMarkdown(app,file)?.editor.getValue() ?? await vault.read(file);
     if (!matches()) return ended();
     if (action === "read") {
-      const result = await documentPage({kind:"md",count:1,text:() => before},arg,matches);
-      if (result.text) recordSource(runCtx,{path,line:before.slice(0,result.match ?? result.offset).split("\n").length});
-      return {path,...result};
+      const text = range ? before.split(/\r?\n/).slice(range.start,range.end).join("\n") : before;
+      const result = await documentPage({kind:"md",count:1,text:() => text},arg,matches);
+      if (result.text) recordSource(runCtx,{path,line:(range?.start || 0) + text.slice(0,result.match ?? result.offset).split("\n").length});
+      return {path,...(range ? {heading:arg.heading,line:range.start+1} : {}),...result};
     }
     const permission = mode();
     const allowed = () => matches() && writable() && mode() === permission;
@@ -204,7 +214,7 @@ function vaultActions(view,hooks,session,openLocal) {
     }
     return writeWorkspaceChange(view,check,content,runCtx,permission,allowed,{file,before});
   }
-  return {tool:makeVaultTool(allowEdits,session.visual,session.localOnly),call,trace};
+  return {get tool() { return makeVaultTool(allowEdits,session.visual,session.localOnly); },call,trace};
 }
 
 module.exports = { canUseVault, vaultActions };

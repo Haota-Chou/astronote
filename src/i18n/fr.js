@@ -623,7 +623,9 @@ const dictionaryfr = {
   "Document {0} exceeds 24 MiB": "Le document {0} dépasse 24 Mio",
   "No readable text in {0}. Select a page or capture a region.": "Aucun texte lisible dans {0}. Choisissez une page ou capturez une zone.",
   "First 16,000 characters or 48 pages": "16 000 premiers caractères ou 48 pages",
-  "Excerpt": "Extrait"
+  "Excerpt": "Extrait",
+  "Continuing with text only": "Poursuite avec le texte uniquement",
+  "Use paths relative to the current Obsidian vault.": "Utilisez des chemins relatifs au coffre Obsidian actif."
 };
 
 module.exports = { dictionaryfr };

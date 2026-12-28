@@ -2,6 +2,7 @@
 
 const { bookmarkLookup, webStartHint, autoArguments, autoTool, validAutoAction, webGuidance, webListHint } = require("../core/web-intent.js");
 const { actionGuidance, controlActions, enhancedBrowserTool, validEnhancedAction } = require("../core/action-tools.js");
+const { foregroundHint } = require("../core/web-request.js");
 const { documentKind } = require("../core/document.js");
 const { interactivePage } = require("./web-interact.js");
 const { webDocuments } = require("./web-documents.js");
@@ -24,19 +25,37 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   let file = source?.view?.file, counter = 0, operations = 0, blocked = false;
   const results = new Map();
   const { vendorId, context } = hooks.runCtx;
-  const textOnly = vendorId !== "codex" && usesCli(vendorId, context.cfg || {});
+  let textOnly = vendorId !== "codex" && usesCli(vendorId, context.cfg || {});
   const personalBookmarks = bookmarkLookup(prompt);
   let attempted = false, refused = false, sawImage = false, actionCount = 0;
-  let pageImages = 0;
+  let pageImages = 0, initialHint = "";
+  function guidance() {
+    const base = webGuidance(prompt,getCurrentLanguage(),textOnly || !!initialHint,true);
+    return actionGuidance(base,localOnly,!!vault,!textOnly) + (initialHint ? "\n" + initialHint : "");
+  }
   const session = {
     visual:enhanced && !textOnly,
     reserveImage:() => !textOnly && ++pageImages <= 6,
     auto: true, enhanced, localOnly, tool: enhanced ? enhancedBrowserTool(!textOnly) : autoTool, signal: controller.signal, trace: budget.trace,
-    rules: webGuidance(prompt, getCurrentLanguage(), textOnly, enhanced),
+    rules: enhanced ? "" : webGuidance(prompt, getCurrentLanguage(), textOnly),
     // A lookup, an empty page or a failed call never counts as a body read.
     get noPageText() { return (attempted || budget.trace.length > 0) && budget.chars === 0 && !sawImage; },
     packet: "", engaged: false, moving: null, owned: null,
     get anchor() { return active; },
+    receivedForeground(action,failed) {
+      initialHint = foregroundHint(action,getCurrentLanguage(),failed);
+      session.rules = guidance();
+    },
+    useTextOnly() {
+      if (!enhanced || textOnly || !session.current()) return false;
+      textOnly = true;
+      sawImage = false;
+      session.visual = false;
+      session.tool = enhancedBrowserTool(false);
+      if (vault) session.vaultTool = vault.tool;
+      session.rules = guidance();
+      return true;
+    },
     current() {
       if (controller.signal.aborted || !hooks.isCurrent() || !ticket.valid() || view._webSession !== session) return false;
       if (session.moving) return mainLeaf(view) === source || mainLeaf(view) === session.moving;
@@ -97,7 +116,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const documents = enhanced && !localOnly ? webDocuments(view,session,reportAction) : null;
   if (documents) budget.readDocument = documents.read;
   const vault = enhanced && vaultActions(view,hooks,session,openLocal);
-  if (enhanced) session.rules = actionGuidance(session.rules,localOnly,!!vault,!textOnly);
+  if (enhanced) session.rules = guidance();
   if (vault) {
     session.vaultTool = vault.tool;
     session.vaultTrace = vault.trace;

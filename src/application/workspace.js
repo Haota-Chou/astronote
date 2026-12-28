@@ -1,5 +1,6 @@
 "use strict";
 
+const { linkedPath } = require("../core/vault-links.js");
 const { documentKind } = require("../core/document.js");
 const { restrictPermission } = require("../core/permissions.js");
 const { tr } = require("../i18n/index.js");
@@ -101,8 +102,11 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
   if (name === "read_file") {
     const check = resolvePathInsideRoot(workspacePath, args && args.path, configDir);
     if (!check.ok) return { error: check.error };
-    if (useObsidianVault && runCtx.browser?.callVault && documentKind(check.relPath)) {
-      const value = await runCtx.browser.callVault({action:"read",path:check.relPath});
+    if (useObsidianVault && session?.callVault && (documentKind(check.relPath) || linkedPath(check.relPath) ||
+        ["page","offset","query"].some(k => Object.hasOwn(args,k)) && /\.md$/i.test(check.relPath))) {
+      const request = {action:"read",path:check.relPath};
+      for (const key of ["page","offset","query"]) if (Object.hasOwn(args,key)) request[key] = args[key];
+      const value = await session.callVault(request);
       return value.error ? value : {...value,content:value.text,text:undefined};
     }
     if (useObsidianVault) {

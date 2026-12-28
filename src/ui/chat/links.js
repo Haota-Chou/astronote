@@ -1,6 +1,7 @@
 "use strict";
 
 const path = require("path");
+const { vaultLink } = require("../../core/vault-links.js");
 const { Keymap, Notice } = require("obsidian");
 const { openReplyDocument } = require("./open-document.js");
 const { documentMenu } = require("./document-menu.js");
@@ -30,32 +31,6 @@ function replyOrigin(vault, attachments, activePath, sources) {
   const [name] = notes;
   const file = vault.getAbstractFileByPath(name);
   return file?.path === name && allowedNote(file, vault.configDir) ? name : "";
-}
-
-// Obsidian can write a source-relative link without "./". A qualified name
-// must match the root or the actual source folder, never just a path suffix.
-function vaultLink({ vault, metadataCache }, name, sourcePath) {
-  if (!name) return sourcePath && vault.getAbstractFileByPath(sourcePath);
-  const exact = p => {
-    const match = vault.getAbstractFileByPath(p);
-    return match && !match.children ? match : vault.getAbstractFileByPath(p + ".md");
-  };
-  const parent = sourcePath && path.posix.dirname(sourcePath);
-  if (/^\.{1,2}\//.test(name)) {
-    if (!parent) return null;
-    const joined = path.posix.join(parent, name);
-    return joined.split("/").includes("..") ? null : exact(joined);
-  }
-  if (name.split("/").includes("..")) return null;
-  const root = exact(name);
-  const local = parent && parent !== "." && exact(parent + "/" + name);
-  if (root && local && metadataCache.fileToLinktext) {
-    // "Data/Run" can point at different files in relative and absolute mode.
-    const matches = f => metadataCache.fileToLinktext(f, sourcePath, !/\.md$/i.test(name)) === name;
-    if (matches(local) && !matches(root)) return local;
-  }
-  if (name.includes("/")) return root || local;
-  return metadataCache.getFirstLinkpathDest(name, sourcePath) || root || local;
 }
 
 // Some Markdown targets containing a bare '%' are returned as escaped external

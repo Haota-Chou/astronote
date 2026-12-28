@@ -143,7 +143,13 @@ function pageProbe(command) {
       if (!fragment) continue;
       if (needle && size >= cap) { clipped = true; break; }
       const leading = value.length - fragment.length;
-      if (text.length && br) { text.push("\n"); size++; }
+      if (text.length && br) {
+        // Keep related cells together without changing the offset accounting.
+        const adjacent = row?.matches("td,th") && block?.matches("td,th") &&
+          row.parentElement === block.parentElement && !line;
+        text.push(adjacent ? "\t" : "\n");
+        size++;
+      }
       if (command.viewport && viewportStart < 0 && !level) {
         const box = rects[0];
         if (box.bottom > bounds.top && box.top < bounds.bottom) viewportStart = size;

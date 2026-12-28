@@ -4,7 +4,8 @@ const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { requestHistory } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
-const { callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
+const { workspaceHint, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
+const { toolImages } = require("../../core/tool-images.js");
 const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 const { requestUrl } = require("obsidian");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
@@ -25,9 +26,9 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
   const baseUrl = (cfg.baseUrl || "https://api.anthropic.com/v1").replace(/\/+$/, "");
   const model = profile.modelId;
 
-  const sysPrompt = [
+  const systemText = () => [
     tr("You are a research and engineering assistant working in the user's local workspace.", "你是工作在用户本地工作空间中的研究与工程助手。"),
-    permMode === "chat-only" ? "" : tr("Selected workspace: {0}", "当前选定的工作空间目录：{0}", workspacePath),
+    workspaceHint(permMode,workspacePath,liveHooks.runCtx.browser),
     tr("File access mode: {0}", "当前文件权限模式：{0}", permMode),
     tr("Use ask_user_question to present interactive choices when a decision or confirmation is needed.", "当存在方案分支或需要向用户确认选项时，可调用 ask_user_question 工具生成交互式选项卡片。"),
     tr("Keep answers clear, accurate and concise. Preserve existing valid content when editing files.", "回答保持清晰、准确、简洁；修改文件时保留既有有效内容。"),
@@ -63,14 +64,15 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
 
   const trace = [];
   const reasoningParts = [];
-  const rawTools = getAgentToolsForPermissionMode(permMode, liveHooks.runCtx.browser);
-  const anthropicTools = rawTools.map((t) => ({
+  const makeTools = () => getAgentToolsForPermissionMode(permMode, liveHooks.runCtx.browser).map((t) => ({
     name: t.function.name,
     description: t.function.description,
     input_schema: t.function.parameters
   }));
 
+  let anthropicTools = makeTools();
   const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
+  const images = toolImages(runCtx?.browser,attachments);
   const controller = new AbortController();
   if (runCtx) {
     runCtx.abortController = controller;
@@ -78,14 +80,15 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     view.activeAbort = controller;
   }
 
-  for (let round = 0; ; round++) {
+  let textRound = -1;
+  for (let round = 0; ; ) {
     const allowedTools = roundTools(anthropicTools, round, runCtx?.browser);
     if (!allowedTools) break;
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
     if (runCtx?.browser && (!runCtx.browser.auto || runCtx.browser.engaged) && !runCtx.browser.current()) {
       throw new Error(runCtx.browser.stopped?.() || tr("Web access ended. Check the active tab, reconnect and resend.", "网页连接已断开。请确认当前标签，重新连接后发送。"));
     }
-    const roundStepId = `claude-round-${round}`;
+    const roundStepId = `claude-round-${round}` + (round === textRound ? "-text" : "");
     setLiveStatus(tr("Contacting {0}…", "正在请求 {0}…", profile.modelLabel || model));
     if (liveHooks) {
       liveHooks.startStep({
@@ -98,7 +101,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     const body = {
       model,
       max_tokens: 16384,
-      system: sysPrompt,
+      system: systemText(),
       messages: apiMessages,
       thinking: { type: "adaptive" }
     };
@@ -129,15 +132,22 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
 
     if (res.status < 200 || res.status >= 300) {
-      if (liveHooks) liveHooks.finishStep(roundStepId, { status: "error", outputPreview: `HTTP ${res.status}` });
       let errDetail = res.text || `HTTP ${res.status}`;
       try {
         const parsed = res.json || JSON.parse(res.text || "{}");
         if (parsed.error && parsed.error.message) errDetail = parsed.error.message;
       } catch (_) { /* Fall back to the HTTP response text. */ }
+      if (images.recover(apiMessages,res.status,errDetail)) {
+        liveHooks.finishStep(roundStepId,{status:"done",outputPreview:tr("Continuing with text only","当前模型不支持图片，继续使用文字")});
+        anthropicTools = makeTools();
+        textRound = round;
+        continue;
+      }
+      if (liveHooks) liveHooks.finishStep(roundStepId, {status:"error",outputPreview:"HTTP " + res.status});
       throw new Error(tr("Claude API error ({0}): {1}", "Claude API 错误 ({0}): {1}", res.status, errDetail));
     }
 
+    images.accepted();
     if (liveHooks) liveHooks.finishStep(roundStepId, { status: "done" });
 
     const data = res.json || JSON.parse(res.text || "{}");
@@ -197,7 +207,9 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
         const {image,...result} = await callActionTool(runCtx?.browser,tu.name,tu.input || {});
         const text = JSON.stringify(result);
         const content = image ? [{type:"text",text},{type:"image",source:{type:"base64",media_type:image.mimeType,data:image.data}}] : text;
-        toolResults.push({type:"tool_result",tool_use_id:tu.id,content});
+        const message = {type:"tool_result",tool_use_id:tu.id,content};
+        if (image) images.record(message,result);
+        toolResults.push(message);
         continue;
       }
       if (tu.name === "ask_user_question") {
@@ -246,6 +258,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     }
 
     apiMessages.push({ role: "user", content: toolResults });
+    round++;
   }
 
   throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));

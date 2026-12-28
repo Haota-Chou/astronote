@@ -15,6 +15,28 @@ function documentArguments(arg) {
     (arg.query === undefined || typeof arg.query === "string" && !!arg.query.trim() && arg.query.length <= 160 && !/[\u0000-\u001f]/.test(arg.query));
 }
 
+// A generic read can omit a locator from the question. Honor one explicit
+// page next to the exact file. Never choose a file or override tool arguments.
+function requestedPage(question,path) {
+  if (typeof question !== "string" || question.length > 4096 || typeof path !== "string") return;
+  const kind = documentKind(path);
+  if (!["pdf","pptx","xlsx"].includes(kind) || /https?:\/\/|不要|不用|忽略|跳过|跳過|除了|别读|別讀|\b(?:not|except|skip|ignore|without|never|don[\u2019\x27]t)\b/i.test(question)) return;
+  const name = path.split("/").pop().toLowerCase(), text = question.toLowerCase();
+  const at = text.indexOf(name);
+  if (at < 0 || at && /[\w.-]/.test(text[at-1]) || text.match(/\.(?:pdf|pptx|xlsx|docx|csv)\b/g)?.length !== 1) return;
+  const before = text.slice(0,at), after = text.slice(at+name.length);
+  if ((before+after).match(/\d+/g)?.length !== 1) return;
+  const lead = /\b(page|slide|sheet)\s+([1-9]\d{0,5})\s+(?:of|in)\s+$/.exec(before);
+  const tail = /^\s*(page|slide|sheet|#page=)\s*([1-9]\d{0,5})(?=[\s,，。.!?？\]]|$)/.exec(after);
+  const zh = /^\s*的?\s*第\s*([1-9]\d{0,5})\s*(页|頁|张幻灯片|張投影片|张表|張表|个工作表|個工作表)(?=$|[^\d\-~至到])/.exec(after);
+  if (!lead && !tail && !zh) return;
+  const type = zh ? zh[2] : (lead || tail)[1];
+  const accepted = kind === "xlsx" ? ["sheet","张表","張表","个工作表","個工作表"] :
+    kind === "pptx" ? ["slide","页","頁","张幻灯片","張投影片"] : ["page","#page=","页","頁"];
+  const page = Number(zh ? zh[1] : (lead || tail)[2]);
+  if (page <= 100000 && accepted.includes(type)) return page;
+}
+
 // Cursor positions are UTF-16 offsets in extracted text, never byte offsets.
 // Search a bounded batch and report exactly where the next batch starts.
 async function documentPage(source, args, current) {
@@ -50,4 +72,4 @@ async function documentPage(source, args, current) {
   return { ...base, matched:false, searched:[page,end], pagesWithoutText:empty, ...(end < count ? {next:{page:end+1}} : {}) };
 }
 
-module.exports = { documentLimit, documentKind, documentArguments, documentPage };
+module.exports = { documentLimit, documentKind, documentArguments, requestedPage, documentPage };

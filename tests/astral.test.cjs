@@ -42,3 +42,6 @@ require("./cases/build-contract.cjs");
 require("./cases/enhanced-actions.cjs");
 require("./cases/action-tools.cjs");
 require("./cases/action-network.cjs");
+require("./cases/image-transport.cjs");
+require("./cases/vault-links.cjs");
+require("./cases/foreground-read.cjs");
