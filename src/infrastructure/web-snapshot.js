@@ -87,7 +87,10 @@ function pageProbe(command) {
 
   const needle = command.automatic && command.query;
   const offset = command.offset || 0, cap = needle ? 96000 : offset + 6400;
+  // Count the normalized text across nodes. Also bound the raw input, since
+  // a single run of whitespace can be much longer than the visible article.
   const locations = [];
+  let inspected = 0, clipped = false;
   const text = [], bounds = scroll === document.scrollingElement ? { top: 0, bottom: innerHeight } : scroll.getBoundingClientRect();
   let size = 0, count = 0, blockedFrames = 0, readableFrames = 0, viewportStart = -1;
   function visit(doc, root, level) {
@@ -104,7 +107,7 @@ function pageProbe(command) {
     const range = doc.createRange();
     let block, line = true;
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      if (++count > 24000 || size > cap && (!command.viewport || viewportStart >= 0 && size > viewportStart + 6400)) break;
+      if (clipped || ++count > 24000 || size > cap && (!command.viewport || viewportStart >= 0 && size > viewportStart + 6400)) break;
       if (n.nodeType !== Node.TEXT_NODE) {
         if (n.tagName === "BR") line = true;
         if (n.tagName !== "IFRAME" || !visible(n)) continue;
@@ -120,21 +123,37 @@ function pageProbe(command) {
         } catch (_) { blockedFrames++; }
         continue;
       }
-      if (!n.data || !n.parentElement || n.parentElement.matches("details:not([open])") || !n.data.trim() && n.data.length > 8) continue;
+      if (!n.length || !n.parentElement || n.parentElement.matches("details:not([open])")) continue;
+      const length = Math.min(n.length, needle ? cap * 2 - inspected : 64000);
+      const source = n.substringData(0, length);
+      if (needle) {
+        inspected += length;
+        clipped = length < n.length;
+      }
+      if (!length || length > 8 && !source.trim()) continue;
       range.selectNodeContents(n);
+      if (clipped) range.setEnd(n, length);
       const rects = range.getClientRects();
       if (!rects.length) continue;
       const row = n.parentElement.closest("p,li,div,tr,td,th,h1,h2,h3,h4,h5,h6,pre,section,article,blockquote,dt,dd");
       const br = line || row !== block;
-      const value = n.data.slice(0, 64000).replace(/\s+/g, " ");
-      const fragment = br ? value.trimStart() : value;
+      const value = source.replace(/\s+/g, " ");
+      let fragment = br ? value.trimStart() : value;
       if (!fragment) continue;
+      if (needle && size >= cap) { clipped = true; break; }
+      const leading = value.length - fragment.length;
       if (text.length && br) { text.push("\n"); size++; }
       if (command.viewport && viewportStart < 0 && !level) {
         const box = rects[0];
         if (box.bottom > bounds.top && box.top < bounds.bottom) viewportStart = size;
       }
-      if (needle) locations.push({ start: size, end: size + fragment.length, node: n });
+      if (needle) {
+        if (size + fragment.length > cap) {
+          fragment = fragment.slice(0, cap - size);
+          clipped = true;
+        }
+        locations.push({ start: size, end: size + fragment.length, node: n, length, leading });
+      }
       text.push(fragment);
       size += fragment.length;
       block = row;
@@ -147,15 +166,50 @@ function pageProbe(command) {
   // A question supplied with read is a hint, not a mandatory match.
   // Return the opening passage from this same snapshot on a miss. A strict
   // locate still fails. Neither case retries a different tab or a network search.
+  const limited = clipped || count > 24000 || blockedFrames > 0;
   let missing = false;
   if (needle) {
-    const at = all.toLowerCase().indexOf(needle.toLowerCase());
+    const lower = all.toLowerCase();
+    let at = lower.indexOf(needle.toLowerCase());
+    if (at >= 0 && lower.length !== all.length) {
+      // Lowercasing can add code units, e.g. in a Turkish dotted I.
+      let original = 0, folded = 0;
+      for (const c of all) {
+        folded += c.toLowerCase().length;
+        if (folded > at) break;
+        original += c.length;
+      }
+      at = original;
+    }
     missing = at < 0;
-    if (missing && !command.readOnMiss) return { missing: true, limited: size > cap || count > 24000 };
+    if (missing && !command.readOnMiss) return { missing: true, limited };
     if (!missing) {
       const target = locations.find(item => item.start <= at && at < item.end);
-      target?.node.parentElement?.scrollIntoView({ block: "center", behavior: "instant" });
+      if (target) reveal(target, at);
       start = Math.max(0, at - 500);
+    }
+  }
+
+  function reveal({ node, length, leading, start }, at) {
+    const parent = node.parentElement, doc = node.ownerDocument;
+    parent.scrollIntoView({ block: "center", behavior: "instant" });
+    const container = doc === document ? scroll : doc.scrollingElement;
+    if (!container || parent.getBoundingClientRect().height <= container.clientHeight || !container.contains(parent)) return;
+    // Centering a multi-screen paragraph can leave the match off screen.
+    // Translate the normalized match back to a range without changing selection.
+    let pos = at - start + leading;
+    for (const spaces of node.substringData(0, length).matchAll(/\s+/g)) {
+      if (spaces.index >= pos) break;
+      pos += spaces[0].length - 1;
+    }
+    if (pos >= length) return;
+    const range = doc.createRange();
+    range.setStart(node, pos);
+    range.setEnd(node, pos + 1);
+    const box = range.getBoundingClientRect();
+    const top = container === doc.scrollingElement ? 0 : container.getBoundingClientRect().top;
+    if (box.height > 0 && (box.top < top || box.bottom > top + container.clientHeight)) {
+      container.scrollBy({ top: box.top - top + (box.height - container.clientHeight) / 2, behavior: "instant" });
     }
   }
   if (/[\uDC00-\uDFFF]/.test(all.charAt(start))) start++;
@@ -163,10 +217,10 @@ function pageProbe(command) {
   const end = start + part.length;
   return {
     title: document.title.slice(0, 160), text: part.trim(), controls, epoch: performance.timeOrigin,
-    ...(missing ? { hintMiss: true, limited: size > cap || count > 24000 } : {}),
+    ...(missing ? { hintMiss: true, limited } : {}),
     heading: Array.from(main.querySelectorAll("h1")).find(visible)?.innerText?.slice(0, 90) || "",
     offset: start, nextOffset: end < all.length && end < 48000 ? end : 0,
-    truncated: count > 24000 || end < all.length || start > 0,
+    truncated: clipped || count > 24000 || end < all.length || start > 0,
     blockedFrames, readableFrames, position: Math.round(scroll.scrollTop),
     canScroll: scroll.scrollTop + scroll.clientHeight < scroll.scrollHeight - 2
   };
