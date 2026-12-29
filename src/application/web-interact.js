@@ -44,6 +44,7 @@ function interactivePage(view,session,prompt,report,navigate,open) {
       const ref = "a" + seq + "-" + (controls.length + 1);
       const control = {ref,label,kind:item.kind,frameId:item.frameId,enabled:true,visible:true,rect:item.rect,
         ...(href ? {url:publicLocation(href)} : {}),...(item.expanded ? {expanded:item.expanded === "true"} : {}),...(item.form ? {form:item.form} : {}),...(options ? {options} : {}),
+        ...(options && (item.optionsPartial || options.length !== item.options?.length) ? {optionsPartial:true} : {}),
         ...(typeof item.checked === "boolean" ? {checked:item.checked} : {})};
       if ((size += JSON.stringify(control).length) > 22000 || controls.length >= 80) { scanned--; break; }
       refs.set(ref,{id:item.id,node:item.node,frameId:item.frameId,epoch,href,expanded:item.expanded,kind:item.kind,label,form:item.form,destination:item.destination,simpleSearch:item.simpleSearch});
@@ -51,8 +52,10 @@ function interactivePage(view,session,prompt,report,navigate,open) {
     }
     report(tr("Page controls","网页控件"));
     const offset = (arg.offset || 0)+scanned;
-    return {host:page.host,controls,version:result.version,partial:result.limited,
-      ...(offset < result.total ? {next:{...arg,offset}} : {}),contentType:"controls_only",hint:"Use the exact ref. For a form, submit once on its button with fields. Inspect again after each action."};
+    const hint = session.controlScope ? "Inspection only. Copy labels exactly. Use next for remaining controls." :
+      "Use the exact ref. For a form, submit once on its button with fields. Inspect again after each action.";
+    return {host:page.host,controls,version:result.version,partial:result.limited || controls.some(c => c.optionsPartial),
+      ...(offset < result.total ? {next:{...arg,offset}} : {}),contentType:"controls_only",hint};
   }
 
   const simple = /^(?:(?:展开|收起|显示更多|加载更多|上[一个]?页|下[一个]?页|筛选|排序|切换视图|过滤|更多结果|展开目录|目录|章节|课程目录|播放列表|下拉菜单|菜单|关闭弹窗|close|expand|collapse|show more|load more|filter|sort|previous|next)(?:$|[ ·:：])|第[0-9一二三四五六七八九十]+[章节讲页])/i;

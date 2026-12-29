@@ -570,6 +570,8 @@ const dictionaryko = {
   "Save this reply": "이 답변 저장",
   "Pause web and vault actions in this chat": "이 대화에서 웹 및 보관함 작업 일시 중지",
   "Resume web and vault actions": "웹 및 보관함 작업 재개",
+  "Original page options · {0}": "페이지 선택지 원문 · {0}",
+  "Copy original options": "선택지 원문 복사",
   "Page controls": "페이지 컨트롤",
   "View page image": "페이지 이미지 보기",
   "Submit form": "양식 제출",

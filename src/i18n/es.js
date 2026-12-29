@@ -570,6 +570,8 @@ const dictionaryes = {
   "Save this reply": "Guardar esta respuesta",
   "Pause web and vault actions in this chat": "Pausar acciones web y de la bóveda en este chat",
   "Resume web and vault actions": "Reanudar acciones web y de la bóveda",
+  "Original page options · {0}": "Opciones de la página · {0}",
+  "Copy original options": "Copiar opciones originales",
   "Page controls": "Controles de página",
   "View page image": "Ver imagen de la página",
   "Submit form": "Enviar formulario",

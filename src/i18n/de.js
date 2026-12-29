@@ -570,6 +570,8 @@ const dictionaryde = {
   "Save this reply": "Diese Antwort speichern",
   "Pause web and vault actions in this chat": "Web- und Tresoraktionen in diesem Chat pausieren",
   "Resume web and vault actions": "Web- und Tresoraktionen fortsetzen",
+  "Original page options · {0}": "Originaloptionen der Seite · {0}",
+  "Copy original options": "Originaloptionen kopieren",
   "Page controls": "Seitenelemente",
   "View page image": "Seitenbild ansehen",
   "Submit form": "Formular absenden",

@@ -47,3 +47,34 @@ test("the controls-only tool does not advertise or execute vault, unrelated brow
  assert.deepEqual(await callActionTool(browser,"obsidian_browser",{action:"inspect"}),{ok:true});
  assert.equal(calls,1);
 });
+
+const { optionEvidence } = require("../../src/core/web-request.js");
+const { verifyLabels, observedLabels, controlsPacket } = require("../../src/core/tools/controls.js");
+test("the visible correction is a transient source, never hidden chat text or a user answer",()=>{
+ const prompt="请列出当前网页的船期选项。只看控件。";
+ const field={kind:"select",label:"班次",options:["东海二号","南岛五号"],frameId:"f0",enabled:true,rect:{x:80},ref:"a1-1"};
+ const data={contentType:"controls_only",controls:[field]};
+ const evidence=optionEvidence(prompt,data);
+ const session={controlScope:true,current:()=>true,optionEvidence:evidence};
+ const msg={content:"东海二号、南岛六号"},saved=JSON.stringify(msg);
+ verifyLabels(session,msg);assert.deepEqual(observedLabels(msg),{label:field.label,options:field.options});
+ assert.equal(JSON.stringify(msg),saved);
+ for(const other of [{current:()=>false},{controlScope:false},{optionEvidence:null}]){
+  const temp={...msg};verifyLabels({...session,...other},temp);
+  assert.equal(observedLabels(temp),undefined);
+ }
+ for(const other of [{content:"南岛五号、东海二号"},{questionSpec:{}},{content:""}]){
+  const temp={...msg,...other};verifyLabels(session,temp);assert.equal(observedLabels(temp),undefined);
+ }
+ assert.equal(observedLabels(JSON.parse(saved)),undefined);
+ assert.equal(optionEvidence(prompt,{...data,partial:true}),null);
+ assert.equal(optionEvidence(prompt,{...data,next:{offset:5}}),null);
+ assert.equal(optionEvidence(prompt,{...data,controls:[{...field,optionsPartial:true}]}),null);
+ assert.equal(optionEvidence(prompt,{...data,controls:[{...field,options:["<u>","B"]}]}),null);
+ const packet=controlsPacket(session,data);
+ assert.deepEqual(packet.controls,[{kind:field.kind,label:field.label,options:field.options}]);
+ assert.equal(controlsPacket(null,data),data);
+ assert.equal(controlsPacket({...session,optionEvidence:null},data),data);
+ assert.equal(controlsPacket(session,{...data,controls:[field,{kind:"button",label:"检查"}]}).controls.length,2);
+ assert.deepEqual(data.controls[0].rect,{x:80});
+});

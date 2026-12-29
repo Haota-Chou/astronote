@@ -94,9 +94,9 @@ function directVisitRequest(value) {
 // repeats that request and every label matches a single observed select.
 // No answer is sent back to the provider and no selection is made.
 function optionEvidence(prompt, result) {
-  if (typeof prompt !== "string" || result?.contentType !== "controls_only" || !Array.isArray(result.controls)) return null;
+  if (typeof prompt !== "string" || result?.contentType !== "controls_only" || result.partial || result.next || !Array.isArray(result.controls)) return null;
   const lists = result.controls.filter(c => c.kind === "select");
-  if (lists.length !== 1 || !/(?:哪些|列出|列举|列舉|有什[么麼]|所有选项|所有選項)|\b(?:list|which|what|available)\b/i.test(prompt)) return null;
+  if (lists.length !== 1 || lists[0].optionsPartial || !/(?:哪些|列出|列举|列舉|有什[么麼]|所有选项|所有選項)|\b(?:list|which|what|available)\b/i.test(prompt)) return null;
   if (/让我|讓我|帮我选|幫我選|我来选|我來選|供我|询问|确认|提问|建议|推荐|接着|然后|之后|再选|点击|点选|勾选|选择一个|選擇一個|\b(?:choose|pick|ask|let me|recommend|click|then|decide|select one)\b/i.test(prompt)) return null;
   const {label,options} = lists[0];
   const literal = value => typeof value === "string" && !!value.trim() && value.length < 160 &&

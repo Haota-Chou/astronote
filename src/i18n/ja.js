@@ -570,6 +570,8 @@ const dictionaryja = {
   "Save this reply": "この回答を保存",
   "Pause web and vault actions in this chat": "このチャットのウェブと保管庫の操作を一時停止",
   "Resume web and vault actions": "ウェブと保管庫の操作を再開",
+  "Original page options · {0}": "ページの選択肢の原文 · {0}",
+  "Copy original options": "選択肢の原文をコピー",
   "Page controls": "ページの操作項目",
   "View page image": "ページの画像を確認",
   "Submit form": "フォームを送信",

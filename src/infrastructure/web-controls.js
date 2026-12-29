@@ -84,7 +84,7 @@ function guestControls(tree,command,consequential) {
     }
     const id = el[identityKey].id;
     controls.push(el);
-    rows.push({id,kind,label,options,node:tree.id(el),frameId:f.id,rect:tree.rect(el,f),expanded:el.getAttribute("aria-expanded"),
+    rows.push({id,kind,label,options,optionsPartial:kind === "select" && el.options.length > 80,node:tree.id(el),frameId:f.id,rect:tree.rect(el,f),expanded:el.getAttribute("aria-expanded"),
       ...(anchor ? {href:el.href} : {}),simpleSearch:!!simpleSearch,destination,form:identify(form),
       ...(kind === "checkbox" || kind === "radio" ? {checked:el.checked} : {})});
   }

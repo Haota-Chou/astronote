@@ -12,6 +12,7 @@ const { extractLatestCodexTurnQuestion, findCodexRolloutPathBySessionId } = requ
 const { extractLatestAgyPendingQuestion, findAgyTranscriptPathBySessionId } = require("../../providers/antigravity/history.js");
 const path = require("path");
 const { attachmentSource, recordSource, uniqueSources } = require("../../core/sources.js");
+const { verifyLabels } = require("../../core/tools/controls.js");
 const { webTraceFields } = require("../../core/web-browse.js");
 const { prepareBrowser } = require("../web-browse.js");
 const { releaseRun } = require("./lifecycle.js");
@@ -479,6 +480,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
           }
         : {})
     });
+    if (!reply.isErrorReply && parsed.cleanText) verifyLabels(runCtx.browser,conv.messages.at(-1));
     await persist();
   } catch (err) {
     if (!isRunCurrent()) return;

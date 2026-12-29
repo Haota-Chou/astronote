@@ -570,6 +570,8 @@ const dictionaryfr = {
   "Save this reply": "Enregistrer cette réponse",
   "Pause web and vault actions in this chat": "Suspendre les actions web et du coffre dans cette discussion",
   "Resume web and vault actions": "Reprendre les actions web et du coffre",
+  "Original page options · {0}": "Options de la page · {0}",
+  "Copy original options": "Copier les options originales",
   "Page controls": "Commandes de la page",
   "View page image": "Voir l’image de la page",
   "Submit form": "Envoyer le formulaire",

@@ -21,4 +21,28 @@ function outsideScope() {
   return {code:"controls_only",error:"Only current page controls were requested. Use the inspected labels and options. No action was taken."};
 }
 
-module.exports = { controlsOnly, controlTool, outsideScope };
+// Keep a literal check beside the answer, never in provider history, draft
+// storage, clipboard content or rendered Markdown. Only the original visible
+// message object can display it during this session.
+const checks = new WeakMap();
+function verifyLabels(browser, message) {
+  if (!browser?.controlScope || !browser.optionEvidence || message?.questionSpec ||
+      !message?.content || typeof message.content !== "string" || !browser.current()) return;
+  const {label,options} = browser.optionEvidence;
+  if (options.every(o => message.content.includes(o))) return;
+  checks.set(message,{label,options:options.slice()});
+}
+
+function observedLabels(message) {
+  return checks.get(message);
+}
+
+// A sole dropdown with a literal list request needs no coordinates or
+// mutable references. Preserve other results intact for meaningful followups.
+function controlsPacket(browser,data) {
+  if (!browser?.controlScope || !browser.optionEvidence || data.controls?.length !== 1) return data;
+  const {label,options} = browser.optionEvidence;
+  return {...data,controls:[{kind:"select",label,options}]};
+}
+
+module.exports = { controlsOnly, controlTool, outsideScope, verifyLabels, observedLabels, controlsPacket };

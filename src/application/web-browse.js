@@ -6,6 +6,7 @@ const { rememberOrigin } = require("../core/study/trace.js");
 const { knownSite } = require("../core/viewer.js");
 const { webSession } = require("./web-session.js");
 const { travel, validAction } = require("../core/web-browse.js");
+const { controlsPacket } = require("../core/tools/controls.js");
 const { directPageRequest, directVisitRequest, optionEvidence } = require("../core/web-request.js");
 const { documentKind } = require("../core/document.js");
 const { validAutoAction, webControlHint, webDeclined } = require("../core/web-intent.js");
@@ -266,7 +267,7 @@ async function foregroundEvidence(view,session,prompt,hooks) {
   if(hooks.runCtx.collectEvidence)hooks.runCtx.foregroundResult={action,result};
   if (action === "inspect") session.optionEvidence = optionEvidence(prompt,result);
   const {hint, ...dataOnly} = result;
-  const data = JSON.stringify(dataOnly).replaceAll("<","\\u003c").replaceAll(">","\\u003e")
+  const data = JSON.stringify(controlsPacket(session,dataOnly)).replaceAll("<","\\u003c").replaceAll(">","\\u003e")
     .replaceAll("[Obsidian","\\u005bObsidian").replaceAll("[End Obsidian","\\u005bEnd Obsidian");
   const source = url ? (address || prompt.includes(url) ? "the supplied web address" : "the official website") : "the current tab";
   const context = session.fragment ? "The user requested only the " + action + " in the current tab. No further browsing"
