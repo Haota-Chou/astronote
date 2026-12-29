@@ -1,5 +1,6 @@
 "use strict";
 
+const { outsideScope } = require("../core/tools/controls.js");
 const { workspaceReads } = require("./workspace-read.js");
 const { plainVaultPath, privateText } = require("../core/vault-operations.js");
 const { writeWorkspaceChange } = require("../infrastructure/storage/workspace.js");
@@ -15,6 +16,7 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
   const stopped = () => runCtx.userAborted || runCtx.runToken === -1 || runCtx.abortController?.signal.aborted;
   if (stopped()) return { error: tr("Task stopped", "任务已停止") };
 
+  if (runCtx.browser?.controlScope) return outsideScope();
   if (permMode === "chat-only") {
     return { error: tr("Chat-only mode disables workspace file tools", "当前为纯聊天模式，工作空间文件工具已关闭") };
   }

@@ -95,7 +95,7 @@ function contextFor(view,run,prompt,original) {
   const s = currentScope(view,{conv,vendor:vendorId,root:context.workspacePath});
   const snapshot = bound.get(original || context);
   if (!s || !s.j.data.enabled || !snapshot || s.chatId!==snapshot.chatId || snapshot.id!==s.id || s.chat.muted) return;
-  const result = !run.contextFree && makePacket(s,snapshot,prompt,{
+  const result = !run.contextFree && !run.browser?.controlScope && makePacket(s,snapshot,prompt,{
     summary:supplement(view,s,prompt,snapshot,context.useObsidianVault),
     pageAnswer:foregroundRead(run),
     foregroundUrl:run.browser?.packet && !run.foregroundResult?.result?.error ? run.foregroundResult?.result?.url : undefined,
