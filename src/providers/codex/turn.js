@@ -69,7 +69,7 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
     // The tab controller records each visited page with its actual title.
     // Never duplicate its tool arguments or raw results in workspace history.
     if (transport && ev.item?.type === "mcp_tool_call" && ev.item.server === "astronote_web" &&
-        ["obsidian_browser","obsidian_vault","obsidian_computer"].includes(ev.item.tool)) {
+        ["obsidian_browser","obsidian_vault","obsidian_computer","read_attachment"].includes(ev.item.tool)) {
       if (ev.item.tool !== "obsidian_browser") return;
       if (ev.type === "item.completed" && (ev.item.error || ev.item.status === "failed")) {
         liveHooks.runCtx.browser.trace.push(tr("Page unavailable", "网页不可用"));

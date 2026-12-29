@@ -4,7 +4,8 @@ const { addPageMenuItem, offerPage, renderPageOffer } = require("./web-context.j
 const { browserTicket, connectedTab } = require("../../application/web-link.js");
 const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
 const { documentKind, documentLimit } = require("../../core/document.js");
-const { documentAttachment } = require("../../infrastructure/documents/read.js");
+const { selectedFile, bindAttachmentTools } = require("../../application/attachment-tools.js");
+const { decodeText } = require("../../infrastructure/documents/text.js");
 const { pageButton } = require("../modal/page.js");
 const { sectionAttached } = require("../../core/sections.js");
 const { imageAttachment, quoteAttachment } = require("./attachments.js");
@@ -141,12 +142,17 @@ const sidebarComposerMethods = {
     });
   },
 
+  bindAttachmentTools,
+
   readFileAsText(file) {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve,reject) => {
       const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onload = () => {
+        try {resolve(decodeText(new Uint8Array(reader.result)).text);}
+        catch (error) {reject(error);}
+      };
       reader.onerror = () => reject(reader.error || new Error(tr("Could not read text", "读取文本失败")));
-      reader.readAsText(file, "utf-8");
+      reader.readAsArrayBuffer(file);
     });
   },
 
@@ -161,57 +167,39 @@ const sidebarComposerMethods = {
         if (!batch.alive()) break;
         if (!file) continue;
         const name = file.name || tr("Pasted-image-{0}.png", "粘贴图片-{0}.png", Date.now());
-        const isImage = file.type?.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(name);
-        const kind = !isImage && documentKind(name);
-        const documentFile = kind && kind !== "csv";
-        if (documentFile && file.size > documentLimit) {
-          new Notice(tr("Document {0} exceeds 24 MiB","文档 {0} 超过 24 MiB 上限",name));
-          continue;
-        }
-        if (!documentFile && file.size > (isImage ? 10 * 1024 * 1024 : 512 * 1024)) {
-          new Notice(isImage ? tr("Image {0} exceeds the 10 MiB limit", "图片 {0} 超过 10 MB 上限", name)
-            : tr("File {0} exceeds the 512 KiB text limit", "文件 {0} 超过 512 KB 文本直传上限", name));
+        if (file.size > documentLimit) {
+          new Notice(tr("File {0} exceeds the {1} MiB limit","文件 {0} 超过 {1} MiB 上限",name,documentLimit/1048576));
           continue;
         }
         try {
-          if (isImage) {
-            const dataUrl = await this.readFileAsDataUrl(file);
+          // File bytes determine the format. Neither a user-controlled MIME
+          // type nor an unknown extension is enough to declare a text file.
+          let attachment;
+          if (typeof file.arrayBuffer==="function") {
+            const data=await file.arrayBuffer();
             if (!batch.alive()) break;
-            const image = imageAttachment(dataUrl, name, null);
-            if (!image) continue;
-            batch.add(image);
-          } else if (documentFile) {
-            const data = await file.arrayBuffer();
+            attachment=await selectedFile(name,data,batch.alive);
+          } else if (/\.(?:png|jpe?g|gif|webp)$/i.test(name)) {
+            const image=imageAttachment(await this.readFileAsDataUrl(file),name,null);
             if (!batch.alive()) break;
-            const attachment = await documentAttachment(kind,data,batch.alive);
+            if (image) {batch.add(image);added=true;}
+            continue;
+          } else if (/\.(?:txt|md|csv|tsv|json|yaml|yml|toml|py|js|ts|tsx|jsx|tex|html|css)$/i.test(name)) {
+            const text=await this.readFileAsText(file);
             if (!batch.alive()) break;
-            if (attachment.error) {
-              new Notice(tr("No readable text in {0}. Select a page or capture a region.","未能读取 {0} 的正文，请指定页面或框选截图。",name));
-              continue;
-            }
-            if (attachment.image) {
-              const img = imageAttachment("data:image/jpeg;base64," + attachment.image.data,name,null);
-              if (!img) continue;
-              batch.add({...img,documentPage:true});
-            } else {
-              const {text,truncated} = attachment;
-              batch.add({id:"doc-" + Date.now() + "-" + Math.random().toString(36).slice(2,8),
-                kind:"file",name,documentExcerpt:truncated,textContent:truncated ? tr("{0}\n…(truncated)","{0}\n...(已截断)",text) : text});
-            }
-          } else {
-            const txt = await this.readFileAsText(file);
-            if (!batch.alive()) break;
-            const trimmed = txt.length > 16000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", txt.slice(0, 16000)) : txt;
-            batch.add({
-              id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              kind: "file", name, textContent: trimmed
-            });
-          }
-          added = true;
-        } catch (err) {
-          if (batch.alive()) new Notice(isImage
-            ? tr("Could not read image: {0}", "读取图片失败：{0}", err && err.message ? err.message : name)
-            : tr("Could not read {0} as text", "无法按文本读取 {0}", name));
+            attachment=await selectedFile(name,new TextEncoder().encode(text),batch.alive);
+          } else throw Error();
+          if (!batch.alive()) break;
+          if (attachment.image) {
+            const {mimeType,data}=attachment.image;
+            const img=imageAttachment("data:"+mimeType+";base64,"+data,name,null);
+            if (!img) continue;
+            batch.add({...img,documentPage:!!attachment.documentPage});
+          } else batch.add(attachment);
+          added=true;
+        } catch (_) {
+          if (batch.alive()) new Notice(tr("Cannot read {0}. Check its format, encoding or password protection.",
+            "无法读取 {0}，请检查文件格式、编码或加密状态。",name));
         }
       }
     } finally {
@@ -423,7 +411,7 @@ const sidebarComposerMethods = {
         else if (source) sourceButton(this, chip, source, label, null, "mais-note-chip-name");
         else chip.createSpan({ cls: "mais-note-chip-name", text: label });
         if (att.documentExcerpt) {
-          const limit = tr("First 16,000 characters or 48 pages","最多附带前 16,000 个字符或 48 页");
+          const limit = tr("Preview only. This turn can read further pages and search the attachment.","当前仅预览，本轮可继续读取后续页面或搜索附件。");
           chip.createSpan({cls:"mais-quote-limit",text:tr("Excerpt","节选"),attr:{title:limit,"aria-label":limit}});
         }
         if (att.truncated) {

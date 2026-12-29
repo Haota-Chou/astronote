@@ -205,7 +205,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       if (round >= MAX_TOOL_ROUNDS && !allowedTools.some(t => (t.function?.name || t.name) === tu.name)) {
         throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
       }
-      if (tu.name === "obsidian_browser" || tu.name === "obsidian_computer" || tu.name === "obsidian_vault") {
+      if (tu.name === "read_attachment" || tu.name === "obsidian_browser" || tu.name === "obsidian_computer" || tu.name === "obsidian_vault") {
         const {image,...result} = await callActionTool(runCtx?.browser,tu.name,tu.input || {});
         const text = JSON.stringify(result);
         const content = image ? [{type:"text",text},{type:"image",source:{type:"base64",media_type:image.mimeType,data:image.data}}] : text;

@@ -1,5 +1,6 @@
 "use strict";
 
+const { attachmentText } = require("../attachment-tools.js");
 const { sectionAttached } = require("../../core/sections.js");
 const { restrictPermission, usesCli } = require("../../core/permissions.js");
 const { normalizePathForCompare } = require("../../core/paths.js");
@@ -75,7 +76,7 @@ function formatAttachmentsAsText(view, attachments) {
       const src = att.sourcePath ? tr(" (source: {0}{1})", "（来源：{0}{1}）", att.sourcePath, att.lineInfo ? ` ${att.lineInfo}` : "") : "";
       blocks.push(tr("[Quote{0}]\n```\n{1}\n```", "[引用内容{0}]\n```\n{1}\n```", src, att.text));
     } else if (att.kind === "file") {
-      blocks.push(tr("[Attached file: {0}]\n```\n{1}\n```", "[附加文件：{0}]\n```\n{1}\n```", att.name, att.textContent));
+      blocks.push(attachmentText(att) || tr("[Attached file: {0}]\n```\n{1}\n```", "[附加文件：{0}]\n```\n{1}\n```", att.name, att.textContent));
     }
   }
   return blocks.length > 0 ? `\n\n${blocks.join("\n\n")}` : "";

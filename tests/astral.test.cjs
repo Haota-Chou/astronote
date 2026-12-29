@@ -53,3 +53,4 @@ require("./cases/viewer-media.cjs");
 require("./cases/web-assets.cjs");
 require("./cases/vault-operations.cjs");
 require("./cases/vault-transactions.cjs");
+require("./cases/attachment-reading.cjs");

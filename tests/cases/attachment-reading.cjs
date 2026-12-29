@@ -1,0 +1,57 @@
+"use strict";
+
+const { test, assert, getView, noop } = require("../fixture.cjs");
+const { decodeText, signature } = require("../../src/infrastructure/documents/text.js");
+const { documentPage } = require("../../src/core/document.js");
+
+function file(name,data,type="") {
+  const bytes = Buffer.from(data);
+  return {name,type,size:bytes.length,arrayBuffer:async()=>Uint8Array.from(bytes).buffer};
+}
+
+test("manual files decode UTF-16, strict UTF-8 and common Chinese spreadsheet encodings without treating binaries as text",()=>{
+  assert.equal(decodeText(Buffer.from("\uFEFF河流🌊","utf16le")).text,"河流🌊");
+  assert.equal(decodeText(Buffer.from([0xfe,0xff,0x6c,0xb3,0x6d,0x41])).text,"河流");
+  assert.equal(decodeText(Buffer.from([0xd6,0xd0,0xce,0xc4,0x2c,0x31])).text,"中文,1");
+  assert.equal(signature(Buffer.from("%PDF-1.7")),"pdf");
+  for(const data of [Buffer.from("PK\u0003\u0004X"),Buffer.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]),
+    Buffer.from([3,1,4,7]),Buffer.from([0xff,0xfe,0x42])]) assert.throws(()=>decodeText(data));
+});
+
+test("a selected large attachment can continue beyond four million characters without granting arbitrary paths",async()=>{
+  const v=getView(),body="a".repeat(4000001)+"🌊END-448";
+  v.plugin.settings.permissionMode="chat-only";
+  v.inputEl.focus=noop;
+  await v.addAttachmentFiles([file("large.txt",body),file("bad.txt",[0,1,2,3]),file("fake.jpg","not an image","image/jpeg")]);
+  assert.equal(v.pendingAttachments.length,1);
+  const item=v.pendingAttachments[0];
+  assert.ok(item.documentExcerpt);
+  const text=v.formatAttachmentsAsText([item]);
+  assert.match(text,/read_attachment/);
+  assert.doesNotMatch(text,/END-448/);
+  const runCtx={vendorId:"ollama",context:{cfg:{}}};
+  await v.bindAttachmentTools([item],{runCtx,isCurrent:()=>true,startStep:noop,finishStep:noop});
+  const channel=runCtx.browser, ref=item.id;
+  assert.equal(channel.localOnly,true);
+  for (const arg of [{ref,path:"secret.txt"},{ref:"unknown"},{ref,offset:-1},{ref,visual:"true"},{ref,action:"write"}]) {
+    assert.ok((await channel.callAttachment(arg)).error);
+  }
+  const end=await channel.callAttachment({ref,offset:4000001});
+  assert.equal(end.text,"🌊END-448");
+  const find=await channel.callAttachment({ref,query:"END-448"});
+  assert.equal(find.match,4000003);
+  assert.equal((await channel.callAttachment({ref,...find.nextMatch})).matched,false);
+  channel.close();
+  assert.ok((await channel.callAttachment({ref})).error);
+  const other={};
+  await v.bindAttachmentTools([{...item}],{runCtx:other,isCurrent:()=>true});
+  assert.equal(other.browser,undefined);
+});
+
+test("query cursors distinguish further matches from ordinary sequential reads",async()=>{
+  const source={kind:"txt",count:2,text:i=>i===1?"Check · check":"tail"};
+  const first=await documentPage(source,{query:"check"},()=>true);
+  assert.equal(first.match,0);
+  assert.equal((await documentPage(source,first.nextMatch,()=>true)).match,8);
+  assert.equal((await documentPage(source,first.next,()=>true)).text,"tail");
+});

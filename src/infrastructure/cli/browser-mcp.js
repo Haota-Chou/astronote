@@ -98,13 +98,13 @@ function startBrowserTransport(browser) {
       if (closed) { server.close(); return; }
       host = "127.0.0.1:" + server.address().port;
       const url = "http://" + host + "/mcp";
-      const grants = actionTools(browser).map(t => t.name + '={approval_mode="approve"}').join(",");
+      const grants = () => actionTools(browser).map(t => t.name + '={approval_mode="approve"}').join(",");
       resolve({
         url, close,
         // exec has no interactive approvals. The sidebar's affirmative grant
         // covers only the tools exposed for this turn, on this ephemeral server.
-        config: 'mcp_servers.' + service + '={url="' + url + '",bearer_token_env_var="' + tokenEnv +
-          '",enabled=true,startup_timeout_sec=5,tool_timeout_sec=' + (browser.enhanced ? 135 : 20) + ',tools={' + grants + '}}',
+        get config() { return 'mcp_servers.' + service + '={url="' + url + '",bearer_token_env_var="' + tokenEnv +
+          '",enabled=true,startup_timeout_sec=5,tool_timeout_sec=' + (browser.enhanced ? 135 : 20) + ',tools={' + grants() + '}}'; },
         grant(env) { if (!closed) env[tokenEnv] = token; }
       });
     });

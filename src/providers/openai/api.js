@@ -283,7 +283,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       if (round >= MAX_TOOL_ROUNDS && !allowedTools.some(t => (t.function?.name || t.name) === fnName)) {
         throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
       }
-      if (fnName === "obsidian_browser" || fnName === "obsidian_computer" || fnName === "obsidian_vault") {
+      if (fnName === "read_attachment" || fnName === "obsidian_browser" || fnName === "obsidian_computer" || fnName === "obsidian_vault") {
         const {image,...result} = await callActionTool(runCtx?.browser,fnName,fnArgs);
         if (image) screenshots.push({type:"image_url",image_url:{url:"data:" + image.mimeType + ";base64," + image.data}});
         const message = { role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) };

@@ -3,6 +3,8 @@
 const { documentKind, documentLimit } = require("../../core/document.js");
 const { entryUrl } = require("../../core/web-entry.js");
 const { guardedRead } = require("../web-viewer.js");
+const { runGuest } = require("../viewer-guest.js");
+const { signature } = require("./text.js");
 
 // Resolve once per connection. Pass the checked address directly to TLS,
 // retaining the original public hostname for certificate verification.
@@ -58,14 +60,13 @@ function publicBytes(url, signal, current) {
 
 // The Web viewer can read a document with its own same-origin session.
 // Credentials, redirects and response headers never cross the guest bridge.
-async function linkedFile(url, limit) {
-  if (new URL(url).origin !== location.origin || !document.body ||
-      Array.from(document.querySelectorAll('input[type=password],input[autocomplete="one-time-code"]')).some(el => el.getClientRects().length)) return null;
+async function linkedFile(tree, {url,limit}) {
+  if (tree.error || new URL(url).origin !== location.origin) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(),11000);
   try {
     const res = await fetch(url,{method:"GET",credentials:"same-origin",mode:"same-origin",redirect:"error",referrerPolicy:"no-referrer",signal:controller.signal});
-    if (!res.ok || res.status !== 200 || !res.body || /html|javascript|json/i.test(res.headers.get("content-type") || "") || Number(res.headers.get("content-length")) > limit) return null;
+    if (!res.ok || res.status !== 200 || !res.body || /html|javascript|json|^(?:application|text)\/xml/i.test(res.headers.get("content-type") || "") || Number(res.headers.get("content-length")) > limit) return null;
     const reader = res.body.getReader(), chunks = [];
     let size = 0;
     for (;;) {
@@ -74,6 +75,8 @@ async function linkedFile(url, limit) {
       if ((size += value.length) > limit) return null;
       chunks.push(value);
     }
+    const length = res.headers.get("content-length");
+    if (!size || length && !res.headers.get("content-encoding") && size !== Number(length)) return null;
     const bytes = new Uint8Array(size);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length; }
@@ -81,16 +84,28 @@ async function linkedFile(url, limit) {
   } finally { clearTimeout(timer); controller.abort(); }
 }
 
+function expected(bytes,kind) {
+  if (!bytes?.length || bytes.length > documentLimit) return null;
+  const type = signature(bytes);
+  if (kind === "pdf" ? type === "pdf" : kind === "csv" ? !type : type === "zip") return bytes;
+  return null;
+}
+
 async function remoteBytes(view, url, source, signal, current) {
   if (signal.aborted || !current() || !documentKind(url) || !entryUrl(url,true,true)) return null;
   if (source && new URL(source.url).origin === new URL(url).origin) {
     if (!entryUrl(source.url,true,true)) return null;
-    const code = "(" + linkedFile.toString() + ")(" + JSON.stringify(url) + "," + documentLimit + ")";
-    const {result} = await guardedRead(view,source,signal,guest => guest.executeJavaScript(code,false),12500);
-    if (!current() || !result || !(result instanceof ArrayBuffer) || result.byteLength > documentLimit) return null;
-    return new Uint8Array(result);
+    const {result} = await guardedRead(view,source,signal,() =>
+      runGuest(source,signal,linkedFile,{url,limit:documentLimit},12000),12500);
+    if (!current() || !result || signal.aborted) return null;
+    // Use the built-in brand check for cross-world ArrayBuffers.
+    try {
+      const length = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype,"byteLength").get.call(result);
+      if (!length || length>documentLimit) return null;
+      return expected(new Uint8Array(result),documentKind(url));
+    } catch (_) { return null; }
   }
-  return publicBytes(url,signal,current);
+  return expected(await publicBytes(url,signal,current),documentKind(url));
 }
 
 module.exports = { publicAddress, remoteBytes };

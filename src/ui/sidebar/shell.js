@@ -250,7 +250,7 @@ const sidebarShellMethods = {
       attr: {
         type: "file",
         multiple: "multiple",
-        accept: "image/*,.md,.pdf,.docx,.pptx,.xlsx,.txt,.json,.csv,.yaml,.yml,.toml,.py,.js,.ts,.tsx,.jsx,.tex,.html,.css"
+        accept: "image/*,.md,.pdf,.docx,.pptx,.xlsx,.doc,.ppt,.xls,.odt,.ods,.odp,.txt,.json,.tsv,.csv,.yaml,.yml,.toml,.py,.js,.ts,.tsx,.jsx,.tex,.html,.css"
       }
     });
     this.fileInputEl.addEventListener("change", async () => {
