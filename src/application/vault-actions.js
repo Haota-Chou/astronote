@@ -1,11 +1,12 @@
 "use strict";
 
 const { makeVaultTool, validVaultAction } = require("../core/action-tools.js");
-const { documentKind, documentLimit, documentPage, requestedPage } = require("../core/document.js");
-const { plainVaultPath, writeOps } = require("../core/vault-operations.js");
-const { resultError } = require("../core/review/vault.js");
+const { documentKind, documentLimit, requestedPage } = require("../core/document.js");
+const { plainVaultPath, privateText, writeOps } = require("../core/vault-operations.js");
+const { noteLimit, resultError } = require("../core/review/vault.js");
 const { browseFiles, readMany, readView } = require("./vault-read.js");
 const { vaultEdits } = require("./vault-edits.js");
+const { readVaultText } = require("../infrastructure/storage/vault-text.js");
 const { target } = require("../infrastructure/storage/vault-files.js");
 const { normalizePathForCompare } = require("../core/paths.js");
 const { linkedPath, noteRange, vaultLocation } = require("../core/vault-links.js");
@@ -28,9 +29,9 @@ function noteDetails(app,file) {
   const meta = app.metadataCache.getFileCache(file) || {};
   const tag = meta.frontmatter?.tags ?? meta.frontmatter?.tag;
   const alias = meta.frontmatter?.aliases ?? meta.frontmatter?.alias;
-  const strings = raw => (Array.isArray(raw) ? raw : [raw]).filter(v => typeof v === "string" && v.length <= 180).slice(0,32);
+  const strings = raw => (Array.isArray(raw) ? raw : [raw]).filter(v => typeof v === "string" && v.length <= 180 && !privateText(v)).slice(0,32);
   const tags = [...(meta.tags || []).slice(0,50).map(t => t.tag),...strings(tag).flatMap(t => t.split(/[,\s]+/))];
-  return {path:file.path,tags:[...new Set(tags.filter(Boolean).map(t => t.startsWith("#") ? t : "#" + t))].slice(0,40),aliases:strings(alias)};
+  return {path:file.path,tags:[...new Set(tags.filter(t=>t && !privateText(t)).map(t => t.startsWith("#") ? t : "#" + t))].slice(0,40),aliases:strings(alias)};
 }
 
 function commands(app) {
@@ -58,7 +59,7 @@ function vaultActions(view,hooks,session,openLocal) {
   async function call(arg) {
     if (!current()) return ended();
     if (!validVaultAction(arg,allowEdits && writable(),session.visual)) return {error:"Unknown action, invalid arguments or insufficient vault permission."};
-    if (++count > 64) return {error:"Vault operation limit reached. Summarize the results."};
+    count++;
     const action = arg.action;
     const labels = {
       tabs:tr("Open files","已打开的文件"), search:tr("Find in vault","查找库内文件"), selection:tr("Read selection","读取选区"),
@@ -88,12 +89,14 @@ function vaultActions(view,hooks,session,openLocal) {
     }
     const title = result.error ? tr("{0} · not completed","{0} · 未完成",label) : label;
     trace.push(title);
+    if (trace.length > 256) trace.shift();
     hooks.finishStep?.(step.id,{status:result.error ? "error" : "done"});
     return result;
   }
 
   async function perform(arg) {
-    const {action} = arg;
+    const {action,offset = 0} = arg;
+    const next = (total,size) => total > offset+size ? {truncated:true,next:{offset:offset+size}} : {truncated:false};
     const leaf = mainLeaf(view);
     if (["layout","cursor","state","selection"].includes(action)) return readView(view,env,runCtx,arg);
     if (["list","fulltext","attachments"].includes(action)) return browseFiles(env,runCtx,arg);
@@ -103,32 +106,35 @@ function vaultActions(view,hooks,session,openLocal) {
       const files = [];
       app.workspace.iterateAllLeaves(l => {
         const path = l.view?.file?.path || l.getViewState?.().state?.file;
-        if (files.length < 80 && visible(path) && l.getRoot() === app.workspace.rootSplit) files.push({path,active:l === leaf});
+        if (visible(path) && l.getRoot() === app.workspace.rootSplit) files.push({path,active:l === leaf});
       });
-      return {files};
+      return {files:files.slice(offset,offset+80),...next(files.length,80)};
     }
     if (action === "search") {
       const results = [], q = arg.query.trim().toLowerCase();
-      let scanned = 0;
-      for (const f of vault.getFiles()) {
-        if (!visible(f.path)) continue;
-        if (++scanned % 500 === 0) {
+      const files = vault.getFiles().filter(f=>visible(f.path)).sort((a,b)=>a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+      let position = offset;
+      while (position < files.length && results.length < 50 && position-offset < 20000) {
+        const f = files[position++];
+        if (position % 500 === 0) {
           await new Promise(resolve => setTimeout(resolve,0));
           if (!current()) return ended();
         }
         const data = noteDetails(app,f);
-        if ([data.path,...data.tags,...data.aliases].some(s => s.toLowerCase().includes(q))) results.push(data);
-        if (results.length === 50) return {results,truncated:true};
+        if ([data.path,...data.tags,...data.aliases].some(s => s.toLowerCase().includes(q))) {
+          try { if ((await target(env,f.path)).file === f) results.push(data); }
+          catch (_) { if (!current()) return ended(); }
+        }
       }
-      return {results};
+      return {results,...next(files.length,position-offset)};
     }
     if (session.localOnly && ["commands","run"].includes(action)) return {error:"Commands unavailable during an offline request."};
     if (action === "commands") {
       const q = arg.query.trim().toLowerCase();
       refs.clear();
       sequence++;
-      const rows = commands(app).filter(c => (c.id + " " + c.name).toLowerCase().includes(q)).slice(0,32);
-      return {commands:rows.map(({id,name},i) => {
+      const rows = commands(app).filter(c => (c.id + " " + c.name).toLowerCase().includes(q));
+      return {...next(rows.length,32),commands:rows.slice(offset,offset+32).map(({id,name},i) => {
         const ref = "c" + sequence + "-" + (i+1);
         refs.set(ref,{id,name,command:app.commands.commands?.[id]});
         return {ref,id,name};
@@ -172,6 +178,12 @@ function vaultActions(view,hooks,session,openLocal) {
       return openLocal(file,arg.page ? {subpath:"#page=" + arg.page} : range ? {line:range.start,subpath:"#" + arg.heading} : {});
     }
     if (arg.visual && (!kind || !session.reserveImage())) return {error:"A visual document and an available image slot are required."};
+    if (action === "read" && (markdown || plainText) && !arg.visual) {
+      const result = await readVaultText(env,file,arg);
+      if (!matches()) return ended();
+      if (result.text) recordSource(runCtx,{path,line:result.line});
+      return {path,...result};
+    }
     if (action === "read" && kind) {
       if (!file.stat?.size || file.stat.size > documentLimit) return {error:"Empty file or larger than "+documentLimit/1048576+" MiB."};
       const revision = file.stat.mtime;
@@ -181,29 +193,27 @@ function vaultActions(view,hooks,session,openLocal) {
       const page = !arg.page && !arg.query && arg.offset === undefined && requestedPage(runCtx.question?.content,path);
       const result = await readDocument(kind,data,page ? {...arg,page} : arg,valid,session.signal);
       if (!valid()) return ended();
+      if (privateText(result.text)) return {code:"protected",error:"Sensitive document content withheld."};
       if (result.text || result.image) recordSource(runCtx,{path,...(kind === "pdf" ? {page:result.page} : {})});
       return {path,...result};
     }
     if (!markdown && !plainText) return {error:"Use read for this document type."};
     if (action === "outline") {
-      const headings = metadataCache.getFileCache(file)?.headings || [];
-      return {...noteDetails(app,file),headings:headings.slice(0,200).map(h => ({heading:h.heading.slice(0,300),level:h.level,line:h.position.start.line+1})),truncated:headings.length > 200};
+      const headings = (metadataCache.getFileCache(file)?.headings || []).filter(h=>!privateText(h.heading));
+      return {...noteDetails(app,file),headings:headings.slice(offset,offset+200).map(h => ({
+        heading:h.heading.slice(0,300),level:h.level,line:h.position.start.line+1
+      })),...next(headings.length,200)};
     }
     if (action === "links") {
       const links = metadataCache.resolvedLinks || {};
-      const outgoing = Object.keys(links[path] || {}).filter(visible);
-      const backlinks = Object.keys(links).filter(p => visible(p) && Object.hasOwn(links[p],path));
-      return {path,outgoing:outgoing.slice(0,120),backlinks:backlinks.slice(0,120),truncated:outgoing.length > 120 || backlinks.length > 120};
+      const outgoing = Object.keys(links[path] || {}).filter(visible).sort();
+      const backlinks = Object.keys(links).filter(p => visible(p) && Object.hasOwn(links[p],path)).sort();
+      return {path,outgoing:outgoing.slice(offset,offset+120),backlinks:backlinks.slice(offset,offset+120),
+        ...next(Math.max(outgoing.length,backlinks.length),120)};
     }
-    if (file?.stat?.size > 4000000) return {error:"Note larger than 4 MB."};
+    if (file?.stat?.size > noteLimit) return {code:"limit",error:"This note is too large for a single edit snapshot. Reading remains available."};
     const before = !file ? "" : openMarkdown(app,file)?.editor.getValue() ?? await vault.read(file);
     if (!matches()) return ended();
-    if (action === "read") {
-      const text = range ? before.split(/\r?\n/).slice(range.start,range.end).join("\n") : before;
-      const result = await documentPage({kind:plainText ? "txt" : "md",count:1,text:() => text},arg,matches);
-      if (result.text) recordSource(runCtx,{path,line:(range?.start || 0) + text.slice(0,result.match ?? result.offset).split("\n").length});
-      return {path,...(range ? {heading:arg.heading,line:range.start+1} : {}),...result};
-    }
     const permission = mode();
     const allowed = () => matches() && writable() && mode() === permission;
     if (!allowed()) return ended();

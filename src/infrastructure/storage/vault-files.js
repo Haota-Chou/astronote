@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { openMarkdown } = require("../editor.js");
 const { resolvePathInsideRoot } = require("../paths.js");
-const { plainVaultPath, extension } = require("../../core/vault-operations.js");
+const { plainVaultPath, extension, invalidNote, privateText } = require("../../core/vault-operations.js");
 const { assertAllowed, assertTarget, assetLimit, failure, isBinary, noteLimit, same } = require("../../core/review/vault.js");
 const { createExternal } = require("./external.js");
 const { digest } = require("./vault-journal.js");
@@ -59,7 +59,8 @@ async function inspect(env,name,binaryMode = extension(name) !== "md") {
   for (const leaf of app.workspace.getLeavesOfType?.("markdown") || []) {
     if (leaf.view?.file === file && leaf.view.editor) assertTarget(leaf.view.editor.getValue() === before);
   }
-  assertTarget(!before.includes("\0") && !before.includes("\ufffd"));
+  if (invalidNote(before) || invalidNote(data) || privateText(before) || privateText(data))
+    throw failure("protected","Binary, invalid or sensitive content. This file cannot be edited as plain text.");
   return {path:file.path,file,identity,before,disk:data,editor};
 }
 
@@ -165,7 +166,14 @@ async function applyRow(env,row,progress) {
       assertTarget(!dest.file && snapshot.file.path === row.path &&
         (!snapshot.editor || snapshot.editor.getValue() === row.before));
       progress.moving = true;
-      await vault.rename(snapshot.file,row.to);
+      try { await vault.rename(snapshot.file,row.to); }
+    catch (e) {
+      if (snapshot.file.path === row.path && vault.getAbstractFileByPath(row.path) === snapshot.file) {
+        progress.moving = false;
+        if (await missing(dest.check.absPath)) throw failure("conflict","A file already exists at the destination.");
+      }
+      throw e;
+    }
       assertTarget(snapshot.file.path === row.to);
       snapshot = await inspect(env,row.to,isBinary(row.before));
       assertTarget(snapshot.file === progress.file && same(snapshot.before,row.before));

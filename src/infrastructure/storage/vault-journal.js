@@ -5,7 +5,7 @@ const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
 const { assertTarget, assetLimit, batchLimit, isBinary, summary, validateRows } = require("../../core/review/vault.js");
-const { plainVaultPath, transactionId } = require("../../core/vault-operations.js");
+const { plainVaultPath, safeSource, transactionId } = require("../../core/vault-operations.js");
 
 const io = fs.promises;
 const digest = data => crypto.createHash("sha256").update(data).digest("hex");
@@ -43,15 +43,6 @@ async function directory(root,create) {
   let dir = base;
   for (const part of parts) dir = await folder(path.join(dir,part),create);
   return dir;
-}
-
-function description(value) {
-  if (typeof value !== "string") return "";
-  return value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g," ")
-    .replace(/https?:\/\/[^\s]+/gi,raw => {
-      try { const u = new URL(raw); return u.origin + u.pathname; }
-      catch (_) { return ""; }
-    }).slice(0,1024);
 }
 
 async function metadata(dir,id,configDir) {
@@ -115,7 +106,7 @@ async function startHistory(root,configDir,rows,{source,undoOf} = {}) {
   await io.mkdir(dest,{mode:0o700});
   const data = JSON.stringify(rows.map(({path,to,before,after}) => ({path,to,before,after})));
   const meta = {version:1,id,time,status:"pending",hash:digest(data),items:rows.map(summary),
-    source:description(source),size:Buffer.byteLength(data),...(undoOf ? {undoOf} : {})};
+    source:safeSource(source),size:Buffer.byteLength(data),...(undoOf ? {undoOf} : {})};
   const saved = new Set();
   for (const {before,after,bytes} of rows) {
     if (!isBinary(before) || after !== null || saved.has(before.hash)) continue;

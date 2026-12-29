@@ -1,7 +1,7 @@
 "use strict";
 
 const { lineChanges } = require("./changes.js");
-const { assetKinds, extension, plainVaultPath } = require("../vault-operations.js");
+const { assetKinds, extension, invalidNote, plainVaultPath, privateText } = require("../vault-operations.js");
 const { tr } = require("../../i18n/index.js");
 
 const assetLimit = 96 * 1024 * 1024;
@@ -53,7 +53,8 @@ function validateRows(rows,configDir) {
           Number.isSafeInteger(value.size) && value.size >= 0 && value.size <= assetLimit);
       } else {
         assertTarget(typeof value === "string" && ["md","txt","json","csv"].includes(extension(path)) &&
-          value.length <= noteLimit && !value.includes("\0") && !value.includes("\ufffd"));
+          value.length <= noteLimit && !invalidNote(value));
+        if (privateText(value)) throw failure("protected","Sensitive material detected. Do not preview or modify this file.");
         characters += value.length;
       }
     }
@@ -79,8 +80,24 @@ function summary(row) {
 }
 
 function highRisk(row) {
-  return row.after === null || typeof row.before === "string" && typeof row.after === "string" &&
-    !!row.before.trim() && row.after.trim().length < row.before.trim().length / 2;
+  if (row.after === null) return true;
+  if (typeof row.before !== "string" || typeof row.after !== "string" || row.before === row.after) return false;
+  const a = row.before.trim(), b = row.after.trim();
+  if (b.length < a.length / 2) return true;
+  if (a.length < 2000) return false;
+  let start = 0, end = 0;
+  while (start < a.length && a[start] === b[start]) start++;
+  while (end < a.length-start && a[a.length-1-end] === b[b.length-1-end]) end++;
+  return start+end < a.length/5;
+}
+
+function tooManyLines(a,b) {
+  if (a.length+b.length <= 80000) return false;
+  let lines = 0;
+  for (const value of [a,b]) {
+    for (let i=value.indexOf("\n"); i>=0; i=value.indexOf("\n",i+1)) if (++lines > 80000) return true;
+  }
+  return false;
 }
 
 // Diff previews are bounded independently of the complete local snapshots.
@@ -90,8 +107,7 @@ function displayDiff(row,limit) {
   const item = summary(row);
   if (isBinary(before) || isBinary(after) || same(before,after)) return item;
   const a = before || "", b = after || "";
-  if (limit <= 0 || (a.length + b.length > 200000 && (a.match(/\n/g)?.length || 0) +
-      (b.match(/\n/g)?.length || 0) > 80000)) return {...item,truncated:true};
+  if (limit <= 0 || tooManyLines(a,b)) return {...item,truncated:true};
   const lines = [];
   let cost = 0;
   const rows = lineChanges(a,b);
@@ -110,6 +126,7 @@ function previewRows(rows,offset = 0) {
   const items = [];
   let remaining = 20000;
   for (const row of rows.slice(offset,offset+24)) {
+    if (remaining < 512 && items.length) break;
     const item = displayDiff(row,remaining);
     remaining -= JSON.stringify(item).length;
     items.push(item);

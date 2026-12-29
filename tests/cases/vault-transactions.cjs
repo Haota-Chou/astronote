@@ -24,7 +24,7 @@ function fixture(t) {
   });
   const disk = Object.create(fs.promises);
   const host = vm.createContext({
-    Buffer,URL,setTimeout,clearTimeout,AbortController,TextDecoder,TextEncoder,console,
+    Buffer,URL,URLSearchParams,setTimeout,clearTimeout,AbortController,TextDecoder,TextEncoder,console,
     process:{platform:process.platform,env:{LOCALAPPDATA:home}}
   });
   const cache = new Map();
@@ -197,4 +197,52 @@ test("multi-file writes roll back on failure, including in-memory editor state, 
   assert.equal(fs.readFileSync(abs("A.md"),"utf8"),"disk");
   assert.equal(fs.readFileSync(abs("B.md"),"utf8"),"other");
   assert.equal((await call("batch",{ref:preview.ref})).code,"stale");
+});
+
+test("note continuation verifies the version, returns late text and withholds private lines and disguised binaries",async t=>{
+  const {turn,abs}=fixture(t);
+  const {call}=turn("read-only");
+  const text="A".repeat(4000500)+"\nMARKER-502 🧭";
+  fs.writeFileSync(abs("Huge.md"),text);
+  fs.writeFileSync(abs("Notes.md"),"visible\npassword: withheld-value\nstill visible");
+  fs.writeFileSync(abs("Pretend.md"),png);
+  const first=await call("read",{path:"Huge.md"});
+  assert.equal(first.text.length,12000);
+  const found=await call("read",{path:"Huge.md",offset:4000001,query:"MARKER-502",revision:first.revision});
+  assert.equal(found.match,text.indexOf("MARKER-502"));
+  assert.equal(found.line,2);
+  fs.appendFileSync(abs("Huge.md"),"extra");
+  assert.equal((await call("read",{path:"Huge.md",...first.next})).code,"changed_file");
+  const batch=await call("read_many",{paths:["Notes.md","Pretend.md"]});
+  assert.ok(batch.files[0].redacted);
+  assert.match(batch.files[0].text,/still visible/);
+  assert.ok(batch.files[1].error);
+  assert.doesNotMatch(JSON.stringify(batch),/withheld-value/);
+  for(let i=0;i<70;i++) assert.equal((await call("read",{path:"Notes.md"})).redacted,true);
+});
+
+test("preview continuation is single-use, workspace-ask confirms once for the exact group, history stays scoped",async t=>{
+  const {turn,abs,approvals}=fixture(t);
+  const {call}=turn("workspace-ask");
+  const changes=Array.from({length:6},(_,i)=>({action:"create",path:"group/"+i+".md",text:"content "+i+"\n"+"x".repeat(10000)}));
+  const page=await call("preview",{changes});assert.ok(page.next);
+  let seen=0,part=page;
+  while (part) {
+    seen+=part.items.length;
+    part=part.next&&await call("preview",part.next);
+  }
+  assert.equal(seen,6);
+  assert.equal(approvals.length,0);
+  const wrote=await call("batch",{ref:page.ref});
+  assert.equal(wrote.status,"committed");
+  assert.equal(approvals.length,1);
+  for(const c of changes) {
+    assert.ok(approvals[0].detail.includes(c.path));
+    assert.equal(fs.readFileSync(abs(c.path),"utf8"),c.text);
+  }
+  assert.equal((await call("batch",{ref:page.ref})).code,"stale");
+  assert.equal(approvals.length,1);
+  assert.equal((await call("history",{path:"Other.md"})).count,0);
+  const filtered=await call("diff",{path:changes[0].path,transaction:wrote.transaction});
+  assert.equal(filtered.count,1);assert.equal(filtered.items[0].path,changes[0].path);
 });

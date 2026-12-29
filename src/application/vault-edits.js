@@ -2,7 +2,7 @@
 
 const path = require("path");
 const { tr } = require("../i18n/index.js");
-const { assetKinds, extension, plainVaultPath } = require("../core/vault-operations.js");
+const { assetKinds, extension, plainVaultPath, safeSource } = require("../core/vault-operations.js");
 const { linkEdits, patchLinks, wikiTarget } = require("../core/review/link-repair.js");
 const { approvalText, assertAllowed, assertTarget, assetLimit, batchLimit, effective, failure,
   highRisk, previewRows, resultError, validateRows } = require("../core/review/vault.js");
@@ -120,7 +120,7 @@ async function history(env,a) {
   assertAllowed(env.allowed);
   return {count:list.length,transactions:list.slice(offset,offset+12).map(m=>({
     transaction:m.id,time:new Date(m.time).toISOString(),status:m.status,...(m.undoOf ? {undoOf:m.undoOf} : {}),
-    ...(m.source ? {source:m.source} : {}),count:m.items.length,items:m.items.filter(matches).slice(0,8)
+    ...(m.source ? {source:safeSource(m.source)} : {}),count:m.items.length,items:m.items.filter(matches).slice(0,8)
   })),...(offset+12 < list.length ? {next:{offset:offset+12}} : {})};
 }
 
@@ -181,9 +181,11 @@ function vaultEdits(view,session,runCtx,current,writable,mode) {
     } else plan = await prepareChanges(env,a.changes || [a]);
     if (a.action === "preview") {
       assertAllowed(env.allowed);
-      const ref = "p"+(++serial);
+      const ref = a.ref || "p"+(++serial);
       pending = {ref,permission,plan};
-      return {status:"preview",ref,links:plan.links,...previewRows(plan.rows)};
+      const preview = previewRows(plan.rows,a.offset || 0);
+      if (preview.next) preview.next.ref = ref;
+      return {status:"preview",ref,links:plan.links,...preview};
     }
     return apply(env,plan,a);
   }
@@ -199,7 +201,7 @@ function vaultEdits(view,session,runCtx,current,writable,mode) {
           input.bytes.BYTES_PER_ELEMENT !== 1 || !input.bytes.byteLength || input.bytes.byteLength > assetLimit ||
           typeof input.source !== "string") return {code:"invalid",error:"Check the file type, byte size and destination."};
       const bytes = Buffer.from(input.bytes);
-      const source = input.source.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g," ").slice(0,1024);
+      const source = safeSource(input.source);
       let after = binary(bytes);
       if (kind === "md") after = bytes.toString("utf8");
       const row = {path:name,before:null,after,bytes};

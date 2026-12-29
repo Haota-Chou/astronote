@@ -1,10 +1,10 @@
 "use strict";
 
-const { extension, plainVaultPath } = require("../core/vault-operations.js");
+const { extension, invalidNote, plainVaultPath, privateText } = require("../core/vault-operations.js");
 const { recordSource } = require("../core/sources.js");
-const { assertAllowed, assertTarget, failure, noteLimit, resultError } = require("../core/review/vault.js");
+const { assertAllowed, assertTarget, failure, resultError } = require("../core/review/vault.js");
 const { target, vaultPath } = require("../infrastructure/storage/vault-files.js");
-const { openMarkdown } = require("../infrastructure/editor.js");
+const { readVaultText } = require("../infrastructure/storage/vault-text.js");
 const { viewEntries, notePosition, noteLayout } = require("../infrastructure/window-view.js");
 const { mainLeaf } = require("../infrastructure/web-viewer.js");
 
@@ -32,6 +32,14 @@ async function readView(view,env,runCtx,a) {
     assertAllowed(grant);
     if (!file || !body || leaf.view.file !== file || !item.visible) continue;
     const position = notePosition(entry,a.action === "selection");
+    if (item.type === "pdf") {
+      // A clipped preceding page can intersect the toolbar. Prefer the host's
+      // numeric locator and the actual selected page over the outer panel.
+      const locator = body.querySelector(".pdf-toolbar input.pdf-page-input[type=number]");
+      const actual = locator && locator !== body.ownerDocument.activeElement && /^[1-9]\d*$/.test(locator.value) &&
+        Number(locator.value);
+      position.page = (position.selection && pointOnPage(entry)) || actual || position.page;
+    }
     if (layout) {
       panes.push({...item,...position,...noteLayout(entry)});
       if (panes.length === 32) break;
@@ -39,12 +47,18 @@ async function readView(view,env,runCtx,a) {
     }
     assertTarget(mainLeaf(view) === leaf);
     const {mode,firstVisibleLine,cursor,selections,selection,selectionLength} = position;
-    const page = item.type === "pdf" ? (selection && pointOnPage(entry)) || position.page : undefined;
+    const page = item.type === "pdf" ? position.page : undefined;
     const info = {path:file.path,type:item.type,mode,firstVisibleLine,page,cursor,selections};
     if (a.action === "cursor" && !cursor) return {...info,error:"The active file has no editing cursor."};
     if (a.action !== "selection") return info;
     if (!selection) return {error:"No selection in the active note or PDF."};
-    const line = cursor ? leaf.view.editor.getCursor("from").line+1 : firstVisibleLine;
+    const editor = leaf.view.editor;
+    const line = cursor ? editor.getCursor("from").line+1 : firstVisibleLine;
+    const anchor = body.ownerDocument.getSelection()?.anchorNode;
+    const context = cursor ? [editor.getLine(line-1),editor.getLine(editor.getCursor("to").line)] :
+      [anchor?.parentElement?.closest(".textLayer,p,li,pre,td")?.textContent];
+    if (invalidNote(selection) || privateText(selection) || context.some(privateText))
+      return {code:"protected",error:"Sensitive or invalid selection withheld."};
     recordSource(runCtx,{path:file.path,...(page ? {page} : line ? {line} : {})});
     return {...info,line,text:selection,truncated:selectionLength > selection.length};
   }
@@ -55,7 +69,7 @@ async function readView(view,env,runCtx,a) {
 function truncateRead(row,length) {
   if (!row.text || row.text.length <= length) return row;
   const text = row.text.slice(0,length).replace(/[\uD800-\uDBFF]$/,"");
-  return {...row,text,truncated:true,next:{page:row.page || 1,offset:(row.offset || 0)+text.length}};
+  return {...row,text,truncated:true,next:{page:row.page || 1,offset:(row.offset || 0)+text.length,...(row.revision ? {revision:row.revision} : {})}};
 }
 
 async function readMany(env,a,read) {
@@ -72,13 +86,13 @@ async function readMany(env,a,read) {
   return {files};
 }
 
-function excerpt(text,match) {
-  const at = match.index;
-  const line = text.slice(0,at).split("\n").length;
-  const column = at-text.lastIndexOf("\n",at-1);
-  const snippet = text.slice(Math.max(0,at-80),at+match[0].length+120)
+function excerpt(row,query) {
+  const at = row.match-row.offset, text = row.text;
+  const start = text.lastIndexOf("\n",at-1);
+  const column = start >= 0 || row.offset === 0 ? at-start : undefined;
+  const snippet = text.slice(Math.max(0,at-80),at+query.length+120)
     .replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g,"");
-  return {line,column,offset:at,snippet};
+  return {line:row.line,column,offset:row.match,snippet,revision:row.revision,nextMatch:row.nextMatch};
 }
 
 async function browseFiles(env,runCtx,a) {
@@ -94,7 +108,6 @@ async function browseFiles(env,runCtx,a) {
   const rows = candidates.filter(f => visible(f.path) && (!path || f === node && !node.children || f.path.startsWith(path+"/")) &&
     (!search || !f.children && ["md","txt"].includes(extension(f.path))) &&
     (!media || !f.children && extension(f.path) !== "md")).sort((l,r)=>l.path < r.path ? -1 : l.path > r.path ? 1 : 0);
-  const pattern = search && new RegExp(a.query.trim().replace(/[.*+?^$()|[\]\\{}]/g,"\\$&"),"iu");
   const entries = [], links = new Map();
   if (media) {
     const wanted = new Set(rows.slice(a.offset || 0,(a.offset || 0)+100).map(f=>f.path));
@@ -107,7 +120,7 @@ async function browseFiles(env,runCtx,a) {
       }
     }
   }
-  let next = a.offset || 0, scanned = 0, skipped = 0, bytes = 0;
+  let next = a.offset || 0, scanned = 0, skipped = 0, bytes = 0, resume;
   while (next < rows.length && scanned < (search ? 500 : 100) && entries.length < (search ? 50 : 100)) {
     assertAllowed(allowed);
     const f = rows[next++], name = f.path;
@@ -116,16 +129,23 @@ async function browseFiles(env,runCtx,a) {
       const {stat,file} = await target(env,name,!!f.children);
       assertTarget(f === file);
       if (search) {
-        if (stat.size > noteLimit) { skipped++; continue; }
-        const text = openMarkdown(app,f)?.editor.getValue() ?? await vault.read(f);
+        const query = a.query.trim();
+        const row = await readVaultText(env,file,{query,...(scanned === 1 ? {offset:a.within,revision:a.revision} : {})});
         assertAllowed(allowed);
-        assertTarget(f.path === name && vault.getAbstractFileByPath(name) === f);
         bytes += stat.size;
-        const found = pattern.exec(text);
-        if (found) {
-          const hit = excerpt(text,found);
+        if (row.error) {
+          if (row.code === "changed_file") return row;
+          skipped++;
+          if (row.next) {
+            resume = {offset:next-1,within:row.next.offset,revision:row.revision || row.next.revision};
+            break;
+          }
+        } else if (row.matched && row.text) {
+          const hit = excerpt(row,query);
           entries.push({path:name,...hit});
-          recordSource(runCtx,{path:name,line:hit.line,ch:hit.column-1,excerpt:found[0],search:true});
+          const index = row.match-row.offset;
+          recordSource(runCtx,{path:name,line:hit.line,...(hit.column ? {ch:hit.column-1} : {}),
+            excerpt:row.text.slice(index,index+query.length),search:true});
         }
         if (bytes >= 32000000) break;
       } else {
@@ -141,7 +161,7 @@ async function browseFiles(env,runCtx,a) {
   }
   assertAllowed(allowed);
   return {[search ? "results" : "entries"]:entries,scanned,skipped,
-    ...(next < rows.length ? {truncated:true,next:{offset:next}} : {})};
+    ...(resume || next < rows.length ? {truncated:true,next:resume || {offset:next}} : {})};
 }
 
 module.exports = { browseFiles, readMany, readView };
