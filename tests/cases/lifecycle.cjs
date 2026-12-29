@@ -45,6 +45,8 @@ test("run cleanup continues after an individual failure and ignores stale owners
   const events = [];
   const run = {
     runToken: 1,
+    restoreDraft() { events.push("draft"); throw Error("detached editor"); },
+    browser: { close(reason) { events.push(reason); } },
     cleanupTimers() { events.push("timers"); throw Error("gone"); },
     liveController: {
       markAborted() { events.push("aborted"); throw Error("detached"); },
@@ -62,5 +64,5 @@ test("run cleanup continues after an individual failure and ignores stale owners
   view.activeRunsByConv.set("a", next);
   assert.equal(releaseRun(view, "a", run, "complete"), false);
   assert.equal(view.activeRunsByConv.get("a"), next);
-  assert.deepEqual(events, ["timers", "aborted", "destroy", "reject", "abort", "kill", "remove"]);
+  assert.deepEqual(events, ["draft", "stopped", "timers", "aborted", "destroy", "reject", "abort", "kill", "remove"]);
 });

@@ -1,6 +1,7 @@
 "use strict";
 
 const { publicLocation } = require("./viewer.js");
+const { privateText } = require("./private-text.js");
 const { protectedFolder } = require("./paths.js");
 
 const readOps = ["state","cursor","layout","list","fulltext","read_many","attachments","history","diff"];
@@ -9,10 +10,6 @@ const writeOps = [...changeOps,"preview","batch","rollback"];
 const assetKinds = new Set("pdf docx pptx xlsx csv tsv doc ppt xls odt ods odp png jpg jpeg webp gif bmp avif mp3 wav ogg m4a mp4 webm txt md json".split(" "));
 const transactionId = id => typeof id === "string" && /^\d{13}-[a-f0-9]{16}$/.test(id);
 const extension = path => /\.([a-z0-9]+)$/i.exec(path)?.[1].toLowerCase() || "";
-
-const secret = /(?:password|passwd|passcode|set-cookie|cookie|authorization|(?:access|refresh|session|api)[ _-]?(?:token|key)|token|secret|session[_-]?id|密码|密钥|验证码|口令|私钥)["']?\s*[:=：]\s*\S+|\bbearer\s+[\w.~+/=-]{4,}|(?:sk|ghp|gho|github_pat|xoxb)[-_][\w-]{9,}|\bAKIA[A-Z0-9]{16}\b|eyJ[a-zA-Z0-9_-]{12,}\.|-----BEGIN [\w ]*PRIVATE KEY-----/i;
-
-function privateText(value) { return typeof value === "string" && secret.test(value); }
 
 function invalidNote(text) {
   return typeof text !== "string" || /[\u0000-\u0008\u000b\u000e-\u001f\u007f\ufffd]|^(?:%PDF-\d|GIF8[79]a|Rar!|SQLite format 3|!<arch>)/.test(text);

@@ -7,13 +7,15 @@ const { normalizePathForCompare } = require("../../core/paths.js");
 const fs = require("fs");
 const { tr } = require("../../i18n/index.js");
 const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
+const { readNoteReference, referenceFile } = require("../../infrastructure/note-reference.js");
 const { sourceLabel } = require("../../core/sources.js");
 
 function captureTurnContext(view, vendorId, attachments, webTicket) {
   const settings = view.plugin.settings;
   const workspacePath = view.getActiveWorkspacePath();
   const permissionMode = restrictPermission(settings.permissionMode, settings.permissionMode);
-  const path = !webTicket?.separate && permissionMode !== "chat-only" && settings.includeActiveNote && !foregroundWebView(view) ? view.app.workspace.getActiveFile()?.path : "";
+  const file = !webTicket?.separate && permissionMode !== "chat-only" && settings.includeActiveNote && !foregroundWebView(view) ? view.app.workspace.getActiveFile() : null;
+  const path = referenceFile(view.app.vault,file) ? file.path : "";
   const sectionOnly = sectionAttached(attachments, path);
   return Object.freeze({
     workspacePath,
@@ -23,7 +25,7 @@ function captureTurnContext(view, vendorId, attachments, webTicket) {
     profile: view.getActiveModelProfile(vendorId),
     // Start the read while the sender's note is still active. Never persist this snapshot.
     notePath: sectionOnly ? "" : path,
-    note: webTicket?.separate || permissionMode === "chat-only" || sectionOnly ? "" : view.getActiveNoteContext()
+    note: path && !sectionOnly ? view.getActiveNoteContext(file) : ""
   });
 }
 
@@ -47,14 +49,15 @@ async function prepareTurn(view, vendorId, context, runCtx, prompt) {
   runCtx.context = { ...context, permissionMode: mode };
 }
 
-async function getActiveNoteContext(view) {
-  if (!view.plugin.settings.includeActiveNote || foregroundWebView(view)) return "";
-  const file = view.app.workspace.getActiveFile();
+async function getActiveNoteContext(view, file = view.app.workspace.getActiveFile()) {
+  const allowed = () => view.plugin.settings.includeActiveNote && view.plugin.settings.permissionMode !== "chat-only";
+  if (!allowed() || foregroundWebView(view)) return "";
   if (!file) return "";
   if (file.extension && file.extension !== "md") return "";
   const notePath = file.path;
   try {
-    const content = await view.app.vault.cachedRead(file);
+    const content = await readNoteReference(view,file,allowed);
+    if (!content) return "";
     const trimmed = content.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", content.slice(0, 6000).replace(/[\uD800-\uDBFF]$/, "")) : content;
     return tr("\n\n[Attached note]\nPath: {0}\nContents:\n```markdown\n{1}\n```", "\n\n[随消息附带的笔记]\n路径: {0}\n内容:\n```markdown\n{1}\n```", notePath, trimmed);
   } catch (_) {

@@ -1,6 +1,7 @@
 "use strict";
 
 const { entryUrl, isSearch, listEntries, localMatches, noteEntries, searchEntry } = require("../core/web-entry.js");
+const { readNoteReference } = require("./note-reference.js");
 const { sensitive } = require("../core/web-browse.js");
 const { currentPage, guardedRead, mainLeaf, samePage } = require("./web-viewer.js");
 const { tabPage } = require("./viewer-tabs.js");
@@ -102,7 +103,7 @@ async function localEntries(view, query, active, signal, canReadNotes, documents
     const leaf = mainLeaf(view);
     const file = leaf?.view?.getViewType?.() === "markdown" ? leaf.view.file : null;
     if (file?.extension === "md" && file.stat?.size < 2e6) {
-      const source = await within(signal, 2000, () => view.app.vault.cachedRead(file));
+      const source = await within(signal, 2000, () => readNoteReference(view,file,() => !signal?.aborted && leaf.view.file === file && mainLeaf(view) === leaf));
       if (typeof source === "string" && leaf.view.file === file && mainLeaf(view) === leaf) {
         for (const item of noteEntries(source, documents)) rows.push({ ...item, source: "note" });
       }

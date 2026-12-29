@@ -51,6 +51,7 @@ async function readView(view,env,runCtx,a) {
     const info = {path:file.path,type:item.type,mode,firstVisibleLine,page,cursor,selections};
     if (a.action === "cursor" && !cursor) return {...info,error:"The active file has no editing cursor."};
     if (a.action !== "selection") return info;
+    if (position.protectedSelection) return {code:"protected",error:"Sensitive or invalid selection withheld."};
     if (!selection) return {error:"No selection in the active note or PDF."};
     const editor = leaf.view.editor;
     const line = cursor ? editor.getCursor("from").line+1 : firstVisibleLine;

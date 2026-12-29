@@ -2,6 +2,7 @@
 
 const { headingSections, sameSection, sectionText } = require("../core/sections.js");
 const { parseFrontMatterAliases } = require("obsidian");
+const { readNoteReference } = require("../infrastructure/note-reference.js");
 const { allowedNote, noteCandidate } = require("../core/note-mentions.js");
 
 // This index belongs to one open picker. Never read bodies while searching,
@@ -117,8 +118,8 @@ async function readNoteQuote(view, note, current) {
   const draft = input.value;
   const valid = () => current() && view.inputEl === input && input.value === draft && selectable(view, note);
   if (!valid()) return null;
-  const text = await view.app.vault.cachedRead(note.file);
-  if (!valid() || !text.trim()) return null;
+  const text = await readNoteReference(view,note.file,valid);
+  if (!valid() || !text?.trim()) return null;
   if (!note.section) return { text, sourcePath: note.path, source: { path: note.path }, vaultNote: true };
   const part = sectionText(text, note.section);
   if (!part) return null;

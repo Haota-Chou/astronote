@@ -1,6 +1,6 @@
 "use strict";
 
-const { protectedFolder } = require("./paths.js");
+const { plainVaultPath } = require("./vault-operations.js");
 const { validSource } = require("./sources.js");
 
 // A mention is an editing gesture. It never expands persisted text or what a
@@ -23,7 +23,7 @@ function noteAtCursor(text, start, end, live = false) {
 function allowedNote(file, configDir) {
   return Boolean(file && !file.children && file.extension?.toLowerCase() === "md" &&
     validSource(file) && /\.md$/i.test(file.path) &&
-    !file.path.split(/[\\/]/).some(segment => protectedFolder(segment, configDir)));
+    plainVaultPath(file.path,configDir));
 }
 
 function fold(value) {

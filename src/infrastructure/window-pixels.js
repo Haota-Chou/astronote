@@ -1,5 +1,6 @@
 "use strict";
 
+const { privateText } = require("../core/private-text.js");
 const { intersect } = require("../core/window-tools.js");
 const { problem } = require("../core/viewer.js");
 const { surfaceCanvas, decodeRaster, drawMasked, encodeCanvas } = require("./pixels.js");
@@ -21,11 +22,11 @@ function maskRegions(doc,active,area) {
     if (leaf !== active?.leaf?.view?.containerEl && !leaf.matches("[data-type=multi-ai-sidebar-view]") &&
         !leaf.contains(active?.body || null)) cover(leaf);
   }
-  for (const el of doc.querySelectorAll(".workspace-tab-header:not(.is-active) .workspace-tab-header-inner-title,.nav-files-container,.search-results-container,.backlink-pane,.outgoing-link-pane,.status-bar,.titlebar")) cover(el);
+  for (const el of doc.querySelectorAll(".workspace-tab-header-inner-title,.view-header-title-container,.nav-files-container,.search-results-container,.backlink-pane,.outgoing-link-pane,.status-bar,.titlebar")) cover(el);
   if (active?.body && active.item.type === "markdown") {
-    const all = active.body.querySelectorAll(".cm-line,p,li,h1,h2,h3,h4,code,pre,td,th,.callout-title,.inline-title,span.math,.frontmatter-container,.metadata-container");
+    const all = active.body.querySelectorAll(".cm-line,p,li,h1,h2,h3,h4,h5,h6,dt,dd,tr,blockquote,figcaption,summary,details,code,pre,td,th,.callout-title,.inline-title,span.math,.frontmatter-container,.metadata-container");
     if (all.length > 40000) return null;
-    for (const el of all) if (sensitive.test(el.textContent || "") || el.matches(".metadata-container,.frontmatter-container")) cover(el);
+    for (const el of all) if (privateText(el.textContent) || sensitive.test(el.textContent || "") || el.matches(".metadata-container,.frontmatter-container")) cover(el);
   }
   return masks.length <= 2000 ? masks : null;
 }

@@ -2,7 +2,7 @@
 
 const { mainLeaf } = require("./web-viewer.js");
 const { intersect, overlapReport } = require("../core/window-tools.js");
-const { protectedFolder } = require("../core/paths.js");
+const { plainVaultPath, privateText, invalidNote } = require("../core/vault-operations.js");
 const { tabId } = require("./viewer-tabs.js");
 
 const leaves = new WeakMap();
@@ -19,8 +19,7 @@ function boxOf(el) {
   return r.width && r.height ? {x:number(r.left),y:number(r.top),width:number(r.width),height:number(r.height)} : null;
 }
 function visiblePath(view,path) {
-  return path && typeof path === "string" && !path.split(/[\\/]/).some(k => k.startsWith(".") || protectedFolder(k,view.app.vault.configDir)) &&
-    !/[\u0000-\u001f:]|(?:passwords?|private.?keys?|credentials?|密码库|密钥库|\.env)(?:[./_-]|$)/i.test(path);
+  return plainVaultPath(path,view.app.vault.configDir);
 }
 function viewEntries(view,localOnly = false) {
   const w = view.app.workspace, active = mainLeaf(view), entries = [];
@@ -68,13 +67,18 @@ function notePosition(entry,includeSelection = false) {
     out.selections = editor.listSelections().slice(0,32).map(s => ({anchor:point(s.anchor),head:point(s.head)}));
     if (includeSelection) {
       const text = editor.getSelection();
+      if (privateText(text) || invalidNote(text)) return {...out,protectedSelection:true};
       out.selection = text.slice(0,12000).replace(/[\uD800-\uDBFF]$/,"");
       out.selectionLength = text.length;
     }
   } else if (includeSelection) {
     const selected = body.ownerDocument.getSelection();
-    if (selected?.anchorNode && body.contains(selected.anchorNode) && body.contains(selected.focusNode))
-      out.selection = selected.toString().slice(0,12000);
+    if (selected?.anchorNode && body.contains(selected.anchorNode) && body.contains(selected.focusNode)) {
+      const text = selected.toString();
+      if (privateText(text) || invalidNote(text)) return {...out,protectedSelection:true};
+      out.selection = text.slice(0,12000).replace(/[\uD800-\uDBFF]$/,"");
+      out.selectionLength = text.length;
+    }
   }
   return out;
 }

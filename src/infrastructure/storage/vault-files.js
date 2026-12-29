@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { missing, inspectPath } = require("./vault-path.js");
 const { openMarkdown } = require("../editor.js");
 const { resolvePathInsideRoot } = require("../paths.js");
 const { plainVaultPath, extension, invalidNote, privateText } = require("../../core/vault-operations.js");
@@ -11,10 +12,6 @@ const { digest } = require("./vault-journal.js");
 
 const io = fs.promises;
 const binary = bytes => ({size:bytes.byteLength,hash:digest(bytes)});
-const missing = async name => {
-  try { return await io.lstat(name); }
-  catch (e) { if (e.code === "ENOENT") return null; throw e; }
-};
 
 function vaultPath(env,raw) {
   const dir = env.app.vault.configDir;
@@ -28,13 +25,7 @@ function vaultPath(env,raw) {
 async function target(env,raw,folder = false) {
   const check = vaultPath(env,raw);
   const {vault} = env.app;
-  let full = env.root, stat;
-  for (const part of check.relPath.split("/")) {
-    full = path.join(full,part);
-    stat = await missing(full);
-    if (!stat) break;
-    assertTarget(!stat.isSymbolicLink() && (folder || full !== check.absPath ? stat.isDirectory() : stat.isFile() && stat.nlink === 1));
-  }
+  const stat = await inspectPath(env.root,check.relPath,folder,assertTarget);
   const file = vault.getAbstractFileByPath(check.relPath) || null;
   const other = vault.getAbstractFileByPathInsensitive?.(check.relPath);
   assertTarget(!other || other === file);
