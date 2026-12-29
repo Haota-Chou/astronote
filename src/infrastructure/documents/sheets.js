@@ -58,9 +58,27 @@ async function sharedStrings(pkg,current) {
   return shared;
 }
 
-async function worksheet(pkg,path,shared,current) {
+// Do not calculate formulas or look up a different sheet, source or file.
+// Some chart producers store just a visible, one-dimensional cell range.
+function chartCells(ref,name,values) {
+  const part=/^([^!]{1,65})!\$?([A-Z]{1,3})\$?([1-9]\d{0,6})(?::\$?([A-Z]{1,3})\$?([1-9]\d{0,6}))?$/.exec(ref);
+  if (!part || part[1].replace(/^'(.*)'$/,"$1").replaceAll("''","'")!==name) return [];
+  const a=columnNumber(part[2]), b=columnNumber(part[4] || part[2]);
+  const first=Number(part[3]), last=Number(part[5] || part[3]);
+  if (first>last || a>b || a!==b && first!==last || b-a+last-first>=4096) return [];
+  const out=[];
+  for (let i=first;i<=last;i++) for (let j=a;j<=b;j++) {
+    const value=values.get(column(j)+i);
+    if (value===undefined || value.length>256) return [];
+    out.push(value);
+  }
+  return out;
+}
+
+async function worksheet(pkg,path,shared,current,name) {
   const lines = [], hidden = new Set(), drawings = [];
   const refs = await relations(pkg,path);
+  const chartData=Array.from(refs.values()).some(link=>link.startsWith("xl/drawings/")) ? new Map() : null;
   let size = 0;
   await parts(pkg,path,"row",current,doc => {
     if (doc.documentElement.localName !== "worksheet") throw Error();
@@ -86,7 +104,9 @@ async function worksheet(pkg,path,shared,current) {
           t === "b" ? raw === "1" ? "TRUE" : "FALSE" : raw;
         const formula = first(c,"f")?.textContent;
         if (!value && !formula) continue;
-        const entry = ref + "=" + (value || "[formula, no cached value] " + formula);
+        if (value && chartData && chartData.size<100000) chartData.set(ref,value);
+        const safe = !value && /^[A-Za-z0-9$ ,()+.*^:-]{1,250}$/.test(formula);
+        const entry = ref + "=" + (value || "[formula, no cached value]" + (safe ? " "+formula : ""));
         if ((size += entry.length+1) > textLimit) throw Error();
         cells.push(entry);
       }
@@ -98,13 +118,14 @@ async function worksheet(pkg,path,shared,current) {
   for (const part of new Set(drawings)) {
     const doc = await pkg.xml(part), refs = await relations(pkg,part);
     for (const anchor of doc.documentElement.children) {
-      const art = await figure(pkg,anchor,refs);
+      const art = await figure(pkg,anchor,refs,ref=>chartCells(ref,name,chartData));
       if (!art) continue;
       const from = first(anchor,"from");
       const loc = from ? " at " + column(1+Number(first(from,"col")?.textContent)) + (1+Number(first(from,"row")?.textContent)) : "";
       if (text) text+="\n";
       const start=text.length;
       text += (art.image ? "[Image" : "[Chart") + loc + "]" + (art.caption ? "\n" + art.caption : "");
+      if (text.length>textLimit) throw Error();
       figures.push({start,end:text.length,art});
     }
   }
@@ -142,10 +163,13 @@ async function gridPage(raw,kind,result,current,figures=[],pkg) {
   const anchor=result.match ?? result.offset;
   const entry=figures.find(f=>anchor>=f.start && anchor<=f.end);
   if (entry) return raster(1500,1060,current,async ctx=>{
-    const drawn=await drawFigure(ctx,pkg,entry.art,{x:20,y:20,w:1460,h:1020});
-    if (!drawn && !entry.art.caption) throw Error();
+    const box={x:20,y:20,w:1460,h:1020};
+    let drawn=false;
+    try { drawn=await drawFigure(ctx,pkg,entry.art,box); } catch (_) {}
+    if (!drawn && !entry.art.caption) label(ctx,"Drawing unavailable",box,{size:30,align:"ctr",center:true});
     return {...visualCursor(result,entry.start,Math.min(raw.length,entry.end+1),raw.length),
-      layout:drawn ? "embedded image or chart reconstructed from cached values" : "cached chart values"};
+      layout:drawn ? entry.art.image ? "embedded worksheet image" : "chart reconstructed from visible worksheet values" :
+        "chart values only (original drawing unavailable)",...(!drawn?{omittedDrawings:1}:{})};
   });
   const text = raw.slice(0,figures[0]?.start ?? raw.length);
   const rows=[];

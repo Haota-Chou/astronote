@@ -62,7 +62,8 @@ async function getActiveNoteContext(view) {
   }
 }
 
-function formatAttachmentsAsText(view, attachments) {
+function formatAttachmentsAsText(view, attachments, compact=false) {
+  const size=compact ? Math.floor(8000/Math.max(1,attachments?.filter(a=>a.kind==="file").length || 0)) : Infinity;
   const blocks = [];
   for (const att of attachments || []) {
     if (att.kind === "image" && att.source?.page) {
@@ -76,7 +77,7 @@ function formatAttachmentsAsText(view, attachments) {
       const src = att.sourcePath ? tr(" (source: {0}{1})", "（来源：{0}{1}）", att.sourcePath, att.lineInfo ? ` ${att.lineInfo}` : "") : "";
       blocks.push(tr("[Quote{0}]\n```\n{1}\n```", "[引用内容{0}]\n```\n{1}\n```", src, att.text));
     } else if (att.kind === "file") {
-      blocks.push(attachmentText(att) || tr("[Attached file: {0}]\n```\n{1}\n```", "[附加文件：{0}]\n```\n{1}\n```", att.name, att.textContent));
+      blocks.push(attachmentText(att,size) || tr("[Attached file: {0}]\n```\n{1}\n```", "[附加文件：{0}]\n```\n{1}\n```", att.name, att.textContent));
     }
   }
   return blocks.length > 0 ? `\n\n${blocks.join("\n\n")}` : "";

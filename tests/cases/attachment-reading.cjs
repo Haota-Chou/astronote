@@ -55,3 +55,58 @@ test("query cursors distinguish further matches from ordinary sequential reads",
   assert.equal((await documentPage(source,first.nextMatch,()=>true)).match,8);
   assert.equal((await documentPage(source,first.next,()=>true)).text,"tail");
 });
+
+test("Windows argument previews retain a file reference and a lossless restart even for escape-heavy text",async()=>{
+  const v=getView(),body='A\\\t"'.repeat(4200)+"TIDE-440";
+  v.inputEl.focus=noop;
+  await v.addAttachmentFiles([file("one.txt",body),file("two.txt",body)]);
+  const files=v.pendingAttachments;
+  assert.equal(files.length,2);
+  const compact=v.formatAttachmentsAsText(files,true);
+  assert.ok(compact.length<10500);
+  const packets=compact.split("\n").filter(s=>s.startsWith('{"ref":')).map(s=>JSON.parse(s));
+  assert.equal(packets.length,2);
+  const runCtx={vendorId:"kimi",context:{cfg:{mode:"cli"}}};
+  await v.bindAttachmentTools(files,{runCtx,isCurrent:()=>true});
+  try {
+    for(const packet of packets) {
+      assert.equal(packet.partialPreview,true);
+      assert.deepEqual(packet.next,{page:1});
+      const read=arg=>runCtx.browser.callAttachment({ref:packet.ref,...arg});
+      const first=await read(packet.next);
+      const second=await read(first.next);
+      assert.equal(first.text+second.text,body);
+    }
+  } finally {runCtx.browser.close();}
+});
+
+test("CLI attachment requests forward one selected image without adding browser powers to manual tabs",async()=>{
+  const {runWithWeb}=require("../../src/application/execution/cli-web.js");
+  const conv={id:"local",sessionId:"turn"};
+  const view={plugin:{settings:{permissionMode:"read-only"}},getCurrentConversation:()=>conv};
+  const image={mimeType:"image/jpeg",data:"never-paste-this"};
+  let calls=0,reads=0;
+  const browser={current:()=>true,attachmentTool:{description:"Select this file only."},
+    rules:"browser controls",call(){throw Error("unexpected browser access");},
+    callAttachment({ref}){reads++;assert.equal(ref,"chosen");return {text:"page 3",image};}};
+  const hooks={runCtx:{browser},isCurrent:()=>true};
+  const reply=await runWithWeb(view,conv,"Show the picture",["initial.png"],noop,hooks,async (prompt,images)=>{
+    const tag=prompt.match(/\[web-[a-f0-9]{12}\]/)[0];
+    assert.doesNotMatch(prompt,/never-paste-this|browser controls/);
+    if (++calls===1) {
+      assert.deepEqual(images,["initial.png"]);
+      return {content:tag+' {"action":"read"}'};
+    }
+    if (calls===2) {
+      assert.deepEqual(images,[]);
+      assert.match(prompt,/Tool unavailable/);
+      return {content:tag+' {"tool":"read_attachment","ref":"chosen","action":"read","visual":true}'};
+    }
+    assert.deepEqual(images,["selected.jpg"]);
+    assert.match(prompt,/page 3/);
+    return {content:"Finished"};
+  },undefined,received=>{assert.deepEqual(received,image);return "selected.jpg";});
+  assert.equal(reply.content,"Finished");
+  assert.equal(reads,1);
+  assert.equal(calls,3);
+});

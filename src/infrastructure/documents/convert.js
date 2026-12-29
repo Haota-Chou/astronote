@@ -36,6 +36,18 @@ function installation() {
   return installed;
 }
 
+// Windows ignores the POSIX mode flags on mkdir/writeFile. Remove inherited
+// access before creating any file. Never change an ACL outside our fresh dir.
+async function privateDirectory(dir) {
+  const run = (program,args) => new Promise((resolve,reject)=>{
+    const exe=path.join(process.env.SystemRoot,"System32",program);
+    execFile(exe,args,{windowsHide:true,timeout:2500,maxBuffer:8192},(err,out)=>err ? reject(err) : resolve(out));
+  });
+  const sid=/"(S-1-\d+(?:-\d+){1,15})"\s*$/i.exec(await run("whoami.exe",["/user","/fo","csv","/nh"]))?.[1];
+  if (!sid || await fs.promises.realpath(dir)!==dir) throw Error();
+  await run("icacls.exe",[dir,"/inheritance:r","/grant:r","*"+sid+":(OI)(CI)F"]);
+}
+
 function configuration() {
   const settings = [
     ["Common/Security/Scripting","DisableMacrosExecution","true"],
@@ -89,6 +101,8 @@ async function officePdf(kind,bytes,current,signal,owner) {
   const dir = await fs.promises.mkdtemp(path.join(temp,"astronote-read-"));
   const profile = path.join(dir,"profile");
   try {
+    await privateDirectory(dir);
+    if (!current()) return;
     await fs.promises.mkdir(path.join(profile,"user"),{recursive:true,mode:0o700});
     await fs.promises.writeFile(path.join(profile,"user","registrymodifications.xcu"),configuration(),{flag:"wx",mode:0o600});
     await fs.promises.writeFile(path.join(dir,"document."+kind),data,{flag:"wx",mode:0o600});

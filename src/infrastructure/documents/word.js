@@ -31,7 +31,7 @@ async function wordSource(pkg,current) {
     const heading = /^(?:title|heading|标题)/i.test(style);
     const align = attr(child(props,"jc"),"val");
     const tc = p.parentElement?.localName === "tc" && p.parentElement;
-    const format = {heading, align, cell:!!tc};
+    const format = {heading, align, cell:!!tc, row:tc ? tc.parentElement : null};
     const before = child(props,"pageBreakBefore");
     if (before && !/^(?:0|false|off)$/i.test(attr(before,"val")) && blocks.length) blocks.push({page:true});
     let text = "";
@@ -57,7 +57,7 @@ async function wordSource(pkg,current) {
       } else if (node.localName === "lastRenderedPageBreak" || attr(node,"type") === "page") {
         flush();
         const soft = node.localName === "lastRenderedPageBreak";
-        if (!soft || blocks.some(b => !b.page)) blocks.push({page:true,soft});
+        if (!soft || blocks.length) blocks.push({page:true,soft});
       } else text += "\n";
     }
     if (text || !blocks.at(-1)?.page) text += tc && tc.nextElementSibling?.localName === "tc" ? "\t" : "\n";
@@ -65,7 +65,23 @@ async function wordSource(pkg,current) {
     const section = child(props,"sectPr");
     if (section && !["continuous","nextColumn"].includes(attr(child(section,"type"),"val"))) blocks.push({page:true});
   }
-  return flowDocument("docx",blocks,pkg,current);
+  // Keep straightforward table rows aligned. Complex cells with drawings,
+  // nested paragraphs or long content retain the complete flowing text.
+  const rows=[];
+  for (let i=0;i<blocks.length;) {
+    const row=blocks[i].row;
+    if (!row) { rows.push(blocks[i++]); continue; }
+    let j=i+1;
+    while (blocks[j]?.row===row) j++;
+    const cells=blocks.slice(i,j);
+    for (const cell of cells) delete cell.row;
+    if (cells.length>1 && cells.length<=8 && cells.length===Array.from(row.children).filter(n=>n.localName==="tc").length &&
+        cells.every(b=>/^[^\n\t]{0,32}[\n\t]$/.test(b.text))) {
+      rows.push({text:cells.map(b=>b.text).join(""),columns:cells.map(b=>b.text.slice(0,-1))});
+    } else for (const cell of cells) rows.push(cell);
+    i=j;
+  }
+  return flowDocument("docx",rows,pkg,current);
 }
 
 // Prefer explicit page breaks and the producer's last-rendered markers.
@@ -80,7 +96,12 @@ function flowDocument(kind,blocks,pkg,current) {
     if (b.page) {
       if (!(last?.page && (b.soft || last.soft))) next();
     } else if (marked) pages.at(-1).push(b);
-    else if (b.art) {
+    else if (b.columns) {
+      const units=1+Math.max(...b.columns.map(s=>Math.ceil(s.length*b.columns.length/45)));
+      if (used+units>43) next();
+      pages.at(-1).push(b);
+      used+=units;
+    } else if (b.art) {
       const units = Math.max(6,Math.min(32,Math.ceil((b.ratio || .56)*30)));
       if (used+units>43) next();
       pages.at(-1).push(b);
@@ -121,7 +142,21 @@ function flowDocument(kind,blocks,pkg,current) {
           const end = pos+b.text.length;
           if (end <= start) {pos=end; continue;}
           if (y>1252) break;
-          if (b.art) {
+          if (b.columns) {
+            const w=902/b.columns.length;
+            font(ctx,18);
+            const rows=b.columns.map(s=>lines(ctx,s,w-16,32).parts);
+            const height=14+24*Math.max(1,...rows.map(r=>r.length));
+            if (y+height>1302) break;
+            from ??=pos;
+            ctx.fillStyle="#212121";ctx.strokeStyle="#aab4c2";ctx.textAlign="left";
+            rows.forEach((row,i)=>{
+              const x=74+i*w;
+              ctx.strokeRect(x,y,w,height);
+              row.forEach((s,n)=>ctx.fillText(s,x+8,y+8+n*24,w-16));
+            });
+            y+=height;
+          } else if (b.art) {
             const height=Math.round(Math.max(180,Math.min(900,902*(b.ratio || .56))));
             if (y+height>1302 && y>62) break;
             from ??= pos;

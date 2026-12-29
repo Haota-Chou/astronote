@@ -30,7 +30,7 @@ async function officeSource(kind,bytes,current) {
   async function load(page) {
     if (last && index===page) return last;
     const path=ordered[page-1];
-    last=slides ? await slide(pkg,path,{width,height,scale},current) : await worksheet(pkg,path,shared,current);
+    last=slides ? await slide(pkg,path,{width,height,scale},current) : await worksheet(pkg,path,shared,current,names[page-1]);
     index=page;
     return last;
   }

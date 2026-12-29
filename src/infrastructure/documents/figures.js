@@ -3,12 +3,14 @@
 const { all, attr, first, rid, picture } = require("./package.js");
 const { bitmap, drawPicture, label } = require("./canvas.js");
 
-function cache(node) {
+function cache(node,values) {
   if (!node) return [];
+  const ref = first(node,"f")?.textContent;
+  if (ref && values) return values(ref);
   return all(node,"pt").map(pt => first(pt,"v")?.textContent || "");
 }
 
-async function figure(pkg,node,refs) {
+async function figure(pkg,node,refs,resolveCells) {
   const image = picture(node,refs);
   if (image) return {image};
   const part = refs.get(rid(first(node,"chart")));
@@ -19,9 +21,10 @@ async function figure(pkg,node,refs) {
   const series = [];
   for (const ser of all(doc,"ser")) {
     const type = ser.parentElement.localName;
-    const name = first(first(ser,"tx"),"v")?.textContent || "";
-    const cats = cache(first(ser,"cat") || first(ser,"xVal"));
-    const values = cache(first(ser,"val") || first(ser,"yVal"));
+    const tx = first(ser,"tx");
+    const name = resolveCells && first(tx,"f") ? cache(tx,resolveCells)[0] || "" : first(tx,"v")?.textContent || "";
+    const cats = cache(first(ser,"cat") || first(ser,"xVal"),resolveCells);
+    const values = cache(first(ser,"val") || first(ser,"yVal"),resolveCells);
     if (!values.length) continue;
     series.push({type,name,cats,values});
   }
@@ -30,15 +33,16 @@ async function figure(pkg,node,refs) {
   return {chart:{heading,series},caption};
 }
 
-// Plot only values actually cached in the chart. Never refresh an embedded
+// Plot only cached values or visible cells in this sheet. Never refresh an embedded
 // workbook or execute formulas. The renderer labels its reconstruction.
 function drawChart(ctx,chart,box) {
   const {x,y,w,h} = box;
   const {heading,series} = chart;
   const colors = ["#4472c4","#ed7d31","#70ad47","#a5a5a5","#ffc000","#5b9bd5"];
+  if (!series.length || series.length > 6) return false;
   const n = Math.max(0,...series.map(s => s.values.length));
   const values = series.flatMap(s => s.values.map(Number));
-  if (!n || n > 80 || series.length > 6 || w < 100 || h < 70 || !values.every(Number.isFinite)) return false;
+  if (!n || n > 80 || w < 100 || h < 70 || !values.every(Number.isFinite)) return false;
   const bar = series.every(s => s.type === "barChart");
   if (!bar && !series.every(s => s.type === "lineChart")) return false;
   const min = Math.min(0,...values), max = Math.max(0,...values);

@@ -14,13 +14,16 @@ async function runWithWeb(view, conv, prompt, images, stream, hooks, invoke, sto
   const header = "[Obsidian Web viewer | Astronote | browser turn]";
   const tag = randomBytes(6).toString("hex");
   const prefix = "[web-" + tag + "]";
-  const example = browser.attachmentOnly ? '{"tool":"read_attachment","action":"read","ref":"use the supplied attachment ref"}' : browser.localOnly ? '{"tool":"obsidian_vault","action":"tabs"}' : '{"action":"search","query":"short terms"}';
-  const instructions = [browser.rules, browser.firstRules].filter(Boolean).join("\n") + "\n" + (browser.localOnly ? "" : browser.tool.description) +
+  // A manually connected tab only supplied a snapshot to these CLIs. Adding a
+  // file must never turn that tab into a new browser control channel.
+  const filesOnly = browser.attachmentOnly || !browser.auto;
+  const example = filesOnly ? '{"tool":"read_attachment","action":"read","ref":"use the supplied attachment ref"}' : browser.localOnly ? '{"tool":"obsidian_vault","action":"tabs"}' : '{"action":"search","query":"short terms"}';
+  const instructions = (filesOnly ? "" : [browser.rules, browser.firstRules].filter(Boolean).join("\n") + "\n" + (browser.localOnly ? "" : browser.tool.description)) +
     (browser.attachmentTool ? '\nUse "tool":"read_attachment","action":"read","ref":"..." for selected files. ' + browser.attachmentTool.description : "") +
-    (browser.windowTool ? '\nUse "tool":"obsidian_computer" within the current Obsidian window. ' + browser.windowTool.description : "") +
-    (browser.vaultTool ? '\nUse "tool":"obsidian_vault" for vault actions. ' + browser.vaultTool.description : "") +
+    (!filesOnly && browser.windowTool ? '\nUse "tool":"obsidian_computer" within the current Obsidian window. ' + browser.windowTool.description : "") +
+    (!filesOnly && browser.vaultTool ? '\nUse "tool":"obsidian_vault" for vault actions. ' + browser.vaultTool.description : "") +
     '\nFor a tool request reply ONLY with this exact prefix and a JSON object, e.g. ' +
-    prefix + " " + example + ". Use url for visit and ref for open. Otherwise answer normally.";
+    prefix + " " + example + (filesOnly ? ". Otherwise answer normally." : ". Use url for visit and ref for open. Otherwise answer normally.");
   const forward = (text, ...args) => {
     const s = String(text || "").trimStart();
     if (!prefix.startsWith(s) && !s.startsWith(prefix)) stream?.(text, ...args);
@@ -42,11 +45,12 @@ async function runWithWeb(view, conv, prompt, images, stream, hooks, invoke, sto
     sid ||= conv.sessionId;
     const alive = () => browser.current() && hooks.isCurrent() && sid && conv.sessionId === sid &&
       view.getCurrentConversation() === conv && view.plugin.settings.permissionMode === mode;
-    if (round === limit || !alive()) throw new Error(stopped());
+    if (round === limit || !alive()) throw new Error(stopped?.() || "Attachment access ended.");
     trace.push(...(reply.toolTrace || []));
     const {tool = "obsidian_browser",...args} = command.input;
-    const result = browser.enhanced || tool === "read_attachment" ? await callActionTool(browser,tool,args) : await browser.call(command.input);
-    if (!alive()) throw new Error(stopped());
+    const result = filesOnly && tool !== "read_attachment" ? {error:"Tool unavailable."} :
+      browser.enhanced || tool === "read_attachment" ? await callActionTool(browser,tool,args) : await browser.call(command.input);
+    if (!alive()) throw new Error(stopped?.() || "Attachment access ended.");
     if (tool==="read_attachment" && result.image) {
       const {image}=result;
       delete result.image;

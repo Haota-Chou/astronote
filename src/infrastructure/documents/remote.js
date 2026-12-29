@@ -52,7 +52,10 @@ function publicBytes(url, signal, current) {
         if (done || !current() || (received += chunk.length) > documentLimit) return stop();
         chunks.push(chunk);
       });
-      res.on("end",() => finish(res.complete && current() ? Buffer.concat(chunks) : null));
+      res.on("end",() => {
+        const length = res.headers["content-length"];
+        finish(res.complete && current() && (!length || received === Number(length)) ? Buffer.concat(chunks) : null);
+      });
     });
     request.on("error",stop);
   });
