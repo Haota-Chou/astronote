@@ -1,6 +1,7 @@
 "use strict";
 
 const { setIcon } = require("obsidian");
+const { followNotePreview } = require("./preview-position.js");
 
 function decorateNotePreview(el, path) {
   // Only decorate an Obsidian Markdown preview owned by this request. Other
@@ -18,25 +19,30 @@ function decorateNotePreview(el, path) {
   bar.createSpan({ cls: "mais-peek-doc", text: name });
   el.prepend(bar);
   el.classList.add("mais-peek");
+  return true;
 }
 
-// Page preview owns the modifier, delay, positioning and lifecycle. Each event
+// Page preview owns the modifier, delay, rendering and lifecycle. Each event
 // keeps its own path so reordering or canceling hover events cannot relabel a
 // different preview. A late close must not clear the next one.
 function previewNote(view, event, targetEl, file, subpath, sourcePath) {
   const path = file.path;
-  let owned;
+  let owned, stop;
   const hoverParent = {
     get hoverPopover() { return view.hoverPopover ?? null; },
     set hoverPopover(next) {
       if (!next) {
+        stop?.();
+        stop = null;
         if (view.hoverPopover === owned) view.hoverPopover = null;
         owned = null;
         return;
       }
       owned = next;
       view.hoverPopover = next;
-      decorateNotePreview(next.hoverEl, path);
+      if (decorateNotePreview(next.hoverEl, path)) {
+        stop = followNotePreview(view, next, targetEl, event.clientX);
+      }
     }
   };
   view.app.workspace.trigger("hover-link", {

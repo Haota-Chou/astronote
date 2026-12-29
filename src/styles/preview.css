@@ -126,3 +126,76 @@
     border-color: CanvasText;
   }
 }
+
+/* Host layout remains untouched outside this hover-link request. */
+.hover-popover.mais-peek.is-mais-bound {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100vw;
+  min-height: 0;
+  transform-origin: 50% 0%;
+  --peek-rise: -4px;
+  --peek-radius: var(--radius-l, 12px);
+  border-radius: var(--peek-radius);
+  box-shadow: 0 7px 19px -6px rgb(0 0 0 / 14%), 0 2px 6px -2px rgb(0 0 0 / 7%);
+}
+
+.hover-popover.mais-peek.is-mais-dismissed,
+.hover-popover.mais-peek.is-mais-bound:not([data-mais-side]) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.hover-popover.mais-peek[data-mais-side="above"] {
+  transform-origin: 50% 100%;
+  --peek-rise: 4px;
+}
+
+.hover-popover.mais-peek.is-mais-bound > .markdown-embed {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.hover-popover.mais-peek.is-mais-bound > .markdown-embed > .markdown-embed-content > .markdown-preview-view {
+  padding: 11px 14px 13px;
+  line-height: 1.58;
+  font-size: max(14px, calc(var(--font-text-size, 16px) * .9));
+  overflow-wrap: anywhere;
+}
+
+.mais-peek.is-mais-bound > .mais-peek-path {
+  gap: 4px;
+  padding: 8px 41px 8px 13px;
+  background-color: var(--peek-surface);
+}
+
+.hover-popover.mais-peek.is-mais-bound .markdown-embed-link {
+  top: 4px;
+  inset-inline-end: 7px;
+}
+
+@keyframes mais-peek-arrive {
+  from { opacity: 0; transform: translateY(var(--peek-rise)) scale(.99); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hover-popover.mais-peek.is-mais-bound[data-mais-side] {
+    animation: mais-peek-arrive 135ms cubic-bezier(.2,.72,.2,1);
+  }
+}
+
+/* A page heading may reserve several text lines for print rhythm. Scale
+   its spacing token only on headings in the small note surface. */
+.hover-popover.mais-peek.is-mais-bound .markdown-preview-view :is(h1, h2, h3, h4) {
+  --tufte-line: .45em;
+  line-height: 1.4;
+  text-wrap: pretty;
+  margin-block: .65em .32em;
+}
+
+.hover-popover.mais-peek.is-mais-bound .markdown-preview-view h1 {
+  --tufte-line: .2em;
+  margin-block: .42em .28em;
+}

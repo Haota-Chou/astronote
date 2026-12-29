@@ -16,6 +16,7 @@ const { ASTRAL_ICON } = require("../../constants.js");
 const { normalizeChatMath, renderPlainChatText } = require("./text.js");
 const { parseQuestionBlocksFromText } = require("../../core/questions.js");
 const { prepareReadingBlocks } = require("./reading.js");
+const { closeNotePreview } = require("./preview-position.js");
 const { bindReplyLinks, replyOrigin } = require("./links.js");
 const { copyReply } = require("../clipboard.js");
 const { astralButton } = require("../shared/controls.js");
@@ -74,6 +75,7 @@ const chatMessagesMethods = {
 
     const renderSeq = (this._renderSeq = (this._renderSeq || 0) + 1);
     if (!opts.earlier) {
+      closeNotePreview(this);
       this._syncStarter = null;
       this._externalLiveRowEl = null;
       // Embedded notes register render children with the owner. Removing

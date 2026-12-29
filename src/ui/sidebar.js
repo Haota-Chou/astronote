@@ -1,5 +1,7 @@
 "use strict";
 
+const { closeNotePreview } = require("./chat/preview-position.js");
+
 const { studyEnabled } = require("../application/study/mode.js");
 const { finishContextPress } = require("./sidebar/context-press.js");
 const { flushAll } = require("../application/sessions/recovery.js");
@@ -239,6 +241,8 @@ class MultiAISidebarView extends ItemView {
   async onClose() {
     flushAll(this,true);
     this._closed = true;
+    closeNotePreview(this);
+    this._questionDrafts = null;
     finishContextPress(this);
     if (this.rootEl) closeWindows(this.app, this.rootEl);
     this._syncStarter = null;
