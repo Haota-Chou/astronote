@@ -35,7 +35,7 @@ function semanticTree(tree,a) {
     const label = tree.clean(labels.map(e => e.innerText).join(" ") || el.getAttribute("aria-label") ||
       el.getAttribute("alt") || (!tree.aggregatesPrivate(el.labels?.[0]) && el.labels?.[0]?.innerText) || el.placeholder || el.title ||
       (!el.querySelector("input,textarea,[contenteditable],[data-private]") && !tree.privateNode(el) && !["main","navigation","article","group","banner","form"].includes(role) && !tree.aggregatesPrivate(el) && el.innerText));
-    if (tree.secret.test(label) || /[?&#]\w+=|:\/\//.test(label)) continue;
+    if (tree.confidential(label)) continue;
     const id = tree.id(el);
     let parent = el.parentElement || el.getRootNode()?.host;
     while (parent && !nodes.has(parent)) parent = parent.parentElement || parent.getRootNode()?.host;
@@ -97,7 +97,7 @@ function gesture(tree,a) {
   const recipient = el.closest("button,summary,[role=button],[role=tab],a,[aria-expanded]") || el;
   if (tree.aggregatesPrivate(recipient)) return {code:"protected"};
   const label = tree.clean(recipient.getAttribute("aria-label") || recipient.title || recipient.innerText || recipient.localName);
-  if (tree.secret.test(label) || /(?:login|log in|sign in|登录|注册|付款|支付|验证码|授权)/i.test(label) ||
+  if (tree.confidential(label) || /(?:login|log in|sign in|登录|注册|付款|支付|验证码|授权)/i.test(label) ||
       recipient.closest("a[href],iframe,frame,object,embed") || recipient.matches("[type=submit]") || recipient.form) return {code:"protected"};
   const node = tree.id(el);
   if (a.action === "drag") {

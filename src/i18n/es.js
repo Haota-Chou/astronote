@@ -4,6 +4,11 @@ const { composerLabels } = require("./composer.js");
 
 const dictionaryes = {
   ...composerLabels["es"],
+  "Connect to a local service?": "¿Conectar a un servicio local?",
+  "Open this service?": "¿Abrir este servicio?",
+  "Allow this address and port for this turn. Pages can expose private data to the model. Submissions still need your approval.": "Permite esta dirección y puerto durante este turno. Las páginas pueden mostrar datos privados al modelo. Cada envío requiere aprobación.",
+  "Allow for this turn": "Permitir en este turno",
+  "This link may change data": "Este enlace podría cambiar los datos",
   "Results": "Resultados",
   "First 6,000": "Primeros 6000",
   "Previous matching message": "Mensaje coincidente anterior",

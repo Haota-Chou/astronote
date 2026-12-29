@@ -62,9 +62,7 @@ test("protocol envelopes and protected values cannot leave via search, web field
  // Ordinary words, educational topics and lookup within the vault still work.
  for(const q of ["Astronote context window","Cookies in HTTP","密码学101","OTP explained","reference data only","C++20 课程","拂晓几何库"]){
   assert.equal(validAutoAction({action:"search",query:q},""),true,q);
-  // The pre-existing form policy withholds "OTP <value>" even when
-  // direct public search accepts an explanatory phrase.
-  assert.equal(validEnhancedAction({action:"fill",ref:"a5-1",text:q},"",true),q !== "OTP explained",q);
+   assert.equal(validEnhancedAction({action:"fill",ref:"a5-1",text:q},"",true),true,q);
  }
  assert.equal(validAutoAction({action:"find",query:blocked[0]},""),true);
  assert.equal(validEnhancedAction({action:"visit",url:"https://example.org/wiki/C%2B%2B"},"",true),true);

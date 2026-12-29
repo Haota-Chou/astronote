@@ -65,10 +65,10 @@ test("private and special destinations never enter the public document transport
 test("document links are visible on the initial page without allowing unrelated downloads", () => {
   const page = "https://example.org/books";
   const rows = [{label:"下载报告",href:"/download/books.pdf#page=2"},{label:"下载",href:"/download/program.exe"},{label:"下载",href:"/download/unknown"}];
-  assert.deepEqual(pickControls(page,rows,true),[]);
-  assert.deepEqual(pickControls(page,rows,true,true).map(v=>v.kind),["document"]);
+  assert.deepEqual(pickControls(page,rows,true).map(v=>v.kind),["link"]);
+  assert.deepEqual(pickControls(page,rows,true,true).map(v=>v.kind),["document","link"]);
   assert.equal(entryUrl("https://example.org/download/guide.pdf",false,true),"https://example.org/download/guide.pdf");
-  assert.equal(entryUrl("https://example.org/download/guide",false,true),null);
+  assert.equal(entryUrl("https://example.org/download/guide",false,true),"https://example.org/download/guide");
   assert.equal(entryUrl("https://example.org/download/guide.pdf?access_token=redacted",false,true),null);
 });
 

@@ -1,37 +1,19 @@
 "use strict";
 
-const { privateText, privateOutbound } = require("./private-text.js");
+const { privateText } = require("./private-text.js");
+const { webAddress } = require("./web-address.js");
 const { documentKind } = require("./document.js");
 
-const sensitive = /(?:^|[^\p{L}])(?:log[\s_-]?(?:in|out|off)|sign[\s_-]?(?:in|out|up)|register|oauth|account|profile|auth|password|payments?|pay|orders?|withdraw|checkout|buy|purchase|cart|delete|erase|remove|unenroll|reset|unsubscribe|subscribe|cancel|post|upload|download|export|share|admin|confirm|submit|save|update|send|apply|join|enroll|complete|finish|grade|exam|startquiz|attempt|settings|logout|disconnect|destroy|redirect|callback|token|access_token|api_key|secret|signature|sessionid|private|inbox|messages|mail)(?:[^\p{L}]|$)|登录|登入|退出|登出|注销|密码|注册|删除|移除|提交|交卷|考试|保存|报名|选课|退课|加课|支付|购买|付款|转账|结算|下载|上传|打卡|签到|签退|点名|发送|分享|个人中心|账号|帐号|修改|清空|发布|订阅|取消|退订|授权|加入|標記完成|标记完成/iu;
-function sensitiveLabel(label,documents,url) {
-  return sensitive.test(documents && documentKind(url) ? label.replace(/\bdownload\b|下载|下載/gi," ") : label);
+// These words can affect approval for an activation, never whether ordinary
+// page text, controls or a link destination are available for inspection.
+const sensitive = /(?:^|[^\p{L}])(?:log[\s_-]?(?:in|out|off)|sign[\s_-]?(?:in|out|up)|register|payments?|pay|orders?|withdraw|checkout|buy|purchase|delete|erase|remove|unenroll|reset|unsubscribe|subscribe|cancel|post|upload|download|export|share|confirm|submit|save|update|send|apply|join|enroll|complete|finish|startquiz|attempt|disconnect|destroy)(?:[^\p{L}]|$)|登录|退出|注销|注册|删除|移除|提交|交卷|保存|报名|选课|退课|加课|支付|购买|付款|转账|结算|下载|上传|打卡|签到|签退|点名|发送|分享|修改|清空|发布|订阅|取消|退订|授权|加入|标记完成/iu;
+function sensitiveLabel(label) {
+  return privateText(label) || /^(?:登录|登入|注册|注销|退出登录|sign (?:in|out)|log (?:in|out))$/i.test(label);
 }
 
 function safeLink(current, raw, documents = false) {
-  if (typeof raw !== "string" || !raw.trim() || raw.trim() === "#" || raw.length > 2048 || /[\u0000-\u001f\\]/.test(raw)) return null;
-  try {
-    const base = new URL(current);
-    const dest = new URL(raw, base);
-    if (!/^https?:$/.test(dest.protocol) || dest.origin !== base.origin || dest.username || dest.password || dest.href === base.href) return null;
-    let path = dest.pathname + dest.search + dest.hash;
-    for (let i = 0; i < 3; i++) {
-      const decoded = decodeURIComponent(path);
-      if (decoded === path) break;
-      path = decoded;
-    }
-    const doc = documents && !!documentKind(dest.href);
-    const checked = doc ? path.replace(/(^|\/)download(?=\/)/gi,"$1docs") : path;
-    if (privateOutbound(path.replace(/\+/g," ")) || sensitive.test(checked) || /[\u0000-\u001f\\]|%[0-9a-f]{2}|\/\/|(?:javascript|data|file|https?):|(?:[?&#])(?:action|act|op|target|url|return|returnto|next|goto|redirect_uri|authkey|key|code|sid|csrf|auth_token|ticket|token|sig)=/i.test(path)) return null;
-    // Allow only a terminal document suffix. A blocked path component or
-    // another binary extension in the query must still reject the whole URL.
-    const filtered = doc
-      ? path.replace(/\.(?:pdf|docx|pptx|xlsx|csv)(?=[?#]|$)/i, "") : path;
-    if (/\.(?:pdf|zip|gz|tar|rar|7z|exe|docx?|pptx?|xlsx?|xlsm|docm|pptm|msi|dmg|apk|csv|js|cmd|bat|ps1|bin|mp[34]|mov|webm|mkv|avi|jpg|png|svg|gif)(?:[?#/]|$)/i.test(filtered)) return null;
-    return dest.href;
-  } catch (_) {
-    return null;
-  }
+  try { return webAddress(raw,documents,documents,new URL(current)); }
+  catch (_) { return null; }
 }
 
 function controlKind(label, rel, url) {
@@ -52,19 +34,22 @@ function pickControls(url, rows, automatic = false, documents = false) {
   if (!Array.isArray(rows)) return list;
   for (const row of rows.slice(0, 240)) {
     const label = labelText(row?.label);
+    if (!label || label.length > 160 || sensitiveLabel(label)) continue;
     const href = safeLink(url, row.href, documents);
-    if (!label || label.length > 160 || sensitiveLabel(label,documents,href) || /(?:\b\w+:\/\/|[?&#]\S+=)/i.test(label)) continue;
     // An unsafe href cannot be reinterpreted as a button. Non-link actions
     // are deliberately limited to recognizable reading controls.
     const button = row.button === true && row.href === undefined;
     const section = automatic && button && (row.section === "details" || row.section === "tab");
     if (row.section && !section) continue;
-    const kind = documents && documentKind(href) ? "document" : section ? row.section : controlKind(label, button ? "" : row.rel, href);
-    if (button ? !section && kind !== "next" && kind !== "previous" && kind !== "chapter" : !href) continue;
+    let kind = documents && documentKind(href) ? "document" : section ? row.section : controlKind(label, button ? "" : row.rel, href);
+    if (button) {
+      if (!section && kind === "link" || sensitive.test(label) && kind !== "details") kind = "control";
+    } else if (!href) continue;
+    if (href && row.download && kind !== "document") kind = "download";
     // A document may repeat the same heading across distinct disclosures.
     // Keep their existing position checks and give each its own page ref.
     const ordinal = button && Number.isInteger(row.ordinal) && row.ordinal >= 1 && row.ordinal <= 1200 ? row.ordinal : 0;
-    const identity = href || (section && ordinal ? "section:" + kind + ":" + ordinal + ":" + label : "button:" + label);
+    const identity = href || (ordinal ? "control:" + kind + ":" + ordinal + ":" + label : "button:" + label);
     if (seen.has(identity)) continue;
     seen.add(identity);
     list.push({ label, href, kind, button, ordinal });

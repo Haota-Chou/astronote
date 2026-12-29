@@ -1,6 +1,6 @@
 "use strict";
 
-const { privateOutbound } = require("./private-text.js");
+const { unsafeTransmission } = require("./private-text.js");
 const { browserTool, validAction } = require("./web-browse.js");
 const { entryUrl } = require("./web-entry.js");
 
@@ -13,7 +13,7 @@ const autoTool = {
     properties: {
       action: { type: "string", description: "Current page → read. Known site or URL → visit. Discovery → search. Result ID → open.", enum: ["find", "search", "visit", "tabs", "links", "locate", "full", "course", ...browserTool.inputSchema.properties.action.enum] },
       query: { type: "string", description: "Required for find, search and locate. Optional filter for links and tabs. For read, omit query or specify a passage to look for. Use short relevant terms without secrets." },
-      url: { type: "string", description: "For visit only. A public HTTPS website or the exact web URL from this user message." },
+      url: { type: "string", description: "For visit only. An HTTP(S) destination. Service ports and loopback require enhanced access and native approval." },
       ref: { type: "string", description: "For open only. An ID returned in the latest results or page." }
     },
     required: ["action"], additionalProperties: false
@@ -44,8 +44,8 @@ function webListHint(language) {
 }
 
 function validQuery(value) {
-  return typeof value === "string" && value.trim().length > 0 && value.length <= 160 &&
-    !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069@\\]|:\/{2}|(?:[?&]|^)\w+=|[a-z0-9_-]{40,}|\d{11,}|(?:密码|口令|密钥|验证码|token|password|bearer|secret|api[_ -]?key)\s*[:=： ]\s*\S{4,}/i.test(value);
+  return typeof value === "string" && !!value.trim() && value.length <= 1024 &&
+    !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]|(?:^|\s)[a-z]:[\\/]/i.test(value);
 }
 
 // Some tool providers emit the empty string for an omitted optional field.
@@ -70,15 +70,13 @@ function validAutoAction(arg, prompt, documents = false) {
       !!arg.query.trim() && arg.query.length <= 160 && !/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(arg.query);
   }
   if (arg.action === "find" || arg.action === "search") return keys.length === 2 && keys.includes("query") &&
-    validQuery(arg.query) && (arg.action !== "search" || !privateOutbound(arg.query));
+    validQuery(arg.query) && (arg.action !== "search" || !unsafeTransmission(arg.query));
   if (arg.action === "visit") {
     if (keys.length !== 2 || !keys.includes("url") || typeof arg.url !== "string") return false;
-    const explicitlyTyped = (String(prompt || "").match(/https?:\/\/[^\s，。；、！？<>“”"）)]+/gi) || [])
-      .some(raw => entryUrl(raw.replace(/[.,;!]+$/, ""), true, documents) === entryUrl(arg.url, true, documents));
-    return !!entryUrl(arg.url, explicitlyTyped, documents);
+    return !!entryUrl(arg.url,documents,documents);
   }
   if (arg.action === "open" && keys.length === 2 && keys.includes("ref") && typeof arg.ref === "string" && /^w[1-9]\d{0,5}-[1-9]\d?$/.test(arg.ref)) return true;
   return validAction(arg);
 }
 
-module.exports = { webStartHint, autoArguments, autoGuide, autoNavigation, autoTool, validAutoAction, webGuidance, webListHint };
+module.exports = { webStartHint, autoArguments, autoGuide, autoNavigation, autoTool, validAutoAction, webGuidance, webListHint, validQuery };

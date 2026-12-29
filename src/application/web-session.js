@@ -18,6 +18,7 @@ const { interactivePage } = require("./web-interact.js");
 const { webDocuments } = require("./web-documents.js");
 const { canUseVault, vaultActions } = require("./vault-actions.js");
 const { delay, within } = require("../infrastructure/web-navigation.js");
+const { navigationAccess } = require("./navigation-access.js");
 const { searchAddress } = require("../core/web-entry.js");
 const { currentPage, mainLeaf, samePage } = require("../infrastructure/web-viewer.js");
 const { localEntries, openTabs, pageLinks, searchResults, showEntry, viewerReady } = require("../infrastructure/web-open.js");
@@ -137,7 +138,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       if (session.current()) hooks.setStatus?.(tr("Running","运行中"));
       if (!approved) {
         if (page) access.deny(page,kind);
-        else refused = true;
+        else if (kind !== "address") refused = true;
       }
       return !expired && approved && session.current();
     },
@@ -162,6 +163,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
           if (!focused() && !["status","wait","read","frame_read","links","title","selection","more","locate","full"].includes(arg.action))
             return problem("changed_tab");
         }
+        if (!inventory && !named && !direct && !byRef && active && session.navigation.blocked(active.url)) return problem("denied");
         if (access.blocked(boundPage(),arg) && arg.action !== "close_tab") return problem("denied");
         const result = await perform(arg);
         if (!session.current()) return ended();
@@ -189,6 +191,9 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       } finally { busy = false; }
     }
   };
+  session.navigation = navigationAccess(session);
+  budget.navigation = session.navigation;
+  budget.follow = go;
   view._webSession?.close();
   view._webSession = session;
   if (enhanced && !localOnly) {
@@ -208,7 +213,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     };
   }
   const media = enhanced && !localOnly ? mediaController(view,session,reportAction) : null;
-  const controls = enhanced && !localOnly ? interactivePage(view,session,prompt,reportAction,dispatchControl,go) : null;
+  const controls = enhanced && !localOnly ? interactivePage(view,session,reportAction,dispatchControl,go) : null;
   const documents = enhanced && !localOnly ? webDocuments(view,session,reportAction) : null;
   budget.outputBytes = () => session.transport?.outputBytes;
   if (documents) budget.readDocument = documents.read;
@@ -365,6 +370,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
         ...(enhanced && row.frameId ? {frameId:row.frameId} : {}),
         ...(enhanced && row.leaf ? {tabId:tabId(row.leaf)} : {}),
         ...(enhanced && (row.source === "link" || row.source === "tab") ? {url:publicLocation(row.url)} : {}),
+        ...(row.download ? {download:true} : {}),
         ...(enhanced && documentKind(row.url) ? {kind:documentKind(row.url)} : {}),
         ...(row.active ? { active:true } : {}), ...(row.snippet ? { snippet:row.snippet } : {}) };
     });
@@ -374,6 +380,10 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
 
   async function go(entry, query = "") {
     if (!session.current()) return ended();
+    if (entry.download && !documentKind(entry.url)) return problem("restricted");
+    const refusal = await session.navigation.authorize(entry.url);
+    if (refusal) return refusal;
+    if (entry.page && !samePage(entry.page,boundPage())) return problem("stale_element");
     session.destination = null;
     controls?.clear();
     detach();
@@ -434,6 +444,8 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     if (arg.action === "new_tab") return go({url:new URL(arg.url).href,newTab:true});
     if (arg.action === "tabs") return choices(openTabs(view,arg.query,true),"tabs");
     if (!leaf) return problem("disconnected");
+    const dest = tabPage(view,leaf);
+    if (dest && session.navigation.blocked(dest.url) && arg.action !== "close_tab") return problem("denied");
     if (["status","wait","read","frame_read"].includes(arg.action)) {
       const result = await tabs.state(arg);
       if (result.text) reportAction(tr("Read tab","读取标签页"),false,result.text.length);
@@ -543,7 +555,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
         if (!samePage(entry.page, boundPage())) return { error: "Stale link. List page links again." };
         const fresh = entry.node ? (await viewerLinks(entry.page,session.signal,{},entry)).rows :
           await pageLinks(view, entry.page, session.signal, entry.title, enhanced, boundPage);
-        if (!samePage(entry.page,boundPage()) || !fresh?.some(row => row.url === entry.url && row.title === entry.title)) {
+        if (!samePage(entry.page,boundPage()) || !fresh?.some(row => row.url === entry.url && row.title === entry.title && !!row.download === !!entry.download)) {
           return {...problem("stale_element"),error:"Stale link. List page links again."};
         }
       }

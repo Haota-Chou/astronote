@@ -4,6 +4,11 @@ const { composerLabels } = require("./composer.js");
 
 const dictionaryko = {
   ...composerLabels["ko"],
+  "Connect to a local service?": "로컬 서비스에 연결할까요?",
+  "Open this service?": "이 서비스를 열까요?",
+  "Allow this address and port for this turn. Pages can expose private data to the model. Submissions still need your approval.": "이번 턴에만 이 주소와 포트를 허용합니다. 페이지의 개인 정보가 모델에 전달될 수 있습니다. 제출에는 별도 승인이 필요합니다.",
+  "Allow for this turn": "이번 턴에 허용",
+  "This link may change data": "이 링크는 데이터를 변경할 수 있습니다",
   "Results": "검색 결과",
   "First 6,000": "처음 6,000자",
   "Previous matching message": "이전 일치 메시지",

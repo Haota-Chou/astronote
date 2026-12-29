@@ -4,6 +4,11 @@ const { composerLabels } = require("./composer.js");
 
 const dictionaryja = {
   ...composerLabels["ja"],
+  "Connect to a local service?": "ローカルサービスに接続しますか？",
+  "Open this service?": "このサービスを開きますか？",
+  "Allow this address and port for this turn. Pages can expose private data to the model. Submissions still need your approval.": "今回のみこのアドレスとポートを許可します。ページ内の個人情報がモデルに送信されることがあります。送信操作は別途確認します。",
+  "Allow for this turn": "今回のみ許可する",
+  "This link may change data": "データを変更する可能性があるリンクです",
   "Results": "検索結果",
   "First 6,000": "先頭6,000字",
   "Previous matching message": "前の一致するメッセージ",

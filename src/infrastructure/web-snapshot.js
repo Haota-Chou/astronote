@@ -37,13 +37,12 @@ function pageProbe(command) {
   const selector = command.automatic ? base + ",details > summary,[role=tab]" : base;
   for (const el of document.querySelectorAll(selector)) {
     if (++ordinal > 1200 || controls.length >= 240) break;
-    if (el.hasAttribute("download") && (!command.documents || !el.matches("a[href]") || !/\.(?:pdf|docx|xlsx|pptx|csv)$/i.test(el.pathname))) continue;
     if (el.closest("form") || privacy.aggregatesPrivate(el) || !visible(el) || el.matches("[disabled],[aria-disabled=true],[ping],[form],[formaction],[popovertarget],button[type=submit],button[type=reset]")) continue;
     const label = labelFor(el) || (el.rel === "next" ? "Next" : el.rel === "prev" ? "Previous" : "");
     if (!label || privacy.unsafe(label) || label.length > 160) continue;
     if (el.matches("a[href]")) {
       if (el.getAttribute("href")?.trim() && el.getAttribute("href")?.trim() !== "#") {
-        controls.push({ label, href: el.href, rel: el.rel === "next" || el.rel === "prev" ? el.rel : "" });
+        controls.push({ label, href: el.href, download:el.hasAttribute("download"), rel: el.rel === "next" || el.rel === "prev" ? el.rel : "" });
       }
     } else if (!el.closest("a, [href], [data-href], [data-url], [data-action], [role=menuitem]") && typeof el.click === "function") {
       let section;

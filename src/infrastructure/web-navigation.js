@@ -2,6 +2,7 @@
 
 const { probe, scanPage } = require("./web-snapshot.js");
 const { samePage } = require("./web-viewer.js");
+const { sideEffectUrl } = require("../core/web-address.js");
 const { safeLink } = require("../core/web-browse.js");
 
 function within(signal, ms, task) {
@@ -62,8 +63,18 @@ async function navigate(view, run, previous, target) {
   const scroll = target.direction === 1 || target.direction === -1;
   if (!scroll && !target.back && !fresh.controls.some(item => item.label === target.label &&
     item.href === target.href && item.kind === target.kind && item.ordinal === target.ordinal && item.button === target.button)) return { error: "stale_link" };
-  if (target.href && !target.back && safeLink(page.url, target.href) !== target.href) return { error: "invalid_link" };
-  if (target.href && new URL(target.href).origin !== run.origin) return { error: "invalid_link" };
+  if (target.href && !target.back && safeLink(page.url, target.href, run.documents) !== target.href) return { error: "invalid_link" };
+  if (target.href && new URL(target.href).origin !== run.origin) {
+    if (!run.follow || !run.automatic) return { error: "A separate site requires automatic browsing." };
+    return {followed:await run.follow({url:target.href,page})};
+  }
+  if (target.href) {
+    if (run.navigation) {
+      const refusal = await run.navigation.authorize(target.href);
+      if (refusal) return refusal;
+    } else if (sideEffectUrl(target.href)) return {error:"Not a reading action."};
+    if (!samePage(page,run.current())) return {error:"changed"};
+  }
 
   run.moving = true;
   run.expected = target.href || (scroll ? page.url : "");

@@ -10,7 +10,7 @@ const { controlDispatch, controlProbe } = require("../infrastructure/web-control
 const { currentPage, samePage } = require("../infrastructure/web-viewer.js");
 const { tr } = require("../i18n/index.js");
 
-function interactivePage(view,session,prompt,report,navigate,open) {
+function interactivePage(view,session,report,navigate,open) {
   const refs = new Map(), attempts = new Set();
   let shot,serial = 0;
   let source, epoch, sequence = 0;
@@ -33,21 +33,21 @@ function interactivePage(view,session,prompt,report,navigate,open) {
       const label = labelText(item?.label);
       if (!label || label !== item.label || label.length > 160 || !Number.isSafeInteger(item.id) || !Number.isSafeInteger(item.form) ||
           !["link","field","search","button","details","tab","radio","checkbox","select","submit"].includes(item.kind) ||
-          typeof item.simpleSearch !== "boolean" || typeof item.destination !== "string" ||
-          item.destination && !/^https?:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(item.destination)) continue;
-      const href = item.kind === "link" && entryUrl(item.href,new URL(item.href).origin === new URL(page.url).origin,true);
-      if (item.kind === "link" && (!href || sensitive.test(label))) continue;
+          typeof item.destination !== "string" ||
+          item.destination && !entryUrl(item.destination,true,true)) continue;
+      const href = item.kind === "link" && entryUrl(item.href,true,true);
+      if (item.kind === "link" && !href) continue;
       let options;
       if (item.kind === "select") {
         options = Array.isArray(item.options) ? item.options.filter(o => typeof o === "string" && o.length <= 160).slice(0,80) : [];
       }
       const ref = "a" + seq + "-" + (controls.length + 1);
       const control = {ref,label,kind:item.kind,frameId:item.frameId,enabled:true,visible:true,rect:item.rect,
-        ...(href ? {url:publicLocation(href)} : {}),...(item.expanded ? {expanded:item.expanded === "true"} : {}),...(item.form ? {form:item.form} : {}),...(options ? {options} : {}),
+        ...(href ? {url:publicLocation(href),...(item.download ? {download:true} : {})} : {}),...(item.expanded ? {expanded:item.expanded === "true"} : {}),...(item.form ? {form:item.form} : {}),...(options ? {options} : {}),
         ...(options && (item.optionsPartial || options.length !== item.options?.length) ? {optionsPartial:true} : {}),
         ...(typeof item.checked === "boolean" ? {checked:item.checked} : {})};
       if ((size += JSON.stringify(control).length) > 22000 || controls.length >= 80) { scanned--; break; }
-      refs.set(ref,{id:item.id,node:item.node,frameId:item.frameId,epoch,href,expanded:item.expanded,kind:item.kind,label,form:item.form,destination:item.destination,simpleSearch:item.simpleSearch});
+      refs.set(ref,{id:item.id,node:item.node,frameId:item.frameId,epoch,href,download:item.download,expanded:item.expanded,kind:item.kind,label,form:item.form,destination:item.destination});
       controls.push(control);
     }
     report(tr("Page controls","网页控件"));
@@ -133,23 +133,26 @@ function interactivePage(view,session,prompt,report,navigate,open) {
     clear();
     const valid = () => session.current() && samePage(page,currentPage(view));
     if (await controlProbe(view,page,session.signal,"check",args) !== true || !valid()) return stale();
-    if (kind === "link") return action === "click" ? open({url:target.href}) : problem("restricted");
-    const search = kind === "search" && !sensitive.test(label) && arg.text && arg.text.length <= 160 && prompt.toLowerCase().includes(arg.text.toLowerCase()) &&
-      (action === "fill" || target.simpleSearch) && !/[\n@\\]|:\/\/|\d{9,}|[a-z\d_-]{32,}/i.test(arg.text);
+    if (kind === "link") return action === "click" ? open({url:target.href,download:target.download,page}) : problem("restricted");
     const reversible = !sensitive.test(label) && !fields.some(f => sensitive.test(f.text)) && (
       !target.form && action === "click" && (kind === "details" || kind === "tab" || target.expanded != null || simple.test(label) ||
         /^(?:展开|收起|显示更多|加载更多|上[一个]?页|下[一个]?页|筛选|排序|切换视图|过滤|更多结果|expand|collapse|show more|load more|filter|sort|previous|next)(?:$|[ ·:：])/i.test(label)) ||
       !target.form && action === "select" && /筛选|排序|分类|按.+排|过滤|语言|filter|sort|categor|language|order by/i.test(label)
     );
-    const draft = action === "fill" && !sensitive.test(label) && arg.text && prompt.includes(arg.text) &&
-      /填写|填入|输入|草稿|type |fill |draft /i.test(prompt) && (!target.destination || target.destination === new URL(page.url).origin);
-    const needsConfirmation = !search && !reversible && !draft;
+    const draft = action === "fill" && !sensitive.test(label) && arg.text &&
+      (!target.destination || target.destination === new URL(page.url).origin);
+    const needsConfirmation = action === "submit" || kind === "submit" || (!reversible && !draft);
     const once = needsConfirmation && (action === "submit" || kind === "submit" || action === "click");
     const key = JSON.stringify([page.host,target.destination,kind,label,fields.map(f => f.text)]);
     if (once && attempts.has(key)) return problem("submitted");
     const title = action === "submit" || kind === "submit" ? tr("Submit form","提交表单") :
       action === "fill" ? tr("Fill field","填写字段") : action === "select" ? tr("Select option","选择选项") : tr("Click control","点击控件");
     if (needsConfirmation) {
+      if (target.destination && target.destination !== new URL(page.url).origin) {
+        const denied = await session.navigation.authorize(target.destination);
+        if (denied) return denied;
+        if (!valid()) return stale();
+      }
       const values = fields.map(f => f.target.label + "  ·  " + f.text);
       const targetOrigin = target.destination || new URL(page.url).origin;
       const detail = [label,...values];

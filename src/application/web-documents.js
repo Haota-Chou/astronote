@@ -16,6 +16,8 @@ function webDocuments(view,session,report) {
       const {url,page} = entry;
       const kind = documentKind(url);
       if (!kind || !session.current()) return {error:"Choose a PDF, DOCX, PPTX, XLSX or CSV file."};
+      const refusal = await session.navigation.authorize(url);
+      if (refusal) return refusal;
       const bytes = await remoteBytes(view,url,page,session.signal,session.current,preview);
       if (!bytes || !session.current()) return {error:"Document unavailable. Use a direct document link, without redirects or sign-in."};
       cached = {bytes,kind,url,host:new URL(url).host,ref:"d" + ++sequence};

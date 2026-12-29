@@ -10,10 +10,31 @@ const adjacentSecret = /(?:验证码|驗證碼|校验码|校驗碼|动态码|動
 // Match complete internal markers, not ordinary words like "context" or "OTP".
 // Apply at the web boundary only. A local file lookup has no network effect.
 const envelope = /(?:astronote\s*\|\s*(?:context\s*[·.]\s*reference data only|user-authorized|browser turn)|\bend (?:astronote context|obsidian web viewer)\b)/i;
-function privateOutbound(value) {
-  if (typeof value !== "string") return false;
-  const text = value.normalize("NFKC").replace(/[\u200b-\u200f\ufeff]/g,"").replace(/\s+/g," ");
-  return envelope.test(text) || secret.test(text) || adjacentSecret.test(text);
+function normalize(value) {
+  return value.normalize("NFKC").replace(/[\u200b-\u200f\ufeff]/g,"").replace(/\s+/g," ");
 }
 
-module.exports = { secret, privateText, adjacentSecret, privateOutbound };
+// Recognize credentials, not topical words such as token, OAuth or OTP.
+// A pasted HTTP header, assigned password, OTP or signing key is never a query.
+const assigned = /(?:^|[^a-z0-9_])(?:password|passwd|passcode|pwd|(?:access|refresh|session|api|auth)[ _-]?(?:token|key)|token|secret|client_secret|session[_-]?id|otp|cookie|set-cookie|authorization|one[ -]?time[ -]?code|verification[ -]?code|密码|密碼|密钥|密鑰|验证码|驗證碼|口令|私钥|私鑰)["']?\s*[:=：]\s*\S+/i;
+const keyMaterial = /(?:^|[^a-z0-9])(?:(?:sk|ghp|gho|github_pat|xoxb)[-_][\w-]{8,}|AKIA[A-Z0-9]{16}\b|eyJ[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]+|\bbearer\s+[\w.~+/=-]{4,})|-----BEGIN [\w ]*PRIVATE KEY-----/i;
+function privateOutbound(value) {
+  if (typeof value !== "string") return false;
+  const text = normalize(value);
+  return assigned.test(text) || keyMaterial.test(text) || adjacentSecret.test(text) ||
+    /(?:密码|密碼|口令|验证码|驗證碼|密钥|密鑰|私钥|私鑰)\s*[:=：]\s*\S+/.test(text);
+}
+
+function unsafeTransmission(value) {
+  if (typeof value !== "string") return false;
+  let text = value;
+  for (let i=0; i<=4; i++) {
+    if (privateOutbound(text) || envelope.test(normalize(text))) return true;
+    if (!/%[a-f\d]{2}/i.test(text)) break;
+    try { text = decodeURIComponent(text.replace(/%(?![a-f\d]{2})/gi,"%25")); }
+    catch (_) { return true; }
+  }
+  return false;
+}
+
+module.exports = { secret, privateText, adjacentSecret, privateOutbound, unsafeTransmission };

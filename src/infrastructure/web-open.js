@@ -58,7 +58,6 @@ function linksInView(search, documents) {
   let visited = 0;
   for (const a of document.querySelectorAll(selector)) {
     if (++visited > 1200 || results.length >= (search ? 14 : 200)) break;
-    if (a.hasAttribute("download") && (!documents || !/\.(?:pdf|docx|xlsx|pptx|csv)$/i.test(a.pathname))) continue;
     if (!a.getClientRects().length || a.closest("[hidden],[inert],[aria-hidden=true],[aria-disabled=true],form,[role=textbox],[contenteditable],dialog,[aria-modal=true],details:not([open]) > :not(summary),.b_ad,.b_adTop,.b_adBottom,[ping]")) continue;
     let visible = true;
     for (let p = a; p; p = p.parentElement) {
@@ -68,7 +67,7 @@ function linksInView(search, documents) {
     const title = a.innerText?.trim() || a.getAttribute("aria-label") || a.title;
     if (!visible || privacy.aggregatesPrivate(a) || !title || privacy.unsafe(title) || title.length > 180 || a.href.length > 4096) continue;
     const snippet = search ? a.closest(".b_algo")?.querySelector(".b_caption p, .b_lineclamp2, .b_lineclamp3") : null;
-    results.push({ title, url: a.href, snippet: snippet?.getClientRects().length && !privacy.aggregatesPrivate(snippet) ? privacy.text(snippet.innerText,260) : "" });
+    results.push({ title, url: a.href, download:a.hasAttribute("download"), snippet: snippet?.getClientRects().length && !privacy.aggregatesPrivate(snippet) ? privacy.text(snippet.innerText,260) : "" });
   }
   return results;
 }
@@ -92,8 +91,8 @@ async function pageLinks(view, active, signal, query, documents = false, current
   const rows = [];
   for (const item of await anchors(view, active, signal, false, documents, current)) {
     const url = entryUrl(item?.url, true, documents);
-    if (!url || url === active.url || (new URL(url).origin !== origin && !entryUrl(url, false, documents))) continue;
-    rows.push({ title: item.title, source: "link", url, page: active });
+    if (!url || url === active.url || new URL(url).origin !== origin && !entryUrl(url, documents, documents)) continue;
+    rows.push({ title: item.title, source: "link", url, page: active, download:item.download });
   }
   return listEntries(rows, query, documents);
 }

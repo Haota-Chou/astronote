@@ -44,9 +44,9 @@ function guestTree(expected) {
   // A benign accessible name must not override a sensitive associated label.
   // Inspect static labels only. No field value is needed, even to classify it.
   const sensitiveField = el => {
-    if (["password","file"].includes(el.type) ||
-        secret.test([el.autocomplete,el.name,el.id,el.placeholder,el.getAttribute("aria-label"),el.getAttribute("title")].join(" "))) return true;
-    if (!el.matches("input,textarea,select,[contenteditable],[role=textbox],[role=searchbox],[role=combobox]")) return false;
+    if (["password","file"].includes(el.type)) return true;
+    if (!el.matches("input:not([type=button],[type=submit]),textarea,select,[contenteditable],[role=textbox],[role=searchbox],[role=combobox]")) return false;
+    if (secret.test([el.autocomplete,el.name,el.id,el.placeholder,el.getAttribute("aria-label"),el.getAttribute("title")].join(" "))) return true;
     const root = el.getRootNode();
     const refs = (el.getAttribute("aria-labelledby") || "").trim().split(/\s+/).filter(Boolean);
     const labels = Array.from(el.labels || []);

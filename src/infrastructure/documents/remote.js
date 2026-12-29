@@ -19,7 +19,8 @@ function publicAddress(ip) {
 }
 
 function publicBytes(url, signal, current) {
-  if (!entryUrl(url,false,true) || !current()) return null;
+  // This separate, cookie-free client cannot borrow a guest's signed URL.
+  if (!entryUrl(url,false,true) || !current() || [...new URL(url).searchParams.keys()].some(k=>/^(?:token|auth|session|password)$/i.test(k))) return null;
   const https = require("https");
   const dns = require("dns");
   return new Promise(resolve => {
@@ -140,7 +141,9 @@ async function remoteBytes(view, url, source, signal, current, preview) {
   if (signal.aborted || !current() || !documentKind(url) || !entryUrl(url,true,true)) return null;
   if (source && new URL(source.url).origin === new URL(url).origin) {
     const bound=viewerFile(source.url,url);
-    if (!bound && !entryUrl(source.url,true,true)) return null;
+    const args = new URL(source.url).searchParams;
+    if (args.has("file") && !bound || [...args.keys()].some(k => /^(?:token|auth|session|password)$/i.test(k)) ||
+        !bound && !entryUrl(source.url,true,true)) return null;
     const pageReader=preview && documentKind(url)==="pdf" ? visiblePdfPage : null;
     const {result} = await guardedRead(view,source,signal,() =>
       runGuest(source,signal,linkedFile,{url,limit:documentLimit,bound},12000,pageReader),12500);

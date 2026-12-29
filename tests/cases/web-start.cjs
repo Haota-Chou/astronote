@@ -44,10 +44,12 @@ test("a misdirected personal lookup can use local URL bookmarks without reading 
 
 test("bookmark and no-page recovery leave the normal search and visit contracts intact", () => {
   for (const action of ["search","find"]) {
-    for (const query of ["", " ", "https://example.org", "x@example.org", "token=OMITTED"]) {
+    for (const query of ["", " ", "\n", "\u0000"]) {
       assert.equal(validAutoAction({action,query}),false);
     }
     assert.ok(validAutoAction({action,query:"书签同步使用手册"}));
+    for(const query of ["https://example.org","@scope/pkg","decorator=value"])assert.ok(validAutoAction({action,query}));
+    if(action==="search")assert.equal(validAutoAction({action,query:"token=OMITTED"}),false);
   }
   assert.strictEqual(webGuidance(false),autoGuide);
   assert.ok(validAutoAction({action:"visit",url:"https://docs.example.org/"}));

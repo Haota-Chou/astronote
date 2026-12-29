@@ -28,6 +28,7 @@ require("./cases/motion.cjs");
 require("./cases/web-viewer.cjs");
 require("./cases/web-browse.cjs");
 require("./cases/auto-web.cjs");
+require("./cases/addresses.cjs");
 require("./cases/web-evidence.cjs");
 require("./cases/web-scan-limits.cjs");
 require("./cases/web-optional.cjs");

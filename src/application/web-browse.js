@@ -24,7 +24,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
   let last = null, busy = false;
   const browser = {
     get outputBytes() { return browser.transport?.outputBytes || budget.outputBytes?.(); },
-    acceptMove: budget.acceptMove, documents: !!budget.readDocument, signal: controller.signal, origin: link.origin, automatic: link.auto === true, trace,
+    acceptMove: budget.acceptMove, navigation:budget.navigation, follow:budget.follow, documents: !!budget.readDocument, signal: controller.signal, origin: link.origin, automatic: link.auto === true, trace,
     current: () => !controller.signal.aborted && hooks.isCurrent() && link.run === browser ? link.current() : null,
     close() {
       if (controller.signal.aborted) return;
@@ -73,7 +73,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
     let controls = data.controls;
     if (controls.length > 48) {
       controls = controls.filter(c => c.kind === "next" || c.kind === "previous")
-        .concat(controls.filter(c => ["chapter", "details", "tab", "document"].includes(c.kind)), controls.filter(c => c.kind === "link")).slice(0, 48);
+        .concat(controls.filter(c => ["chapter", "details", "tab", "document"].includes(c.kind)), controls.filter(c => ["link","control","download"].includes(c.kind))).slice(0, 48);
     }
     const targets = new Map(controls.map((c, index) => ["p" + budget.sequence + "-" + (index + 1), c]));
     last = { page, data, targets };
@@ -161,8 +161,11 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
       if (!target) return { error: "No matching link on this page. Use the latest refs." };
     }
     if (target.kind === "document") return browser.readDocument({action,ref});
+    if (target.kind === "control") return {error:"Use inspect and a confirmed control action for this button."};
+    if (target.kind === "download") return {error:"File transfer requires a supported document and a separate save action."};
     const changed = await navigate(view, browser, last, target);
-    if (changed.error) return { error: changed.error };
+    if (changed.followed) return changed.followed;
+    if (changed.error) return changed;
     if (target.back) history.pop();
     else if (page.url !== changed.page.url) history.push(page.url);
     return publish(changed);

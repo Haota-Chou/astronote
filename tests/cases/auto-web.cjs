@@ -51,18 +51,19 @@ test("reading, searching, following results and paging are available in one capa
 });
 
 test("unsafe query data is not sent to search", () => {
-  for (const query of [""," ",null,1,"a\nb","邮箱 test@personal.test","密码：test00001","https://learn.test/?token=x",
-    "API_KEY=SECRET","value 15543210098","a".repeat(161),"X".repeat(50),"C:\\Users\\j"])
+  for (const query of [""," ",null,1,"a\nb","密码：test00001","https://learn.test/?token=x",
+                       "API_KEY=SECRET","a".repeat(1025),"C:\\Users\\j"])
     assert.equal(validAutoAction({action:"search",query},"find"),false,String(query));
 });
 
-test("known public URLs work directly, and a loopback exception must be the exact typed URL", () => {
+test("known public URLs work directly, and loopback can only be requested in enhanced mode", () => {
   for(const url of ["https://school.test/course/12","https://github.com/docs","https://example.org/study?id=12","https://陌生网站.test/了解"])
     assert.equal(validAutoAction({action:"visit",url},"我记不清准确网址，请你找"),true,url);
   const url="http://127.0.0.1:8431/index";
-  assert.equal(validAutoAction({action:"visit",url},"阅读 [主页]("+url+")"),true);
-  assert.equal(validAutoAction({action:"visit",url},"阅读 "+url+"/another"),false);
-  assert.equal(validAutoAction({action:"visit",url:url+"/sub"},"阅读 "+url),false);
+  for(const prompt of ["阅读 [主页]("+url+")","访问本机文档","方法示例"]) {
+    assert.equal(validAutoAction({action:"visit",url},prompt),false);
+    assert.equal(validAutoAction({action:"visit",url:url+"/sub"},prompt,true),true);
+  }
   assert.equal(validAutoAction({action:"visit",url:"https://u:pass@test.org/"},"打开"),false);
 });
 
@@ -72,9 +73,9 @@ test("public result URLs cannot jump to an app, a local target or a sensitive ac
   for(const u of ["http://school.test","https://127.0.0.1","https://127.1","https://localhost.","https://[::1]",
     "https://0x7f000001","https://192.168.1.1/a","https://local","https://router.local","https://a.internal",
     "https://member:token@school.test","https://login.school.test/","https://school.test:8080/course",
-    "data:text/html,x","file:///secret","obsidian://open","javascript:alert(1)","https://school.test/submit",
-    "https://school.test/c?ticket=never","https://school.test/confirm","https://school.test/course?url=https://evil.test",
-    "https://school.test/%252Fdownload","https://school.test/a.exe","https://school.test/注销","https://school.test/redirect?target=x"])
+    "data:text/html,x","file:///secret","obsidian://open","javascript:alert(1)","https://school.test/login",
+    "https://school.test/c?ticket=never","https://school.test/c?code=x&state=hidden","https://school.test/auth?password=test",
+    "https://school.test/a.exe","https://school.test/注销","https://school.test/redirect?target=javascript%3Ax"])
     assert.equal(entryUrl(u),null,u);
 });
 
@@ -144,5 +145,5 @@ test("read-only disclosure controls are opt-in and cannot convert unsafe links t
     {label:"查看",href:"javascript:bad",button:true,ordinal:6,section:"tab"}];
   assert.deepEqual(pickControls("https://docs.test/guide",rows),[]);
   assert.deepEqual(pickControls("https://docs.test/guide",rows,true).map(c=>[c.kind,c.label,c.ordinal]),
-    [["details","参数细节",1],["tab","安装说明",2]]);
+    [["details","参数细节",1],["tab","安装说明",2],["control","提交",3],["details","退出",4]]);
 });

@@ -30,12 +30,12 @@ function materialsInView(tree,a) {
   for (const {el,f} of tree.entries) {
     if (a.frameId && a.frameId !== f.id) continue;
     if (a.links) {
-      if (el.localName !== "a" || !el.href || typeof el.href !== "string" || el.href.length > 2048 || el.hasAttribute("ping") ||
-          skip(el) || el.closest(".b_ad,.b_adTop,.b_adBottom") || el.hasAttribute("download") && !/\.(?:pdf|docx|pptx|xlsx|csv)$/i.test(el.pathname)) continue;
+      if (el.localName !== "a" || !el.href || typeof el.href !== "string" || el.href.length > 8192 || el.hasAttribute("ping") ||
+          skip(el) || el.closest(".b_ad,.b_adTop,.b_adBottom")) continue;
       const title = tree.clean(el.innerText || el.getAttribute("aria-label") || el.title,181);
-      if (!title || title.length > 180 || privateText(title) || /^\w+:\/\//.test(title)) continue;
+      if (!title || title.length > 180 || privateText(title)) continue;
       if (a.match && (tree.id(el) !== a.match.node || f.id !== a.match.frameId || a.match.epoch !== tree.epoch)) continue;
-      result.push({title,url:el.href,frameId:f.id,node:tree.id(el),epoch:tree.epoch});
+      result.push({title,url:el.href,download:el.hasAttribute("download"),frameId:f.id,node:tree.id(el),epoch:tree.epoch});
       if (result.length >= 3000) { partial = true; break; }
       continue;
     }
@@ -56,7 +56,7 @@ function materialsInView(tree,a) {
     const label = tree.clean(el.getAttribute("alt") || el.getAttribute("aria-label") || el.title ||
       el.querySelector("caption,figcaption,title")?.textContent || (!tree.aggregatesPrivate(el.closest("figure")?.querySelector("figcaption")) && el.closest("figure")?.querySelector("figcaption")?.innerText) ||
       (kind === "code" || kind === "formula" ? el.innerText : ""),150);
-    if (tree.secret.test(label) || privateText(label) || el.closest("button,[role=button],nav")) continue;
+    if (privateText(label) || el.closest("button,[role=button],nav")) continue;
     const title = tree.clean(f.doc.title,150);
     const row = {node:tree.id(el),frameId:f.id,kind,label,rect,epoch:tree.epoch,
       visible:rect.x+rect.width>0 && rect.y+rect.height>0 && rect.x<innerWidth && rect.y<innerHeight};
@@ -108,9 +108,8 @@ async function viewerLinks(page,signal,a,match) {
   const check = match && {node:match.node,frameId:match.frameId,epoch:match.epoch};
   const data = await materialProbe(page,signal,{links:true,frameId:a.frameId,match:check});
   if (!data || data.code) return problem(data?.code || "unavailable");
-  const origin = new URL(page.url).origin, offset = a.offset || 0;
-  const rows = data.rows.filter(r => r.url !== page.url && entryUrl(r.url,true,true) &&
-    (new URL(r.url).origin === origin || entryUrl(r.url,false,true))).map(r => ({...r,page,source:"link"}));
+  const offset = a.offset || 0;
+  const rows = data.rows.filter(r => r.url !== page.url && entryUrl(r.url,true,true)).map(r => ({...r,page,source:"link"}));
   const selected = listEntries(rows,a.query,true,offset,33);
   return {rows:selected.slice(0,32),partial:data.partial || selected.length > 32,
     ...(selected.length > 32 ? {next:{...a,offset:offset+32}} : {})};

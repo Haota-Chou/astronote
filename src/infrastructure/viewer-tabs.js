@@ -134,10 +134,12 @@ function viewerTabs(view,session) {
       const i = history.getActiveIndex() + (action === "back" ? -1 : 1);
       if (i < 0 || i >= history.length()) return problem("unavailable");
       const entry = history.getEntryAtIndex(i);
-      if (!entry?.url || !entryUrl(entry.url,true,true) || new URL(entry.url).origin !== new URL(page.url).origin && !entryUrl(entry.url)) return problem("restricted");
+      if (!entry?.url || !entryUrl(entry.url,true,true)) return problem("restricted");
       url = entry.url;
     }
     if (!dest && (session.unsafeHistory?.has(leaf) || !entryUrl(url,true))) return problem("submitted");
+    const refusal = await session.navigation.authorize(url);
+    if (refusal) return refusal;
     if (!samePage(page,currentPage(view)) || session.signal.aborted) return problem("changed_tab");
     let started = false;
     const start = () => { started = true; };
