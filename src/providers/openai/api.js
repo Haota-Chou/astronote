@@ -6,6 +6,7 @@ const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { requestHistory } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
 const { decisionRequest } = require("../../core/questions.js");
+const { describeForRound } = require("../../core/tools/foreground.js");
 const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
 const { toolImages } = require("../../core/tool-images.js");
 const { listedChoices } = require("../../core/web-request.js");
@@ -99,7 +100,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       messages: apiMessages
     };
     if (allowedTools.length > 0) {
-      body.tools = allowedTools;
+      body.tools = describeForRound(allowedTools,runCtx,round);
       body.tool_choice = "auto";
     }
     if (vendorId === "antigravity" && profile.reasoningMode === "slider" && profile.effectiveEffort) {

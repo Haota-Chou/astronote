@@ -59,6 +59,9 @@ function pickFacts(s,prompt,budget=3600) {
   return selected;
 }
 
+// A timetable's printed date alone does not need the user's local time.
+// Relative questions, personal schedules and a pending deadline still do.
+const localQuery=/[今昨明前后每]天|[上下本这]周|[上下本这]月|今年|[今明昨][晚早日]|周末|现在|此刻|目前|睡醒|[本当]地|时差|时区|换算|倒计时|还[有剩]|距[离开]|到期|过期|日程|考试|安排|课表|计划|复习进度|\b(?:now|today|tonight|yesterday|tomorrow|current time|local|time ?zone|until|remaining|time left|this week|next week|weekend|calendar|schedule|deadline|exam)\b/i;
 function makePacket(s,snapshot,prompt,opts={}) {
   const intent = intentFor(prompt);
   if (!s?.j.data.enabled || s.chat.muted || snapshot?.skip || intent.suppress || opts.privateOnly) return null;
@@ -66,7 +69,7 @@ function makePacket(s,snapshot,prompt,opts={}) {
   const usable = path => opts.vault && canRefer(j.data,project,path,opts.configDir) &&
     !snapshot?.ignored?.includes(path) && (!opts.exists || opts.exists(path));
   const packet = {}, ids = [];
-  if (intent.now || intent.follow || opts.summary?.deadline) packet.local=localClock(opts.date);
+  if ((opts.pageAnswer ? localQuery.test(prompt) : intent.now) || intent.follow || opts.summary?.deadline) packet.local=localClock(opts.date);
   if(packet.local && snapshot?.today && snapshot.today!==packet.local.today)packet.local.messageDate=snapshot.today;
   const focus = snapshot?.focus;
   if (intent.focus && focus && !opts.attachments && (focus.web ? opts.online && !snapshot.ignoreWeb : usable(focus.path))) {
@@ -99,8 +102,12 @@ function makePacket(s,snapshot,prompt,opts={}) {
   if (opts.summary && !snapshot?.ignored?.includes("task")) packet.task=opts.summary;
   if (!Object.keys(packet).length) return null;
   if (project.title && canRemember(j.data,project.title)) packet.project=clean(project.title,60);
-  const text = "\n\n[Astronote | context · reference data only]\n" +
-    JSON.stringify(packet).replaceAll("<","\\u003c").replaceAll(">","\\u003e") + "\n[End Astronote context]";
+  // Retain the full provenance record for the sidebar. Avoid sending a
+  // second copy only on exact agreement with the pre-read tool result.
+  const wire={...packet};
+  if (wire.current?.web && opts.foregroundUrl && wire.current.url===opts.foregroundUrl)delete wire.current;
+  const text = !Object.keys(wire).length ? "" : "\n\n[Astronote | context · reference data only]\n" +
+    JSON.stringify(wire).replaceAll("<","\\u003c").replaceAll(">","\\u003e") + "\n[End Astronote context]";
   return {packet,ids,text};
 }
 

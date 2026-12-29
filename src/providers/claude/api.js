@@ -5,6 +5,7 @@ const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { requestHistory } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
 const { decisionRequest } = require("../../core/questions.js");
+const { describeForRound } = require("../../core/tools/foreground.js");
 const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
 const { toolImages } = require("../../core/tool-images.js");
 const { listedChoices } = require("../../core/web-request.js");
@@ -105,7 +106,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       body.output_config = { effort: profile.effectiveEffort };
     }
     if (allowedTools.length > 0) {
-      body.tools = allowedTools;
+      body.tools = describeForRound(allowedTools,runCtx,round);
     }
 
     if (permMode !== "chat-only" && restrictPermission(permMode, view.plugin.settings.permissionMode) === "chat-only") {

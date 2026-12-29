@@ -7,6 +7,7 @@ const { supplement } = require("./continuity.js");
 const { currentScope } = require("./journal.js");
 const { privateText } = require("../../core/private-text.js");
 const { canRefer, clean, canRemember, workspaceKey } = require("../../core/study/state.js");
+const { foregroundRead } = require("../../core/tools/foreground.js");
 const { makePacket, localClock, intentFor, rememberVisit, pickFacts } = require("../../core/study/context.js");
 const { publicLocation } = require("../../core/viewer.js");
 const { notePosition, boxOf } = require("../../infrastructure/window-view.js");
@@ -96,6 +97,8 @@ function contextFor(view,run,prompt,original) {
   if (!s || !s.j.data.enabled || !snapshot || s.chatId!==snapshot.chatId || snapshot.id!==s.id || s.chat.muted) return;
   const result = !run.contextFree && makePacket(s,snapshot,prompt,{
     summary:supplement(view,s,prompt,snapshot,context.useObsidianVault),
+    pageAnswer:foregroundRead(run),
+    foregroundUrl:run.browser?.packet && !run.foregroundResult?.result?.error ? run.foregroundResult?.result?.url : undefined,
     vault:context.useObsidianVault,configDir:view.app.vault.configDir,privateOnly:context.permissionMode==="chat-only",
     online:snapshot.online && run.browser?.current?.() && !run.browser.localOnly,
     exists:p=>allowedFile(view,s,p),attachments:run.question?.attachments?.length
