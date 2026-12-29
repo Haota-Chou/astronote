@@ -1,11 +1,21 @@
 "use strict";
 
+const { browserTicket } = require("../web-link.js");
 const { tr } = require("../../i18n/index.js");
 const { normalizeQuestionSpec, parseQuestionBlocksFromText } = require("../../core/questions.js");
 const { releaseRun } = require("./lifecycle.js");
 
+// A submitted card starts a new turn. Bind it at submit time to the
+// current grants and target, never to the completed run's approval state.
+function replyToQuestion(view,conv,vendorId,answerTo,rawPrompt) {
+  const isolated = answerTo._contextFree === true;
+  const webTicket = isolated ? undefined : browserTicket(view);
+  const context = view.captureTurnContext(vendorId,[],isolated ? {continuation:true} : webTicket,rawPrompt,conv);
+  return view.executeTurnPayload({convId:conv.id,vendorId,rawPrompt,context,webTicket,answerTo});
+}
+
 function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
-  const { conv, vendorId, context, liveController } = runCtx;
+  const { conv, vendorId, liveController } = runCtx;
   const liveQuestionState = {
     spec: null,
     answered: false,
@@ -38,6 +48,7 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
         reasoning: snap.reasoning || "",
         toolTrace: snap.toolTrace || [],
         questionSpec: spec,
+        ...(runCtx.contextFree ? {_contextFree:true} : {}),
         questionAnswered: false
       });
 
@@ -101,15 +112,7 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
         const followUpText = isMultiQ
           ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", spec.questions.length, answerText)
           : tr("For “{0}”, my choice is {1}", "针对「{0}」，我的选择是：{1}", spec.question, answerText);
-        await view.executeTurnPayload({
-          convId: conv.id,
-          context,
-          vendorId,
-          answerTo: answer,
-          rawPrompt: followUpText,
-          effectivePrompt: followUpText,
-          attachments: []
-        });
+        await replyToQuestion(view,conv,vendorId,answer,followUpText);
       }
     }, answer);
     cardEl.classList.add("is-live-question");
@@ -124,4 +127,4 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
   return { liveQuestionState, presentLiveQuestion };
 }
 
-module.exports = { createQuestionPresenter };
+module.exports = { createQuestionPresenter, replyToQuestion };

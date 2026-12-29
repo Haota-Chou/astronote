@@ -153,3 +153,26 @@ test("native reconciliation preserves separated exchanges and extends the origin
   v.reconcileMessagesFromSnapshot(conv,log.slice(0,2));
   assert.equal(conv.messages.length,7);
 });
+
+for(const grant of ["enabled","revoked","isolated"])test("card follow-up binds current grants without carrying approvals: "+grant,async()=>{
+  const v=getView(),conv=v.getCurrentConversation();
+  const msg={role:"assistant",content:"ask",questionSpec:{question:"Next?"}};
+  conv.messages.push(msg);
+  if (grant==="isolated") msg._contextFree=true;
+  const options=v.plugin.settings;
+  Object.assign(options,{autoBrowseWeb:true,enhancedActions:true,activeWorkspace:"X:\\Vault"});
+  v.getVaultBasePath=()=>options.activeWorkspace;
+  const respond=await captureCard(v);
+  if (grant==="revoked") options.autoBrowseWeb=false;
+  const calls=[];
+  let reads=0;
+  v.app.vault.cachedRead=async()=>{reads++;return "bound reply note";};
+  state.request=async opts=>{calls.push(JSON.parse(opts.body));return simple();};
+  await respond({selected:["continue"],skipped:false,note:""});
+  assert.equal(calls.length,1);
+  const names=calls[0].tools.map(t=>t.function.name);
+  for(const name of ["obsidian_browser","obsidian_vault"])assert.equal(names.includes(name),grant==="enabled");
+  assert.equal(reads,grant==="isolated"?0:1);
+  assert.equal(calls[0].messages.at(-1).content.includes("bound reply note"),grant!=="isolated");
+  assert.equal(!!conv.messages.at(-1)._contextFree,grant==="isolated");
+});

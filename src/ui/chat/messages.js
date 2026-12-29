@@ -1,5 +1,6 @@
 "use strict";
 
+const { replyToQuestion } = require("../../application/execution/present-question.js");
 const { reportSaveFailure } = require("../../infrastructure/storage/settings.js");
 const { RUN_FAILED, tr } = require("../../i18n/index.js");
 const { quoteDocument, sourceLabel } = require("../../core/sources.js");
@@ -269,8 +270,7 @@ const chatMessagesMethods = {
           const followUp = isMultiQ
             ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", questionSpec.questions.length, answerText)
             : tr("For “{0}”, my choice is {1}", "针对「{0}」，我的选择是：{1}", questionSpec.question, answerText);
-          const replyContext = this.captureTurnContext(vendorId,[],undefined,followUp,conv);
-          await this.executeTurnPayload({ convId: conv.id, vendorId, rawPrompt: followUp, context: replyContext, answerTo: msg });
+          await replyToQuestion(this,conv,vendorId,msg,followUp);
           if (msg.questionAnswered) this._questionDrafts?.delete(msg);
         }, msg);
       } else if (questionSpec && msg.questionAnswered && msg.questionAnswerSummary) {
