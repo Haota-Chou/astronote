@@ -7,6 +7,7 @@ const { foregroundHint } = require("../core/web-request.js");
 const { navActions, problem, publicLocation } = require("../core/viewer.js");
 const { viewerTabs, tabId, tabPage, tabSummary } = require("../infrastructure/viewer-tabs.js");
 const { documentKind } = require("../core/document.js");
+const { windowActions } = require("./window-actions.js");
 const { interactivePage } = require("./web-interact.js");
 const { webDocuments } = require("./web-documents.js");
 const { vaultActions } = require("./vault-actions.js");
@@ -39,7 +40,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   function guidance() {
     const base = webGuidance(prompt,getCurrentLanguage(),textOnly || !!initialHint,true);
     const hint = initialHint || (publicLookup && !textOnly ? publicLookupHint(getCurrentLanguage()) : "");
-    return actionGuidance(base,localOnly,!!vault,!textOnly) + (hint ? "\n" + hint : "");
+    return actionGuidance(base,localOnly,!!vault,!textOnly) + (session.windowTool ? " Use obsidian_computer for the authorized Obsidian interface only. Do not use OS-level tools to substitute for permission." : "") + (hint ? "\n" + hint : "");
   }
   const session = {
     visual:enhanced && !textOnly,
@@ -67,6 +68,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       session.visual = false;
       session.tool = enhancedBrowserTool(false);
       if (vault) session.vaultTool = vault.tool;
+      if (screen) session.windowTool = screen.tool;
       session.rules = guidance();
       return true;
     },
@@ -108,6 +110,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       results.clear();
       controls?.clear();
       documents?.clear();
+      screen?.clear();
       detach();
       if (view._webSession === session) {
         view._webSession = null;
@@ -159,6 +162,27 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const documents = enhanced && !localOnly ? webDocuments(view,session,reportAction) : null;
   if (documents) budget.readDocument = documents.read;
   const vault = enhanced && vaultActions(view,hooks,session,openLocal);
+  const screen = vault && !fragment && view.plugin.settings.windowActions === true &&
+    windowActions(view,session,vault,moveWindow,reportAction);
+  if (screen) {
+    session.windowTool = screen.tool;
+    session.callComputer = async input => {
+      if (!session.current()) return ended();
+      if (!screen.valid(input)) return problem("restricted");
+      if (busy) return {error:"Wait for the pending operation."};
+      const routed = screen.webRoute(input);
+      if (routed) return session.call(routed);
+      if (/^s[1-9]/.test(input.shotId) || /^a[1-9]/.test(input.ref)) return problem("stale_element");
+      busy = session.engaged = true;
+      try {
+        const result = await screen.call(input);
+        if (!session.current()) return ended();
+        screen.record(input,result);
+        return result;
+      } catch (_) { return problem("unavailable"); }
+      finally { busy = false; }
+    };
+  }
   if (enhanced) session.rules = guidance();
   if (vault) {
     session.vaultTool = vault.tool;
@@ -187,6 +211,15 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     blocked = false;
     session.tabs?.clear();
     if (active) session.tabs?.select(source,active);
+  }
+
+  async function moveWindow(action) {
+    if (!session.current() || session.tabs?.background()) return false;
+    detach(); controls?.clear(); results.clear(); session.tabs?.clear();
+    session.creating = true; session.arrived = false;
+    try {
+      return await within(session.signal,6000,() => action(leaf => {session.moving = leaf;}));
+    } finally { endMove(); }
   }
 
   async function openLocal(target,eState) {

@@ -214,7 +214,20 @@ function vaultActions(view,hooks,session,openLocal) {
     }
     return writeWorkspaceChange(view,check,content,runCtx,permission,allowed,{file,before});
   }
-  return {get tool() { return makeVaultTool(allowEdits,session.visual,session.localOnly); },call,trace};
+  async function insert(leaf,text) {
+    const editor = leaf.view?.editor, file = leaf.view?.file, permission = mode();
+    if (!editor || !file || !visible(file.path) || !file.path.endsWith(".md") || !current() || !writable()) return ended();
+    const check = resolvePathInsideRoot(context.workspacePath,file.path,vault.configDir);
+    if (!check.ok) return ended();
+    const before = editor.getValue(), start = editor.posToOffset(editor.getCursor("from")), end = editor.posToOffset(editor.getCursor("to"));
+    const content = before.slice(0,start)+text+before.slice(end);
+    const allowed = () => current() && writable() && permission === mode() && mainLeaf(view) === leaf && file === leaf.view?.file &&
+      editor === leaf.view.editor && file.path === check.relPath;
+    await verifyDiskTarget(context.workspacePath,check);
+    if (!allowed() || editor.getValue() !== before) return ended();
+    return writeWorkspaceChange(view,check,content,runCtx,permission,allowed,{file,before});
+  }
+  return {insert,current,writable,get tool() { return makeVaultTool(allowEdits,session.visual,session.localOnly); },call,trace};
 }
 
 module.exports = { canUseVault, vaultActions };

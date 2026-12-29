@@ -629,7 +629,9 @@ const dictionaryde = {
   "Read tab": "Tab lesen",
   "Close web tab": "Web-Tab schließen",
   "This tab may have unsaved input.": "Dieser Tab könnte ungespeicherte Eingaben enthalten.",
-  "Close tab": "Tab schließen"
+  "Close tab": "Tab schließen",
+  "Obsidian window": "Obsidian-Fenster",
+  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "Aktiviert Web- und Tresoraktionen. Das Modell kann maskierte Ansichten sehen, Tabs wechseln und Notizen in diesem Fenster teilen. Dateirechte bleiben gültig."
 };
 
 module.exports = { dictionaryde };

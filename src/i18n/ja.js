@@ -629,7 +629,9 @@ const dictionaryja = {
   "Read tab": "タブを読む",
   "Close web tab": "ウェブタブを閉じる",
   "This tab may have unsaved input.": "このタブには未保存の入力がある可能性があります。",
-  "Close tab": "タブを閉じる"
+  "Close tab": "タブを閉じる",
+  "Obsidian window": "Obsidian ウィンドウ",
+  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "ウェブと保管庫の操作も有効になります。このウィンドウでマスク済みの画面を確認し、タブを切り替え、ノートを分割できます。ファイル権限は維持されます。"
 };
 
 module.exports = { dictionaryja };

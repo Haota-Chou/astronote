@@ -16,6 +16,7 @@ async function runWithWeb(view, conv, prompt, images, stream, hooks, invoke, sto
   const prefix = "[web-" + tag + "]";
   const example = browser.localOnly ? '{"tool":"obsidian_vault","action":"tabs"}' : '{"action":"search","query":"short terms"}';
   const instructions = browser.rules + "\n" + (browser.localOnly ? "" : browser.tool.description) +
+    (browser.windowTool ? '\nUse "tool":"obsidian_computer" within the current Obsidian window. ' + browser.windowTool.description : "") +
     (browser.vaultTool ? '\nUse "tool":"obsidian_vault" for vault actions. ' + browser.vaultTool.description : "") +
     '\nFor a tool request reply ONLY with this exact prefix and a JSON object, e.g. ' +
     prefix + " " + example + ". Use url for visit and ref for open. Otherwise answer normally.";

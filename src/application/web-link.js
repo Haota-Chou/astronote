@@ -91,6 +91,7 @@ function automaticTicket(view, prompt, localOnly = false, fragment = "") {
   const { mode, baseUrl, cliPath } = settings.vendors[vendor] || {};
   const epoch = view._webAccessEpoch, enhanced = settings.enhancedActions === true;
   const workspace = settings.activeWorkspace, permission = settings.permissionMode;
+  const windowActions = settings.windowActions === true;
   const leaf = mainLeaf(view), before = currentPage(view), file = leaf?.view?.file;
   // Capability details live with valid() in this turn's closure. A queued
   // request retains its scope in memory, never in a serialized snapshot.
@@ -104,7 +105,7 @@ function automaticTicket(view, prompt, localOnly = false, fragment = "") {
       if (view._closed || !owner || owner !== view.getCurrentConversation() || !autoEnabled(view) ||
           epoch !== view._webAccessEpoch || now.activeVendor !== vendor || cfg.mode !== mode ||
           cfg.baseUrl !== baseUrl || cfg.cliPath !== cliPath) return false;
-      if (enhanced !== (now.enhancedActions === true)) return false;
+      if (enhanced !== (now.enhancedActions === true) || windowActions !== (now.windowActions === true)) return false;
       if (enhanced && (now.activeWorkspace !== workspace || now.permissionMode !== permission)) return false;
       return !start || (leaf === mainLeaf(view) && file === leaf?.view?.file && (before ? samePage(before, currentPage(view)) : !currentPage(view)));
     }

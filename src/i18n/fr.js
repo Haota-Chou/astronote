@@ -629,7 +629,9 @@ const dictionaryfr = {
   "Read tab": "Lire l’onglet",
   "Close web tab": "Fermer l’onglet web",
   "This tab may have unsaved input.": "Cet onglet peut contenir des données non enregistrées.",
-  "Close tab": "Fermer l’onglet"
+  "Close tab": "Fermer l’onglet",
+  "Obsidian window": "Fenêtre Obsidian",
+  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "Active les actions web et du coffre. Le modèle peut voir les vues masquées, changer d’onglet et scinder les notes dans cette fenêtre. Les autorisations de fichiers restent applicables."
 };
 
 module.exports = { dictionaryfr };

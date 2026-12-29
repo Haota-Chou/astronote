@@ -82,6 +82,11 @@ class MultiAISettingTab extends PluginSettingTab {
       setting.setDesc(accessScope()).addToggle(accessSwitch("enhancedActions"));
     });
 
+    add(tr("Obsidian window","Obsidian 窗口"), setting => {
+      setting.setDesc(tr("Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.",
+        "同时开启网页与笔记操作。允许模型查看遮罩后的画面、切换标签和分栏。仅限本窗口，编辑遵循库内权限。")).addToggle(accessSwitch("windowActions"));
+    });
+
     // 1. Codex (OpenAI)
     group("1. Codex (OpenAI)");
     add(tr("Codex executable path", "Codex 命令路径"), setting => {

@@ -629,7 +629,9 @@ const dictionaryes = {
   "Read tab": "Leer pestaña",
   "Close web tab": "Cerrar pestaña web",
   "This tab may have unsaved input.": "La pestaña podría contener datos sin guardar.",
-  "Close tab": "Cerrar pestaña"
+  "Close tab": "Cerrar pestaña",
+  "Obsidian window": "Ventana de Obsidian",
+  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "Activa las acciones web y de la bóveda. Permite ver capturas enmascaradas, cambiar pestañas y dividir notas en esta ventana. Se respetan los permisos de archivos."
 };
 
 module.exports = { dictionaryes };

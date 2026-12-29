@@ -8,7 +8,11 @@ test("settings cover all providers using the same searchable rows and legacy fal
   const tab = new local.MultiAISettingTab({}, plugin);
   const groups = tab.getSettingDefinitions();
   assert.equal(groups.length, 13);
-  const controls = groups.flatMap(g => g.items);
+  const all = groups.flatMap(g => g.items);
+  assert.equal(all.length,44);
+  assert.equal(groups[0].items[3].name,"Obsidian window");
+  assert.equal(plugin.settings.windowActions,false);
+  const controls = all.filter(c => c.name !== "Obsidian window");
   const existing = controls.filter(c => c.name !== "Web and vault actions");
   assert.equal(existing.filter(c => c.name !== "Automatic web browsing").length, 41);
   assert.equal(existing.length, 42);

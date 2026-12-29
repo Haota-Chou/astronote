@@ -56,10 +56,11 @@ function guestControls(tree,command,consequential) {
       catch (_) { risky = true; }
     }
     const labelled = (el.getAttribute("aria-labelledby") || "").split(/\s+/).map(k => el.getRootNode().getElementById?.(k)?.innerText || "").join(" ").trim();
+    const searchBox = type === "search" || type === "text" && /(?:^|-|_)(?:search|keyword)(?:[-_ ]|$)/i.test(el.className+" "+el.id);
     const label = clean(el.getAttribute("aria-label") || labelled || el.labels?.[0]?.innerText ||
-      (field ? el.placeholder || el.title || el.name : el.innerText || el.title || el.querySelector("img[alt]")?.alt) || el.id);
+      (field ? el.placeholder || el.title || el.name : el.innerText || el.title || el.querySelector("img[alt]")?.alt) || (searchBox && "Search") || el.id);
     if (!label || privateText.test(label) || /[?&]\w+=|:\/\//.test(label)) continue;
-    const search = type === "search" || (type === "text" &&
+    const search = searchBox || (type === "text" &&
       (/^(?:q|s|search|keyword|query)$/i.test(el.name) || /搜索|检索|查找|\bsearch\b/i.test(label) || role === "searchbox"));
     const kind = anchor ? "link" : search ? "search" : type === "select-one" ? "select" : ["checkbox","radio"].includes(type) ? type :
       field && !["button","submit"].includes(type) ? "field" : type === "submit" && form ? "submit" :

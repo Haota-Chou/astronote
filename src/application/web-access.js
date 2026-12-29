@@ -24,12 +24,15 @@ async function changeWebAccess(plugin,key,value,sync) {
     }
     settings[key] = value === true;
     if (key === "enhancedActions" && value) settings.autoBrowseWeb = true;
+    if (key === "windowActions" && value) settings.enhancedActions = settings.autoBrowseWeb = true;
     if (!settings.autoBrowseWeb) settings.enhancedActions = false;
+    if (!settings.enhancedActions) settings.windowActions = false;
     if (await saveViewState(plugin)) return true;
     // A failed readback might follow a successful write. Revoke the new
     // capability in both places and preserve an unrelated prior grant.
+    settings.windowActions = false;
     settings.enhancedActions = false;
-    settings.autoBrowseWeb = key === "enhancedActions" && previous;
+    settings.autoBrowseWeb = key !== "autoBrowseWeb" && previous;
     await saveViewState(plugin);
     return false;
   } finally {
