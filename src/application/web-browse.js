@@ -101,7 +101,8 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
 
   function publish({ page, data }, query) {
     if (!samePage(page, browser.current())) return { error: "stopped" };
-    if (data.error || (!data.text && !data.controls.length)) return { error: data.error || "no_text" };
+    if (data.error) return {error:data.error};
+    if (!data.text && !data.controls.length) return {error:"no_text",code:"no_text",pageLoaded:true,textAvailable:false};
     budget.sequence++;
     let controls = data.controls;
     if (controls.length > 48) {
@@ -263,11 +264,11 @@ async function foregroundEvidence(view,session,prompt,hooks) {
     : await session.call(url ? {action,url} : {action});
   if (!session.current()) throw new Error(autoStopped());
   if (session.fragment) session.recordFragment(result);
-  session.receivedForeground(action,!!result.error);
+  session.receivedForeground(action,!!result.error,result);
   if(hooks.runCtx.collectEvidence)hooks.runCtx.foregroundResult={action,result};
   if (action === "inspect") session.optionEvidence = optionEvidence(prompt,result);
   const {hint, ...dataOnly} = result;
-  const data = JSON.stringify(controlsPacket(session,dataOnly)).replaceAll("<","\\u003c").replaceAll(">","\\u003e")
+  const data = JSON.stringify(result?.code === "no_text" ? result : controlsPacket(session,dataOnly)).replaceAll("<","\\u003c").replaceAll(">","\\u003e")
     .replaceAll("[Obsidian","\\u005bObsidian").replaceAll("[End Obsidian","\\u005bEnd Obsidian");
   const source = url ? (address || prompt.includes(url) ? "the supplied web address" : "the official website") : "the current tab";
   const context = session.fragment ? "The user requested only the " + action + " in the current tab. No further browsing"

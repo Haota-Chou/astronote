@@ -85,8 +85,10 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
         ? tr("Web tabs","网页标签") : tr("Read selection","读取选区");
       reportAction(label,false,data.text?.length);
     },
-    receivedForeground(action,failed) {
-      initialHint = foregroundHint(action,getCurrentLanguage(),failed);
+    receivedForeground(action,failed,result) {
+      initialHint = result?.code === "no_text" && result.pageLoaded === true
+        ? "Page loaded, no extractable text. Do not claim a text read or repeat the visit. Stop at sign-in or denial."
+        : foregroundHint(action,getCurrentLanguage(),failed);
       guidance();
     },
     useTextOnly() {
@@ -183,6 +185,16 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
         const result = await perform(arg);
         if (!session.current()) return ended();
         const page = currentPage(view);
+        // An empty text layer is not an access denial or evidence of a
+        // successful read. Never capture automatically. Any explicit next
+        // call rechecks the page, redactions, grants and image budget.
+        if (result?.code === "no_text" && result.pageLoaded && page && !blocked && !refused &&
+            enhanced && !session.tabs?.background() && !fragment && !controlScope &&
+            ["visit","read","open","new_tab"].includes(arg.action)) {
+          result.hint = "Page loaded without readable text. Stop on access restrictions. " +
+            (session.visual ? "For a visual task, capture can request a masked image of this view." :
+              "No image channel is active for this turn.");
+        }
         if (session.tabs && page && !session.tabs.background() && !blocked && !result?.error &&
             !["tabs","find","close_tab","status","document"].includes(arg.action) && !result?.background) {
           session.tabs.select(mainLeaf(view),page);

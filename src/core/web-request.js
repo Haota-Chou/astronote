@@ -107,14 +107,21 @@ function optionEvidence(prompt, result) {
 }
 
 function listedChoices(browser,round,calls,answer) {
-  if (round !== 0 || answer || !browser?.optionEvidence || !browser.current() || !Array.isArray(calls) || calls.length !== 1) return "";
+  if (round !== 0 || !browser?.optionEvidence || !browser.current()) return "";
+  const {prompt,label,options} = browser.optionEvidence;
+  const literal = () => "\x60" + label + "\x60\n\n" + options.map(o => "- \x60" + o + "\x60").join("\n");
+  // Preserve requested output formats and all non-literal model answers.
+  // String equality also rules out extra fields and duplicate JSON keys.
+  if (answer && browser.controlScope && !calls?.length && typeof answer === "string" &&
+      !/(?:json|csv|xml|yaml|格式|代码|原始数据|code|format|verbatim|raw)/i.test(prompt) &&
+      answer.trim() === JSON.stringify({controls:[{kind:"select",label,options}]})) return literal();
+  if (answer || !Array.isArray(calls) || calls.length !== 1) return "";
   const tool = calls[0]?.function || calls[0];
   if (tool?.name !== "ask_user_question") return "";
   let args = tool.input;
   if (typeof tool.arguments === "string") {
     try { args = JSON.parse(tool.arguments); } catch (_) { return ""; }
   }
-  const {prompt,label,options} = browser.optionEvidence;
   if (typeof args?.question !== "string" || args.multiSelect || args.multi_select ||
       !Array.isArray(args.options) || args.options.length !== options.length) return "";
   const normalize = s => s.toLowerCase().replace(/[\s.,!?，。！、？；;]/g,"");
@@ -123,7 +130,7 @@ function listedChoices(browser,round,calls,answer) {
   const rest = request.slice(echo.length);
   if (rest && !/^(?:只[看读讀](?:控件|选项|選項)?|(?:请|請)?(?:不要|无需|不用|別|别)(?:修改|更改|操作|选择|选择任何项|点击)|readonly|onlyinspect|donot(?:change|modify|choose|select)(?:anything)?)+$/.test(rest)) return "";
   if (!args.options.every((o,i) => o?.label === options[i] && (!o.description || o.description === o.label))) return "";
-  return "\x60" + label + "\x60\n\n" + options.map(o => "- \x60" + o + "\x60").join("\n");
+  return literal();
 }
 
 function foregroundHint(action,language,failed) {

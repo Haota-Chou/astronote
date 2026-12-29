@@ -78,3 +78,19 @@ test("the visible correction is a transient source, never hidden chat text or a 
  assert.equal(controlsPacket(session,{...data,controls:[field,{kind:"button",label:"检查"}]}).controls.length,2);
  assert.deepEqual(data.controls[0].rect,{x:80});
 });
+
+test("only a verbatim dropdown echo may be typeset as a list, preserving requested formats",()=>{
+ const {listedChoices}=require("../../src/core/web-request.js");
+ const prompt="请列出当前网页的船期选项。只看控件。";
+ const field={kind:"select",label:"班次",options:["南岛","西岛"]};
+ const session={current:()=>true,controlScope:true,optionEvidence:optionEvidence(prompt,{contentType:"controls_only",controls:[field]})};
+ const answer=JSON.stringify({controls:[field]});
+ const literal="`班次`\n\n- `南岛`\n- `西岛`";
+ for(const calls of [[],undefined])assert.equal(listedChoices(session,0,calls,answer),literal);
+ for(const q of [answer.replace("南岛","南岸"),answer+"说明",answer.slice(0,-1)+',"extra":"important"}',JSON.stringify({controls:[field,field]}),"[]","{}","null"])
+  assert.equal(listedChoices(session,0,[],q),"",q);
+ for(const other of [{controlScope:false},{current:()=>false},{optionEvidence:{...session.optionEvidence,prompt:prompt+"返回 JSON。"}}])
+  assert.equal(listedChoices({...session,...other},0,[],answer),"");
+ assert.equal(listedChoices(session,0,[{name:"ask_user_question"}],answer),"");
+ assert.equal(listedChoices(session,1,[],answer),"");
+});
