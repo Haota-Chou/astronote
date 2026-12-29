@@ -643,7 +643,6 @@ const dictionaryes = {
   "This tab may have unsaved input.": "La pestaña podría contener datos sin guardar.",
   "Close tab": "Cerrar pestaña",
   "Obsidian window": "Ventana de Obsidian",
-  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "Activa las acciones web y de la bóveda. Permite ver capturas enmascaradas, cambiar pestañas y dividir notas en esta ventana. Se respetan los permisos de archivos.",
   "Sample video frames": "Extraer fotogramas",
   "Verify playback": "Comprobar la reproducción",
   "Read captions": "Leer subtítulos",
@@ -1063,7 +1062,10 @@ const dictionaryes = {
   "Open preview": "Abrir vista previa",
   "Prior messages included": "Mensajes previos incluidos",
   "Last manual compaction": "Última compresión manual",
-  "Tool results compacted": "Resultados comprimidos"
+  "Tool results compacted": "Resultados comprimidos",
+  "Allows masked views, tabs, splits and vault tools under your file permissions. Does not enable web browsing. CLI permissions are separate.": "Permite vistas enmascaradas, pestañas, divisiones y herramientas de la bóveda según tus permisos. No activa la navegación web. La CLI tiene permisos propios.",
+  "Pause tools in this chat": "Pausar herramientas en este chat",
+  "Resume tools in this chat": "Reanudar herramientas en este chat"
 };
 
 module.exports = { dictionaryes };

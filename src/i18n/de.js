@@ -643,7 +643,6 @@ const dictionaryde = {
   "This tab may have unsaved input.": "Dieser Tab könnte ungespeicherte Eingaben enthalten.",
   "Close tab": "Tab schließen",
   "Obsidian window": "Obsidian-Fenster",
-  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "Aktiviert Web- und Tresoraktionen. Das Modell kann maskierte Ansichten sehen, Tabs wechseln und Notizen in diesem Fenster teilen. Dateirechte bleiben gültig.",
   "Sample video frames": "Videobilder entnehmen",
   "Verify playback": "Wiedergabe prüfen",
   "Read captions": "Untertitel lesen",
@@ -1063,7 +1062,10 @@ const dictionaryde = {
   "Open preview": "Vorschau öffnen",
   "Prior messages included": "Übernommene Nachrichten",
   "Last manual compaction": "Zuletzt manuell komprimiert",
-  "Tool results compacted": "Toolergebnisse komprimiert"
+  "Tool results compacted": "Toolergebnisse komprimiert",
+  "Allows masked views, tabs, splits and vault tools under your file permissions. Does not enable web browsing. CLI permissions are separate.": "Erlaubt maskierte Ansichten, Tabs, Teilungen und Tresorwerkzeuge gemäß Dateirechten. Webzugriff bleibt unverändert. CLI-Rechte gelten separat.",
+  "Pause tools in this chat": "Werkzeuge in diesem Chat pausieren",
+  "Resume tools in this chat": "Werkzeuge in diesem Chat fortsetzen"
 };
 
 module.exports = { dictionaryde };

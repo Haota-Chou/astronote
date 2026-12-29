@@ -643,7 +643,6 @@ const dictionaryko = {
   "This tab may have unsaved input.": "저장하지 않은 입력이 있을 수 있습니다.",
   "Close tab": "탭 닫기",
   "Obsidian window": "Obsidian 창",
-  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "웹 및 보관함 작업도 켭니다. 이 창에서 가림 처리된 화면 보기, 탭 전환 및 노트 분할을 허용합니다. 파일 권한은 유지됩니다.",
   "Sample video frames": "동영상 프레임 추출",
   "Verify playback": "재생 구간 확인",
   "Read captions": "자막 읽기",
@@ -1063,7 +1062,10 @@ const dictionaryko = {
   "Open preview": "미리보기 열기",
   "Prior messages included": "포함된 이전 메시지",
   "Last manual compaction": "마지막 수동 압축",
-  "Tool results compacted": "도구 결과 압축"
+  "Tool results compacted": "도구 결과 압축",
+  "Allows masked views, tabs, splits and vault tools under your file permissions. Does not enable web browsing. CLI permissions are separate.": "가려진 화면, 탭 전환, 화면 분할과 보관함 도구를 파일 권한 내에서 허용합니다. 웹 탐색은 켜지지 않습니다. CLI 권한은 별도입니다.",
+  "Pause tools in this chat": "이 대화의 도구 일시 중지",
+  "Resume tools in this chat": "이 대화의 도구 재개"
 };
 
 module.exports = { dictionaryko };

@@ -1,7 +1,7 @@
 "use strict";
 
 const { allowedFile, omissions } = require("./focus.js");
-const { autoEnabled, connectedTab } = require("../web-link.js");
+const { autoEnabled, connectedTab, windowEnabled } = require("../web-link.js");
 const { workspaceKey } = require("../../core/study/state.js");
 const { currentPage, mainLeaf, samePage, readCurrentPage } = require("../../infrastructure/web-viewer.js");
 const { ownerWindow, viewEntries } = require("../../infrastructure/window-view.js");
@@ -28,7 +28,7 @@ async function selfCheck({view,s,current,signal}) {
   tests.vault=!vault()?"disabled":view.app.vault.getRoot?.()?.children ? "ok":"unavailable";
   const omitted=key=>omissions(s.conv).has("*") || omissions(s.conv).has(key);
   const note=()=>vault() && !!file && leaf?.view?.file===file && allowedFile(view,s,file.path) && !omitted(file.path);
-  const pixels=()=>note() && settings.windowActions && settings.enhancedActions && autoEnabled(view);
+  const pixels=()=>note() && windowEnabled(view);
   if(!valid())return {vault:"changed_tab"};
   if(!page) {
     tests.browser="no_viewer";

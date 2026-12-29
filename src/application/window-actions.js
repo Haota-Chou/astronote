@@ -21,7 +21,7 @@ function windowActions(view,session,vault,move,report) {
   function sample() {
     const host = owner();
     if (!host || !valid()) return null;
-    const entries = viewEntries(view,session.localOnly), active = entries.find(e => e.item.active);
+    const entries = viewEntries(view,session.vaultLocalOnly), active = entries.find(e => e.item.active);
     if (observing !== active?.body) {
       observer.disconnect();
       observing = active?.body;
@@ -80,7 +80,7 @@ function windowActions(view,session,vault,move,report) {
   }
 
   async function activate(s,which,direction) {
-    if (!which || !which.leaf || !(which.item.type === "markdown" || which.item.type === "pdf" || which.item.type === "webviewer" && !session.localOnly)) return denied();
+    if (!which || !which.leaf || !(which.item.type === "markdown" || which.item.type === "pdf" || which.item.type === "webviewer" && !session.vaultLocalOnly)) return denied();
     const leaf = which.leaf, file = leaf.view?.file;
     if (!valid() || direction && (!file || which.item.type !== "markdown")) return denied();
     const moved = await move(async setTarget => {
@@ -166,7 +166,7 @@ function windowActions(view,session,vault,move,report) {
   }
 
   function webRoute(arg) {
-    if (session.localOnly || !valid()) return null;
+    if (session.vaultLocalOnly || !valid()) return null;
     const active = mainLeaf(view);
     if (active?.view?.getViewType?.() !== "webviewer") return null;
     if (arg.viewId) return null;
@@ -217,8 +217,8 @@ function windowActions(view,session,vault,move,report) {
   }
 
   return {clear,webRoute,call,
-    valid:a=>validWindowAction(a,vault.writable(),session.visual),
-    get tool() {return windowTool(vault.writable(),session.visual);},
+    valid:a=>validWindowAction(a,vault.writable(),session.visual) && (!session.vaultLocalOnly || a.scope !== "browser"),
+    get tool() {return windowTool(vault.writable(),session.visual,!session.vaultLocalOnly);},
     record(a,result) { report(tr("Obsidian window","Obsidian 窗口")+" · "+a.action,!!result.image); }
   };
 }

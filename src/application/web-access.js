@@ -16,22 +16,22 @@ async function changeWebAccess(plugin,key,value,sync) {
   plugin._changingWebAccess = true;
   const views = () => plugin.app.workspace.getLeavesOfType(VIEW_TYPE_MULTI_AI).map(leaf => leaf.view);
   const {settings} = plugin, previous = settings.autoBrowseWeb === true;
+  const wasWindow = settings.windowActions === true, wasEnhanced = settings.enhancedActions === true;
   try {
     sync?.(true);
     for (const view of views()) {
       resetWebAccess(view);
-      if (key === "autoBrowseWeb" || !previous) view._webPaused = null;
+      // A separate grant must not silently resume a paused chat.
+      if (!wasWindow && (key === "autoBrowseWeb" || !previous)) view._webPaused = null;
     }
     settings[key] = value === true;
     if (key === "enhancedActions" && value) settings.autoBrowseWeb = true;
-    if (key === "windowActions" && value) settings.enhancedActions = settings.autoBrowseWeb = true;
     if (!settings.autoBrowseWeb) settings.enhancedActions = false;
-    if (!settings.enhancedActions) settings.windowActions = false;
     if (await saveViewState(plugin)) return true;
     // A failed readback might follow a successful write. Revoke the new
     // capability in both places and preserve an unrelated prior grant.
-    settings.windowActions = false;
-    settings.enhancedActions = false;
+    settings.windowActions = key !== "windowActions" && wasWindow;
+    settings.enhancedActions = key === "windowActions" && previous && wasEnhanced;
     settings.autoBrowseWeb = key !== "autoBrowseWeb" && previous;
     await saveViewState(plugin);
     return false;

@@ -643,7 +643,6 @@ const dictionaryja = {
   "This tab may have unsaved input.": "このタブには未保存の入力がある可能性があります。",
   "Close tab": "タブを閉じる",
   "Obsidian window": "Obsidian ウィンドウ",
-  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "ウェブと保管庫の操作も有効になります。このウィンドウでマスク済みの画面を確認し、タブを切り替え、ノートを分割できます。ファイル権限は維持されます。",
   "Sample video frames": "動画フレームを抽出",
   "Verify playback": "再生区間を確認",
   "Read captions": "字幕を読む",
@@ -1063,7 +1062,10 @@ const dictionaryja = {
   "Open preview": "プレビューを開く",
   "Prior messages included": "含まれる過去のメッセージ",
   "Last manual compaction": "前回の手動圧縮",
-  "Tool results compacted": "ツール結果の圧縮"
+  "Tool results compacted": "ツール結果の圧縮",
+  "Allows masked views, tabs, splits and vault tools under your file permissions. Does not enable web browsing. CLI permissions are separate.": "マスク済みの画面、タブ切り替え、分割と保管庫ツールをファイル権限の範囲で許可します。Web 閲覧は有効になりません。CLI の権限は別です。",
+  "Pause tools in this chat": "このチャットでのツール操作を一時停止",
+  "Resume tools in this chat": "このチャットでのツール操作を再開"
 };
 
 module.exports = { dictionaryja };

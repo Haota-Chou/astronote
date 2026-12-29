@@ -83,8 +83,8 @@ class MultiAISettingTab extends PluginSettingTab {
     });
 
     add(tr("Obsidian window","Obsidian 窗口"), setting => {
-      setting.setDesc(tr("Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.",
-        "同时开启网页与笔记操作。允许模型查看遮罩后的画面、切换标签和分栏。仅限本窗口，编辑遵循库内权限。")).addToggle(accessSwitch("windowActions"));
+      setting.setDesc(tr("Allows masked views, tabs, splits and vault tools under your file permissions. Does not enable web browsing. CLI permissions are separate.",
+        "允许查看遮罩画面、切换标签和分栏，按文件权限使用本库工具。不会开启网页浏览。CLI 权限独立。")).addToggle(accessSwitch("windowActions"));
     });
 
     // 1. Codex (OpenAI)

@@ -5,7 +5,7 @@ const { tr } = require("../../i18n/index.js");
 const { composerReady, startFileBatch } = require("../../application/sessions/drafts.js");
 const { currentPage, foregroundWebView, readCurrentPage, samePage } = require("../../infrastructure/web-viewer.js");
 const { asksToBrowse } = require("../../core/web-browse.js");
-const { autoEnabled, connectTab, connectedTab, resetWebAccess } = require("../../application/web-link.js");
+const { autoEnabled, connectTab, connectedTab, resetWebAccess, windowEnabled } = require("../../application/web-link.js");
 const { asksForPage } = require("../../core/web-request.js");
 const { quoteAttachment } = require("./attachments.js");
 
@@ -97,7 +97,14 @@ async function quotePage(view, choice = null) {
   if (submit) await view.handleSend();
 }
 
+function actionsActive(view) {
+  return autoEnabled(view) || windowEnabled(view);
+}
+
 function autoLabel(view) {
+  if (view.plugin.settings.windowActions) return actionsActive(view)
+    ? tr("Pause tools in this chat","暂停本会话的插件操作")
+    : tr("Resume tools in this chat","恢复本会话的插件操作");
   if (view.plugin.settings.enhancedActions) return autoEnabled(view)
     ? tr("Pause web and vault actions in this chat","暂停本会话的网页与笔记操作")
     : tr("Resume web and vault actions","恢复网页与笔记操作");
@@ -109,7 +116,7 @@ function toggleAuto(view) {
   const owner = view.getCurrentConversation();
   if (!owner) return;
   view._webPaused ||= new WeakSet();
-  if (autoEnabled(view)) view._webPaused.add(owner);
+  if (actionsActive(view)) view._webPaused.add(owner);
   else view._webPaused.delete(owner);
   resetWebAccess(view);
   view.renderContextRow();
@@ -117,9 +124,9 @@ function toggleAuto(view) {
 }
 
 function addPageMenuItem(view, list) {
-  if (view.plugin.settings.autoBrowseWeb) {
+  if (view.plugin.settings.autoBrowseWeb || view.plugin.settings.windowActions && view.plugin.settings.permissionMode !== "chat-only") {
     view.createPopItem(list, {
-      title: autoLabel(view), icon: autoEnabled(view) ? "pause" : "play",
+      title: autoLabel(view), icon: actionsActive(view) ? "pause" : "play",
       onClick: () => { view.closePopover(); toggleAuto(view); }
     });
   }

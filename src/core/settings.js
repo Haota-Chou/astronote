@@ -205,7 +205,7 @@ function mergeSettings(saved, exists, retain) {
   if (!saved || typeof saved !== "object") return base;
   base.autoBrowseWeb = saved.autoBrowseWeb === true;
   base.enhancedActions = base.autoBrowseWeb && saved.enhancedActions === true;
-  base.windowActions = base.enhancedActions && saved.windowActions === true;
+  base.windowActions = saved.windowActions === true;
   if (Object.hasOwn(UI_LANGUAGES, saved.language)) base.language = saved.language;
   if (typeof saved.activeVendor === "string") base.activeVendor = saved.activeVendor;
   if (Array.isArray(saved.favoriteSessions)) {

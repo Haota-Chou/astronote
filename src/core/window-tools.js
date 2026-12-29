@@ -7,18 +7,20 @@ const operations = ["switch_view","split","scroll","keyboard_press","mouse_click
 const keys = ["PageUp","PageDown","ArrowUp","ArrowDown","Home","End","Control+Home","Control+End","Escape"];
 const windows = ["view","window","browser"];
 
-function windowTool(write,visual) {
+function windowTool(write,visual,browser = true) {
+  const scopes = browser ? windows : ["view","window"];
   const {x,y,width,height,toX,toY,dy,dx} = surfaceFields;
   return {name:"obsidian_computer",description:"Only the authorized Obsidian workspace. get_window_state returns tabs, layout, controls, note position and margin overlaps. get_active_view for focus. Use switch_view(viewId), split(direction), scroll(dy), keyboard_press(key) or mouse_click(ref). " +
-    (visual ? "screenshot(scope view/window/browser, viewId?, x/y/width/height?) returns masked pixels. Use one fresh viewport shotId and window CSS coordinates or a fresh ref. mouse_drag selects editor text. " : "") +
+    (visual ? "screenshot(scope " + scopes.join("/") + ", viewId?, x/y/width/height?) returns masked pixels. Use one fresh viewport shotId and window CSS coordinates or a fresh ref. mouse_drag selects editor text. " : "") +
     (write ? "keyboard_type(ref,text) edits a named active editor via vault permissions. " : "") +
-    "Browser images use web viewport coordinates. Web controls and forms go through obsidian_browser with the same approvals. wait_for_change(version) verifies transitions. No desktop control, terminal, credentials or self-approval.",
+    (browser ? "Browser images use web viewport coordinates. Web controls and forms go through obsidian_browser with the same approvals. " : "No web controls or browser pixels. ") +
+    "wait_for_change(version) verifies transitions. No desktop control, terminal, credentials or self-approval.",
     inputSchema:{type:"object",required:["action"],additionalProperties:false,properties:{
       action:{type:"string",enum:[...states,...operations,...(visual ? ["screenshot","mouse_drag"] : []),...(write ? ["keyboard_type"] : [])]},
       viewId:{type:"string"},ref:{type:"string"},key:{type:"string",enum:keys},direction:{type:"string",enum:["vertical","horizontal"]},
       version:{type:"string"},timeout:{type:"integer",minimum:100,maximum:15000},dy,dx,
       ...(write ? {text:{type:"string",maxLength:8000}} : {}),
-      ...(visual ? {x,y,width,height,toX,toY,shotId:{type:"string"},scope:{type:"string",enum:windows}} : {})
+      ...(visual ? {x,y,width,height,toX,toY,shotId:{type:"string"},scope:{type:"string",enum:scopes}} : {})
     }}};
 }
 

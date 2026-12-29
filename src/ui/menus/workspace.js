@@ -48,7 +48,7 @@ const menusWorkspaceMethods = {
           active: norm === activeNorm,
           onClick: async () => {
             this.closePopover();
-            if (this.plugin.settings.enhancedActions && this.plugin.settings.activeWorkspace !== dirPath) resetWebAccess(this);
+            if ((this.plugin.settings.enhancedActions || this.plugin.settings.windowActions) && this.plugin.settings.activeWorkspace !== dirPath) resetWebAccess(this);
             this.plugin.settings.activeWorkspace = dirPath;
             await saveViewState(this.plugin);
             await this.refreshStateAndRender();
@@ -127,7 +127,7 @@ const menusWorkspaceMethods = {
           active: current === pm.value,
           onClick: async () => {
             this.closePopover();
-            if (this.plugin.settings.enhancedActions && current !== pm.value) resetWebAccess(this);
+            if ((this.plugin.settings.enhancedActions || this.plugin.settings.windowActions) && current !== pm.value) resetWebAccess(this);
             this.plugin.settings.permissionMode = pm.value;
             await saveViewState(this.plugin);
             this.updateControlsDisplay();
@@ -210,7 +210,7 @@ const menusWorkspaceMethods = {
       saved.unshift(clean);
       this.plugin.settings.savedWorkspaces = saved.slice(0, 15);
     }
-    if (this.plugin.settings.enhancedActions && this.plugin.settings.activeWorkspace !== clean) resetWebAccess(this);
+    if ((this.plugin.settings.enhancedActions || this.plugin.settings.windowActions) && this.plugin.settings.activeWorkspace !== clean) resetWebAccess(this);
     this.plugin.settings.activeWorkspace = clean;
     await saveViewState(this.plugin);
     await this.refreshStateAndRender();

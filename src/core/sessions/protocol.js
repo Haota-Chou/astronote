@@ -27,7 +27,7 @@ function conversationScope(run) {
 function toolScope(browser) {
   if (!browser) return "";
   return JSON.stringify([!!browser.auto,!!browser.enhanced,!!browser.localOnly,!!browser.visual,
-    !!browser.windowTool,!!browser.vaultTool,browser.fragment || ""]);
+    !!browser.windowTool,!!browser.vaultTool,!!browser.webEnhanced,browser.fragment || ""]);
 }
 
 function needsToolGuide(run) {

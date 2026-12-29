@@ -643,7 +643,6 @@ const dictionaryfr = {
   "This tab may have unsaved input.": "Cet onglet peut contenir des données non enregistrées.",
   "Close tab": "Fermer l’onglet",
   "Obsidian window": "Fenêtre Obsidian",
-  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "Active les actions web et du coffre. Le modèle peut voir les vues masquées, changer d’onglet et scinder les notes dans cette fenêtre. Les autorisations de fichiers restent applicables.",
   "Sample video frames": "Extraire des images de la vidéo",
   "Verify playback": "Vérifier la lecture",
   "Read captions": "Lire les sous-titres",
@@ -1063,7 +1062,10 @@ const dictionaryfr = {
   "Open preview": "Ouvrir l’aperçu",
   "Prior messages included": "Messages précédents inclus",
   "Last manual compaction": "Dernière compression manuelle",
-  "Tool results compacted": "Résultats des outils compressés"
+  "Tool results compacted": "Résultats des outils compressés",
+  "Allows masked views, tabs, splits and vault tools under your file permissions. Does not enable web browsing. CLI permissions are separate.": "Autorise les vues masquées, les onglets, la division et les outils du coffre selon vos droits. La navigation web reste indépendante, tout comme les permissions CLI.",
+  "Pause tools in this chat": "Suspendre les outils dans ce chat",
+  "Resume tools in this chat": "Réactiver les outils dans ce chat"
 };
 
 module.exports = { dictionaryfr };

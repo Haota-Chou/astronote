@@ -45,6 +45,7 @@ function commands(app) {
 function vaultActions(view,hooks,session,openLocal) {
   const { app } = view, { vault, metadataCache } = app, { runCtx } = hooks, { context } = runCtx;
   if (!canUseVault(view,context)) return null;
+  const local = session.localOnly || session.vaultLocalOnly;
   const mode = () => restrictPermission(context.permissionMode,view.plugin.settings.permissionMode);
   const writable = () => ["workspace-write","workspace-ask","full-access"].includes(mode());
   const allowEdits = writable(), trace = [];
@@ -136,7 +137,7 @@ function vaultActions(view,hooks,session,openLocal) {
       }
       return {results,...next(files.length,position-offset)};
     }
-    if (session.localOnly && ["commands","run"].includes(action)) return {error:"Commands unavailable during an offline request."};
+    if (local && ["commands","run"].includes(action)) return {error:"Commands unavailable during an offline request."};
     if (action === "commands") {
       const q = arg.query.trim().toLowerCase();
       refs.clear();
@@ -151,7 +152,7 @@ function vaultActions(view,hooks,session,openLocal) {
     if (action === "run") {
       const item = refs.get(arg.ref);
       refs.clear();
-      if (!item || session.localOnly || !item.command) return {error:"No current command available."};
+      if (!item || local || !item.command) return {error:"No current command available."};
       if (runCtx.vaultWriteDenied || session.refused) return refused();
       const ok = await session.confirm({title:tr("Run an Obsidian command?","执行 Obsidian 命令？"),target:item.name,
         detail:item.id + "\n" + tr("The command can affect files, plugins or external services. Its own behavior applies.","此命令可能修改文件、调用插件或访问外部服务，具体行为由命令决定。"),
@@ -251,7 +252,7 @@ function vaultActions(view,hooks,session,openLocal) {
     if (!allowed() || editor.getValue() !== before) return ended();
     return writeWorkspaceChange(view,check,content,runCtx,permission,allowed,{file,before,session});
   }
-  return {insert,current,writable,saveAsset:edits.saveAsset,get tool() { return makeVaultTool(allowEdits,session.visual,session.localOnly,study); },call,trace};
+  return {insert,current,writable,saveAsset:edits.saveAsset,get tool() { return makeVaultTool(allowEdits,session.visual,local,study); },call,trace};
 }
 
 module.exports = { canUseVault, vaultActions };

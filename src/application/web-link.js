@@ -75,9 +75,18 @@ function connectTab(view, expected, auto = false) {
   return link;
 }
 
-function autoEnabled(view) {
-  return view.plugin.settings.autoBrowseWeb === true && !view.plugin._changingWebAccess &&
+function unpaused(view) {
+  return !view.plugin._changingWebAccess &&
     !view._webPaused?.has(view.getCurrentConversation());
+}
+
+function autoEnabled(view) {
+  return view.plugin.settings.autoBrowseWeb === true && unpaused(view);
+}
+
+function windowEnabled(view) {
+  const cfg = view.plugin.settings;
+  return cfg.windowActions === true && cfg.permissionMode !== "chat-only" && unpaused(view);
 }
 
 function resetWebAccess(view) {
@@ -96,21 +105,24 @@ function automaticTicket(view, prompt, localOnly = false, fragment = "") {
   const epoch = view._webAccessEpoch, enhanced = settings.enhancedActions === true;
   const workspace = settings.activeWorkspace, permission = settings.permissionMode;
   const windowActions = settings.windowActions === true;
+  const online = settings.autoBrowseWeb === true;
+  const localWindow = !enhanced && windowEnabled(view);
   const leaf = mainLeaf(view), before = currentPage(view), file = leaf?.view?.file;
   // Capability details live with valid() in this turn's closure. A queued
   // request retains its scope in memory, never in a serialized snapshot.
-  const scope = Object.freeze({enhanced,localOnly,...(fragment ? {fragment} : {})});
+  const scope = Object.freeze({enhanced,localOnly,...(localWindow ? {localWindow:true} : {}),...(fragment ? {fragment} : {})});
   return {
     auto: true,
     separate: !!fragment || !localOnly && separateWebContext(prompt),
     scope: () => scope,
     valid(start = false) {
       const now = view.plugin.settings, cfg = now.vendors[vendor] || {};
-      if (view._closed || !owner || owner !== view.getCurrentConversation() || !autoEnabled(view) ||
+      if (view._closed || !owner || owner !== view.getCurrentConversation() ||
+          online !== (now.autoBrowseWeb === true) || (online ? !autoEnabled(view) : !localWindow || !windowEnabled(view)) ||
           epoch !== view._webAccessEpoch || now.activeVendor !== vendor || cfg.mode !== mode ||
           cfg.baseUrl !== baseUrl || cfg.cliPath !== cliPath) return false;
       if (enhanced !== (now.enhancedActions === true) || windowActions !== (now.windowActions === true)) return false;
-      if (enhanced && (now.activeWorkspace !== workspace || now.permissionMode !== permission)) return false;
+      if ((enhanced || localWindow) && (now.activeWorkspace !== workspace || now.permissionMode !== permission)) return false;
       return !start || (leaf === mainLeaf(view) && file === leaf?.view?.file && (before ? samePage(before, currentPage(view)) : !currentPage(view)));
     }
   };
@@ -126,10 +138,15 @@ function browserTicket(view, prompt, attachments) {
     if (fragment || view.plugin.settings.permissionMode !== "chat-only") return automaticTicket(view,prompt,true,fragment);
     return;
   }
+  // An explicit one-tab link still takes precedence over the local window.
+  // A window grant alone must never attach a live guest or a page fragment.
+  if (windowEnabled(view) && (localOnly || limit || webDeclined(prompt) || !autoEnabled(view) && !connectedTab(view))) {
+    return automaticTicket(view,prompt,true);
+  }
   if (localOnly || limit === "hold") return;
   const link = connectedTab(view);
   if (link && !link.auto) return { key: link.key, revision: link.revision };
   if (autoEnabled(view) && !webDeclined(prompt)) return automaticTicket(view, prompt);
 }
 
-module.exports = { autoEnabled, browserTicket, connectTab, connectedTab, resetWebAccess };
+module.exports = { autoEnabled, browserTicket, connectTab, connectedTab, resetWebAccess, windowEnabled };

@@ -251,7 +251,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
 // Never follow links, fetch documents, take screenshots or operate controls
 // while preparing a turn. Keep page evidence out of system messages.
 async function foregroundEvidence(view,session,prompt,hooks) {
-  if (!session.enhanced || session.localOnly && !session.fragment || hooks.runCtx.question?.attachments?.length || webDeclined(prompt)) return "";
+  if (!session.webEnhanced || session.localOnly && !session.fragment || hooks.runCtx.question?.attachments?.length || webDeclined(prompt)) return "";
   const url = directVisitRequest(prompt) || knownSite(prompt);
   if (!session.fragment && !url && (!session.anchor || documentKind(session.anchor.url))) return "";
   const action = session.fragment || (url ? "visit" : directPageRequest(prompt));
@@ -297,9 +297,10 @@ async function prepareBrowser(view, ticket, prompt, hooks) {
         runCtx.browser = null;
         return;
       }
-      session.packet = "\n\n[Obsidian Web viewer | Astronote | user-authorized]\n" +
+      const subject = session.localOnly && !session.fragment ? "Obsidian vault" : "Obsidian Web viewer";
+      session.packet = "\n\n[" + subject + " | Astronote | user-authorized]\n" +
         (session.localOnly ? "Use astronote_web.obsidian_vault. " : "Use astronote_web.obsidian_browser. ") + session.rules +
-        (session.firstRules ? "\n" + session.firstRules : "") + "\n" + evidence + "[End Obsidian Web viewer]\n";
+        (session.firstRules ? "\n" + session.firstRules : "") + "\n" + evidence + "[End "+subject+"]\n";
     } else if (evidence) {
       session.packet = usesCli(runCtx.vendorId, runCtx.context.cfg)
         ? "\n\n[Obsidian Web viewer | Astronote | user-authorized]\n" + evidence + "[End Obsidian Web viewer]\n"

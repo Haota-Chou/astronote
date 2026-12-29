@@ -202,3 +202,32 @@ test("a queued fragment is local-only for follow-up tools, cannot be persisted o
     assert.equal(t.valid(),false);
   }
 });
+
+test("a local window grant never privileges the browser or survives pause, revocation, permission or scope changes",()=>{
+  const {view}=mockTab(),w=view.app.workspace,leaf=w.getMostRecentLeaf();
+  w.getMostRecentLeaf=()=>leaf;
+  const cfg=view.plugin.settings;
+  Object.assign(cfg,{autoBrowseWeb:false,enhancedActions:false,windowActions:true,permissionMode:"read-only"});
+  const local=browserTicket(view,"整理当前笔记",[]);
+  assert.deepEqual(local.scope(),{enhanced:false,localOnly:true,localWindow:true});
+  assert.equal(local.valid(true),true);
+  assert.equal(local.separate,false);
+  assert.equal(browserTicket(view,"只读网页标题",[]).scope().fragment,undefined);
+  assert.equal(JSON.stringify(local),'{"auto":true,"separate":false}');
+  view._webPaused=new WeakSet([view.getCurrentConversation()]);
+  assert.equal(local.valid(),false);
+  assert.equal(browserTicket(view,"笔记",[]),undefined);
+  view._webPaused=null;
+  cfg.permissionMode="chat-only";
+  assert.equal(local.valid(),false);
+  assert.equal(browserTicket(view,"笔记",[]),undefined);
+  cfg.permissionMode="read-only";
+  cfg.autoBrowseWeb=true;
+  assert.equal(local.valid(),false);
+  const mixed=browserTicket(view,"整理笔记",[]);
+  assert.deepEqual(mixed.scope(),{enhanced:false,localOnly:false,localWindow:true});
+  assert.equal(mixed.valid(true),true);
+  cfg.windowActions=false;
+  assert.equal(mixed.valid(),false);
+  assert.deepEqual(browserTicket(view,"整理笔记",[]).scope(),{enhanced:false,localOnly:false});
+});
