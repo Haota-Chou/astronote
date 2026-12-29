@@ -104,7 +104,8 @@ function materialProbe(page,signal,args) {
 }
 
 async function viewerLinks(page,signal,a,match) {
-  const data = await materialProbe(page,signal,{links:true,frameId:a.frameId,match});
+  const check = match && {node:match.node,frameId:match.frameId,epoch:match.epoch};
+  const data = await materialProbe(page,signal,{links:true,frameId:a.frameId,match:check});
   if (!data || data.code) return problem(data?.code || "unavailable");
   const origin = new URL(page.url).origin, offset = a.offset || 0;
   const rows = data.rows.filter(r => r.url !== page.url && entryUrl(r.url,true,true) &&
