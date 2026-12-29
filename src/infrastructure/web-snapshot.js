@@ -20,8 +20,11 @@ function pageProbe(command) {
     for (let p = el; p; p = p.parentElement) if (hidden(p)) return false;
     return true;
   };
-  if (!visible(document.body) || Array.from(document.querySelectorAll('input[type="password"]'))
-      .some(el => el.getClientRects().length && !hidden(el))) return null;
+  if (!visible(document.body) || /\/(?:login|signin|payment|checkout|oauth2?|captcha|sso)(?:[/.]|$)/i.test(document.location?.pathname || "")) return null;
+  const password = Array.from(document.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"]'))
+    .find(el => el.getClientRects().length && !hidden(el));
+  if (password && (!command.documents || !Array.from(document.querySelectorAll("main p,article,iframe,video,canvas,main li,nav a,h2,[role=tab],input[type=search]"))
+    .some(el => el.getClientRects().length && !hidden(el) && !el.closest("dialog,[aria-modal=true]") && !password.form?.contains(el)))) return null;
 
   const labelFor = el => (el.innerText?.trim() || el.getAttribute("aria-label") || el.title || "")
     .replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g, " ").trim();
@@ -115,7 +118,7 @@ function pageProbe(command) {
         // Never reach through an origin boundary or a sandbox restriction.
         try {
           const inside = n.contentDocument;
-          if (!level && inside?.body && inside.location.origin === location.origin && readableFrames < 4 &&
+          if (level < (command.documents ? 12 : 1) && inside?.body && (inside.location.origin === location.origin || inside.location.protocol === "about:") && readableFrames < (command.documents ? 48 : 4) &&
               !inside.querySelector('input[type="password"]')) {
             readableFrames++;
             visit(inside, rootOf(inside), level + 1);

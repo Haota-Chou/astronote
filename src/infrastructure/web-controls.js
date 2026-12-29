@@ -2,11 +2,12 @@
 
 const { guardedRead, currentPage, samePage } = require("./web-viewer.js");
 const { sensitive } = require("../core/web-browse.js");
-const { within } = require("./web-navigation.js");
+const { runGuest } = require("./viewer-guest.js");
 
 // Fixed code inside the current Web viewer. No model selectors, JS, arbitrary
 // event sequences, field values from the page, cookies or browser history.
-function guestControls(command, consequential) {
+function guestControls(tree,command,consequential) {
+  if (tree.error) return {code:tree.error};
   if (!document.body || document.readyState === "loading" || location.href !== command.url) return null;
   const clean = v => (v || "").replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g," ").trim().slice(0,160);
   const visible = el => el.getClientRects().length && !el.closest("[hidden],[inert],[aria-hidden=true],details:not([open]) > :not(summary)") &&
@@ -14,15 +15,7 @@ function guestControls(command, consequential) {
   const privateText = /(?:pass(?:word|code|wd)|\b(?:pass|pin|otp)\b|token|secret|security.?code|credit.?card|cvv|cvc|card.?number|cc-|payment|one-time|authenticat|verification.?code|wallet|pin.?code|密码|口令|密钥|验证码|银行卡|身份证|支付|转账|助记词|登录|登入|注册|付款|结算|购买)/i;
   const protectedField = el => ["password","file"].includes(el.type) ||
     privateText.test([el.autocomplete,el.name,el.id,el.placeholder,el.getAttribute("aria-label")].join(" "));
-  const inputs = Array.from(document.querySelectorAll("input:not([type=hidden]),textarea,select,[contenteditable=true]"));
-  if (inputs.length > 1800 || inputs.some(el => visible(el) && protectedField(el)) ||
-      /(?:\/|^)(?:login|signin|logon|signup|checkout|payment|authorize|oauth2?|password|sso)(?:[/.?#]|$)/i.test(location.pathname)) return null;
-  if (command.op === "capture") {
-    if (Array.from(document.querySelectorAll("iframe,object,embed,video")).some(visible) ||
-        inputs.some(el => visible(el) && (el.matches("[contenteditable=true],textarea,input:not([type=search],[type=checkbox],[type=radio],[type=button],[type=submit],[type=range])") ||
-          el.matches("[type=search]") && !el.matches(":placeholder-shown")))) return null;
-    return {epoch:performance.timeOrigin};
-  }
+  if (command.frameId && !tree.frame(command.frameId)) return {code:"restricted"};
   // The weak identities distinguish even a visually identical replacement
   // control. Only a revision number is recorded on edits, never their text.
   const key = Symbol.for("astronote.viewer.identities");
@@ -39,17 +32,22 @@ function guestControls(command, consequential) {
   }
   const {identify,revision} = document[key];
   const controls = [], rows = [];
-  const query = "button,[role=button],[role=tab],[role=switch],details > summary,input:not([type=hidden]),textarea,select";
+  const query = "button,[role=button],[role=tab],[role=switch],[role=menuitem],[role=checkbox],[role=radio],[aria-expanded],a[href],details > summary,input:not([type=hidden]),textarea,select";
   let scanned = 0;
-  for (const el of document.querySelectorAll(query)) {
-    if (++scanned > 1800 || rows.length >= 350) break;
-    if (el.closest("a[href],[inert],[aria-disabled=true],[contenteditable=true]") || el.matches(":disabled,[readonly],[disabled]") || !visible(el)) continue;
+  for (const {el,f} of tree.entries) {
+    if (!el.matches(query) || command.frameId && f.id !== command.frameId) continue;
+    if (++scanned > 4500) break;
+    const anchor = el.matches("a[href]");
+    if (anchor && (el.hasAttribute("ping") || el.hasAttribute("download") || !/^https?:$/.test(el.protocol))) continue;
+    if (!anchor && el.closest("a[href]") || el.closest("[inert],[aria-disabled=true],[contenteditable=true]") || el.matches(":disabled,[readonly],[disabled]") || !visible(el)) continue;
     const form = el.form, type = el.type, role = el.getAttribute("role");
+    if (tree.privateNode(el.parentElement) || el.closest("[data-sensitive],[data-private]")) continue;
     const field = el.matches("input,textarea,select");
     if (field && !["text","search","textarea","url","email","tel","number","date","checkbox","radio","button","submit","select-one"].includes(type)) continue;
-    if (el.matches("[formtarget]:not([formtarget='_self']),[popovertarget],button[type=reset]") || protectedField(el)) continue;
+    if (el.matches("[formtarget]:not([formtarget='_self']),button[type=reset]") || protectedField(el)) continue;
     if (form && (form.target && form.target !== "_self" || form.querySelector("input[type=password],input[type=file],input[autocomplete=one-time-code]"))) continue;
     let destination = "", risky = false;
+    if (form && Array.from(form.elements).some(f => !f.matches("[type=hidden]") && protectedField(f))) continue;
     if (form) {
       const url = new URL(el.hasAttribute("formaction") ? el.formAction : form.action || location.href,location.href);
       if (!/^https?:$/.test(url.protocol) || url.username || url.password || privateText.test(url.pathname)) continue;
@@ -57,19 +55,20 @@ function guestControls(command, consequential) {
       try { risky = consequential.test(decodeURIComponent(url.pathname + url.search)); }
       catch (_) { risky = true; }
     }
-    const label = clean(el.getAttribute("aria-label") || el.labels?.[0]?.innerText ||
-      (field ? el.placeholder || el.title || el.name : el.innerText || el.title) || el.id);
+    const labelled = (el.getAttribute("aria-labelledby") || "").split(/\s+/).map(k => el.getRootNode().getElementById?.(k)?.innerText || "").join(" ").trim();
+    const label = clean(el.getAttribute("aria-label") || labelled || el.labels?.[0]?.innerText ||
+      (field ? el.placeholder || el.title || el.name : el.innerText || el.title || el.querySelector("img[alt]")?.alt) || el.id);
     if (!label || privateText.test(label) || /[?&]\w+=|:\/\//.test(label)) continue;
     const search = type === "search" || (type === "text" &&
       (/^(?:q|s|search|keyword|query)$/i.test(el.name) || /搜索|检索|查找|\bsearch\b/i.test(label) || role === "searchbox"));
-    const kind = search ? "search" : type === "select-one" ? "select" : ["checkbox","radio"].includes(type) ? type :
+    const kind = anchor ? "link" : search ? "search" : type === "select-one" ? "select" : ["checkbox","radio"].includes(type) ? type :
       field && !["button","submit"].includes(type) ? "field" : type === "submit" && form ? "submit" :
-      el.matches("details > summary") ? "details" : role === "tab" ? "tab" : "button";
+      el.matches("details > summary") ? "details" : role === "tab" ? "tab" : role === "checkbox" || role === "radio" ? role : "button";
     const options = kind === "select" ? Array.from(el.options).slice(0,80).filter(o => !o.matches(":disabled,[hidden]")).map(o => clean(o.textContent)) : undefined;
     const fields = form && Array.from(form.elements);
     const simpleSearch = kind === "search" && !risky && form && destination === location.origin && form.method.toLowerCase() === "get" &&
       fields.every(f => f === el || f.disabled || f.type === "submit" || f.type === "button");
-    const signature = JSON.stringify([identify(el),el.id,el.name,role,type,label,kind,el.checked,el.getAttribute("aria-pressed"),
+    const signature = JSON.stringify([f.id,anchor && el.href,identify(el),el.id,el.name,role,type,label,kind,el.checked,el.getAttribute("aria-pressed"),
       el.getAttribute("aria-expanded"),el.getAttribute("aria-selected"),options,identify(form),form?.method,form?.action,
       form?.target,el.getAttribute("formaction"),el.getAttribute("formmethod"),el.getAttribute("formtarget"),
       fields?.map(f => [identify(f),f.name,f.type,f.disabled]),revision()]);
@@ -82,16 +81,24 @@ function guestControls(command, consequential) {
     }
     const id = el[identityKey].id;
     controls.push(el);
-    rows.push({id,kind,label,options,simpleSearch:!!simpleSearch,destination,form:identify(form),
+    rows.push({id,kind,label,options,node:tree.id(el),frameId:f.id,rect:tree.rect(el,f),expanded:el.getAttribute("aria-expanded"),
+      ...(anchor ? {href:el.href} : {}),simpleSearch:!!simpleSearch,destination,form:identify(form),
       ...(kind === "checkbox" || kind === "radio" ? {checked:el.checked} : {})});
   }
-  if (command.op === "inspect") return {rows,epoch:performance.timeOrigin};
+  if (command.op === "inspect") {
+    const term = command.query?.trim().toLowerCase(), start = command.offset || 0;
+    const matches = term ? rows.filter(r => r.label.toLowerCase().includes(term)) : rows;
+    return {rows:matches.slice(start,start+160),epoch:performance.timeOrigin,version:tree.version,total:matches.length,
+      limited:scanned > 4500 || tree.partial};
+  }
   if (command.epoch !== performance.timeOrigin) return null;
   const match = item => rows.findIndex(r => r.id === item.id && r.kind === item.kind && r.label === item.label &&
     r.destination === item.destination && r.simpleSearch === item.simpleSearch && r.form === item.form);
   const index = match(command.target);
   if (index < 0) return null;
   const target = controls[index], row = rows[index], action = command.action;
+  if (row.frameId !== command.target.frameId || row.node !== command.target.node) return null;
+  if (row.kind === "link") return command.op === "check" && command.target.href === row.href;
   const edits = [];
   for (const entry of command.fields) {
     const i = match(entry.target);
@@ -120,11 +127,12 @@ function guestControls(command, consequential) {
     if (!el.isConnected || !visible(el) || el.disabled || el.readOnly || protectedField(el)) return null;
     if (option) el.selectedIndex = option.index;
     else {
-      const prototype = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const win = el.ownerDocument.defaultView;
+      const prototype = el.tagName === "TEXTAREA" ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
       Object.getOwnPropertyDescriptor(prototype,"value").set.call(el,text);
     }
     if (!accepted(edit)) return null;
-    el.dispatchEvent(new Event("input",{bubbles:true}));
+    el.dispatchEvent(new Event("input",{bubbles:true,composed:true}));
     el.dispatchEvent(new Event("change",{bubbles:true}));
   }
   if (!edits.every(accepted)) return null;
@@ -142,35 +150,15 @@ function guestControls(command, consequential) {
   return true;
 }
 
-function script(page,op,args) {
-  return "(" + guestControls.toString() + ")(" + JSON.stringify({op,url:page.url,...args}) + "," + sensitive.toString() + ")";
-}
-
 async function controlProbe(view,page,signal,op,args) {
-  const {result} = await guardedRead(view,page,signal,guest => guest.executeJavaScript(script(page,op,args),false));
+  const command = {op,url:page.url,...args};
+  const {result} = await guardedRead(view,page,signal,() => runGuest(page,signal,guestControls,command,4200,sensitive));
   return result;
 }
 
 async function controlDispatch(view,page,signal,args) {
   if (!samePage(page,currentPage(view)) || page.guest.isLoadingMainFrame?.()) return null;
-  return within(signal,4000,() => page.guest.executeJavaScript(script(page,"apply",args),false));
+  return runGuest(page,signal,guestControls,{op:"apply",url:page.url,...args},4000,sensitive);
 }
 
-async function captureViewer(view,page,signal) {
-  const before = await controlProbe(view,page,signal,"capture");
-  if (!Number.isFinite(before?.epoch)) return null;
-  const {result} = await guardedRead(view,page,signal,async guest => {
-    const frame = await guest.capturePage();
-    if (frame?.isEmpty()) return null;
-    const size = frame.getSize();
-    if (!size.width || !size.height) return null;
-    const ratio = Math.min(1,1440 / size.width,1600 / size.height);
-    const scaled = ratio < 1 ? frame.resize({width:Math.round(size.width * ratio),height:Math.round(size.height * ratio)}) : frame;
-    const jpeg = scaled.toJPEG(82);
-    return jpeg.length && jpeg.length <= 2000000 ? {mimeType:"image/jpeg",data:jpeg.toString("base64")} : null;
-  });
-  const after = result && await controlProbe(view,page,signal,"capture");
-  return after?.epoch === before.epoch ? result : null;
-}
-
-module.exports = { captureViewer, controlDispatch, controlProbe };
+module.exports = { controlDispatch, controlProbe };

@@ -625,7 +625,11 @@ const dictionaryes = {
   "First 16,000 characters or 48 pages": "Primeros 16 000 caracteres o 48 páginas",
   "Excerpt": "Extracto",
   "Continuing with text only": "Continuar solo con texto",
-  "Use paths relative to the current Obsidian vault.": "Usa rutas relativas a la bóveda actual de Obsidian."
+  "Use paths relative to the current Obsidian vault.": "Usa rutas relativas a la bóveda actual de Obsidian.",
+  "Read tab": "Leer pestaña",
+  "Close web tab": "Cerrar pestaña web",
+  "This tab may have unsaved input.": "La pestaña podría contener datos sin guardar.",
+  "Close tab": "Cerrar pestaña"
 };
 
 module.exports = { dictionaryes };

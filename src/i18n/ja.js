@@ -625,7 +625,11 @@ const dictionaryja = {
   "First 16,000 characters or 48 pages": "冒頭の 16,000 文字または 48 ページまで",
   "Excerpt": "抜粋",
   "Continuing with text only": "テキストのみで続行",
-  "Use paths relative to the current Obsidian vault.": "現在の Obsidian 保管庫を基準にした相対パスを使ってください。"
+  "Use paths relative to the current Obsidian vault.": "現在の Obsidian 保管庫を基準にした相対パスを使ってください。",
+  "Read tab": "タブを読む",
+  "Close web tab": "ウェブタブを閉じる",
+  "This tab may have unsaved input.": "このタブには未保存の入力がある可能性があります。",
+  "Close tab": "タブを閉じる"
 };
 
 module.exports = { dictionaryja };

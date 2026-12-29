@@ -3,6 +3,7 @@
 const { entryUrl, isSearch, listEntries, localMatches, noteEntries, searchEntry } = require("../core/web-entry.js");
 const { sensitive } = require("../core/web-browse.js");
 const { currentPage, guardedRead, mainLeaf, samePage } = require("./web-viewer.js");
+const { tabPage } = require("./viewer-tabs.js");
 const { delay, within } = require("./web-navigation.js");
 
 function viewerReady(view) {
@@ -17,8 +18,9 @@ function tabs(view, documents = false) {
   for (const leaf of w.getLeavesOfType("webviewer")) {
     if (leaf.getRoot() !== w.rootSplit) continue;
     const state = leaf.getViewState().state;
-    const url = entryUrl(state?.url, true, documents);
-    if (url) rows.push({ source: "tab", leaf, title: state.title || leaf.getDisplayText?.() || new URL(url).hostname, url });
+    const actual = tabPage(view,leaf);
+    const url = entryUrl(actual?.url || state?.url, true, documents);
+    if (url) rows.push({ source: "tab", leaf, title: actual?.guest.getTitle?.() || state?.title || leaf.getDisplayText?.() || new URL(url).hostname, url });
   }
   return rows;
 }
@@ -45,7 +47,8 @@ function bookmarks(view, documents = false) {
 // values, surrounding notes, cookies or account information.
 function linksInView(search, documents) {
   if (!document.body || document.readyState === "loading" ||
-      [...document.querySelectorAll("input[type=password]")].some(el => el.getClientRects().length)) return [];
+      /\/(?:login|signin|payment|checkout|oauth2?|captcha|sso)(?:[/.]|$)/i.test(location.pathname) ||
+      !documents && [...document.querySelectorAll("input[type=password]")].some(el => el.getClientRects().length)) return [];
   const results = [];
   const selector = search ? "#b_results .b_algo h2 a[href], #b_results .b_algo .b_title a[href]" : "a[href]";
   let visited = 0;
@@ -137,12 +140,12 @@ async function showEntry(view, entry, session, query = "") {
   const w = view.app.workspace, { signal } = session;
   if (!viewerReady(view) || !session.current()) return null;
   const before = mainLeaf(view);
-  const existing = tabs(view).find(row => row.url === entry.url && (!entry.leaf || row.leaf === entry.leaf));
+  const existing = !entry.newTab && tabs(view).find(row => row.url === entry.url && (!entry.leaf || row.leaf === entry.leaf));
   if (entry.leaf && !existing) return null;
-  const reuse = before && before === session.owned && before.view?.getViewType?.() === "webviewer";
+  const reuse = !entry.newTab && before && before === session.owned && before.view?.getViewType?.() === "webviewer";
   const leaf = existing?.leaf || (reuse ? before : w.getLeaf("tab"));
   if (!leaf || leaf.getRoot() !== w.rootSplit) return null;
-  if (!existing) session.owned = leaf;
+  if (!existing) { session.owned = leaf; session.tabs?.mine.add(leaf); }
   session.moving = leaf;
   const visible = () => session.current() && mainLeaf(view) === leaf;
   try {

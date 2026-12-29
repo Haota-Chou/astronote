@@ -27,8 +27,8 @@ function requestsPublicLookup(value) {
 
 function publicLookupHint(language) {
   return language === "zh" || language === "zh-Hant"
-    ? '这次需要查阅公开网页。在 Obsidian 内用 obsidian_browser 完成检索。第一步调用 {"name":"obsidian_browser","arguments":{"action":"search","query":"公开关键词"}}，从结果中选择符合请求的条目，再用 {"name":"obsidian_browser","arguments":{"action":"open","ref":"结果编号"}} 打开核实。不要把本地文件检索结果当成网络结果。请只从用户问题提取必要的公开关键词。'
-    : 'Use obsidian_browser for this public web lookup. Start with {"name":"obsidian_browser","arguments":{"action":"search","query":"<public terms>"}}. Pick the matching title and call {"name":"obsidian_browser","arguments":{"action":"open","ref":"<returned ref>"}} to verify the original. Workspace search cannot verify a public page. Use only necessary public terms from the question.';
+    ? '用 obsidian_browser 查阅公开网页。明确的官网或网址用 visit 直达。需要查找资料时可用 {"name":"obsidian_browser","arguments":{"action":"search","query":"公开关键词"}}，从结果中选择符合请求的条目，再用 {"name":"obsidian_browser","arguments":{"action":"open","ref":"结果编号"}} 打开核实。不要把本地文件检索结果当成网络结果。请只从用户问题提取必要的公开关键词。'
+    : 'Use obsidian_browser visit for a known official site or user URL. For discovery use {"name":"obsidian_browser","arguments":{"action":"search","query":"<public terms>"}}. Pick the matching title and call {"name":"obsidian_browser","arguments":{"action":"open","ref":"<returned ref>"}} to verify the original. Workspace search cannot verify a public page. Use only necessary public terms from the question.';
 }
 
 // Only advise on a unique literal title match. Never use a snippet, URL,

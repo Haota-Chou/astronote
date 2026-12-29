@@ -46,3 +46,5 @@ require("./cases/image-transport.cjs");
 require("./cases/vault-links.cjs");
 require("./cases/foreground-read.cjs");
 require("./cases/public-lookup.cjs");
+require("./cases/viewer-navigation.cjs");
+require("./cases/viewer-surface.cjs");

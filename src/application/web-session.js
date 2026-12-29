@@ -4,6 +4,8 @@ const { bookmarkLookup, webStartHint, autoArguments, autoTool, validAutoAction, 
 const { actionGuidance, controlActions, enhancedBrowserTool, validEnhancedAction } = require("../core/action-tools.js");
 const { requestsPublicLookup, publicLookupHint, publicTitleRef, publicTitleHint } = require("../core/web-lookup.js");
 const { foregroundHint } = require("../core/web-request.js");
+const { navActions, problem, publicLocation } = require("../core/viewer.js");
+const { viewerTabs, tabId, tabPage, tabSummary } = require("../infrastructure/viewer-tabs.js");
 const { documentKind } = require("../core/document.js");
 const { interactivePage } = require("./web-interact.js");
 const { webDocuments } = require("./web-documents.js");
@@ -16,7 +18,7 @@ const { connectTab } = require("./web-link.js");
 const { getCurrentLanguage, tr } = require("../i18n/index.js");
 const { usesCli } = require("../core/permissions.js");
 
-const ended = () => ({ error: "The user changed tabs, stopped, or disabled web access. Do not retry." });
+
 
 function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const controller = new AbortController();
@@ -25,6 +27,9 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   let source = mainLeaf(view), active = currentPage(view), reader, link, busy = false;
   let file = source?.view?.file, counter = 0, operations = 0, blocked = false;
   const results = new Map();
+  let reason = "";
+  const ended = () => problem(reason || (controller.signal.aborted || !hooks.isCurrent() ? "stopped" :
+    !ticket.valid() ? "disabled" : "changed_tab"));
   const { vendorId, context } = hooks.runCtx;
   let textOnly = vendorId !== "codex" && usesCli(vendorId, context.cfg || {});
   const personalBookmarks = bookmarkLookup(prompt);
@@ -38,12 +43,12 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   }
   const session = {
     visual:enhanced && !textOnly,
-    reserveImage:() => !textOnly && ++pageImages <= 6,
+    reserveImage:() => !textOnly && ++pageImages <= 24,
     auto: true, enhanced, localOnly, fragment, tool: enhanced ? enhancedBrowserTool(!textOnly) : autoTool, signal: controller.signal, trace: budget.trace,
     rules: enhanced ? "" : webGuidance(prompt, getCurrentLanguage(), textOnly),
     // A lookup, an empty page or a failed call never counts as a body read.
     get noPageText() { return (attempted || budget.trace.length > 0) && budget.chars === 0 && !sawImage; },
-    packet: "", engaged: false, moving: null, owned: null,
+    packet: "", engaged: false, moving: null, owned: null, unsafeHistory:new WeakSet(),
     get anchor() { return active; },
     recordFragment(data) {
       session.engaged = true;
@@ -67,21 +72,37 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     },
     current() {
       if (controller.signal.aborted || !hooks.isCurrent() || !ticket.valid() || view._webSession !== session) return false;
+      if (session.closingTab) return true;
       if (session.moving) return mainLeaf(view) === source || mainLeaf(view) === session.moving;
+      if (session.tabs?.bound && !session.confirming) {
+        if (session.tabs.background()) return session.tabs.valid();
+        const now = currentPage(view);
+        if (now?.guest === active?.guest && now?.guest) {
+          if (now.url !== active.url && new URL(now.url).origin === new URL(active.url).origin && !busy) {
+            controls?.clear();
+            detach();
+            active = now;
+            session.tabs.select(source,now);
+          }
+          return samePage(active,now) || !!reader?.moving;
+        }
+      }
       if (mainLeaf(view) !== source || file !== source?.view?.file) return false;
       if (reader) return !!reader.current();
       const now = currentPage(view);
       return active ? samePage(active, now) : !now;
     },
     observe() {
+      if (session.closingTab) return;
       if (session.creating) {
         const leaf = mainLeaf(view);
         if (leaf === session.moving) session.arrived = true;
         else if (session.moving && (session.arrived || leaf !== source)) session.close();
-      } else if (!session.current()) session.close();
+      } else if (!session.current()) session.close(ticket.valid() ? "changed_tab" : "disabled");
     },
-    close() {
+    close(code) {
       if (controller.signal.aborted) return;
+      reason = typeof code === "string" ? code : "stopped";
       controller.abort();
       session.transport?.close();
       results.clear();
@@ -96,7 +117,10 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     async confirm(spec) {
       if (!enhanced || refused || !session.current() || !view.confirmAction) return false;
       hooks.setStatus?.(tr("Waiting for your choice", "等待你的选择"));
-      const approved = await view.confirmAction(spec,session.signal,session.current);
+      let approved;
+      session.confirming = true;
+      try { approved = await view.confirmAction(spec,session.signal,session.current); }
+      finally { session.confirming = false; }
       if (session.current()) hooks.setStatus?.(tr("Running","运行中"));
       if (!approved) refused = true;
       return approved && session.current();
@@ -112,16 +136,26 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       session.engaged = true;
       busy = true;
       try {
+        if (session.tabs?.background() && !["status","tabs","wait","switch_tab","read","frame_read"].includes(arg.action)) return problem("changed_tab");
         const result = await perform(arg);
-        return session.current() ? result : ended();
+        if (!session.current()) return ended();
+        const page = currentPage(view);
+        if (session.tabs && page && !session.tabs.background() && !blocked && !result?.error &&
+            !["tabs","find","close_tab","status","document"].includes(arg.action) && !result?.background) {
+          session.tabs.select(mainLeaf(view),page);
+          if (!result.tabId) result.tabId = tabId(mainLeaf(view));
+          if (!result.url && !result.ref && !arg.ref && ["visit","read","new_tab","navigate","switch_tab"].includes(arg.action)) result.url = publicLocation(page.url);
+        }
+        return result;
       } catch (_) {
-        return session.current() ? { error: "Page unavailable. Try another public result or query. Stop at sign-in." } : ended();
+        return session.current() ? problem("unavailable") : ended();
       } finally { busy = false; }
     }
   };
   view._webSession?.close();
   view._webSession = session;
-  const controls = enhanced && !localOnly ? interactivePage(view,session,prompt,reportAction,dispatchControl) : null;
+  if (enhanced && !localOnly && !fragment) session.tabs = viewerTabs(view,session);
+  const controls = enhanced && !localOnly ? interactivePage(view,session,prompt,reportAction,dispatchControl,go) : null;
   const documents = enhanced && !localOnly ? webDocuments(view,session,reportAction) : null;
   if (documents) budget.readDocument = documents.read;
   const vault = enhanced && vaultActions(view,hooks,session,openLocal);
@@ -151,6 +185,8 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     file = source?.view?.file;
     active = currentPage(view);
     blocked = false;
+    session.tabs?.clear();
+    if (active) session.tabs?.select(source,active);
   }
 
   async function openLocal(target,eState) {
@@ -159,6 +195,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     controls?.clear();
     results.clear();
     detach();
+    session.tabs?.clear();
     session.creating = true;
     session.arrived = false;
     let ok = false;
@@ -225,6 +262,8 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       const ref = "w" + seq + "-" + (i + 1);
       results.set(ref, { ...row, reusable: type === "tabs" || type === "search" });
       return { ref, source: row.source, title: row.title, host: new URL(row.url).hostname,
+        ...(enhanced && row.leaf ? {tabId:tabId(row.leaf)} : {}),
+        ...(enhanced && (row.source === "link" || row.source === "tab") ? {url:publicLocation(row.url)} : {}),
         ...(enhanced && documentKind(row.url) ? {kind:documentKind(row.url)} : {}),
         ...(row.active ? { active:true } : {}), ...(row.snippet ? { snippet:row.snippet } : {}) };
     });
@@ -244,6 +283,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     // A model may compare several entries from one result set. Page links
     // remain tied to the document. New lookups replace the entire ref set.
     if (!entry.reusable) results.clear();
+    session.tabs?.clear();
     session.creating = true;
     session.arrived = false;
     let page;
@@ -262,7 +302,8 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     file = leaf?.view?.file;
     active = currentPage(view);
     blocked = !page || !samePage(active, page) || !!query;
-    if (!page || !samePage(active, page)) return { error: "Page did not load or redirected. Do not read a login screen. Try a different entry." };
+    if (!page || !samePage(active, page)) return problem(!active || active.guest.isLoadingMainFrame?.() ? "network_timeout" : "restricted");
+    session.tabs?.select(source,page);
     if (query) {
       view.renderContextRow();
       return choices(await searchResults(view, page, session.signal, query, enhanced), "search",query);
@@ -288,7 +329,61 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     return reader.call(arg);
   }
 
+  async function tabAction(arg) {
+    const tabs = session.tabs, leaf = tabs.target(arg.tabId);
+    if (arg.action === "new_tab") return go({url:new URL(arg.url).href,newTab:true});
+    if (arg.action === "tabs") return choices(openTabs(view,arg.query,true),"tabs");
+    if (!leaf) return problem("disconnected");
+    if (["status","wait","read","frame_read"].includes(arg.action)) {
+      const result = await tabs.state(arg);
+      if (result.text) reportAction(tr("Read tab","读取标签页"),false,result.text.length);
+      return result;
+    }
+    const page = tabPage(view,leaf);
+    if (arg.action === "switch_tab") {
+      const row = openTabs(view,null,true).find(r => r.leaf === leaf);
+      if (!row) return problem("restricted");
+      source = mainLeaf(view);
+      file = source?.view?.file;
+      active = currentPage(view);
+      tabs.clear();
+      detach();
+      return go(row);
+    }
+    if (!page) return problem("disconnected");
+    if (arg.action === "bind") {
+      tabs.select(leaf,page);
+      source = leaf; active = page; file = leaf.view?.file;
+      controls?.clear(); detach();
+      return {status:"bound",...tabSummary(view,leaf,page)};
+    }
+    if (arg.action === "close_tab") {
+      if (!tabs.mine.has(leaf) && !await session.confirm({
+        title:tr("Close web tab","关闭网页标签"),target:page.host,
+        detail:tr("This tab may have unsaved input.","此标签页可能有未保存的输入。"),approve:tr("Close tab","关闭标签")}))
+        return problem("denied");
+      if (!session.current() || !samePage(page,tabPage(view,leaf))) return problem("stale_element");
+      session.closingTab = true;
+      try {
+        detach(); controls?.clear(); results.clear(); tabs.clear();
+        leaf.detach();
+        await delay(session.signal,150);
+      } finally { endMove(); session.closingTab = false; }
+      return tabs.find(arg.tabId) ? problem("unavailable") : {status:"closed",tabId:arg.tabId};
+    }
+    if (!samePage(page,currentPage(view))) return problem("changed_tab");
+    detach(); controls?.clear(); results.clear();
+    session.moving = source; session.creating = session.arrived = true;
+    let result;
+    try { result = await tabs.travel(arg.action,arg.url); }
+    finally { endMove(); }
+    if (result.error) return result;
+    return {...result,...await read({action:"read"})};
+  }
+
   async function perform(arg) {
+    if (session.tabs && (navActions.includes(arg.action) || arg.action === "back" || arg.action === "frame_read" ||
+        arg.action === "read" && (arg.tabId || session.tabs.background()))) return tabAction(arg);
     if (controls && controlActions.includes(arg.action)) {
       if (blocked) return {error:"Open a result first."};
       return controls.call(arg);

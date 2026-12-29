@@ -625,7 +625,11 @@ const dictionaryfr = {
   "First 16,000 characters or 48 pages": "16 000 premiers caractères ou 48 pages",
   "Excerpt": "Extrait",
   "Continuing with text only": "Poursuite avec le texte uniquement",
-  "Use paths relative to the current Obsidian vault.": "Utilisez des chemins relatifs au coffre Obsidian actif."
+  "Use paths relative to the current Obsidian vault.": "Utilisez des chemins relatifs au coffre Obsidian actif.",
+  "Read tab": "Lire l’onglet",
+  "Close web tab": "Fermer l’onglet web",
+  "This tab may have unsaved input.": "Cet onglet peut contenir des données non enregistrées.",
+  "Close tab": "Fermer l’onglet"
 };
 
 module.exports = { dictionaryfr };

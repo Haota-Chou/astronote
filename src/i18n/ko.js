@@ -625,7 +625,11 @@ const dictionaryko = {
   "First 16,000 characters or 48 pages": "처음 16,000자 또는 48페이지",
   "Excerpt": "발췌",
   "Continuing with text only": "텍스트만 사용하여 계속",
-  "Use paths relative to the current Obsidian vault.": "현재 Obsidian 보관함의 상대 경로를 사용하세요."
+  "Use paths relative to the current Obsidian vault.": "현재 Obsidian 보관함의 상대 경로를 사용하세요.",
+  "Read tab": "탭 읽기",
+  "Close web tab": "웹 탭 닫기",
+  "This tab may have unsaved input.": "저장하지 않은 입력이 있을 수 있습니다.",
+  "Close tab": "탭 닫기"
 };
 
 module.exports = { dictionaryko };

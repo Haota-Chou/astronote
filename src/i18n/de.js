@@ -625,7 +625,11 @@ const dictionaryde = {
   "First 16,000 characters or 48 pages": "Erste 16.000 Zeichen oder 48 Seiten",
   "Excerpt": "Auszug",
   "Continuing with text only": "Nur mit Text fortfahren",
-  "Use paths relative to the current Obsidian vault.": "Verwende relative Pfade im aktuellen Obsidian-Tresor."
+  "Use paths relative to the current Obsidian vault.": "Verwende relative Pfade im aktuellen Obsidian-Tresor.",
+  "Read tab": "Tab lesen",
+  "Close web tab": "Web-Tab schließen",
+  "This tab may have unsaved input.": "Dieser Tab könnte ungespeicherte Eingaben enthalten.",
+  "Close tab": "Tab schließen"
 };
 
 module.exports = { dictionaryde };
