@@ -1,5 +1,6 @@
 "use strict";
 
+const { studyEnabled } = require("./mode.js");
 const { discover } = require("./discover.js");
 const { scheduleNote } = require("./notes.js");
 const { matchOutline } = require("./impact.js");
@@ -18,7 +19,7 @@ function overview(row) {
 }
 function studyAction(view,run,arg,access) {
   const t=run.study;
-  if(!run.collectEvidence || !t || t.omitted || t.scope.chat.muted || !t.scope.j.data.enabled ||
+  if(!studyEnabled(view.plugin) || !run.collectEvidence || !t || t.omitted || t.scope.chat.muted || !t.scope.j.data.enabled ||
       t.scope.ws.chats[t.scope.chatId]!==t.scope.chat)return {error:"Project context is off for this turn."};
   const s=t.scope, offset=arg.offset || 0;
   const excluded=[...t.ignored,...(run.browser?.localOnly ? ["web"]:[])];

@@ -1,6 +1,7 @@
 "use strict";
 
-const { allowedFile, omissions } = require("./focus.js");
+const { omissions } = require("../turn-options.js");
+const { allowedFile } = require("./focus.js");
 const { autoEnabled, connectedTab, windowEnabled } = require("../web-link.js");
 const { workspaceKey } = require("../../core/study/state.js");
 const { currentPage, mainLeaf, samePage, readCurrentPage } = require("../../infrastructure/web-viewer.js");

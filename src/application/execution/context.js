@@ -1,7 +1,8 @@
 "use strict";
 
-const { separateTurn } = require("../study/omit.js");
-const { captureFocus, mayAutoAttach } = require("../study/focus.js");
+const { separateTurn, takeOmissions, mayAutoAttach } = require("../turn-options.js");
+const { studyEnabled } = require("../study/mode.js");
+const { captureFocus } = require("../study/focus.js");
 const { attachmentText } = require("../attachment-tools.js");
 const { sectionAttached } = require("../../core/sections.js");
 const { restrictPermission, usesCli } = require("../../core/permissions.js");
@@ -17,9 +18,10 @@ function captureTurnContext(view, vendorId, attachments, webTicket, prompt, conv
   const settings = view.plugin.settings;
   const workspacePath = view.getActiveWorkspacePath();
   const permissionMode = restrictPermission(settings.permissionMode, settings.permissionMode);
-  const contextFree = separateTurn(conv || view.getCurrentConversation?.());
+  conv ||= view.getCurrentConversation?.();
+  const contextFree = !webTicket?.continuation && separateTurn(conv);
   const file = !webTicket?.continuation && !contextFree && permissionMode !== "chat-only" && settings.includeActiveNote ? view.app.workspace.getActiveFile() : null;
-  const path = referenceFile(view.app.vault,file) && mayAutoAttach(view,file.path,prompt,conv,undefined,vendorId) ? file.path : "";
+  const path = referenceFile(view.app.vault,file) && mayAutoAttach(view,file.path,conv,undefined,vendorId) ? file.path : "";
   const sectionOnly = sectionAttached(attachments, path);
   const context = Object.freeze({
     workspacePath,
@@ -32,7 +34,12 @@ function captureTurnContext(view, vendorId, attachments, webTicket, prompt, conv
     notePath: sectionOnly ? "" : path,
     note: path && !sectionOnly ? view.getActiveNoteContext(file) : ""
   });
-  if (!webTicket?.continuation) captureFocus(view,context,vendorId,prompt,webTicket,conv);
+  if (!webTicket?.continuation) {
+    const hidden = takeOmissions(conv);
+    if (studyEnabled(view.plugin) && !contextFree && permissionMode !== "chat-only") {
+      captureFocus(view,context,vendorId,prompt,webTicket,conv,hidden);
+    }
+  }
   return context;
 }
 

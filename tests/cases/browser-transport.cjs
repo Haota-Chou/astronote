@@ -6,7 +6,7 @@ const { request } = require("node:http");
 const { getEventListeners } = require("node:events");
 const { startBrowserTransport } = require("../../src/infrastructure/cli/browser-mcp.js");
 const { connectTab, connectedTab, browserTicket } = require("../../src/application/web-link.js");
-const { omissions } = require("../../src/application/study/omit.js");
+const { omissions } = require("../../src/application/turn-options.js");
 function mockTab() {
   const doc = {};
   const guest = Object.assign(new EventTarget(), {

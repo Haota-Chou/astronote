@@ -9,6 +9,7 @@ const DEFAULT_SETTINGS = {
   autoBrowseWeb: false,
   enhancedActions: false,
   windowActions: false,
+  studyMode: false,
   favoriteSessions: [],
   activeVendor: "codex",
   activeWorkspace: "",
@@ -206,6 +207,7 @@ function mergeSettings(saved, exists, retain) {
   base.autoBrowseWeb = saved.autoBrowseWeb === true;
   base.enhancedActions = base.autoBrowseWeb && saved.enhancedActions === true;
   base.windowActions = saved.windowActions === true;
+  base.studyMode = saved.studyMode === true;
   if (Object.hasOwn(UI_LANGUAGES, saved.language)) base.language = saved.language;
   if (typeof saved.activeVendor === "string") base.activeVendor = saved.activeVendor;
   if (Array.isArray(saved.favoriteSessions)) {

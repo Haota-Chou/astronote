@@ -32,12 +32,19 @@ function createJournal(app,open=localStore) {
   };
   try {
     load();
-    if (data.sharing && !sharing(true)) error = "preferences";
   } catch (e) {
     error = e.message === "incompatible_record" ? "incompatible_record" : "storage";
     // Do not create a replacement on top of an unreadable file.
     store = null;
     data.enabled = false;
+  }
+  // Draft recovery and exclusions must remain local when tracking is off.
+  // Forget the in-memory copy without deleting the user's saved preference.
+  function activateSharing(active) {
+    if (!active) {
+      sharedStore=null;
+      shared=[];
+    } else if (data.sharing && !sharedStore && !sharing(true)) error="preferences";
   }
   const changed = new Set();
   function inform() {
@@ -86,7 +93,7 @@ function createJournal(app,open=localStore) {
     }
     return save(true);
   }
-  return {data,store,sharing,save,flush,changed,forget,disabled:new Set(),get shared(){return shared;},
+  return {data,store,sharing,activateSharing,save,flush,changed,forget,disabled:new Set(),get shared(){return shared;},
     get error(){return error;},get dirty(){return dirty;},clearTimer(){clearTimeout(delayed);delayed=null;}};
 }
 

@@ -1,5 +1,6 @@
 "use strict";
 
+const { studyEnabled } = require("./mode.js");
 const { canRefer, protectPath, protectedPath, canRemember, keyFor, underneath, workspaceKey } = require("../../core/study/state.js");
 const { changeTaskPath } = require("../../core/study/tasks.js");
 const { extension } = require("../../core/vault-operations.js");
@@ -89,8 +90,9 @@ function refreshFiles(plugin) {
   function changed(file,oldPath="",removed=false) {
     const j=plugin.journal;
     const w=j?.data.workspaces[workspaceKey(root)];
-    if(!j?.data.enabled || !w || !file?.path)return;
+    if(!j || !file?.path)return;
     if(oldPath && protectedPath(j.data,oldPath))protectPath(j.data,file.path);
+    if(!studyEnabled(plugin) || !j.data.enabled || !w)return;
     let dirty=false;
     for (const [id,p] of Object.entries(w.projects)) {
       const name=oldPath || file.path;

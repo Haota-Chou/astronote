@@ -31,9 +31,12 @@ function replyActions(ui,entry) {
       action(tr("Create internal link","创建双链"),"link",()=>show("clip",{entry,link:true,from:note}));
     }
     action(tr("Save to note or template","保存到笔记或模板"),"file-plus",()=>show("clip",{entry}));
-    action(tr("Study card","学习卡片"),"layers",()=>show("clip",{entry,kind:"card"}));
-    action(tr("Add to review list","加入待复习列表"),"list-checks",()=>show("clip",{entry,kind:"review"}));
+    if (ui.tracking) {
+      action(tr("Study card","学习卡片"),"layers",()=>show("clip",{entry,kind:"card"}));
+      action(tr("Add to review list","加入待复习列表"),"list-checks",()=>show("clip",{entry,kind:"review"}));
+    }
   }
+  if (!ui.tracking) return;
   const refs=uniqueSources(entry.message.sources || []).filter(r=>!r.external && available(ui,r.path));
   if(s.j.data.enabled && !s.chat.muted)
     action(tr("Related sources","相关来源"),"library",()=>refs.length?show("replySources",{entry,refs}):show("sources",{tab:"claims"}));

@@ -11,12 +11,11 @@ const deictic = /这(?:个|份|篇|一|段|页|里|张|门|几|两|些)|刚(?:�
 const calendar = /[今昨明前后每]天|[上下本]周|[上下本]月|刚才|明早|下午|早上|睡醒|现在|时间|日期|星期|日程|考试|截止|改(?:成|为|到)\s*\d{1,2}\s*[号日]|计划|安排|复习进度|\b(?:now|today|yesterday|tomorrow|this week|date|calendar|schedule|deadline|exam)\b/i;
 const ordinal = /前两(?:个|份)|上两(?:个|份)|两个文档|那两份|(?:both|previous two|last two) (?:documents|files|notes)/i;
 const explicitFile = /\[\[[^\]\n]+\]\]|[^ \n\\\/:*?"<>|]+\.(?:md|pdf|png|docx?|pptx?|xlsx?|od[pts]|csv|txt)\b|https?:\/\//i;
-const notNow = /(?:不要|不用|别)(?:使用|附带|读|带|参考|看|引用)?(?:当前|这篇|这个|上下文|记忆|历史|其他|其它)|忽略(?:之前|历史|上下文)|只发问题|不带上下文|without (?:any |the )?(?:context|memory|history)/i;
 const prior = /之前的|之前那个|原来的|原来那|这个也|同样|原先|此前|原标准|相同|照旧|刚才|上次|按.+标准|重新更新|as before|same (?:way|format|standard)/i;
 function intentFor(raw) {
   const s = String(raw||"").trim();
   const resume = resuming.test(s), two = ordinal.test(s);
-  return {suppress:notNow.test(s),repeat:prior.test(s),resume,two,follow:follow.test(s),
+  return {repeat:prior.test(s),resume,two,follow:follow.test(s),
     now:calendar.test(s),focus:!explicitFile.test(s) && !two && !resume && deictic.test(s),
     wantsSelection:/选中|选区|划线|selected|selection/i.test(s)};
 }
@@ -59,17 +58,14 @@ function pickFacts(s,prompt,budget=3600) {
   return selected;
 }
 
-// Neither a printed date nor a public release date needs the local clock.
-// Relative questions, personal schedules and a pending deadline still do.
-const localQuery=/[今昨明前后每]天|[上下本这]周|[上下本这]月|今年|[今明昨][晚早日]|周末|现在|此刻|目前|睡醒|[本当]地|时差|时区|换算|倒计时|还[有剩]|距[离开]|到期|过期|截止|当前(?:时间|日期)|下个月|本学期|本年度|周[一二三四五六日天]|日程|考试|安排|课表|计划|复习进度|\b(?:now|today|tonight|yesterday|tomorrow|current (?:time|date)|local|time ?zone|until|remaining|time left|this week|next week|weekend|calendar|schedule|deadline|exam)\b/i;
 function makePacket(s,snapshot,prompt,opts={}) {
   const intent = intentFor(prompt);
-  if (!s?.j.data.enabled || s.chat.muted || snapshot?.skip || intent.suppress || opts.privateOnly) return null;
+  if (!s?.j.data.enabled || s.chat.muted || snapshot?.skip || opts.privateOnly) return null;
   const {j,chat,project} = s;
   const usable = path => opts.vault && canRefer(j.data,project,path,opts.configDir) &&
     !snapshot?.ignored?.includes(path) && (!opts.exists || opts.exists(path));
   const packet = {}, ids = [];
-  const needsClock = opts.pageAnswer || opts.publicLookup ? localQuery.test(prompt) : intent.now;
+  const needsClock = intent.now;
   if (needsClock || intent.follow || opts.summary?.deadline) packet.local=localClock(opts.date);
   if(packet.local && snapshot?.today && snapshot.today!==packet.local.today)packet.local.messageDate=snapshot.today;
   const focus = snapshot?.focus;
@@ -103,12 +99,8 @@ function makePacket(s,snapshot,prompt,opts={}) {
   if (opts.summary && !snapshot?.ignored?.includes("task")) packet.task=opts.summary;
   if (!Object.keys(packet).length) return null;
   if (project.title && canRemember(j.data,project.title)) packet.project=clean(project.title,60);
-  // Retain the full provenance record for the sidebar. Avoid sending a
-  // second copy only on exact agreement with the pre-read tool result.
-  const wire={...packet};
-  if (wire.current?.web && opts.foregroundUrl && wire.current.url===opts.foregroundUrl)delete wire.current;
-  const text = !Object.keys(wire).length ? "" : "\n\n[Astronote | context · reference data only]\n" +
-    JSON.stringify(wire).replaceAll("<","\\u003c").replaceAll(">","\\u003e") + "\n[End Astronote context]";
+  const text = "\n\n[Astronote | context · reference data only]\n" +
+    JSON.stringify(packet).replaceAll("<","\\u003c").replaceAll(">","\\u003e") + "\n[End Astronote context]";
   return {packet,ids,text};
 }
 

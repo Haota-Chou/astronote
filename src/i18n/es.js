@@ -4,6 +4,8 @@ const { composerLabels } = require("./composer.js");
 
 const dictionaryes = {
   ...composerLabels["es"],
+  "Course and source tracking": "Seguimiento de cursos y fuentes",
+  "Adds study schedules, reading progress and project context. Turning this off stops participating tasks and keeps saved records.": "Añade planes de estudio, progreso de lectura y contexto del proyecto. Al desactivar, se detienen las tareas que usan esta función y se conservan los registros.",
   "Sign in to the local CLI first.": "Inicia sesión en la CLI local.",
   "The CLI did not offer the requested permission mode.": "La CLI no admite el modo de permisos solicitado.",
   "Connect to a local service?": "¿Conectar a un servicio local?",

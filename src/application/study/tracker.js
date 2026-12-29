@@ -1,5 +1,6 @@
 "use strict";
 
+const { studyEnabled } = require("./mode.js");
 const { whenDelivered } = require("../../core/study/delivery.js");
 const { watchResults } = require("../../core/tool-progress.js");
 const { originOf } = require("../../core/study/trace.js");
@@ -46,7 +47,7 @@ function installTracker(view,run,files,activeNote) {
     }
   }
   study.written=new Map();
-  const enabled=()=>!run.userAborted && run.runToken!==-1 && !run.abortController?.signal.aborted &&
+  const enabled=()=>studyEnabled(view.plugin) && !run.userAborted && run.runToken!==-1 && !run.abortController?.signal.aborted &&
     !s.chat.muted && j.data.enabled && s.ws.chats[s.chatId]===s.chat && view.plugin.settings.permissionMode!=="chat-only";
   const usable=path=>!!path && !ignored.includes(path) && run.context.useObsidianVault && permitted(view,s,path);
   const safe=value=>safeText(value,260) && canRemember(j.data,value);
@@ -215,12 +216,9 @@ function installTracker(view,run,files,activeNote) {
     if(!enabled())return;
     const active=activeNote && run.activeNotePath;
     const stamp=active && stampOf(app.vault.getAbstractFileByPath(active));
-    const foreground=run.foregroundResult;
-    delete run.foregroundResult;
     whenDelivered(run,null,()=>{
       if(!enabled())return;
       if(active && stamp && stamp===stampOf(app.vault.getAbstractFileByPath(active)))local(active,{text:"excerpt"},"note",{excerpt:true});
-      if(foreground)captureWeb(foreground.result);
       for(const [id,name] of selected) {
         const row=sourceFor(project,{type:"attachment",identity:id,name});
         row.opened=true;

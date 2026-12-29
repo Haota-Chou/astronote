@@ -1,6 +1,6 @@
 "use strict";
 
-const { noBrowser } = require("../../application/study/omit.js");
+const { noBrowser } = require("../../application/turn-options.js");
 const { Notice, setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
 const { composerReady, startFileBatch } = require("../../application/sessions/drafts.js");

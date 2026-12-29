@@ -1,5 +1,6 @@
 "use strict";
 
+const { studyEnabled } = require("./mode.js");
 const { estimateTokensFromText } = require("../../core/token-estimate.js");
 const { watchResults } = require("../../core/tool-progress.js");
 const { canRemember, clean } = require("../../core/study/state.js");
@@ -19,7 +20,7 @@ function installDiagnostics(view,run,s,files,active,attachmentText) {
   const {context,vendorId,study,browser}=run;
   const cli=vendorId==="codex" || context.cfg.mode==="cli";
   const row=newRecord(vendorId,cli,view.plugin.settings,context);
-  const keep=()=>study && !study.omitted && s.j.data.enabled && !s.chat.muted && s.ws.chats[s.chatId]===s.chat && s.id===s.chat.project;
+  const keep=()=>studyEnabled(view.plugin) && study && !study.omitted && s.j.data.enabled && !s.chat.muted && s.ws.chats[s.chatId]===s.chat && s.id===s.chat.project;
   const remember=()=>{
     if(!keep())return;
     row.project=s.id;
@@ -71,8 +72,6 @@ function installDiagnostics(view,run,s,files,active,attachmentText) {
   });
   const before=run.onStudyDispatched;
   run.onStudyDispatched=()=>{
-    const first=run.foregroundResult;
-    if(first)recordEvent(row,eventOf("obsidian_browser",{action:first.action},first.result));
     row.dispatched=true;
     remember();
     before?.();

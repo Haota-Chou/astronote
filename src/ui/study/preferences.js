@@ -7,6 +7,7 @@ const { facts, putFact, removeFact, prevent, expiry, precedence } = require("../
 const { addProject, uid } = require("../../core/study/state.js");
 const { purgeExcluded } = require("../../core/study/privacy.js");
 const { plainVaultPath } = require("../../core/vault-operations.js");
+const { studyName, studyDescription, changeStudyMode } = require("../../application/study/options.js");
 const { button, heading, line, hint, field, select, toggle, stamp, notice, ok, remove } = require("./widgets.js");
 
 function scopeNames() {
@@ -73,12 +74,21 @@ function privacy(ui) {
   });
   hint(body,tr("Drafts and attachments are encrypted on this device. Queued drafts reopen for editing only.","草稿和附件仅在本机加密保存，排队内容恢复后只供编辑。"));
   toggle(body,tr("Use local context","启用本机上下文"),j.data.enabled,on=>{j.data.enabled=on;save();show("privacy");});
-  toggle(body,tr("Check notes after writing","写入后自动检查笔记"),j.data.check,on=>{j.data.check=on;save();});
-  toggle(body,tr("Allow shared preferences on this device","允许在本机各库共用全局偏好"),j.data.sharing,on=>{
-    if (!j.sharing(on)) notice();
-    save();show("privacy");
+  const setting=toggle(body,studyName(),ui.tracking,async on=>{
+    if (!ui.current()) return;
+    setting.disabled=true;
+    await changeStudyMode(ui.view.plugin,on);
+    show("privacy");
   });
-  hint(body,tr("Only global items can cross vaults. Other vaults must opt in separately.","只有全局条目可以跨库使用，其他库也需要单独开启。"));
+  hint(body,studyDescription());
+  if (ui.tracking) {
+    toggle(body,tr("Check notes after writing","写入后自动检查笔记"),j.data.check,on=>{j.data.check=on;save();});
+    toggle(body,tr("Allow shared preferences on this device","允许在本机各库共用全局偏好"),j.data.sharing,on=>{
+      if (!j.sharing(on)) notice();
+      save();show("privacy");
+    });
+    hint(body,tr("Only global items can cross vaults. Other vaults must opt in separately.","只有全局条目可以跨库使用，其他库也需要单独开启。"));
+  }
   for (const kind of ["excluded","never"]) {
     const isPath=kind==="excluded";
     const name=isPath?tr("Exclude file or folder","排除文件或文件夹"):tr("Do not remember this topic","不记忆此事项");

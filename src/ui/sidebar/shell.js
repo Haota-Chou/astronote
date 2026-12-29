@@ -121,6 +121,7 @@ const sidebarShellMethods = {
     const root = this.contentEl;
     root.empty();
     root.addClass("mais-root");
+    root.classList.toggle("mais-tracking",this.plugin.settings.studyMode===true);
     this.rootEl = root;
 
     // 1. Single-row ghost header

@@ -1,10 +1,10 @@
 "use strict";
 
+const { studyEnabled } = require("../study/mode.js");
 const fs = require("fs");
 const { estimateTokensFromText } = require("../../core/token-estimate.js");
 const { randomBytes } = require("crypto");
 const { installDiagnostics } = require("../study/diagnostics.js");
-const { currentScope } = require("../study/journal.js");
 const { connectTask } = require("../study/continuity.js");
 const { installTracker } = require("../study/tracker.js");
 const { runAcpTurn, shouldUseAcp } = require("../../providers/acp/turn.js");
@@ -17,8 +17,12 @@ async function dispatchTurn(view, {
   runToken, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks
 }) {
   if (attachmentsToSend.some(a=>a.kind==="file")) await view.bindAttachmentTools?.(attachmentsToSend,liveHooks);
-  installTracker(view,liveHooks?.runCtx,attachmentsToSend,activeCtx);
-  connectTask(view,liveHooks?.runCtx);
+  const current = liveHooks?.runCtx;
+  const study = current?.collectEvidence && studyEnabled(view.plugin) && current.study;
+  if (study) {
+    installTracker(view,current,attachmentsToSend,activeCtx);
+    connectTask(view,current);
+  }
   const saveImage = ({mimeType,data}) => {
     const ext={"image/jpeg":"jpg","image/png":"png","image/gif":"gif","image/webp":"webp"}[mimeType];
     if (!ext || !data) throw Error("Unsupported image format.");
@@ -28,11 +32,11 @@ async function dispatchTurn(view, {
     return file;
   };
   const attachmentText=view.formatAttachmentsAsText(attachmentsToSend);
-  const extraAttachText = (liveHooks?.runCtx?.study?.text || "") + attachmentText + (liveHooks?.runCtx?.browser?.packet || "");
-  try {
-    installDiagnostics(view,liveHooks?.runCtx,currentScope(view,{conv,vendor:vendorId,root:context.workspacePath}),
+  const extraAttachText = (study?.text || "") + attachmentText + (liveHooks?.runCtx?.browser?.packet || "");
+  if (study) try {
+    installDiagnostics(view,current,study.scope,
       attachmentsToSend,activeCtx,attachmentText);
-  } catch (_) { if(liveHooks?.runCtx)liveHooks.runCtx.observationIncomplete=true; }
+  } catch (_) { current.observationIncomplete=true; }
   // Isolated prompts must not resume or replace a native conversation. Only
   // the plugin transcript retains this local island of messages.
   const native = liveHooks?.runCtx?.contextFree ? {id:conv.id} : conv;

@@ -16,7 +16,9 @@ const { webTraceFields } = require("../../core/web-browse.js");
 const { prepareBrowser } = require("../web-browse.js");
 const { releaseRun } = require("./lifecycle.js");
 const { filterExcerpt } = require("../../core/study/state.js");
-const { collectEvidence, contextFor, recordContext, mayAutoAttach } = require("../study/focus.js");
+const { mayAutoAttach } = require("../turn-options.js");
+const { studyEnabled } = require("../study/mode.js");
+const { collectEvidence, contextFor, recordContext } = require("../study/focus.js");
 const { checkpointFor, trackTask, verifyContinuation } = require("./tasks.js");
 const { dispatchTurn } = require("./dispatch.js");
 const { createQuestionPresenter } = require("./present-question.js");
@@ -155,7 +157,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
         delete runCtx.recoverable;
         flushDraft(view,conv);
         releaseDraftNotice(view.plugin, draftToken);
-        try {
+        if (runCtx.collectEvidence) try {
           recordContext(runCtx);
           runCtx.onStudyDispatched?.();
         } catch (_) {runCtx.observationIncomplete=true;}
@@ -403,22 +405,24 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       // Never restore write access from a checkpoint, including on a native resume.
       verifyContinuation(view, runCtx, previous, payload.checkpoint);
     }
-    runCtx.collectEvidence=collectEvidence(view,runCtx,effectivePrompt,context);
+    runCtx.collectEvidence = studyEnabled(view.plugin) && collectEvidence(view,runCtx,context);
     if (payload.webTicket && !contextFree) {
       await prepareBrowser(view, payload.webTicket, effectivePrompt, liveHooks);
       if (!isRunCurrent()) return;
       if (runCtx.browser?.packet) estInputTok += estimateTokensFromText(runCtx.browser.packet);
     }
     const activeCtx = !contextFree && view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" &&
-      (!context.notePath || mayAutoAttach(view,context.notePath,effectivePrompt,conv,context,vendorId)) ?
+      (!context.notePath || mayAutoAttach(view,context.notePath,conv,context,vendorId)) ?
       filterExcerpt(view.plugin.journal?.data,note,note?.length) : "";
     runCtx.activeNotePath = activeCtx ? context.notePath : "";
     task.includedNote = !!activeCtx;
     runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
     if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath, attachedNote: true });
-    contextFor(view,runCtx,effectivePrompt,context);
-    bindQuality(view,runCtx);
-    if (runCtx.study?.text) estInputTok += estimateTokensFromText(runCtx.study.text);
+    if (runCtx.collectEvidence) {
+      contextFor(view,runCtx,effectivePrompt,context);
+      bindQuality(view,runCtx);
+      if (runCtx.study?.text) estInputTok += estimateTokensFromText(runCtx.study.text);
+    }
     const reply = await dispatchTurn(view, {
       conv, vendorId, context, attachmentsToSend, effectivePrompt, activeCtx,
       runToken, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks
@@ -453,9 +457,11 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     }
     const parsed = parseQuestionBlocksFromText(reply.content);
     finalQuestionSpec = reply.questionSpec || parsed.questionSpec || liveQuestionState.spec;
-    runCtx.studyStatus=reply.isErrorReply ? "failed" : finalQuestionSpec && !liveQuestionState.answered ? "awaiting":"answered";
-    if(runCtx.studyStatus==="awaiting")runCtx.pendingTopic=finalQuestionSpec.question;
-    runCtx.diagnosticUsage = reply.telemetry;
+    if (runCtx.collectEvidence) {
+      runCtx.studyStatus=reply.isErrorReply ? "failed" : finalQuestionSpec && !liveQuestionState.answered ? "awaiting":"answered";
+      if(runCtx.studyStatus==="awaiting")runCtx.pendingTopic=finalQuestionSpec.question;
+      runCtx.diagnosticUsage = reply.telemetry;
+    }
     conv.telemetry = reply.telemetry;
     conv.updatedAt = turnEndMs;
     conv.messages.push({
@@ -479,7 +485,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     // Preflight failures (including a declined CLI prompt) never reached a provider.
     task.finished = true;
     delete question._taskCheckpoint;
-    runCtx.studyStatus="failed";
+    if (runCtx.collectEvidence) runCtx.studyStatus="failed";
     const retryCard = Boolean((payload.answerTo || payload.checkpoint) && runCtx.restoreDraft);
     runCtx.restoreDraft?.();
     const msg = err && err.message ? err.message : String(err);

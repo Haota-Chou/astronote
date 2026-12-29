@@ -3,8 +3,7 @@
 const { eventOf } = require("./diagnostics.js");
 
 function feedbackIntent(text) {
-  const t=String(text || "").trim().replace(/[，。！？、,.!?\s“”]+/gu,"");
-  return /^(?:请|帮我|请帮我)?(?:把(?:刚才|刚刚|本次|这次)(?:遇到)?的?问题整理成(?:一份)?反馈(?:报告|给开发者|给维护者)?|总结一下本次任务中插件有哪些需要优化的地方|给维护者生成一份可以直接使用的开发提示词|生成(?:插件|本次|故障)?反馈报告|\/feedback)$/iu.test(t);
+  return String(text || "").trim().toLowerCase() === "/feedback";
 }
 
 const stamp=raw=>Number.isSafeInteger(raw) && raw>0 && raw<1e14?new Date(raw).toISOString():"—";

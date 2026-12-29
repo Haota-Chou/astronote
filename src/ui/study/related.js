@@ -2,7 +2,7 @@
 
 const { tr } = require("../../i18n/index.js");
 const { discover } = require("../../application/study/discover.js");
-const { omissions } = require("../../application/study/focus.js");
+const { omissions } = require("../../application/turn-options.js");
 const { pinInput } = require("../../core/study/context.js");
 const { validStudyAction } = require("../../core/study/tools.js");
 const { plainVaultPath } = require("../../core/vault-operations.js");

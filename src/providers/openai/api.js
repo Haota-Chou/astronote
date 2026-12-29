@@ -37,7 +37,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
 
   let tools = getAgentToolsForPermissionMode(permMode, liveHooks.runCtx.browser);
 
-  const extraText = (liveHooks.runCtx.browser?.packet || "") + (liveHooks.runCtx.study?.text || "") +
+  const extraText = (liveHooks.runCtx.browser?.packet || "") + (liveHooks.runCtx.collectEvidence && liveHooks.runCtx.study?.text || "") +
     view.formatAttachmentsAsText(attachments) + (activeCtx || "");
   const {history:historySlice,toolChars,toolTokens} = planRequest(conv,liveHooks.runCtx,{
     model,system:systemText(0),extra:extraText,tools:tools,attachments
@@ -66,7 +66,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
   const reasoningParts = [];
   const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
   const flow = toolFlow(runCtx?.browser || runCtx);
-  const delivery = beginDelivery(runCtx);
+  const delivery = runCtx?.collectEvidence ? beginDelivery(runCtx) : null;
   const images = toolImages(runCtx?.browser,attachments);
   const controller = new AbortController();
   if (runCtx) {
@@ -236,7 +236,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
 
     const toolCalls = assistantMsg.tool_calls;
     if (!data.error && (Array.isArray(toolCalls) && toolCalls.length ||
-        typeof assistantMsg.content==="string" && assistantMsg.content.trim())) delivery.accepted(body.messages);
+        typeof assistantMsg.content==="string" && assistantMsg.content.trim())) delivery?.accepted(body.messages);
     if (!Array.isArray(toolCalls) || toolCalls.length === 0) {
       const usage = data.usage || {};
       const inTok = Number(usage.prompt_tokens ?? usage.input_tokens ?? 0);
@@ -293,7 +293,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
         runCtx?.task?.recordTool(fnName,result);
         if (image) screenshots.push({type:"image_url",image_url:{url:"data:" + image.mimeType + ";base64," + image.data}});
         const message = { role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) };
-        delivery.bind(raw,message);
+        delivery?.bind(raw,message);
         if (image) images.record(message,result);
         apiMessages.push(message);
         continue;
@@ -349,7 +349,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
           tool_call_id: tc.id,
           content: JSON.stringify(result)
         });
-        delivery.bind(result,apiMessages.at(-1));
+        delivery?.bind(result,apiMessages.at(-1));
       }
     }
     if (screenshots.length) {

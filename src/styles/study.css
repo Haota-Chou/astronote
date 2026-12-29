@@ -18,6 +18,14 @@
 .mais-study-actions,
 .mais-study-item,
 .mais-study-toggle { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mais-root:not(.mais-tracking) :is(.mais-task-branch,.mais-branch-banner) { display: none; }
+.mais-study-title {
+  margin-inline-end: auto;
+  padding-inline-start: 4px;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+  color: var(--text-muted);
+}
 .mais-study-nav {
   padding: 7px 9px;
   flex-shrink: 0;

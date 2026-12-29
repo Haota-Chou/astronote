@@ -41,6 +41,7 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
       this.journal = createJournal(this.app);
       await this.loadSettings();
       if (this._sidebarReady !== ready) return;
+      this.journal.activateSharing(this.settings.studyMode);
       this.registerSidebar();
       // A restored leaf can still report "empty" at onLayoutReady.
       this.app.workspace.onLayoutReady(() => window.setTimeout(release, 0));

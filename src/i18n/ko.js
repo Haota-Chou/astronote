@@ -4,6 +4,8 @@ const { composerLabels } = require("./composer.js");
 
 const dictionaryko = {
   ...composerLabels["ko"],
+  "Course and source tracking": "강의 및 자료 추적",
+  "Adds study schedules, reading progress and project context. Turning this off stops participating tasks and keeps saved records.": "복습 일정, 읽기 진도, 프로젝트 맥락을 추가합니다. 끄면 이 기능을 쓰는 작업이 중단되며 저장된 기록은 남습니다.",
   "Sign in to the local CLI first.": "먼저 로컬 CLI에 로그인하세요.",
   "The CLI did not offer the requested permission mode.": "CLI가 요청한 권한 모드를 제공하지 않습니다.",
   "Connect to a local service?": "로컬 서비스에 연결할까요?",

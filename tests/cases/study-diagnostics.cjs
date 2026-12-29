@@ -46,8 +46,9 @@ test("diagnostics distinguish handler events, reported usage and returned pixels
   assert.equal(r.totalIn,90);assert.ok(!r.reported);assert.ok(!r.effort);
   assert.doesNotMatch(JSON.stringify(r),/PRIVATE/);
 });
-test("local feedback hot phrases do not consume a general question or instructions in content",()=>{
-  for(const t of ["把刚才遇到的问题整理成反馈报告。","把刚才的问题整理成反馈给开发者","给维护者生成一份可以直接使用的开发提示词。","总结一下本次任务中插件有哪些需要优化的地方。","/feedback"])assert.ok(feedbackIntent(t));
+test("only an explicit slash command opens the feedback form",()=>{
+  assert.ok(feedbackIntent(" /feedback  "));
+  for(const t of ["把刚才遇到的问题整理成反馈报告。","把刚才的问题整理成反馈给开发者","给维护者生成一份可以直接使用的开发提示词。","总结一下本次任务中插件有哪些需要优化的地方。"])assert.ok(!feedbackIntent(t));
   for(const t of ["反馈报告的问题是什么？","帮我总结这份论文。","引用：把刚才的问题整理成反馈给开发者","/feedback please post",""])assert.ok(!feedbackIntent(t));
 });
 

@@ -1,5 +1,6 @@
 "use strict";
 
+const { studyEnabled } = require("./study/mode.js");
 const { studyActions } = require("../core/study/tools.js");
 const { studyAction } = require("./study/actions.js");
 const { makeVaultTool, validVaultAction } = require("../core/action-tools.js");
@@ -50,7 +51,7 @@ function vaultActions(view,hooks,session,openLocal) {
   const mode = () => restrictPermission(context.permissionMode,view.plugin.settings.permissionMode);
   const writable = () => ["workspace-write","workspace-ask","full-access"].includes(mode());
   const allowEdits = writable(), trace = [];
-  const study=!!runCtx.collectEvidence;
+  const study=() => runCtx.collectEvidence === true && studyEnabled(view.plugin);
   const current = () => !session.signal?.aborted && !runCtx.userAborted && runCtx.runToken !== -1 &&
     !runCtx.abortController?.signal.aborted && session.current() && canUseVault(view,context);
   const env = {app,root:context.workspacePath,allowed:current};
@@ -67,7 +68,7 @@ function vaultActions(view,hooks,session,openLocal) {
       arg = requestedFile(arg,session.initial,vault);
       if (!arg) return {error:"No current send-time file. Supply an explicit vault path."};
     }
-    if (!validVaultAction(arg,allowEdits && writable(),session.visual,study)) return {error:"Unknown action, invalid arguments or insufficient vault permission."};
+    if (!validVaultAction(arg,allowEdits && writable(),session.visual,study())) return {error:"Unknown action, invalid arguments or insufficient vault permission."};
     count++;
     const action = arg.action;
     const labels = {
@@ -112,7 +113,7 @@ function vaultActions(view,hooks,session,openLocal) {
     const next = (total,size) => total > offset+size ? {truncated:true,next:{offset:offset+size}} : {truncated:false};
     const leaf = mainLeaf(view);
     const origin = session.initial ? session.initial.path : leaf?.view?.file?.path;
-    if (study && studyActions.includes(action))return studyAction(view,runCtx,arg,{env,edits,writable});
+    if (study() && studyActions.includes(action))return studyAction(view,runCtx,arg,{env,edits,writable});
     if (["layout","cursor","state","selection"].includes(action)) return readView(view,env,runCtx,arg);
     if (["list","fulltext","attachments"].includes(action)) return browseFiles(env,runCtx,arg);
     if (action === "read_many") return readMany(env,arg,perform);
@@ -260,7 +261,7 @@ function vaultActions(view,hooks,session,openLocal) {
     if (!allowed() || editor.getValue() !== before) return ended();
     return writeWorkspaceChange(view,check,content,runCtx,permission,allowed,{file,before,session});
   }
-  return {insert,current,writable,saveAsset:edits.saveAsset,get tool() { return makeVaultTool(allowEdits,session.visual,local,study); },call,trace};
+  return {insert,current,writable,saveAsset:edits.saveAsset,get tool() { return makeVaultTool(allowEdits,session.visual,local,study()); },call,trace};
 }
 
 module.exports = { canUseVault, vaultActions };

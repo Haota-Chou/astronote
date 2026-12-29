@@ -73,7 +73,7 @@ function showDiagnostics(ui,tests) {
   const {view,s,body,show}=ui;
   const cfg=view.plugin.settings.vendors[s.vendor] || {};
   const now=view.plugin.settings;
-  const row=latest(s),task=activeTask(s);
+  const row=ui.tracking && latest(s),task=ui.tracking && activeTask(s);
   const codex=s.vendor==="codex",cli=codex || cfg.mode==="cli";
   const unknown=tr("Unknown","未知"),unverified=tr("Untested","未验证");
   const flag=b=>b?tr("On","开启"):tr("Off","关闭");
@@ -151,8 +151,8 @@ function showDiagnostics(ui,tests) {
 }
 function showFeedback(ui) {
   const {view,s,body}=ui;
-  const row=latest(s);
-  const fault=row?.failures?row:s.j.data.enabled && !s.chat.muted && s.chat.lastFault?.project===s.id?s.chat.lastFault:row;
+  const row=ui.tracking ? latest(s) : null;
+  const fault=row?.failures?row:ui.tracking && s.j.data.enabled && !s.chat.muted && s.chat.lastFault?.project===s.id?s.chat.lastFault:row;
   const os={win32:"Windows",darwin:"macOS",linux:"Linux"}[process.platform];
   const md=feedbackMarkdown(fault,{plugin:view.plugin.buildInfo?.version || view.plugin.manifest.version,host:apiVersion,os},getCurrentLanguage().startsWith("zh"));
   heading(body,tr("Local feedback draft","本地反馈草稿"));

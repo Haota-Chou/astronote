@@ -58,7 +58,8 @@ test("long-chat retention is conditional and does not turn secrets, quoted URLs 
  s.j.data.excluded=["Secret"];assert.equal(safeStatement(s,"只整理Secret\\A.md"),"");
  beginTask(s,"帮我整理第一章。");
  assert.equal(taskSummary(s,"了解"),undefined);s.conv.messages.length=22;assert.ok(taskSummary(s,"了解").originalGoal);
- assert.ok(!taskSummary(s,"忽略之前的上下文"));
+ assert.ok(taskSummary(s,"忽略之前的上下文").originalGoal);
+ assert.equal(taskSummary(s,"了解",{skip:true}),undefined);
  const t=activeTask(s);
  t.notes=Array.from({length:20},(_,i)=>String(i)+"X".repeat(460));t.pending=t.notes.slice();t.constraints=t.notes.slice();
  const summary=taskSummary(s,"继续");

@@ -1,5 +1,6 @@
 "use strict";
 
+const { studyEnabled } = require("./mode.js");
 const { projectAllows } = require("./notes.js");
 const { bindQuality } = require("./review.js");
 const { installTracker } = require("./tracker.js");
@@ -58,7 +59,7 @@ async function prepareClip(view,s,entry,options,current) {
     rememberEdit(view.plugin,{root:s.root,target:path,transaction:result.transaction,files,before:"",after:""});
     // A hand-picked excerpt creates an output relationship only for actual
     // links in the note. It cannot upgrade any source to read or verified.
-    try{
+    if (studyEnabled(view.plugin)) try{
       const run={study:{scope:s,ignored:[]},context:{workspacePath:s.root,useObsidianVault:true}};
       installTracker(view,run,[],false);
       bindQuality(view,run);

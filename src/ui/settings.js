@@ -1,6 +1,7 @@
 "use strict";
 
 const { saveViewState } = require("../infrastructure/storage/settings.js");
+const { studyName, studyDescription, changeStudyMode } = require("../application/study/options.js");
 const { accessName, accessScope, changeWebAccess } = require("../application/web-access.js");
 const { Notice, PluginSettingTab, SecretComponent, Setting } = require("obsidian");
 const { UI_LANGUAGES, getCurrentLanguage, resolveLanguage, tr } = require("../i18n/index.js");
@@ -85,6 +86,14 @@ class MultiAISettingTab extends PluginSettingTab {
     add(tr("Obsidian window","Obsidian 窗口"), setting => {
       setting.setDesc(tr("Allows masked views, tabs, splits and vault tools under your file permissions. Does not enable web browsing. CLI permissions are separate.",
         "允许查看遮罩画面、切换标签和分栏，按文件权限使用本库工具。不会开启网页浏览。CLI 权限独立。")).addToggle(accessSwitch("windowActions"));
+    });
+
+    add(studyName(), setting => {
+      setting.setDesc(studyDescription()).addToggle(toggle => {
+        const sync = disabled => toggle.setValue(this.plugin.settings.studyMode === true).setDisabled(disabled);
+        sync(false);
+        toggle.onChange(value => changeStudyMode(this.plugin,value,sync));
+      });
     });
 
     // 1. Codex (OpenAI)

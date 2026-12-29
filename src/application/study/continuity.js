@@ -1,5 +1,6 @@
 "use strict";
 
+const { studyEnabled } = require("./mode.js");
 const { activeTask, beginTask, decision, noteResult, safeStatement, note, taskSummary } = require("../../core/study/tasks.js");
 const { canRefer } = require("../../core/study/state.js");
 const { localClock } = require("../../core/study/context.js");
@@ -49,11 +50,10 @@ function connectTask(view,run) {
   const study=run?.study;
   if(!study || study.omitted || study.ignored.includes("task"))return;
   const s=study.scope,{chat,j}=s,prompt=run.question.content;
-  const canRecord=()=>j.data.enabled && !chat.muted && s.ws.chats[s.chatId]===chat &&
+  const canRecord=()=>studyEnabled(view.plugin) && j.data.enabled && !chat.muted && s.ws.chats[s.chatId]===chat &&
     !study.ignored.includes("task") && view.plugin.settings.permissionMode!=="chat-only";
   const original=run.onStudyDispatched;
   run.onStudyDispatched=()=>{
-    const foreground=run.foregroundResult;
     original?.();
     if(!canRecord())return;
     const old=activeTask(s);
@@ -71,7 +71,6 @@ function connectTask(view,run) {
         if(item)note(t,"attachments",item,16);
       }
     }
-    if(foreground)reportTool(view,s,turn,"obsidian_browser",{action:foreground.action},foreground.result);
     j.save();
   };
   const tool=run.observeResult;

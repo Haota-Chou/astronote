@@ -8,7 +8,7 @@ const { currentScope } = require("../../application/study/journal.js");
 const { addPageMenuItem, renderPageOffer } = require("./web-context.js");
 const { browserTicket, connectedTab } = require("../../application/web-link.js");
 const { readNoteReference, referenceFile } = require("../../infrastructure/note-reference.js");
-const { mayAutoAttach } = require("../../application/study/focus.js");
+const { mayAutoAttach } = require("../../application/turn-options.js");
 const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
 const { documentKind, documentLimit } = require("../../core/document.js");
 const { selectedFile, bindAttachmentTools } = require("../../application/attachment-tools.js");
@@ -340,7 +340,7 @@ const sidebarComposerMethods = {
       return;
     }
     if (activeFile || this.pendingAttachments.length) this._webChoice = null;
-    const hasNote = enabled && activeFile?.extension === "md" && referenceFile(this.app.vault,activeFile) && mayAutoAttach(this,activeFile.path,this.inputEl?.value) &&
+    const hasNote = enabled && activeFile?.extension === "md" && referenceFile(this.app.vault,activeFile) && mayAutoAttach(this,activeFile.path) &&
       !sectionAttached(this.pendingAttachments, activeFile.path);
     if (!this.inputEl?.value.trim()) this._starterDraft = null;
     if (!hasNote && this.pendingAttachments.length === 0) {

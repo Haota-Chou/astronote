@@ -249,6 +249,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   }
   if (vault) {
     session.vaultTool = vault.tool;
+    session.study = hooks.runCtx.collectEvidence === true;
     session.vaultTrace = vault.trace;
     session.callVault = async input => {
       if (!session.current()) return ended();

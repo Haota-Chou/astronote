@@ -2,7 +2,7 @@
 const {test,assert,getView,state,simple}=require("../fixture.cjs");
 const {autoTool,validAutoAction}=require("../../src/core/web-intent.js");
 const {browserTicket}=require("../../src/application/web-link.js");
-const {omissions,takeOmissions}=require("../../src/application/study/omit.js");
+const {omissions,takeOmissions}=require("../../src/application/turn-options.js");
 
 for(const prompt of ["打开 B站","打开 https://new.site.test/lesson?query=1","核实发布时间","打开官网，等确认","Search for a paper\nexample"]){
   test("authorized discovery exposes options without prefetch for "+prompt,async()=>{

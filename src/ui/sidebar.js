@@ -1,5 +1,6 @@
 "use strict";
 
+const { studyEnabled } = require("../application/study/mode.js");
 const { finishContextPress } = require("./sidebar/context-press.js");
 const { flushAll } = require("../application/sessions/recovery.js");
 const { actionConfirmMethods } = require("./sidebar/action-confirm.js");
@@ -227,7 +228,7 @@ class MultiAISidebarView extends ItemView {
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", () => {
         checkPageOwner(this);
-        observeFocus(this);
+        if (studyEnabled(this.plugin)) observeFocus(this);
         this._syncStarter?.();
         this.renderContextRow();
       })

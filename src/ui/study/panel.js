@@ -1,5 +1,6 @@
 "use strict";
 
+const { studyEnabled } = require("../../application/study/mode.js");
 const { changeRecovery } = require("../../application/sessions/recovery.js");
 const { tr } = require("../../i18n/index.js");
 const { referenceFile } = require("../../infrastructure/note-reference.js");
@@ -10,8 +11,8 @@ const { workspaceKey } = require("../../core/study/state.js");
 const { pinInput, makePacket, intentFor, localClock } = require("../../core/study/context.js");
 const { currentScope } = require("../../application/study/journal.js");
 const { supplement } = require("../../application/study/continuity.js");
-const { focusOf, allowedFile, omissions, mayAutoAttach } = require("../../application/study/focus.js");
-const { separateTurn } = require("../../application/study/omit.js");
+const { focusOf, allowedFile } = require("../../application/study/focus.js");
+const { separateTurn, omissions, mayAutoAttach } = require("../../application/turn-options.js");
 const { browserTicket } = require("../../application/web-link.js");
 const { button, heading, line, hint, toggle, stamp, notice, remove } = require("./widgets.js");
 const { showDiagnostics, showFeedback, showUpdate } = require("./diagnostics.js");
@@ -26,25 +27,25 @@ const { projectPicker, showMemory, privacy, scopeNames } = require("./preference
 function preview(view,s) {
   const permission=view.plugin.settings.permissionMode, files=view.pendingAttachments;
   const prompt=view.inputEl?.value || "";
-  const intent=intentFor(prompt), hidden=omissions(s.conv);
+  const tracking=studyEnabled(view.plugin), hidden=omissions(s.conv);
   const vault=workspaceKey(s.root)===workspaceKey(view.getVaultBasePath());
   const ticket=browserTicket(view,prompt,files),online=!!ticket && !ticket.scope?.().localOnly;
-  const focus=focusOf(view,s,{vault,mode:permission,online,selection:intent.wantsSelection});
+  const focus=tracking && focusOf(view,s,{vault,mode:permission,online,selection:intentFor(prompt).wantsSelection});
   const snapshot={focus,skip:separateTurn(s.conv,prompt),ignored:[...hidden],ignoreWeb:hidden.has("web")};
-  const plan=makePacket(s,snapshot,prompt,{vault,online,configDir:view.app.vault.configDir,
+  const plan=tracking && makePacket(s,snapshot,prompt,{vault,online,configDir:view.app.vault.configDir,
     summary:supplement(view,s,prompt,snapshot,vault),privateOnly:permission==="chat-only",exists:path=>allowedFile(view,s,path),attachments:files.length});
   const file = !snapshot.skip && permission!=="chat-only" && view.plugin.settings.includeActiveNote
     ? view.app.workspace.getActiveFile() : null;
   const auto = referenceFile(view.app.vault,file) && !sectionAttached(files,file.path) &&
-    mayAutoAttach(view,file.path,prompt) ? file.path : "";
-  return {plan,focus,hidden,vault,auto};
+    mayAutoAttach(view,file.path,s.conv) ? file.path : "";
+  return {plan,focus,hidden,vault,auto,tracking,online};
 }
 
 function overview(ui) {
   const {view,body,show,s,save}=ui, {j,chat,project}=s;
-  const {plan,focus,hidden,vault,auto}=preview(view,s);
+  const {plan,focus,hidden,vault,auto,tracking,online}=preview(view,s);
   const names=scopeNames();
-  const now=localClock();
+  const now=tracking && localClock();
   const top=heading(body,tr("Next message","下一条消息"));
   button(top,tr("Refresh","刷新"),"refresh-cw",()=>show("context"),"",true);
   const exclude=key=>{hidden.add(key);view.renderContextRow();show("context");};
@@ -73,7 +74,8 @@ function overview(ui) {
       show("context");
     });
   }
-  if(vault && project.pins.some(x=>x!==focus?.path)) {
+  if(online && !focus?.web) remove(line(body,tr("Automatic web browsing","自动浏览网页"),"","globe"),()=>exclude("web"));
+  if(tracking && vault && project.pins.some(x=>x!==focus?.path)) {
     heading(body,tr("Pinned sources","固定资料"));
     for(const path of project.pins.filter(x=>x!==focus?.path)) {
       const row=line(body,path,data?.pinned?.includes(path)?"":tr("Not included","未附带"),"pin");
@@ -86,12 +88,14 @@ function overview(ui) {
   for (const r of data?.recent || [])if(r.path!==focus?.path && !project.pins.includes(r.path))
     remove(line(body,r.path,tr("Recent","最近"),"history"),()=>exclude(r.path));
   if(data?.task)remove(line(body,data.task.originalGoal || tr("This task","当前任务"),tr("Task summary","任务摘要"),"list-checks"),()=>exclude("task"));
-  const mem=heading(body,tr("Memory","记忆"));
-  button(mem,tr("Add memory","添加记忆"),"plus",()=>show("memory",{}),"",true);
-  button(mem,tr("Edit memory","修改记忆"),"settings-2",()=>show("memory"),"",true);
-  for(const [i,entry] of (data?.facts || []).entries())
-    remove(line(body,entry.key+" · "+entry.value,names[entry.scope]),()=>exclude(plan.ids[i]));
-  if(!data?.facts?.length)hint(body,tr("No memory included","本轮未带入记忆"));
+  if (tracking) {
+    const mem=heading(body,tr("Memory","记忆"));
+    button(mem,tr("Add memory","添加记忆"),"plus",()=>show("memory",{}),"",true);
+    button(mem,tr("Edit memory","修改记忆"),"settings-2",()=>show("memory"),"",true);
+    for(const [i,entry] of (data?.facts || []).entries())
+      remove(line(body,entry.key+" · "+entry.value,names[entry.scope]),()=>exclude(plan.ids[i]));
+    if(!data?.facts?.length)hint(body,tr("No memory included","本轮未带入记忆"));
+  }
   if(hidden.size)button(body,tr("Restore omitted items","恢复本轮移除的条目"),"undo",()=>{hidden.clear();view.renderContextRow();show("context");});
   if(j.data.enabled)toggle(body,tr("Use context in this chat","本会话使用上下文"),!chat.muted,on=>{
     chat.muted=!on;save();show("context");
@@ -99,8 +103,8 @@ function overview(ui) {
   if(separateTurn(s.conv,view.inputEl?.value)) {
     hint(body,tr("Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.",
       "本轮独立发送，保留所选附件。聊天记录仍可查看，下轮回到原会话。CLI 仍遵循自身配置。"));
-  } else if(plan || auto || s.conv.messages.length)button(body,tr("Skip context once","本轮不带上下文"),"eye-off",()=>exclude("*"));
-  if(chat.last && j.data.enabled && !chat.muted && !s.conv.messages.at(-1)?._contextFree) {
+  } else button(body,tr("Skip context once","本轮不带上下文"),"eye-off",()=>exclude("*"));
+  if(tracking && chat.last && j.data.enabled && !chat.muted && !s.conv.messages.at(-1)?._contextFree) {
     const n=chat.last.ids?.length || 0;
     const last=body.createEl("details",{cls:"mais-study-details"});
     last.createEl("summary",{text:tr("Last message","上次发送")+" · "+stamp(chat.last.at)});
@@ -144,7 +148,8 @@ function openPanel(view,start="context",arg) {
       parent.dataset.section=section;
       header.empty();body.empty();body.scrollTop=0;
       tabs.empty();
-      const pages=[["context",tr("Context","上下文"),"layers"],["sources",tr("Sources","资料"),"library"],["tasks",tr("Tasks","任务"),"list-checks"],["runtime",tr("Runtime","运行"),"activity"]];
+      const tracking=studyEnabled(view.plugin);
+    const pages=[["context",tr("Context","上下文"),"layers"],["sources",tr("Sources","资料"),"library"],["tasks",tr("Tasks","任务"),"list-checks"],["runtime",tr("Runtime","运行"),"activity"]].filter(([id])=>tracking || id==="context" || id==="runtime");
       const home=pages.some(([key])=>key===section);
       tabs.hidden=!home;
       if(home)for(const [key,label,icon] of pages) {
@@ -162,10 +167,11 @@ function openPanel(view,start="context",arg) {
         show(["source","folders","document"].includes(section)?"sources":"context");
       };
       if(!home)button(header,tr("Back","返回"),"arrow-left",back,"",true);
-      button(header,s.project.title || tr("Default project","默认项目"),"folder",()=>show("projects"),"mais-study-project");
+      if(tracking)button(header,s.project.title || tr("Default project","默认项目"),"folder",()=>show("projects"),"mais-study-project");
+      else header.createSpan({cls:"mais-study-title",text:"Astronote"});
       button(header,tr("Close","关闭"),"x",()=>view.closePopover(),"",true);
       if(s.j.error)hint(body,tr("Encrypted storage unavailable. Changes may not persist.","加密存储不可用，更改可能无法保留。"),true);
-      const ui={view,s,body,current,save,show,reposition,signal:lifetime.signal};
+      const ui={view,s,body,current,save,show,reposition,tracking,signal:lifetime.signal};
       if (section==="projects")projectPicker(ui);
       else if (section==="memory")showMemory(ui,entry);
       else if (section==="privacy")privacy(ui);
@@ -196,9 +202,11 @@ function openPanel(view,start="context",arg) {
       else if(section==="replySources")replySources(ui,entry);
       else if(section==="message") {
         replyActions(ui,entry);
-        button(body,tr("Branch from here","从此处分支"),"git-branch",()=>show("branch",entry),"is-wide");
-        if(s.chat.parent)button(body,tr("Merge into main task","合回主任务"),"git-merge",()=>show("branch",{...entry,merge:true}),"is-wide");
-        button(body,tr("Add memory","添加记忆"),"bookmark",()=>show("memory",{source:"proposal",text:entry.excerpt.slice(0,1000)}),"is-wide");
+        if (tracking) {
+          button(body,tr("Branch from here","从此处分支"),"git-branch",()=>show("branch",entry),"is-wide");
+          if(s.chat.parent)button(body,tr("Merge into main task","合回主任务"),"git-merge",()=>show("branch",{...entry,merge:true}),"is-wide");
+          button(body,tr("Add memory","添加记忆"),"bookmark",()=>show("memory",{source:"proposal",text:entry.excerpt.slice(0,1000)}),"is-wide");
+        }
       }
       else overview(ui);
       reposition();

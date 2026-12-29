@@ -151,7 +151,7 @@ function taskSummary(s,prompt,opts={}) {
   const manual=t.edited && t.edited>(t.lastSent || 0);
   if(!opts.force && !intent.resume && !intent.repeat && !intent.follow && !intent.now && !intent.two && !long &&
       !manual && !alias && !s.chat.fold && !s.chat.parent && !t.resuming)return;
-  if(intent.suppress || restart.test(prompt))return;
+  if(restart.test(prompt))return;
   if(!opts.force && !intent.resume && !intent.follow && side.test(prompt))return;
   t=previewDeadline(t,declaredText(s,prompt),opts.today || localClock().today);
   const used=(key,n)=>t[key]?.map(v=>safeStatement(s,v)).filter(Boolean).slice(0,n);

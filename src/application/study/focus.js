@@ -1,7 +1,7 @@
 "use strict";
 
 const { currentPage, mainLeaf } = require("../../infrastructure/web-viewer.js");
-const { omissions, takeOmissions } = require("./omit.js");
+const { studyEnabled } = require("./mode.js");
 const { activeTask } = require("../../core/study/tasks.js");
 const { supplement } = require("./continuity.js");
 const { currentScope } = require("./journal.js");
@@ -59,6 +59,7 @@ function focusOf(view,s,options) {
 }
 
 function observeFocus(view) {
+  if (!studyEnabled(view.plugin)) return;
   const s = currentScope(view);
   if (!s) return;
   const vault = workspaceKey(s.root)===workspaceKey(view.getVaultBasePath());
@@ -66,26 +67,28 @@ function observeFocus(view) {
   if (item?.path) rememberVisit(s,{path:item.path,kind:"opened"},view.app.vault.configDir);
 }
 
-function captureFocus(view,context,vendor,prompt,ticket,conv) {
+function captureFocus(view,context,vendor,prompt,ticket,conv,hidden) {
   if (!view.plugin.journal || !prompt) return;
   const s = currentScope(view,{vendor,root:context.workspacePath,conv});
   if (!s) return;
   const request = intentFor(prompt);
-  const hidden = takeOmissions(s.conv);
   if (!s.j.data.enabled || s.chat.muted) return;
   const online = !!ticket && !ticket.scope?.().localOnly;
-  const focus = !request.suppress && request.focus && !hidden.includes("*") && focusOf(view,s,{
+  const focus = request.focus && !hidden.includes("*") && focusOf(view,s,{
     vault:context.useObsidianVault,mode:context.permissionMode,online,selection:request.wantsSelection
   });
-  bound.set(context,{today:localClock().today,chatId:s.chatId,id:s.id,focus,online,skip:hidden.includes("*"),ignored:hidden,ignoreWeb:hidden.includes("web"),
+  bound.set(context,{generation:view.plugin._studyGeneration,today:localClock().today,chatId:s.chatId,id:s.id,focus,online,skip:hidden.includes("*"),ignored:hidden,ignoreWeb:hidden.includes("web"),
     taskId:s.chat.active || "",taskPathVersion:activeTask(s)?.pathVersion || 0,taskEdited:activeTask(s)?.edited || 0,
     pins:s.project.pins.slice(),recent:s.chat.recent.map(r=>({...r})),
     facts:pickFacts(s,prompt).map(({id,updated})=>({id,updated}))});
 }
 
-function collectEvidence(view,run,prompt,original) {
+function collectEvidence(view,run,original) {
   const snapshot=bound.get(original);
-  return !run.contextFree && !!snapshot && view.plugin.journal?.data.enabled && !snapshot.skip && !intentFor(prompt).suppress &&
+  if (!snapshot || snapshot.skip || run.contextFree || !studyEnabled(view.plugin) ||
+    snapshot.generation!==view.plugin._studyGeneration) return false;
+  const s=currentScope(view,{conv:run.conv,vendor:run.vendorId,root:run.context.workspacePath});
+  return !!s && s.chatId===snapshot.chatId && s.id===snapshot.id && s.j.data.enabled && !s.chat.muted &&
     run.context.permissionMode!=="chat-only";
 }
 
@@ -101,7 +104,7 @@ function contextFor(view,run,prompt,original) {
     exists:p=>allowedFile(view,s,p),attachments:run.question?.attachments?.length
   });
   run.study = {scope:s,today:snapshot.today,taskId:snapshot.taskId,fold:s.chat.fold,skipHistory:snapshot.skip,
-    ignored:snapshot.ignored,omitted:!collectEvidence(view,run,prompt,original),packet:result?.packet,ids:result?.ids || [],text:result?.text || ""};
+    ignored:snapshot.ignored,omitted:!run.collectEvidence,packet:result?.packet,ids:result?.ids || [],text:result?.text || ""};
 }
 
 function recordContext(run) {
@@ -117,14 +120,4 @@ function recordContext(run) {
   s.j.save();
 }
 
-function mayAutoAttach(view,path,prompt="",conv,context,vendor) {
-  const s = currentScope(view,{conv,root:context?.workspacePath,vendor});
-  if (!s) return true;
-  if (!s.j.data.enabled || s.chat.muted || !canRefer(s.j.data,s.project,path,view.app.vault.configDir)) return false;
-  const snapshot=context && bound.get(context);
-  if (snapshot) return snapshot.chatId===s.chatId && snapshot.id===s.id && !snapshot.skip && !snapshot.ignored.includes(path);
-  const set=!context && omissions(s.conv);
-  return !set || !set.has("*") && !set.has(path);
-}
-
-module.exports = { captureFocus, collectEvidence, contextFor, recordContext, focusOf, observeFocus, allowedFile, omissions, mayAutoAttach };
+module.exports = { captureFocus, collectEvidence, contextFor, recordContext, focusOf, observeFocus, allowedFile };

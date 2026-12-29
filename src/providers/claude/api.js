@@ -37,7 +37,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
   }));
 
   let anthropicTools = makeTools();
-  const extraText = (liveHooks.runCtx.browser?.packet || "") + (liveHooks.runCtx.study?.text || "") +
+  const extraText = (liveHooks.runCtx.browser?.packet || "") + (liveHooks.runCtx.collectEvidence && liveHooks.runCtx.study?.text || "") +
     view.formatAttachmentsAsText(attachments) + (activeCtx || "");
   const {history:historySlice,toolChars,toolTokens} = planRequest(conv,liveHooks.runCtx,{
     model,system:systemText(0),extra:extraText,tools:anthropicTools,attachments
@@ -68,7 +68,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
   const reasoningParts = [];
   const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
   const flow = toolFlow(runCtx?.browser || runCtx);
-  const delivery = beginDelivery(runCtx);
+  const delivery = runCtx?.collectEvidence ? beginDelivery(runCtx) : null;
   const images = toolImages(runCtx?.browser,attachments);
   const controller = new AbortController();
   if (runCtx) {
@@ -171,7 +171,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       }
     }
 
-    if (!data.error && (toolUses.length || textParts.join("").trim())) delivery.accepted(body.messages);
+    if (!data.error && (toolUses.length || textParts.join("").trim())) delivery?.accepted(body.messages);
     if (toolUses.length === 0) {
       const usage = data.usage || {};
       const endMs = Date.now();
@@ -215,7 +215,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
         const text = JSON.stringify(result);
         const content = image ? [{type:"text",text},{type:"image",source:{type:"base64",media_type:image.mimeType,data:image.data}}] : text;
         const message = {type:"tool_result",tool_use_id:tu.id,content};
-        delivery.bind(raw,message);
+        delivery?.bind(raw,message);
         if (image) images.record(message,result);
         toolResults.push(message);
         continue;
@@ -269,7 +269,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
           tool_use_id: tu.id,
           content: JSON.stringify(result)
         });
-        delivery.bind(result,toolResults.at(-1));
+        delivery?.bind(result,toolResults.at(-1));
       }
     }
 

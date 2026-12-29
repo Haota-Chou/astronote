@@ -1,6 +1,6 @@
 "use strict";
 
-const { noBrowser, separateTurn } = require("./study/omit.js");
+const { noBrowser, separateTurn } = require("./turn-options.js");
 const { currentPage, mainLeaf, samePage } = require("../infrastructure/web-viewer.js");
 const { tabPage } = require("../infrastructure/viewer-tabs.js");
 
