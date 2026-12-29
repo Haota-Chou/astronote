@@ -6,6 +6,8 @@ const { openMarkdown } = require("../editor.js");
 const fs = require("fs");
 const { createExternal, replaceExternal } = require("./external.js");
 const path = require("path");
+const { inspect } = require("./vault-files.js");
+const { commitVault } = require("./vault-transaction.js");
 const { rememberEdit } = require("../../core/review/history.js");
 
 async function loadWriteTarget(app, context, check) {
@@ -66,28 +68,43 @@ async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAll
   const { app, plugin } = view;
   const target = check.relPath;
   const stopped = () => ({ error: tr("Permissions changed or task stopped. Write canceled.", "权限已更改或任务已停止，已取消写入") });
-  const verifyPath = !useObsidianVault || !!runCtx.browser?.enhanced;
+  const session = runCtx.browser?.enhanced ? runCtx.browser : expected?.session;
+  const enhanced = useObsidianVault && !!session;
+  const allowed = () => stillAllowed() && (!session || !runCtx.vaultWriteDenied && !session.refused && session.current());
+  const verifyPath = !useObsidianVault || enhanced;
   if (verifyPath) await verifyDiskTarget(root, check);
-  if (!stillAllowed()) return stopped();
-  const snapshot = await loadWriteTarget(app, context, check);
-  if (!stillAllowed()) return stopped();
+  if (!allowed()) return stopped();
+  const env = {app,root,allowed};
+  const row = enhanced && await inspect(env,target,false);
+  const snapshot = row ? {file:row.file,before:row.before ?? "",created:!row.file} : await loadWriteTarget(app, context, check);
+  if (!allowed()) return stopped();
   if (expected && (expected.file !== snapshot.file || snapshot.before !== expected.before)) throw changedFileError();
   if (!snapshot.created && content === snapshot.before) return { status: "unchanged", path: target };
-  if (mode !== "workspace-ask" && runCtx.browser?.enhanced && !snapshot.created && snapshot.before.trim() &&
+  if (mode !== "workspace-ask" && session && !snapshot.created && snapshot.before.trim() &&
       (!content.trim() || content.trim().length < snapshot.before.trim().length / 2)) {
-    const ok = await runCtx.browser.confirm({
+    const ok = await session.confirm({
       title:tr("Replace most of this file?","覆盖文件中的大部分内容？"),target,
       detail:tr("{0} characters will become {1}.","原文 {0} 字，修改后 {1} 字。",snapshot.before.length,content.length),
       approve:tr("Replace","替换"),danger:true
     });
-    if (!ok || !runCtx.browser.current()) return stopped();
+    if (!ok) runCtx.vaultWriteDenied = true;
+    if (!ok || !session.current()) return stopped();
   }
   if (mode === "workspace-ask") {
     const ok = await view.requestWriteConfirmation(root, target, content, runCtx, false, snapshot.before);
+    if (!ok && session) runCtx.vaultWriteDenied = true;
     if (!ok) return { error: tr("User denied write to {0}", "用户拒绝写入文件：{0}", target) };
   }
-  if (!stillAllowed()) return stopped();
+  if (!allowed()) return stopped();
   const edit = { ...snapshot, root, target, after: content };
+  if (enhanced) {
+    const result = await commitVault(env,{rows:[{...row,after:content}]});
+    if (result.error) return result;
+    edit.file = app.vault.getAbstractFileByPath(target);
+    edit.transaction = result.transaction;
+    rememberEdit(plugin,edit);
+    return {...result,status:snapshot.created ? "created" : "updated",path:target};
+  }
   if (verifyPath) await verifyDiskTarget(root, check);
   if (!stillAllowed()) return stopped();
   // Record disk edits at publication. Trash operations may finish out of order.

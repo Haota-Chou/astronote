@@ -1,0 +1,200 @@
+"use strict";
+
+const {test} = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const os = require("node:os");
+const { mockObs } = require("../fixture.cjs");
+
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64");
+const asset = {path:"Figures/观测.png",kind:".PNG",bytes:new Uint8Array(png),source:"Page 3 https://example.org/source?id=3&token=private#location"};
+
+// Real disk, synthetic vault index and private home. Never touch the runner's
+// own application data. Load the same source modules as the built plugin.
+function fixture(t) {
+  const box = fs.mkdtempSync(path.join(os.tmpdir(),"astronote-vault-"));
+  const root = path.join(box,"Vault"), home = path.join(box,"Local"), bin = path.join(root,".trash");
+  for (const dir of [root,home,bin]) fs.mkdirSync(dir);
+  t.after(()=>{
+    assert.equal(path.dirname(fs.realpathSync(box)),fs.realpathSync(os.tmpdir()));
+    assert.match(path.basename(box),/^astronote-vault-[\w-]{6}$/);
+    fs.rmSync(box,{recursive:true,force:true,maxRetries:5});
+  });
+  const disk = Object.create(fs.promises);
+  const host = vm.createContext({
+    Buffer,URL,setTimeout,clearTimeout,AbortController,TextDecoder,TextEncoder,console,
+    process:{platform:process.platform,env:{LOCALAPPDATA:home}}
+  });
+  const cache = new Map();
+  const load = file => {
+    if (cache.has(file)) return cache.get(file);
+    const instance = {exports:{}};
+    const local = name => name.startsWith(".") ? load(path.resolve(path.dirname(file),name)) :
+      name === "obsidian" ? mockObs : name === "os" ? {homedir:()=>home} :
+      name === "fs" ? {...fs,promises:disk} : require(name);
+    vm.runInContext("(function(module,require){\n"+fs.readFileSync(file,"utf8")+"\n})",host,{filename:file})(instance,local);
+    cache.set(file,instance.exports);
+    return instance.exports;
+  };
+  const abs = name => path.join(root,name);
+  const files = new Map();
+  function find(name) {
+    const p = abs(name);
+    if (!fs.existsSync(p)) return null;
+    if (!files.has(name)) files.set(name,{path:name,extension:path.extname(name).slice(1),...(fs.statSync(p).isDirectory()?{children:[]}:{})});
+    const f = files.get(name);
+    f.stat = fs.statSync(p);
+    return f;
+  }
+  const vault = {
+    configDir:".settings",getAbstractFileByPath:find,getMarkdownFiles:()=>[],
+    read:f=>fs.promises.readFile(abs(f.path),"utf8"),readBinary:f=>fs.promises.readFile(abs(f.path)),
+    createFolder:name=>fs.promises.mkdir(abs(name)),
+    async process(file,fn) { const next=fn(await vault.read(file)); await fs.promises.writeFile(abs(file.path),next); },
+    async trash(f) {
+      await fs.promises.rename(abs(f.path),path.join(bin,files.size+"-"+path.basename(f.path)));
+      files.delete(f.path);
+    },
+    async rename(f,to) {
+      await fs.promises.rename(abs(f.path),abs(to));
+      files.delete(f.path);
+      f.path=to;
+      files.set(to,f);
+    }
+  };
+  const app = {vault,workspace:{getLeavesOfType:()=>[]},metadataCache:{}};
+  const plugin = {settings:{permissionMode:"workspace-write"}};
+  const view = {app,plugin,getVaultBasePath:()=>root,getActiveWorkspacePath:()=>root};
+  const approvals = [];
+  function turn(mode="workspace-write",approve=true) {
+    const context = {workspacePath:root,useObsidianVault:true,permissionMode:mode};
+    const session = {current:()=>!session.stopped,enhanced:true,signal:new AbortController().signal,
+      async confirm(spec){approvals.push(spec);return typeof approve==="function" ? approve(spec) : approve;}};
+    const runCtx = {context,browser:session};
+    view.requestWriteConfirmation=()=>session.confirm({type:"single"});
+    plugin.settings.permissionMode=mode;
+    const api = load(path.resolve(__dirname,"../../src/application/vault-actions.js")).vaultActions(view,{runCtx},session);
+    return {api,session,runCtx,call:(action,arg)=>api.call({action,...arg})};
+  }
+  const base = path.join(home,process.platform === "win32" ? "Astronote" : ".astronote","history-v1");
+  const records = () => path.join(base,fs.readdirSync(base)[0]);
+  return {turn,view,abs,base,records,disk,app,approvals,box};
+}
+
+test("asset publication is exclusive, keeps source metadata clean and can be undone and restored after reload",async t=>{
+  const {turn,abs,approvals,records,view}=fixture(t);
+  const {api}=turn();
+  const result=await api.saveAsset(asset);
+  assert.equal(result.status,"created");
+  assert.equal(result.kind,"png");
+  assert.equal(result.bytes,png.length);
+  assert.doesNotMatch(result.source,/token|private|location/);
+  assert.deepEqual(fs.readFileSync(abs(asset.path)),png);
+  assert.equal(approvals.length,0);
+  assert.equal((await api.saveAsset(asset)).suggestedPath,"Figures/观测 (2).png");
+  assert.deepEqual(fs.readFileSync(abs(asset.path)),png);
+  assert.equal(fs.readdirSync(records()).length,1);
+  assert.ok(!JSON.stringify(view.plugin.settings).includes(result.transaction));
+  const {call}=turn();
+  const list=await call("history",{path:asset.path});
+  assert.equal(list.transactions[0].transaction,result.transaction);
+  const undo=await call("rollback",{transaction:result.transaction});
+  assert.equal(undo.status,"rolled_back");
+  assert.ok(!fs.existsSync(abs(asset.path)));
+  assert.equal(approvals.length,1);
+  assert.equal(approvals[0].danger,true);
+  assert.match(approvals[0].detail,/观测\.png/);
+  assert.equal((await call("rollback",{transaction:undo.transaction})).status,"rolled_back");
+  assert.deepEqual(fs.readFileSync(abs(asset.path)),png);
+  assert.equal((await call("rollback",{transaction:result.transaction})).code,"conflict");
+  assert.equal(approvals.length,2);
+});
+
+test("saveAsset rejects mismatched kinds, protected paths, links and live permission loss",async t=>{
+  const {turn,abs,box,approvals,base,view}=fixture(t);
+  const {api}=turn();
+  fs.symlinkSync(box,abs("Linked"),process.platform==="win32"?"junction":"dir");
+  for (const extra of [{kind:"pdf"},{kind:"exe",path:"run.exe"},{bytes:new Uint8Array()},
+    {path:"../outside.png"},{path:"Linked/secret.png"},{path:".settings/settings.png"},
+    {path:".obsidian/settings.png"},{path:"a/NUL.png"},{path:"sub/.hidden.png"},{path:"a.png:ads"}])
+    assert.ok((await api.saveAsset({...asset,...extra})).error);
+  assert.ok(!fs.existsSync(path.join(box,"secret.png")));
+  assert.ok(!fs.existsSync(base));
+  assert.ok((await turn("read-only").api.saveAsset(asset)).error);
+  assert.ok((await turn("workspace-ask",()=>{view.plugin.settings.permissionMode="read-only";return true;}).api.saveAsset(asset)).error);
+  assert.equal(approvals.length,1);
+  assert.ok(!fs.existsSync(abs(asset.path)));
+  assert.ok(!fs.existsSync(base));
+  const denied=turn("workspace-ask",false);
+  assert.equal((await denied.api.saveAsset(asset)).code,"denied");
+  assert.ok((await denied.call("create",{path:"retry.md",text:"no"})).error);
+  assert.ok((await denied.api.saveAsset(asset)).error);
+  assert.equal(approvals.length,2);
+  assert.ok(!fs.existsSync(abs("retry.md")));
+  assert.ok(!fs.existsSync(base));
+});
+
+test("a manual disk creation in the publication window wins over incoming asset bytes",async t=>{
+  const {turn,disk,abs}=fixture(t);
+  let writes=0;
+  disk.link=async (from,to)=>{
+    if(to===abs(asset.path)) { writes++;fs.writeFileSync(to,"mine",{flag:"wx"}); }
+    return fs.promises.link(from,to);
+  };
+  const result=await turn().api.saveAsset(asset);
+  assert.ok(result.error);
+  assert.equal(writes,1);
+  assert.equal(fs.readFileSync(abs(asset.path),"utf8"),"mine");
+  assert.deepEqual(fs.readdirSync(path.dirname(abs(asset.path))),["观测.png"]);
+});
+
+test("snapshot failure precedes every publication and corrupt history cannot authorize rollback",async t=>{
+  const {turn,disk,abs,records,approvals}=fixture(t);
+  const {call}=turn();
+  disk.writeFile=async(file,...args)=>{
+    if(path.basename(file)==="data.json")throw Object.assign(new Error("disk full"),{code:"ENOSPC"});
+    return fs.promises.writeFile(file,...args);
+  };
+  const arg={path:"new.md",text:"private-local-only"};
+  assert.equal((await call("create",arg)).code,"snapshot");
+  assert.ok(!fs.existsSync(abs("new.md")));
+  delete disk.writeFile;
+  const made=await call("create",arg);
+  assert.equal(made.status,"created");
+  const data=path.join(records(),made.transaction,"data.json");
+  fs.writeFileSync(data,JSON.stringify([{path:"../x.md",before:null,after:"private-local-only"}]));
+  assert.ok((await call("diff",{transaction:made.transaction})).error);
+  assert.ok((await call("rollback",{transaction:made.transaction})).error);
+  assert.equal(fs.readFileSync(abs("new.md"),"utf8"),arg.text);
+  assert.equal(approvals.length,0);
+});
+
+test("multi-file writes roll back on failure, including in-memory editor state, without losing the unsaved original",async t=>{
+  const {turn,abs,app}=fixture(t);
+  fs.writeFileSync(abs("A.md"),"disk");
+  fs.writeFileSync(abs("B.md"),"other");
+  const live=app.vault.getAbstractFileByPath("A.md");
+  let current="unsaved", edits=0;
+  const leaves=[{view:{file:live,editor:{
+    getValue:()=>current,offsetToPos:offset=>offset,replaceRange:(text,start,end)=>{
+      assert.equal(start.line,0);assert.equal(end,current.length);current=text;edits++;
+    }
+  }}}];
+  app.workspace.getLeavesOfType=()=>leaves;
+  const {call}=turn();
+  const changes=[{action:"append",path:"A.md",text:"!"},{action:"append",path:"B.md",text:"?"}];
+  const preview=await call("preview",{changes});
+  assert.equal(preview.items[0].lines[0].text,"unsaved");
+  assert.equal(current,"unsaved");
+  app.vault.process=async()=>{throw new Error("fault");};
+  const result=await call("batch",{ref:preview.ref});
+  assert.equal(result.status,"aborted");
+  assert.equal(result.restored,true);
+  assert.equal(edits,2);
+  assert.equal(current,"unsaved");
+  assert.equal(fs.readFileSync(abs("A.md"),"utf8"),"disk");
+  assert.equal(fs.readFileSync(abs("B.md"),"utf8"),"other");
+  assert.equal((await call("batch",{ref:preview.ref})).code,"stale");
+});

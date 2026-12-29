@@ -51,3 +51,5 @@ require("./cases/viewer-surface.cjs");
 require("./cases/window-control.cjs");
 require("./cases/viewer-media.cjs");
 require("./cases/web-assets.cjs");
+require("./cases/vault-operations.cjs");
+require("./cases/vault-transactions.cjs");
