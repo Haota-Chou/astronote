@@ -5,6 +5,7 @@ const { createHash } = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
+const { privateOfficeFolder } = require("./private-directory.js");
 const { passivePackage } = require("./passive.js");
 const { documentLimit } = require("../../core/document.js");
 
@@ -34,18 +35,6 @@ function installation() {
       });
   });
   return installed;
-}
-
-// Windows ignores the POSIX mode flags on mkdir/writeFile. Remove inherited
-// access before creating any file. Never change an ACL outside our fresh dir.
-async function privateDirectory(dir) {
-  const run = (program,args) => new Promise((resolve,reject)=>{
-    const exe=path.join(process.env.SystemRoot,"System32",program);
-    execFile(exe,args,{windowsHide:true,timeout:2500,maxBuffer:8192},(err,out)=>err ? reject(err) : resolve(out));
-  });
-  const sid=/"(S-1-\d+(?:-\d+){1,15})"\s*$/i.exec(await run("whoami.exe",["/user","/fo","csv","/nh"]))?.[1];
-  if (!sid || await fs.promises.realpath(dir)!==dir) throw Error();
-  await run("icacls.exe",[dir,"/inheritance:r","/grant:r","*"+sid+":(OI)(CI)F"]);
 }
 
 function configuration() {
@@ -98,10 +87,12 @@ async function officePdf(kind,bytes,current,signal,owner) {
   if (!data || !current()) return;
   const temp = await fs.promises.realpath(os.tmpdir());
   if (!/^[A-Za-z]:\\/.test(temp)) return;
-  const dir = await fs.promises.mkdtemp(path.join(temp,"astronote-read-"));
-  const profile = path.join(dir,"profile");
+  const parent = await fs.promises.mkdtemp(path.join(temp,"astronote-read-"));
+  const original = await fs.promises.lstat(parent,{bigint:true});
   try {
-    await privateDirectory(dir);
+    if (!current()) return;
+    const dir = await privateOfficeFolder(parent,signal);
+    const profile = path.join(dir,"profile");
     if (!current()) return;
     await fs.promises.mkdir(path.join(profile,"user"),{recursive:true,mode:0o700});
     await fs.promises.writeFile(path.join(profile,"user","registrymodifications.xcu"),configuration(),{flag:"wx",mode:0o600});
@@ -121,8 +112,10 @@ async function officePdf(kind,bytes,current,signal,owner) {
     }
     return pdf;
   } finally {
-    const actual = await fs.promises.realpath(dir);
-    if (actual === dir && path.dirname(actual) === temp && /^astronote-read-[A-Za-z0-9_-]{6}$/.test(path.basename(actual))) {
+    const actual = await fs.promises.realpath(parent);
+    const stat = await fs.promises.lstat(parent,{bigint:true});
+    if (actual === parent && stat.isDirectory() && !stat.isSymbolicLink() && stat.dev === original.dev &&
+        stat.ino === original.ino && path.dirname(actual) === temp && /^astronote-read-[A-Za-z0-9_-]{6}$/.test(path.basename(actual))) {
       await fs.promises.rm(actual,{recursive:true,maxRetries:6,retryDelay:150});
     }
   }

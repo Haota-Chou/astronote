@@ -2,6 +2,7 @@
 
 const { dirtyDraft, flushAll } = require("../../application/sessions/recovery.js");
 const { attachPanel } = require("../study/panel.js");
+const { beginContextPress } = require("./context-press.js");
 const { handlePageKey } = require("./web-context.js");
 const { bindMessageScroll } = require("../chat/scroll.js");
 const { bindComposerDrop } = require("./drop.js");
@@ -268,6 +269,10 @@ const sidebarShellMethods = {
     bindComposerDrop(this);
 
     this.contextRowEl = this.composerCardEl.createDiv({ cls: "mais-context-row is-hidden" });
+    this.contextRowEl.addEventListener("pointerdown", event => {
+      const target = event.target.closest?.("button,a");
+      if (target && this.contextRowEl.contains(target)) beginContextPress(this, target, event);
+    }, { capture: true });
 
     this.inputEl = this.composerCardEl.createEl("textarea", {
       cls: "mais-textarea",
