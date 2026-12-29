@@ -31,3 +31,15 @@ test("an Electron webview without isolated execution cannot fall back to a page 
  for(const guest of [{getWebContentsId:()=>1},{nodeType:1}])
   assert.equal(isolated({...guest,executeJavaScript:()=>assert.fail("main world")},""),null);
 });
+
+test("inline verification labels can touch a value after DOM text is flattened",()=>{
+ const privacy=privacyRules(secret.source);
+ for(const s of ["验证码OMIT-CODE", "短信验证码是642177", "驗證碼為０９５３", "驗證碼：０２３１","Verification code is 123456", "OTP462905", "One-time code144993", "动态码4sdM", "密码F1-3456"]){
+  assert.equal(privacy.unsafe(s),true,s);
+  assert.equal(privacy.text(s),"");
+  assert.equal(privacy.aggregatesPrivate({textContent:s}),true);
+ }
+ for(const s of ["验证码的设计", "了解密码学", "OTPs explained", "Methods for one-time codes", "2026 年度时间表", "HOTPOINT2023", "密码学101"]){
+  assert.equal(privacy.text(s),s);
+ }
+});

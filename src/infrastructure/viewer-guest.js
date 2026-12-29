@@ -37,12 +37,27 @@ function guestTree(expected) {
   }
   const {id,watch,revision} = document[vault];
   const {text:clean,unsafe:confidential,aggregatesPrivate,protectedBlock,blockedForm} = privacy;
-  const secret = /(?:password|passwd|passcode|secret|security.?code|\b(?:pin|otp|cvv|cvc|token|iban|pwd)\b|credit.?card|card.?number|cc-|payment|one.time.code|captcha|authenticat|verification.?code|wallet|密码|口令|密钥|验证码|银行卡|身份证|支付|转账|助记词|动态码|扫码登录|付款|结算)/i;
+  const secret = /(?:password|passwd|passcode|secret|security.?code|\b(?:pin|otp|cvv|cvc|token|iban|pwd)\b|credit.?card|card.?number|cc-|payment|one.time.code|captcha|authenticat|verification.?code|wallet|密[码碼]|口令|密[钥鑰]|验证码|驗證碼|校验码|校驗碼|银行卡|銀行卡|身份[证證]|支付|转账|轉帳|助记词|助記詞|动态码|動態碼|扫码登录|付款|结算|結算)/i;
   const forbidden = "input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=searchbox],object,embed,applet,[data-private],[data-sensitive]";
   const visible = el => !!el?.getClientRects().length && !el.closest("[hidden],[inert],[aria-hidden=true],details:not([open]) > :not(summary)") &&
     el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
-  const sensitiveField = el => ["password","file"].includes(el.type) ||
-    secret.test([el.autocomplete,el.name,el.id,el.placeholder,el.getAttribute("aria-label"),el.getAttribute("title")].join(" "));
+  // A benign accessible name must not override a sensitive associated label.
+  // Inspect static labels only. No field value is needed, even to classify it.
+  const sensitiveField = el => {
+    if (["password","file"].includes(el.type) ||
+        secret.test([el.autocomplete,el.name,el.id,el.placeholder,el.getAttribute("aria-label"),el.getAttribute("title")].join(" "))) return true;
+    if (!el.matches("input,textarea,select,[contenteditable],[role=textbox],[role=searchbox],[role=combobox]")) return false;
+    const root = el.getRootNode();
+    const refs = (el.getAttribute("aria-labelledby") || "").trim().split(/\s+/).filter(Boolean);
+    const labels = Array.from(el.labels || []);
+    if (refs.length + labels.length > 32) return true;
+    for (const key of refs) {
+      const label = root.getElementById?.(key);
+      if (label) labels.push(label);
+    }
+    return labels.some(label => label !== el && (label.matches("[data-private],[data-sensitive],[data-redact],[data-confidential]") ||
+      secret.test(label.innerText || label.textContent || "") || secret.test(label.getAttribute("aria-label") || "")));
+  };
   const auth = doc => {
     const path = doc.location.pathname;
     if (/\/(?:captcha|verify-human|challenge)(?:[/.]|$)/i.test(path) ||
@@ -120,7 +135,7 @@ function guestTree(expected) {
           if (sensitive) mask(el.closest("form,dialog,[role=dialog],fieldset,label"),f,"protected_form");
         }
       } else if (el.matches("video") && (el.mediaKeys || el.webkitKeys || el.srcObject || el.controlsList?.contains("nodownload"))) mask(el,f,"protected_media");
-      else if (/captcha|qrcode|qr-code|verification-code|password|card.number|otp-code|paycode/i.test([el.id,el.getAttribute("class"),el.getAttribute("alt")].join(" "))) mask(el,f,"protected_area");
+      else if (/captcha|qrcode|qr-code|verification-code|password|card.number|otp-code|paycode|验证码|驗證碼|二維碼|二维码/i.test([el.id,el.getAttribute("class"),el.getAttribute("alt")].join(" "))) mask(el,f,"protected_area");
       else if (Array.from(el.childNodes || []).some(n => n.nodeType === 3 && confidential(n.data))) mask(el,f,"private_text");
       entries.push({el,f});
     }

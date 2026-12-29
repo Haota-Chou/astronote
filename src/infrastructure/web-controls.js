@@ -13,7 +13,7 @@ function guestControls(tree,command,consequential) {
   const visible = el => el.getClientRects().length && !el.closest("[hidden],[inert],[aria-hidden=true],details:not([open]) > :not(summary)") &&
     el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
   const privateText = /(?:pass(?:word|code|wd)|\b(?:pass|pin|otp)\b|token|secret|security.?code|credit.?card|cvv|cvc|card.?number|cc-|payment|one-time|authenticat|verification.?code|wallet|pin.?code|密码|口令|密钥|验证码|银行卡|身份证|支付|转账|助记词|登录|登入|注册|付款|结算|购买)/i;
-  const protectedField = el => ["password","file"].includes(el.type) ||
+  const protectedField = el => tree.sensitiveField(el) ||
     privateText.test([el.autocomplete,el.name,el.id,el.placeholder,el.getAttribute("aria-label")].join(" "));
   if (command.frameId && !tree.frame(command.frameId)) return {code:"restricted"};
   // The weak identities distinguish even a visually identical replacement

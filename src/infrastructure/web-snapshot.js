@@ -101,9 +101,38 @@ function pageProbe(command) {
   let size = 0, count = 0, blockedFrames = 0, readableFrames = 0, viewportStart = -1;
   function visit(doc, root, level) {
     if (!visible(root) || level > (command.documents ? 12 : 1)) return;
+    // Auxiliary panels are usually unrelated navigation. Admit only a marked
+    // article note or the visible details of a local expanded button. Never
+    // treat these relationships as permission to interact or follow a link.
+    let expanded;
+    const article = "main,article,[role=main]";
+    const peripheral = "nav,menu,footer,header,form,dialog,[role=navigation],[role=banner],[role=menu],[role=dialog]";
+    const unrelated = el => /(?:^|[^a-z])(?:ad[s]?|advert\w*|promo\w*|login|profile|account|sidebar|menu|user|sponsor\w*|related|recommend\w*)(?:[^a-z]|$)|广告|账户|登录|个人中心|推荐|菜单/i
+      .test(["id","class","title","aria-label"].map(key => el.getAttribute(key) || "").join(" "));
+    const articleAside = el => {
+      if (!command.documents || !command.automatic || el.closest(peripheral) || unrelated(el) ||
+          el.querySelector(privateArea + "," + peripheral + ",iframe,object,embed,button,[role=button],aside") ||
+          privacy.aggregatesPrivate(el)) return false;
+      const section = el.closest(article);
+      if (!section) return false;
+      if (el.matches("[role=note],[role=doc-footnote],[role=doc-endnote],.sidenote,.marginnote,.side-note,.margin-note,.footnote")) return true;
+      if (!expanded) {
+        expanded = new Set();
+        const buttons = doc.querySelectorAll("button[aria-expanded=true],[role=button][aria-expanded=true]");
+        for (let i = 0; i < Math.min(buttons.length,1200); ++i) {
+          const btn = buttons[i];
+          const id = btn.getAttribute("aria-controls");
+          const target = id === null ? btn.nextElementSibling : id && doc.getElementById(id);
+          if (target?.localName === "aside" && btn.closest(article) === target.closest(article) &&
+              !btn.closest(peripheral) && !unrelated(btn) && visible(btn) && !privacy.aggregatesPrivate(btn)) expanded.add(target);
+        }
+      }
+      return expanded.has(el);
+    };
     const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => {
       if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
-      if (node.localName === "form" && privacy.blockedForm(node) || node.matches(ignore + ",nav,footer,aside,[role=navigation],[role=banner]") || hidden(node)) return NodeFilter.FILTER_REJECT;
+      if (node.localName === "form" && privacy.blockedForm(node) || node.matches(ignore + ",nav,footer,[role=navigation],[role=banner]") ||
+          hidden(node) || node.localName === "aside" && !articleAside(node)) return NodeFilter.FILTER_REJECT;
       // Standalone navigation labels belong to the host-filtered links section,
       // not in the prose. Preserve inline links that are part of a sentence.
       if (!level && node.matches("a[href]") && !node.closest("p,blockquote,dd,td,h1,h2,h3,h4,h5,h6") &&
@@ -141,7 +170,7 @@ function pageProbe(command) {
       if (clipped) range.setEnd(n, length);
       const rects = range.getClientRects();
       if (!rects.length) continue;
-      const row = n.parentElement.closest("p,li,div,tr,td,th,h1,h2,h3,h4,h5,h6,pre,section,article,blockquote,dt,dd");
+      const row = n.parentElement.closest("p,li,div,tr,td,th,h1,h2,h3,h4,h5,h6,pre,section,article,aside,blockquote,dt,dd");
       const br = line || row !== block;
       const value = source.replace(/\s+/g, " ");
       let fragment = br ? value.trimStart() : value;

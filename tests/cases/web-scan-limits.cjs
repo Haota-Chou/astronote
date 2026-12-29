@@ -5,7 +5,7 @@ const { probe } = require("../../src/infrastructure/web-snapshot.js");
 
 // Run the actual string sent to the web viewer against a deterministic DOM.
 // An integration test separately measures the position of a real text range.
-async function scan(parts, query, readOnMiss = true) {
+async function scan(parts, query, readOnMiss = true, options = {}) {
   const box = { top: 0, bottom: 440, height: 440 };
   const rects = () => [box];
   const styles = () => ({ visibility: "visible" });
@@ -21,12 +21,16 @@ async function scan(parts, query, readOnMiss = true) {
       substringData(start, count) { return data.slice(start, start + count); } };
   });
   doc.querySelectorAll = () => [];
-  doc.createTreeWalker = () => { let i = 0; return { nextNode: () => nodes[i++] }; };
+  doc.createTreeWalker = (_, __, filter) => {
+    options.exercise?.(filter, doc, root);
+    let i = 0;
+    return { nextNode: () => nodes[i++] };
+  };
   doc.createRange = () => ({ selectNodeContents() {}, setStart() {}, setEnd() {}, getClientRects: rects, getBoundingClientRect: () => box });
-  const context = { document: doc, Node: { TEXT_NODE: 3 }, NodeFilter: { SHOW_ELEMENT: 1, SHOW_TEXT: 4 },
+  const context = { document: doc, Node: { TEXT_NODE: 3 }, NodeFilter: { SHOW_ELEMENT: 1, SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 },
     innerHeight: 440, performance: { timeOrigin: 1 }, getComputedStyle: styles };
   return probe({ executeJavaScript: src => vm.runInNewContext(src, context, { timeout: 1500 }) },
-    { kind: "read", automatic: true, query, readOnMiss });
+    { kind: "read", automatic: true, query, readOnMiss, ...options.command });
 }
 
 test("focused reads reach a match past 64k even inside one text node", async () => {
@@ -79,4 +83,43 @@ test("insertion of formatted whitespace or dotted letters does not shift the mat
   const basic = await scan(["first part", "short"], "nothing", false);
   assert.equal(basic.missing, true);
   assert.equal(basic.limited, false);
+});
+
+// Exercise the same tree-walker filter sent across the isolated viewer bridge.
+test("article notes require an enhanced automatic read and pass the normal privacy checks", async () => {
+  for (const automatic of [true, false]) for (const documents of [true, false]) {
+    let checked = false;
+    await scan(["heading"], null, true, { command: { automatic, documents }, exercise(filter, doc, root) {
+      const el = { ...root, nodeType: 1, localName: "aside", querySelector: () => null,
+        closest: s => s.includes("article") ? root : null, getAttribute: () => "",
+        matches: s => s.includes("[role=note]"), textContent: "Glossary" };
+      const expected = automatic && documents ? 1 : 2;
+      assert.equal(filter(el), expected);
+      assert.equal(filter({ ...el, closest: () => null }), 2);
+      assert.equal(filter({ ...el, matches: () => false }), 2);
+      assert.equal(filter({ ...el, querySelector: () => ({}) }), 2);
+      assert.equal(filter({ ...el, getAttribute: () => "ad-slot" }), 2);
+      assert.equal(filter({ ...el, textContent: "Cookie: sensitive" }), 2);
+      checked = true;
+    } });
+    assert.equal(checked, true);
+  }
+});
+
+test("expanded details must belong to the exact visible controller in the same article", async () => {
+  await scan(["heading"], null, true, { command: { documents: true }, exercise(filter, doc, root) {
+    const aside = { ...root, nodeType: 1, localName: "aside", querySelector: () => null,
+      closest: s => s.includes("article") ? root : null, getAttribute: () => "", textContent: "Details" };
+    const local = { ...aside }, unrelated = { ...aside }, hidden = { ...aside };
+    const other = { ...aside, closest: s => s.includes("article") ? doc : null };
+    const button = { ...aside, localName: "button", getAttribute: () => null };
+    const field = { ...button, nextElementSibling: unrelated, getAttribute: s => s === "aria-controls" ? "details" : null };
+    doc.querySelectorAll = s => s.includes("[aria-expanded=true]") ? [
+      { ...button, nextElementSibling: local }, field, { ...button, nextElementSibling: other },
+      { ...button, nextElementSibling: hidden, getClientRects: () => [] }
+    ] : [];
+    doc.getElementById = id => id === "details" ? aside : null;
+    for (const el of [aside, local]) assert.equal(filter(el), 1);
+    for (const el of [unrelated, hidden, other]) assert.equal(filter(el), 2);
+  } });
 });
