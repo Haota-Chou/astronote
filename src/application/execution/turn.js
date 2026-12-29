@@ -13,7 +13,7 @@ const { attachmentSource, recordSource, uniqueSources } = require("../../core/so
 const { webTraceFields } = require("../../core/web-browse.js");
 const { prepareBrowser } = require("../web-browse.js");
 const { releaseRun } = require("./lifecycle.js");
-const { contextFor, recordContext, mayAutoAttach } = require("../study/focus.js");
+const { collectEvidence, contextFor, recordContext, mayAutoAttach } = require("../study/focus.js");
 const { checkpointFor, trackTask, verifyContinuation } = require("./tasks.js");
 const { dispatchTurn } = require("./dispatch.js");
 const { createQuestionPresenter } = require("./present-question.js");
@@ -149,7 +149,10 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       if (runCtx.runToken === -1) return;
       if (question._pendingDispatch) {
         releaseDraftNotice(view.plugin, draftToken);
-        recordContext(runCtx);
+        try {
+          recordContext(runCtx);
+          runCtx.onStudyDispatched?.();
+        } catch (_) {runCtx.observationIncomplete=true;}
       }
       delete question._pendingDispatch;
       if (previous?._taskCheckpoint) delete previous._taskCheckpoint;
@@ -398,6 +401,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     task.includedNote = !!activeCtx;
     runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
     if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath, attachedNote: true });
+    runCtx.collectEvidence=collectEvidence(view,runCtx,effectivePrompt,context);
     if (payload.webTicket) {
       await prepareBrowser(view, payload.webTicket, effectivePrompt, liveHooks);
       if (!isRunCurrent()) return;

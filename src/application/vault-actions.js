@@ -1,5 +1,7 @@
 "use strict";
 
+const { studyActions } = require("../core/study/tools.js");
+const { studyAction } = require("./study/actions.js");
 const { makeVaultTool, validVaultAction } = require("../core/action-tools.js");
 const { documentKind, documentLimit, requestedPage } = require("../core/document.js");
 const { plainVaultPath, privateText, writeOps } = require("../core/vault-operations.js");
@@ -46,6 +48,7 @@ function vaultActions(view,hooks,session,openLocal) {
   const mode = () => restrictPermission(context.permissionMode,view.plugin.settings.permissionMode);
   const writable = () => ["workspace-write","workspace-ask","full-access"].includes(mode());
   const allowEdits = writable(), trace = [];
+  const study=!!runCtx.collectEvidence;
   const current = () => !session.signal?.aborted && !runCtx.userAborted && runCtx.runToken !== -1 &&
     !runCtx.abortController?.signal.aborted && session.current() && canUseVault(view,context);
   const env = {app,root:context.workspacePath,allowed:current};
@@ -58,7 +61,7 @@ function vaultActions(view,hooks,session,openLocal) {
 
   async function call(arg) {
     if (!current()) return ended();
-    if (!validVaultAction(arg,allowEdits && writable(),session.visual)) return {error:"Unknown action, invalid arguments or insufficient vault permission."};
+    if (!validVaultAction(arg,allowEdits && writable(),session.visual,study)) return {error:"Unknown action, invalid arguments or insufficient vault permission."};
     count++;
     const action = arg.action;
     const labels = {
@@ -72,6 +75,7 @@ function vaultActions(view,hooks,session,openLocal) {
       rename:tr("Rename file","重命名文件"), repair_links:tr("Repair links","修复双链"), preview:tr("Preview edits","预览修改"),
       batch:tr("Apply edits","批量修改"), history:tr("Change history","修改历史"), diff:tr("Compare revisions","对比修改"),
       rollback:tr("Roll back changes","回滚修改"),
+      coverage:tr("Source coverage","资料覆盖"), impact:tr("Affected sections","受影响章节"),cite:tr("Record attribution","记录出处"),
       commands:tr("Find command","查找命令"), run:tr("Run command","执行命令")
     };
     const label = labels[action];
@@ -98,6 +102,7 @@ function vaultActions(view,hooks,session,openLocal) {
     const {action,offset = 0} = arg;
     const next = (total,size) => total > offset+size ? {truncated:true,next:{offset:offset+size}} : {truncated:false};
     const leaf = mainLeaf(view);
+    if (study && studyActions.includes(action))return studyAction(view,runCtx,arg);
     if (["layout","cursor","state","selection"].includes(action)) return readView(view,env,runCtx,arg);
     if (["list","fulltext","attachments"].includes(action)) return browseFiles(env,runCtx,arg);
     if (action === "read_many") return readMany(env,arg,perform);
@@ -243,7 +248,7 @@ function vaultActions(view,hooks,session,openLocal) {
     if (!allowed() || editor.getValue() !== before) return ended();
     return writeWorkspaceChange(view,check,content,runCtx,permission,allowed,{file,before,session});
   }
-  return {insert,current,writable,saveAsset:edits.saveAsset,get tool() { return makeVaultTool(allowEdits,session.visual,session.localOnly); },call,trace};
+  return {insert,current,writable,saveAsset:edits.saveAsset,get tool() { return makeVaultTool(allowEdits,session.visual,session.localOnly,study); },call,trace};
 }
 
 module.exports = { canUseVault, vaultActions };

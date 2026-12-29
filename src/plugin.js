@@ -13,6 +13,7 @@ const { sourceFromView } = require("./ui/sources/selection.js");
 const { MultiAISettingTab } = require("./ui/settings.js");
 const { InsertReviewModal } = require("./ui/modal/insert.js");
 const { parseQuestionBlocksFromText } = require("./core/questions.js");
+const { refreshFiles } = require("./application/study/catalog.js");
 const { createJournal } = require("./application/study/journal.js");
 const { loadSettings, saveSettings } = require("./infrastructure/storage/settings.js");
 const { installViewMethods } = require("./ui/shared/compose.js");
@@ -25,6 +26,7 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
   async onload() {
     await this.loadSettings();
     this.journal = createJournal(this.app);
+    refreshFiles(this);
     this.selBarEl = null;
     this.selAskBoxEl = null;
     this.boxOverlayEl = null;

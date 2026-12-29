@@ -1,6 +1,7 @@
 "use strict";
 
 const { tr } = require("../../i18n/index.js");
+const { updateForFact } = require("../../application/study/impact.js");
 const { facts, putFact, removeFact, prevent, expiry, precedence } = require("../../core/study/memory.js");
 const { addProject, uid } = require("../../core/study/state.js");
 const { plainVaultPath } = require("../../core/vault-operations.js");
@@ -37,6 +38,7 @@ function showMemory(ui,initial) {
           tr("Check the fields, expiry and privacy exclusions.","请检查内容、有效期和隐私排除项。");
         note.addClass("is-warning");return;
       }
+      if(target)updateForFact(s,r.record.key);
       if(save(scope.value==="global"))show("memory");
     });
     button(controls,tr("Cancel","取消"),"",()=>show("memory"));

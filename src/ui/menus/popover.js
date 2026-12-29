@@ -10,7 +10,7 @@ const menusPopoverMethods = {
     const anchor = this.activePopoverAnchor;
     const pop = this.activePopoverEl;
     const focused = pop?.ownerDocument.activeElement;
-    if (!opts.immediate && !opts.outside && !this._closed && anchor?.tagName === "BUTTON" &&
+    if (!opts.immediate && !opts.outside && !this._closed && (anchor?.tagName === "BUTTON" || anchor?.getAttribute?.("role")==="button") &&
         anchor.isConnected && pop?.contains(focused) && focused.matches(":focus-visible")) {
       anchor.focus({ preventScroll: true });
     }

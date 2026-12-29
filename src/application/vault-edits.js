@@ -1,5 +1,6 @@
 "use strict";
 
+const { onWrite } = require("../core/study/trace.js");
 const path = require("path");
 const { tr } = require("../i18n/index.js");
 const { assetKinds, extension, plainVaultPath, safeSource } = require("../core/vault-operations.js");
@@ -161,6 +162,7 @@ function vaultEdits(view,session,runCtx,current,writable,mode) {
     assertAllowed(env.allowed);
     const result = await commitVault(env,plan);
     if (result.error) return result;
+    if (result.transaction)onWrite(runCtx,rows);
     if (undoOf) {
       const edit = plugin.recentEdits?.find(item=>item.transaction === undoOf);
       if (edit) forgetEdit(plugin,edit);

@@ -11,6 +11,8 @@ const { currentScope } = require("../../application/study/journal.js");
 const { focusOf, allowedFile, omissions, mayAutoAttach } = require("../../application/study/focus.js");
 const { browserTicket } = require("../../application/web-link.js");
 const { button, heading, line, hint, toggle, notice, remove } = require("./widgets.js");
+const { showCatalog, detail, addClaim, folders } = require("./catalog.js");
+const { inspectDocument } = require("./locate.js");
 const { projectPicker, showMemory, privacy, scopeNames } = require("./preferences.js");
 
 function preview(view,s) {
@@ -108,9 +110,13 @@ function openPanel(view,start="context",arg) {
   const s=currentScope(view);
   if(!s || !view.teleCtxGroupEl?.isConnected)return;
   const anchor=view.teleCtxGroupEl;
-  view.openPopover(anchor,{verticalAnchorEl:view.teleBarEl,placement:"top",align:"left",
+  let lifetime;
+  const close=()=>{lifetime?.abort();anchor.setAttribute("aria-expanded","false");};
+  view.openPopover(anchor,{onClose:close,verticalAnchorEl:view.teleBarEl,placement:"top",align:"left",
     minWidth:320,maxWidth:368,maxHeight:560,boundsEl:view.rootEl,popoverClass:"mais-study-panel"},(parent,reposition,pop)=>{
     const header=parent.createDiv({cls:"mais-study-nav"});
+    anchor.setAttribute("aria-expanded","true");
+    const tabs=parent.createDiv({cls:"mais-study-tabs"});
     const body=parent.createDiv({cls:"mais-study-body"});
     const current=()=>pop.isConnected && !view._closed && view.getCurrentConversation()===s.conv &&
       view.plugin.settings.activeVendor===s.vendor && s.root===view.getActiveWorkspacePath();
@@ -120,17 +126,35 @@ function openPanel(view,start="context",arg) {
     };
     const show=(section,entry)=>{
       if (!current()) return;
+      lifetime?.abort();
+      lifetime=new AbortController();
       parent.dataset.section=section;
       header.empty();body.empty();body.scrollTop=0;
-      const home=section==="context";
-      if(!home)button(header,tr("Back","返回"),"arrow-left",()=>show("context"),"",true);
+      tabs.empty();
+      const pages=[["context",tr("Context","上下文"),"layers"],["sources",tr("Sources","资料"),"library"]];
+      const home=pages.some(([key])=>key===section);
+      tabs.hidden=!home;
+      if(home)for(const [key,label,icon] of pages) {
+        const tab=button(tabs,label,icon,()=>show(key),section===key?"is-selected":"");
+        tab.setAttribute("aria-pressed",String(section===key));
+      }
+      const back=()=>{
+        if(section==="addClaim" || section==="document" && entry?.row?.id)return show("source",entry.row || entry);
+        show(["source","folders","document"].includes(section)?"sources":"context");
+      };
+      if(!home)button(header,tr("Back","返回"),"arrow-left",back,"",true);
       button(header,s.project.title || tr("Default project","默认项目"),"folder",()=>show("projects"),"mais-study-project");
       button(header,tr("Close","关闭"),"x",()=>view.closePopover(),"",true);
       if(s.j.error)hint(body,tr("Encrypted storage unavailable. Changes may not persist.","加密存储不可用，更改可能无法保留。"),true);
-      const ui={view,s,body,current,save,show};
+      const ui={view,s,body,current,save,show,reposition,signal:lifetime.signal};
       if (section==="projects")projectPicker(ui);
       else if (section==="memory")showMemory(ui,entry);
       else if (section==="privacy")privacy(ui);
+      else if(section==="sources")showCatalog(ui,entry);
+      else if(section==="folders")folders(ui);
+      else if(section==="source")detail(ui,entry);
+      else if(section==="addClaim")addClaim(ui,entry);
+      else if(section==="document")inspectDocument(ui,entry);
       else overview(ui);
       reposition();
     };

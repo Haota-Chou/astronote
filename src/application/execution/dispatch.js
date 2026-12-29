@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const { randomBytes } = require("crypto");
+const { installTracker } = require("../study/tracker.js");
 const { runWithWeb } = require("./cli-web.js");
 const os = require("os");
 const path = require("path");
@@ -11,6 +12,7 @@ async function dispatchTurn(view, {
   runToken, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks
 }) {
   if (attachmentsToSend.some(a=>a.kind==="file")) await view.bindAttachmentTools?.(attachmentsToSend,liveHooks);
+  installTracker(view,liveHooks?.runCtx,attachmentsToSend,activeCtx);
   const saveImage = ({mimeType,data}) => {
     const ext={"image/jpeg":"jpg","image/png":"png","image/gif":"gif","image/webp":"webp"}[mimeType];
     if (!ext || !data) throw Error("Unsupported image format.");

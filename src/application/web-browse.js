@@ -2,6 +2,7 @@
 
 const { getCurrentLanguage, tr } = require("../i18n/index.js");
 const { connectedTab } = require("./web-link.js");
+const { rememberOrigin } = require("../core/study/trace.js");
 const { knownSite } = require("../core/viewer.js");
 const { webSession } = require("./web-session.js");
 const { travel, validAction } = require("../core/web-browse.js");
@@ -130,7 +131,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
       ...(hint ? { hint } : {})
     };
     last.published = published;
-    return published;
+    return rememberOrigin(published,{url:page.url});
   }
 
   async function perform({ action, ref, query }) {
@@ -262,6 +263,7 @@ async function foregroundEvidence(view,session,prompt,hooks) {
   if (!session.current()) throw new Error(autoStopped());
   if (session.fragment) session.recordFragment(result);
   session.receivedForeground(action,!!result.error);
+  if(hooks.runCtx.collectEvidence)hooks.runCtx.foregroundResult={action,result};
   if (action === "inspect") session.optionEvidence = optionEvidence(prompt,result);
   const {hint, ...dataOnly} = result;
   const data = JSON.stringify(dataOnly).replaceAll("<","\\u003c").replaceAll(">","\\u003e")
@@ -326,6 +328,7 @@ async function prepareBrowser(view, ticket, prompt, hooks) {
   }
   browser.rules = rules;
   browser.packet = browserPacket(pages, cli, compact);
+  if(runCtx.collectEvidence)runCtx.foregroundResult={action:"read",result:{pages}};
 }
 
 module.exports = { makeBrowser, prepareBrowser };

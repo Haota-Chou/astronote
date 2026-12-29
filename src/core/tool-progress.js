@@ -7,6 +7,10 @@ const { MAX_TOOL_ROUNDS } = require("../constants.js");
 // Signatures only compare progress. They are not used as permission tokens.
 const turns = new WeakMap();
 const imageGroups = new WeakSet();
+const listeners = new WeakMap();
+function watchResults(owner,callback) {
+  if(owner && typeof callback==="function")listeners.set(owner,callback);
+}
 const imageLimit = 72;
 const actionLimit = 512;
 const roundLimit = 128;
@@ -53,6 +57,9 @@ function toolFlow(owner) {
       if (result?.error || !result || seen.has(id)) repeats++;
       else { repeats = 0; fresh++; }
       seen.add(id);
+      // An optional observer cannot break the tool transaction or its result.
+      try {listeners.get(owner)?.(name,args,result);}
+      catch (_) {state.observationIncomplete=true;}
       return result;
     },
     get imageAvailable() { return pictures<imageLimit; }
@@ -118,4 +125,4 @@ function roundTools(tools,round,browser,flow) {
   return tools.filter(t => (t.function?.name || t.name) === browserTool.name);
 }
 
-module.exports = { roundTools, toolFlow, reduceToolHistory, markImageGroup, actionLimit, imageLimit, outputLimit, roundLimit };
+module.exports = { watchResults, roundTools, toolFlow, reduceToolHistory, markImageGroup, actionLimit, imageLimit, outputLimit, roundLimit };

@@ -1,5 +1,6 @@
 "use strict";
 
+const { onWrite } = require("../../core/study/trace.js");
 const { tr } = require("../../i18n/index.js");
 const { changedFileError } = require("../../core/review/changes.js");
 const { openMarkdown } = require("../editor.js");
@@ -108,6 +109,7 @@ async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAll
     edit.file = app.vault.getAbstractFileByPath(target);
     edit.transaction = result.transaction;
     rememberEdit(plugin,edit);
+    onWrite(runCtx,[{path:target,after:content}]);
     return {...result,status:snapshot.created ? "created" : "updated",path:target};
   }
   if (verifyPath) await verifyDiskTarget(root, check);
@@ -135,6 +137,7 @@ async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAll
     await createExternal(check.absPath, content, stillAllowed, onPublished);
   }
   if (useObsidianVault) onPublished();
+  onWrite(runCtx,[{path:target,after:content}]);
   return { status: snapshot.created ? "created" : "updated", path: target };
 }
 

@@ -87,6 +87,12 @@ function captureFocus(view,context,vendor,prompt,ticket,conv) {
     facts:pickFacts(s,prompt).map(({id,updated})=>({id,updated}))});
 }
 
+function collectEvidence(view,run,prompt,original) {
+  const snapshot=bound.get(original);
+  return !!snapshot && view.plugin.journal?.data.enabled && !snapshot.skip && !intentFor(prompt).suppress &&
+    run.context.permissionMode!=="chat-only";
+}
+
 function contextFor(view,run,prompt,original) {
   const {context,conv,vendorId} = run;
   const s = currentScope(view,{conv,vendor:vendorId,root:context.workspacePath});
@@ -97,7 +103,7 @@ function contextFor(view,run,prompt,original) {
     online:snapshot.online && run.browser?.current?.() && !run.browser.localOnly,
     exists:p=>allowedFile(view,s,p),attachments:run.question?.attachments?.length
   });
-  run.study = {scope:s,omitted:snapshot.skip || intentFor(prompt).suppress,packet:result?.packet,ids:result?.ids || [],text:result?.text || ""};
+  run.study = {scope:s,ignored:snapshot.ignored,omitted:!collectEvidence(view,run,prompt,original),packet:result?.packet,ids:result?.ids || [],text:result?.text || ""};
 }
 
 function recordContext(run) {
@@ -124,4 +130,4 @@ function mayAutoAttach(view,path,prompt="",conv,context,vendor) {
   return !set || !set.has("*") && !set.has(path);
 }
 
-module.exports = { captureFocus, contextFor, recordContext, focusOf, observeFocus, allowedFile, omissions, mayAutoAttach };
+module.exports = { captureFocus, collectEvidence, contextFor, recordContext, focusOf, observeFocus, allowedFile, omissions, mayAutoAttach };

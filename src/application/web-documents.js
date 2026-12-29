@@ -1,5 +1,6 @@
 "use strict";
 
+const { rememberOrigin } = require("../core/study/trace.js");
 const { documentKind } = require("../core/document.js");
 const { remoteBytes } = require("../infrastructure/documents/remote.js");
 const { readDocument } = require("../infrastructure/documents/read.js");
@@ -29,7 +30,7 @@ function webDocuments(view,session,report) {
     if (result.page===initial && cursor!==arg) result.pageSource=requested ? "PDF link fragment" : "visible PDF.js page";
     Object.assign(result,session.rememberDocument?.({bytes,kind,url:cached.url,host,ref},result) || {});
     report(tr("Read {0} · {1}","读取 {0} · {1}",kind.toUpperCase(),host),!!result.image,result.text?.length || 0);
-    return {ref,host,...result};
+    return rememberOrigin({ref,host,...result},{url:cached.url,remote:true});
   }
   return {read,clear};
 }

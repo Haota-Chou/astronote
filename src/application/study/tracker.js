@@ -1,0 +1,156 @@
+"use strict";
+
+const { watchResults } = require("../../core/tool-progress.js");
+const { originOf } = require("../../core/study/trace.js");
+const { clean, safeText, canKeep, keyFor } = require("../../core/study/state.js");
+const { rememberVisit } = require("../../core/study/context.js");
+const { sourceFor, recordRead, recordMedia, markChanged } = require("../../core/study/coverage.js");
+const { saveOutput } = require("../../core/study/citations.js");
+const { publicLocation } = require("../../core/viewer.js");
+const { rememberTopics } = require("./impact.js");
+const { fileSource, stampOf, permitted } = require("./catalog.js");
+
+const readActions=new Set(["read","read_range","read_file","read_many"]);
+function reason(result) {
+  if (!result.error)return "";
+  if(/protected|sensitive|private/i.test(result.code+" "+result.error))return "protected";
+  if(/denied|not approved|permission/i.test(result.error))return "denied";
+  if(/missing|not found|no longer|changed|unavailable/i.test(result.error))return "unavailable";
+  if(/out of range|outside|invalid/i.test(result.error))return "invalid";
+  return "read_failed";
+}
+
+function installTracker(view,run,files,activeNote) {
+  const study=run?.study;
+  if(!study || study.omitted)return;
+  const {scope:s,ignored}=study,{j,project}=s, {app}=view;
+  study.observed=new Map();
+  function observed(row,r,options={},media=false) {
+    let fresh=study.observed.get(row.id);
+    if (!fresh || fresh.generation!==row.generation) {
+      fresh={type:row.type,generation:row.generation,pages:{}};
+      study.observed.set(row.id,fresh);
+    }
+    if(media)recordMedia(fresh,r);
+    else recordRead(fresh,r,options);
+  }
+  study.written=new Set();
+  const enabled=()=>!run.userAborted && run.runToken!==-1 && !run.abortController?.signal.aborted &&
+    !s.chat.muted && j.data.enabled && s.ws.chats[s.chatId]===s.chat && view.plugin.settings.permissionMode!=="chat-only";
+  const usable=path=>!!path && !ignored.includes(path) && run.context.useObsidianVault && permitted(view,s,path);
+  const safe=value=>safeText(value,260) && canKeep(j.data,value);
+  function local(path,r,action,options={}) {
+    if(!usable(path))return;
+    const row=fileSource(view,s,path,!!r.error && reason(r)!=="protected");
+    if(!row)return;
+    const heading=safe(r.heading)?r.heading:"";
+    const opts={...options,reason:reason(r),heading,text:!r.pages && !r.image};
+    if(r.heading && !heading)opts.excerpt=true;
+    recordRead(row,{...r,heading},opts);
+    if(!r.error && !options.discovered) {
+      const used=(r.text || r.content || r.image) && !options.opened;
+      if(used) {
+        observed(row,{...r,heading},opts);
+        if(!opts.excerpt && readActions.has(action))rememberTopics(study,row,r);
+      }
+      rememberVisit(s,{path,kind:used ? "read":"opened"},app.vault.configDir);
+    }
+  }
+
+  function captureWeb(result) {
+    if(!result || ignored.includes("web") || run.browser?.localOnly && !run.browser?.fragment)return;
+    if(Array.isArray(result.pages)) {for(const page of result.pages) captureWeb(page);return;}
+    const meta=originOf(result);
+    const address=publicLocation(meta?.url || result.url);
+    if(!address || !canKeep(j.data,address) || /(?:^|\/)~(?:\/|$)/.test(address))return;
+    if(result.players?.length) {
+      for(const player of result.players)captureWeb({...player,url:address,evidence:"metadata"});
+      return;
+    }
+    const media=!!result.videoId && !!result.evidence;
+    const type=media ? "media" : meta?.remote?"remote":"web";
+    const base=address.replace(/#(?:t=|page=|\d).*$/,"");
+    const title=safe(result.title)?clean(result.title,150):"";
+    const identity=media ? keyFor(base,title || result.videoId) : base;
+    const row=sourceFor(project,{type,identity,url:base,name:title || base,kind:media?"video":result.kind});
+    if(media)recordMedia(row,result);
+    else recordRead(row,result,{reason:reason(result)});
+    if(!result.error && (result.text || result.image || result.cues?.length || result.evidence==="playback"))observed(row,result,{},media);
+  }
+
+  const selected=new Map();
+  for(const file of files || []) {
+    if(file.kind!=="file" || !file.id || !safe(file.name))continue;
+    selected.set(file.id,file.name);
+  }
+  function attachment(id,r) {
+    const name=selected.get(id);
+    if(!name)return;
+    const row=sourceFor(project,{type:"attachment",identity:id,name,kind:r.kind});
+    recordRead(row,r,{reason:reason(r)});
+    if(!r.error && (r.text || r.image))observed(row,r);
+  }
+
+  function observe(name,args={},r) {
+    if(!enabled() || !r)return;
+    const action=args?.action || name;
+    if(name==="obsidian_browser")captureWeb(r);
+    else if(name==="read_attachment")attachment(args?.ref,r);
+    else if(name==="obsidian_vault" || ["list_files","read_file","read_range","search_files"].includes(name)) {
+      if (action==="read_many") {
+        for (const file of r.files || [])local(file.path,file,action);
+      } else if(readActions.has(action)) {
+        local(r.path || (r.error && args?.path),r,action,{excerpt:!!args?.heading});
+      } else if(action==="open" && r.status==="opened")local(r.path,r,action,{opened:true});
+      else if(["selection","cursor","state"].includes(action) && r.path)local(r.path,r,action,{excerpt:true});
+      else if(["tabs","search","list","attachments","list_files","search_files","fulltext"].includes(action)) {
+        for(const item of r.entries || r.files || r.results || r.matches || []) {
+          if(item.type==="folder")continue;
+          const path=typeof item==="string"?item:item.path;
+          local(path,item.snippet?{text:item.snippet}:{},action,{discovered:!item.snippet,excerpt:!!item.snippet});
+        }
+      } else if(["outline","links"].includes(action) && !r.error)local(r.path || args.path,r,action,{opened:true});
+    }
+    j.save();
+  }
+  run.observeWrite=items=>{
+    if(!enabled())return;
+    for (const item of items) {
+      const path=item.to || item.path;
+      if(!usable(path))continue;
+      rememberVisit(s,{path,kind:"write"},app.vault.configDir);
+      const row=project.sources[keyFor("vault",path)];
+      const stamp=stampOf(app.vault.getAbstractFileByPath(path)) || "missing";
+      if(row && !item.to && row.stamp!==stamp)markChanged(row,stamp);
+      if(item.to || typeof item.after!=="string" || !/\.md$/i.test(path))continue;
+      const resolve=(t,p)=>{
+        const direct=app.vault.getAbstractFileByPath(t);
+        const destination=direct && !direct.children ? direct:app.metadataCache?.getFirstLinkpathDest?.(t,p);
+        return usable(destination?.path)?destination.path:"";
+      };
+      const target=saveOutput(project,j.data,path,item.after,resolve,p=>fileSource(view,s,p),stamp);
+      delete target.changed;
+      study.written.add(path);
+      if(j.data.check && run.checkWritten)run.checkWritten(path,item.after,target);
+    }
+    j.save();
+  };
+  run.onStudyDispatched=()=>{
+    if(!enabled())return;
+    if(activeNote && run.activeNotePath)local(run.activeNotePath,{text:"excerpt"},"note",{excerpt:true});
+    if(run.foregroundResult) {
+      captureWeb(run.foregroundResult.result);
+      delete run.foregroundResult;
+    }
+    for(const [id,name] of selected) {
+      const row=sourceFor(project,{type:"attachment",identity:id,name});
+      row.opened=true;
+      row.excerpt=true;
+    }
+    j.save();
+  };
+  run.observeResult=observe;
+  watchResults(run.browser || run,(name,args,r)=>run.observeResult?.(name,args,r));
+}
+
+module.exports = { installTracker, reason };
