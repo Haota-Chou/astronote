@@ -41,7 +41,7 @@ function localMatches(query, rows) {
   return [...selected.values()].sort((a,b) => b.rank - a.rank).slice(0,12).map(hit => hit.row);
 }
 
-function listEntries(rows, query, documents = false) {
+function listEntries(rows, query, documents = false, offset = 0, count = 32) {
   const available = new Map();
   for (const row of rows) {
     const title = labelText(row?.title);
@@ -51,7 +51,7 @@ function listEntries(rows, query, documents = false) {
     available.set(url, { ...row, title, url });
   }
   const all = Array.from(available.values());
-  return query ? localMatches(query, all) : all.slice(0, 32);
+  return (query ? localMatches(query, all) : all).slice(offset,offset+count);
 }
 
 function noteEntries(source, documents = false) {

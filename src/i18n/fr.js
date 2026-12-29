@@ -636,7 +636,9 @@ const dictionaryfr = {
   "Verify playback": "Vérifier la lecture",
   "Read captions": "Lire les sous-titres",
   "Transcribe locally": "Transcrire sur cet appareil",
-  "Video information": "Informations sur la vidéo"
+  "Video information": "Informations sur la vidéo",
+  "Page materials": "Ressources de la page",
+  "Save material": "Enregistrer la ressource"
 };
 
 module.exports = { dictionaryfr };

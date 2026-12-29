@@ -6,6 +6,9 @@ const { requestsPublicLookup, publicLookupHint, publicTitleRef, publicTitleHint 
 const { foregroundHint } = require("../core/web-request.js");
 const { navActions, problem, publicLocation } = require("../core/viewer.js");
 const { viewerTabs, tabId, tabPage, tabSummary } = require("../infrastructure/viewer-tabs.js");
+const { pageMaterials } = require("./web-assets.js");
+const { assetReads, assetWrites } = require("../core/assets.js");
+const { viewerLinks } = require("../infrastructure/viewer-materials.js");
 const { mediaActions } = require("../core/media.js");
 const { mediaController } = require("./web-media.js");
 const { documentKind } = require("../core/document.js");
@@ -69,7 +72,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       textOnly = true;
       sawImage = false;
       session.visual = false;
-      session.tool = enhancedBrowserTool(false);
+      session.tool = enhancedBrowserTool(false,materials?.writable());
       if (vault) session.vaultTool = vault.tool;
       if (screen) session.windowTool = screen.tool;
       session.rules = guidance();
@@ -113,7 +116,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       controller.abort();
       // Loss of a guest or the desktop bridge must not prevent revocation.
       for (const dispose of [() => media?.clear(code === "complete"), () => session.transport?.close(),
-        () => results.clear(), () => controls?.clear(), () => documents?.clear(), () => screen?.clear(), detach]) {
+        () => results.clear(), () => materials?.clear(), () => controls?.clear(), () => documents?.clear(), () => screen?.clear(), detach]) {
         try { dispose(); } catch (_) { /* Independent resources may already have gone away. */ }
       }
       if (owner && !view._closed && !view._webSession) view.renderContextRow();
@@ -133,7 +136,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       if (!session.current() || localOnly) return ended();
       attempted = true;
       const arg = autoArguments(input);
-      if (!(enhanced ? validEnhancedAction(arg,prompt,!textOnly) : validAutoAction(arg,prompt))) return { error: "Invalid action or unsafe destination. Use public pages and the listed arguments." };
+      if (!(enhanced ? validEnhancedAction(arg,prompt,!textOnly,materials?.writable()) : validAutoAction(arg,prompt))) return { error: "Invalid action or unsafe destination. Use public pages and the listed arguments." };
       if (busy) return { error: "Wait for the current browser operation." };
       if (++operations > (enhanced ? 64 : 24) || budget.calls >= budget.maxCalls || budget.chars >= budget.maxChars) return { error: "Reading limit reached. Summarize the evidence received." };
       if (!viewerReady(view) && !(enhanced && (arg.action === "document" || documentKind(arg.url)))) return { error: "Enable the Web viewer core plugin in Obsidian and use the main window." };
@@ -164,6 +167,12 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const documents = enhanced && !localOnly ? webDocuments(view,session,reportAction) : null;
   if (documents) budget.readDocument = documents.read;
   const vault = enhanced && vaultActions(view,hooks,session,openLocal);
+  const materials = enhanced && !localOnly && !fragment ? pageMaterials(view,session,reportAction,vault,documents,key => results.get(key)) : null;
+  if (materials) {
+    session.rememberDocument = materials.document;
+    session.rememberImage = materials.image;
+    if (materials.writable()) session.tool = enhancedBrowserTool(!textOnly,true);
+  }
   const screen = vault && !fragment && view.plugin.settings.windowActions === true ?
     windowActions(view,session,vault,moveWindow,reportAction) : null;
   if (screen) {
@@ -197,11 +206,11 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     };
   }
 
-  function reportAction(title,visual,chars) {
+  function reportAction(title,visual,chars,kind = "read") {
     if (chars) budget.chars += chars;
     if (visual) sawImage = true;
     budget.trace.push(title);
-    hooks.addStep?.({id:"web-action-" + ++actionCount,kind:"read",title,detail:""});
+    hooks.addStep?.({id:"web-action-" + ++actionCount,kind,title,detail:""});
   }
 
   function endMove() {
@@ -297,6 +306,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       const ref = "w" + seq + "-" + (i + 1);
       results.set(ref, { ...row, reusable: type === "tabs" || type === "search" });
       return { ref, source: row.source, title: row.title, host: new URL(row.url).hostname,
+        ...(enhanced && row.frameId ? {frameId:row.frameId} : {}),
         ...(enhanced && row.leaf ? {tabId:tabId(row.leaf)} : {}),
         ...(enhanced && (row.source === "link" || row.source === "tab") ? {url:publicLocation(row.url)} : {}),
         ...(enhanced && documentKind(row.url) ? {kind:documentKind(row.url)} : {}),
@@ -419,15 +429,20 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   async function perform(arg) {
     if (session.tabs && (navActions.includes(arg.action) || arg.action === "back" || arg.action === "frame_read" ||
         arg.action === "read" && (arg.tabId || session.tabs.background()))) return tabAction(arg);
+    if (materials && (arg.action === "links" || arg.action === "video_playlist")) {
+      if (blocked) return problem("restricted");
+      const page = currentPage(view);
+      if (!page) return problem("disconnected");
+      const {rows,...info} = await viewerLinks(page,session.signal,arg);
+      if (!session.current() || !samePage(page,currentPage(view))) return ended();
+      return rows ? {...choices(rows,"links"),...info} : info;
+    }
+    if (materials && (assetReads.includes(arg.action) || assetWrites.includes(arg.action))) {
+      if (blocked && arg.action !== "save_asset") return problem("restricted");
+      return materials.call(arg);
+    }
     if (media && mediaActions.includes(arg.action)) {
       if (blocked) return problem("restricted");
-      if (arg.action === "video_playlist") {
-        const page = currentPage(view);
-        if (!page) return problem("disconnected");
-        const rows = await pageLinks(view,page,session.signal,null,true);
-        if (!session.current() || !samePage(page,currentPage(view))) return ended();
-        return choices(rows.slice(arg.offset || 0),"links");
-      }
       return media.call(arg);
     }
     if (controls && controlActions.includes(arg.action)) {
@@ -481,9 +496,10 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       }
       if (entry.source === "link") {
         if (!samePage(entry.page, currentPage(view))) return { error: "Stale link. List page links again." };
-        const fresh = await pageLinks(view, entry.page, session.signal, entry.title, enhanced);
-        if (!fresh.some(row => row.url === entry.url && row.title === entry.title)) {
-          return { error: "Stale link. List page links again." };
+        const fresh = entry.node ? (await viewerLinks(entry.page,session.signal,{},entry)).rows :
+          await pageLinks(view, entry.page, session.signal, entry.title, enhanced);
+        if (!fresh?.some(row => row.url === entry.url && row.title === entry.title)) {
+          return {...problem("stale_element"),error:"Stale link. List page links again."};
         }
       }
       if (documents && (documentKind(entry.url) || arg.action === "document")) return documents.read(arg,entry);

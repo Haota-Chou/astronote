@@ -636,7 +636,9 @@ const dictionaryja = {
   "Verify playback": "再生区間を確認",
   "Read captions": "字幕を読む",
   "Transcribe locally": "端末上で文字起こし",
-  "Video information": "動画情報"
+  "Video information": "動画情報",
+  "Page materials": "ページの資料",
+  "Save material": "資料を保存"
 };
 
 module.exports = { dictionaryja };

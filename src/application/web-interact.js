@@ -111,6 +111,7 @@ function interactivePage(view,session,prompt,report,navigate,open) {
         shot = {page,version:value.version,id:"s"+(++serial),at:performance.now()};
         value.shotId = shot.id;
       }
+      Object.assign(value,session.rememberImage?.(value.image,{url:page.url,title:page.title || page.host}) || {});
       report(tr("View page image","查看网页画面"),true);
       return value;
     }

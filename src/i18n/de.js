@@ -636,7 +636,9 @@ const dictionaryde = {
   "Verify playback": "Wiedergabe prüfen",
   "Read captions": "Untertitel lesen",
   "Transcribe locally": "Lokal transkribieren",
-  "Video information": "Videoinformationen"
+  "Video information": "Videoinformationen",
+  "Page materials": "Seitenmaterial",
+  "Save material": "Material speichern"
 };
 
 module.exports = { dictionaryde };

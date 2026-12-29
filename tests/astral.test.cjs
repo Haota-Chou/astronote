@@ -50,3 +50,4 @@ require("./cases/viewer-navigation.cjs");
 require("./cases/viewer-surface.cjs");
 require("./cases/window-control.cjs");
 require("./cases/viewer-media.cjs");
+require("./cases/web-assets.cjs");

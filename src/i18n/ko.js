@@ -636,7 +636,9 @@ const dictionaryko = {
   "Verify playback": "재생 구간 확인",
   "Read captions": "자막 읽기",
   "Transcribe locally": "로컬에서 받아쓰기",
-  "Video information": "동영상 정보"
+  "Video information": "동영상 정보",
+  "Page materials": "웹페이지 자료",
+  "Save material": "자료 저장"
 };
 
 module.exports = { dictionaryko };
