@@ -119,7 +119,7 @@ function showTask(ui) {
     if(s.conv.messages.length && !usesCli(s.vendor,view.plugin.settings.vendors[s.vendor])) {
       button(body,s.chat.fold?tr("Restore history","恢复历史上下文"):tr("Compact earlier messages","压缩早期讨论"),"archive",()=>{
         if(s.chat.fold)delete s.chat.fold;
-        else {s.chat.fold=s.conv.messages.length;s.chat.compressedAt=Date.now();t.edited=Date.now();}
+        else {s.chat.fold=s.conv.messages.length;s.chat.manualFoldAt=Date.now();t.edited=Date.now();}
         save();show("tasks");
       },"is-wide");
       if(s.chat.fold)hint(body,tr("Earlier messages stay visible. Only the summary and later messages are sent.","早期聊天原文仍可查看，只发送摘要和之后的消息。"));

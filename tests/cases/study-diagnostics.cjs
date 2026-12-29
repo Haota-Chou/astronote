@@ -50,3 +50,18 @@ test("local feedback hot phrases do not consume a general question or instructio
   for(const t of ["把刚才遇到的问题整理成反馈报告。","把刚才的问题整理成反馈给开发者","给维护者生成一份可以直接使用的开发提示词。","总结一下本次任务中插件有哪些需要优化的地方。","/feedback"])assert.ok(feedbackIntent(t));
   for(const t of ["反馈报告的问题是什么？","帮我总结这份论文。","引用：把刚才的问题整理成反馈给开发者","/feedback please post",""])assert.ok(!feedbackIntent(t));
 });
+
+test("meter counts only carried messages, not a prepared but withheld history",()=>{
+  const r=row();
+  const msgs=[{role:"system",content:"policy"},...Array.from({length:14},()=>({role:"user",content:"x"}))];
+  core.observeRequest(r,{messages:msgs},14);
+  assert.equal(r.historyCount,13);
+  assert.equal(r.compactedAt,undefined);
+  core.observeRequest(r,{messages:[{role:"user",content:"Canceled."}]},14,true);
+  assert.equal(r.historyCount,0);
+  assert.equal(r.cost.history,0);
+  assert.equal(r.compactedAt,undefined);
+  core.observeRequest(r,{messages:[...msgs,{role:"tool",content:"reduced"}]},14,true);
+  assert.equal(r.historyCount,13);
+  assert.ok(r.compactedAt>0);
+});

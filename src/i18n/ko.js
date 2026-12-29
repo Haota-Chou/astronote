@@ -1060,7 +1060,10 @@ const dictionaryko = {
   "Choose your template folder. The Markdown is saved without running macros.": "템플릿 폴더를 지정하세요. 매크로 실행 없이 마크다운만 저장합니다.",
   "End of note": "노트 끝",
   "Saved to {0}": "{0}에 저장됨",
-  "Open preview": "미리보기 열기"
+  "Open preview": "미리보기 열기",
+  "Prior messages included": "포함된 이전 메시지",
+  "Last manual compaction": "마지막 수동 압축",
+  "Tool results compacted": "도구 결과 압축"
 };
 
 module.exports = { dictionaryko };

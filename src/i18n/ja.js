@@ -1060,7 +1060,10 @@ const dictionaryja = {
   "Choose your template folder. The Markdown is saved without running macros.": "テンプレートフォルダーを選択します。マクロを実行せずに Markdown を保存します。",
   "End of note": "ノート末尾",
   "Saved to {0}": "{0} に保存しました",
-  "Open preview": "プレビューを開く"
+  "Open preview": "プレビューを開く",
+  "Prior messages included": "含まれる過去のメッセージ",
+  "Last manual compaction": "前回の手動圧縮",
+  "Tool results compacted": "ツール結果の圧縮"
 };
 
 module.exports = { dictionaryja };

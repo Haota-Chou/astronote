@@ -58,8 +58,14 @@ function meter(ui,row) {
   }
   if(cost.images)line(section,tr("Images","图片"),"× "+cost.images);
   for(const f of cost.files || [])line(section,f.name || "#"+f.index,f.size!=null?"≈ "+count(f.size):tr("Unknown","未知"),"paperclip");
-  const time=Math.max(row.compactedAt || 0,s.chat.compressedAt || 0);
-  if(time)line(section,tr("Last compression","上次压缩"),stamp(time));
+  if(row.cli)line(section,"CLI · "+tr("Last compression","上次压缩"),tr("Unknown","未知"));
+  else {
+    if(Number.isInteger(row.historyCount))line(section,tr("Prior messages included","带入的历史消息"),count(row.historyCount));
+    if(s.chat.manualFoldAt)line(section,tr("Last manual compaction","上次手动压缩"),stamp(s.chat.manualFoldAt));
+    const previous=s.chat.lastReduction;
+    const reduced=row.compactedAt || (previous?.project===s.id && previous.at);
+    if(reduced)line(section,tr("Tool results compacted","工具结果压缩"),stamp(reduced));
+  }
   button(section,tr("Manage context","管理上下文"),"layers",()=>ui.show("context"));
   button(section,tr("Tasks","任务"),"list-checks",()=>ui.show("tasks"));
 }

@@ -69,7 +69,6 @@ function connectTask(view,run) {
       }
     }
     if(foreground)reportTool(view,s,turn,"obsidian_browser",{action:foreground.action},foreground.result);
-    if(s.conv.messages.length>14)chat.compressedAt=Date.now();
     j.save();
   };
   const tool=run.observeResult;

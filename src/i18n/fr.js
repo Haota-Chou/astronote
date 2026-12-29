@@ -1060,7 +1060,10 @@ const dictionaryfr = {
   "Choose your template folder. The Markdown is saved without running macros.": "Choisissez votre dossier de modèles. Le Markdown est enregistré sans exécuter de macros.",
   "End of note": "Fin de note",
   "Saved to {0}": "Enregistré dans {0}",
-  "Open preview": "Ouvrir l’aperçu"
+  "Open preview": "Ouvrir l’aperçu",
+  "Prior messages included": "Messages précédents inclus",
+  "Last manual compaction": "Dernière compression manuelle",
+  "Tool results compacted": "Résultats des outils compressés"
 };
 
 module.exports = { dictionaryfr };

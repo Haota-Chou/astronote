@@ -1060,7 +1060,10 @@ const dictionaryes = {
   "Choose your template folder. The Markdown is saved without running macros.": "Elige tu carpeta de plantillas. Se guarda Markdown sin ejecutar macros.",
   "End of note": "Fin de nota",
   "Saved to {0}": "Guardado en {0}",
-  "Open preview": "Abrir vista previa"
+  "Open preview": "Abrir vista previa",
+  "Prior messages included": "Mensajes previos incluidos",
+  "Last manual compaction": "Última compresión manual",
+  "Tool results compacted": "Resultados comprimidos"
 };
 
 module.exports = { dictionaryes };

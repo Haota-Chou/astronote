@@ -25,6 +25,7 @@ function installDiagnostics(view,run,s,files,active,attachmentText,compact) {
     row.project=s.id;
     if(!canKeep(s.j.data,JSON.stringify(row)) || s.j.data.excluded.some(v=>row.cost.files.some(f=>f.name.includes(v))))return;
     s.chat.diagnostic=JSON.parse(JSON.stringify(row));
+    if(row.compactedAt)s.chat.lastReduction={at:row.compactedAt,project:s.id};
     if(row.failures)s.chat.lastFault=s.chat.diagnostic;
     s.j.save();
   };

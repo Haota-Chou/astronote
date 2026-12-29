@@ -1060,7 +1060,10 @@ const dictionaryde = {
   "Choose your template folder. The Markdown is saved without running macros.": "Vorlagenordner wählen. Markdown wird ohne Ausführung von Makros gespeichert.",
   "End of note": "Notizende",
   "Saved to {0}": "Unter {0} gespeichert",
-  "Open preview": "Vorschau öffnen"
+  "Open preview": "Vorschau öffnen",
+  "Prior messages included": "Übernommene Nachrichten",
+  "Last manual compaction": "Zuletzt manuell komprimiert",
+  "Tool results compacted": "Toolergebnisse komprimiert"
 };
 
 module.exports = { dictionaryde };

@@ -59,16 +59,20 @@ function contentCost(content) {
 function observeRequest(record,body,count,compacted=false) {
   const messages=body.messages || [];
   const cost={system:contentCost(body.system),schemas:body.tools ? estimateTokensFromText(JSON.stringify(body.tools)):0,history:0,returns:0};
+  // The last request may be just a cancellation notice after a permission
+  // change. Count only the part of the prepared history present on the wire.
+  const supplied=messages.filter(m=>m.role!=="system").length;
+  record.historyCount=Number.isSafeInteger(count)?Math.max(0,Math.min(count,supplied)-1):undefined;
   let seen=0;
   for(const m of messages) {
     if(m.role==="system"){cost.system+=contentCost(m.content);continue;}
-    if(seen++<count-1)cost.history+=contentCost(m.content);
+    if(seen++<record.historyCount)cost.history+=contentCost(m.content);
     if(m.role==="tool" || m.role==="user" && Array.isArray(m.content) && m.content.some(v=>v.type==="tool_result"))cost.returns+=contentCost(m.content);
   }
   record.requested=identifier(body.model);
   record.requestedEffort=effort(body.reasoning_effort || body.output_config?.effort || body.reasoning?.effort || body.thinking?.type);
   record.requests++;
-  if(compacted)record.compactedAt=Date.now();
+  if(compacted && supplied>count)record.compactedAt=Date.now();
   record.cost={...record.cost,...cost};
   add(record.offered,names(body.tools));
   record.lastOffered=names(body.tools);
