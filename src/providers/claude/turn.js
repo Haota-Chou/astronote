@@ -2,15 +2,18 @@
 
 const { CLAUDE_SESSION_ID, claudeText, isClaudeTranscript } = require("./history.js");
 const { tr } = require("../../i18n/index.js");
+const { toolTransport, claudeMcpArgs, claudeInput } = require("../../infrastructure/cli/channel.js");
 const { cliSessionPrompt } = require("../../core/sessions/protocol.js");
 const { formatToolResultPreview } = require("../../core/tools/format.js");
 
-async function runClaudeTurn(view, conv, promptText, setLiveStatus, onStreamDelta, liveHooks) {
+async function runClaudeTurn(view, conv, promptText, setLiveStatus, onStreamDelta, liveHooks, images = []) {
   const { cfg, workspacePath, permissionMode } = liveHooks.runCtx.context;
   const protocol = cliSessionPrompt(promptText, conv, liveHooks.runCtx);
   const bin = (cfg.cliPath || "claude").trim();
   const args = ["--print", "--output-format", "stream-json", "--verbose"];
-  if (permissionMode === "read-only") args.push("--permission-mode", "plan");
+  if (permissionMode === "read-only" || permissionMode === "workspace-ask") args.push("--permission-mode", "plan");
+  else if (permissionMode === "workspace-write") args.push("--permission-mode", "acceptEdits");
+  if (cfg.model?.trim()) args.push("--model",cfg.model.trim());
   const sid = conv.sessionId;
   if (sid) {
     if (!CLAUDE_SESSION_ID.test(sid) || (conv.sourceFile && !isClaudeTranscript(conv.sourceFile, sid))) {
@@ -42,8 +45,14 @@ async function runClaudeTurn(view, conv, promptText, setLiveStatus, onStreamDelt
     if (onStreamDelta) onStreamDelta(partial);
     if (setLiveStatus) setLiveStatus(tr("{0} CLI is responding…", "{0} CLI 正在输出…", bin));
   };
+  let clear;
   try {
-    const res = await view.spawnCliCommand(bin, args, workspacePath, protocol.text,
+    const transport = await toolTransport(liveHooks);
+    clear = claudeMcpArgs(bin,transport,args);
+    const input = claudeInput(args,protocol.text,images);
+    if ((liveHooks.isCurrent && !liveHooks.isCurrent()) || liveHooks.runCtx.userAborted ||
+        (transport && !liveHooks.runCtx.browser.current())) throw Error(tr("Stopped","已停止"));
+    const res = await view.spawnCliCommand(bin, args, workspacePath, input,
       onLine, line => liveHooks.updateStep("claude-cli", { outputPreview: formatToolResultPreview(line) }), liveHooks.runCtx);
     if (res.code !== 0 || result?.is_error) {
       if (res.stderr.includes("not recognized") || res.stderr.includes("无法将")) {
@@ -70,6 +79,8 @@ async function runClaudeTurn(view, conv, promptText, setLiveStatus, onStreamDelt
       tr("Local command \"{0}\" was not found ({1}). Install the official CLI or switch to API mode in settings.", "未找到本机命令 \"{0}\" ({1})。请先安装官方 CLI，或在设置中切换为 API 模式。", bin, err.message)
     );
     throw err;
+  } finally {
+    clear?.();
   }
 }
 

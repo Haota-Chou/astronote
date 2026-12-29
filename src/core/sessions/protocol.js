@@ -31,7 +31,7 @@ function toolScope(browser) {
 }
 
 function needsToolGuide(run) {
-  if (!run.conv?.sessionId || run.vendorId !== "codex") return true;
+  if (run.contextFree || !run.conv?.sessionId) return true;
   const prior = delivered.get(run.conv);
   return prior?.session !== run.conv.sessionId || prior.scope !== conversationScope(run) ||
     prior.tools !== toolScope(run.browser);

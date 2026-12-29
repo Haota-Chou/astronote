@@ -266,6 +266,8 @@ async function prepareBrowser(view, ticket, prompt, hooks) {
         session.close();
       throw new Error(autoStopped());
       }
+    }
+    if (usesCli(runCtx.vendorId,runCtx.context.cfg) && hasTools) {
       const subject = session.localOnly ? "Obsidian vault" : "Obsidian Web viewer";
       session.packet = "\n\n[" + subject + " | Astronote | user-authorized]\n" +
         (session.localOnly ? "Use astronote_web.obsidian_vault. " : "Use astronote_web.obsidian_browser. ") + session.rules +
@@ -290,6 +292,7 @@ async function prepareBrowser(view, ticket, prompt, hooks) {
     if (!browser.current()) throw new Error(stopped());
   }
   browser.rules = rules;
+  browser.manual = true;
   browser.packet = cli ? "\n\n[Obsidian Web viewer | Astronote | user-authorized]\n" + rules + "\n[End Obsidian Web viewer]\n" : "";
 }
 

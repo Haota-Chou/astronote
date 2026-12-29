@@ -49,7 +49,7 @@ async function prepareClip(view,s,entry,options,current) {
   // identity and editor contents, including changes made while the dialog was open.
   return async()=>{
     assertAllowed(env.allowed);
-    const approved=await view.requestWriteConfirmation(s.root,path,after,null,false,row.before || "");
+    const approved=await view.requestWriteConfirmation(s.root,path,after,null,row.before || "");
     if(!approved)return {canceled:true};
     assertAllowed(env.allowed);
     const result=await commitVault(env,{rows:[row]});

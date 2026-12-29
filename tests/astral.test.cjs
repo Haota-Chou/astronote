@@ -13,6 +13,7 @@ require("./cases/save-notices.cjs");
 require("./cases/recovery-boundaries.cjs");
 require("./cases/unconfirmed.cjs");
 require("./cases/sessions.cjs");
+require("./cases/native-clients.cjs");
 require("./cases/language.cjs");
 require("./cases/review.cjs");
 require("./cases/external-commit.cjs");

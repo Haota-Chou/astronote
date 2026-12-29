@@ -117,11 +117,11 @@ test("vault preview receives both complete snapshots and denial leaves no undo e
   const { v, entry, write } = reviewVault();
   const content = "A".repeat(9000) + "END";
   let called = false;
-  v.requestWriteConfirmation = async (ws, path, next, run, cli, previous) => {
+  v.requestWriteConfirmation = async (ws, path, next, run, previous) => {
     called = true;
     assert.equal(previous, "original");
     assert.equal(next, content);
-    assert.equal(cli, false);
+    assert.ok(run.context);
     return false;
   };
   assert((await write(content)).error);

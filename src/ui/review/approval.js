@@ -3,12 +3,11 @@
 const { WriteApprovalModal } = require("../modal/approval.js");
 
 const reviewApprovalMethods = {
-  requestWriteConfirmation(workspacePath, relPath, content, runCtx, cli = false, before = "") {
+  requestWriteConfirmation(workspacePath, relPath, content, runCtx, before = "") {
     return new Promise((resolve) => {
       const preview = content;
       const modal = new WriteApprovalModal(this.app, {
         before,
-        cli,
         workspacePath,
         relPath,
         contentPreview: preview,

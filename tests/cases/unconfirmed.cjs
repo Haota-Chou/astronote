@@ -59,13 +59,13 @@ for (const mode of ["stale","throwAfterWrite","cancelAndLock","reordered"]) {
   });
 }
 
-test("crash while awaiting CLI approval leaves only a local, unconfirmed prompt", async () => {
+test("crash immediately before CLI dispatch leaves only a local, unconfirmed prompt", async () => {
   const v = getView(), p = v.plugin;
   p.settings.activeVendor="kimi";
   p.settings.vendors.kimi.mode="cli";
   p.settings.permissionMode="workspace-ask";
   let snapshot;
-  v.requestWriteConfirmation = async () => { snapshot = await p.loadData(); return false; };
+  v.spawnCliCommand = async () => { snapshot = await p.loadData(); throw Error("synthetic spawn failure"); };
   v.inputEl.value="HELD_PRIVATE_CLI";
   await v.handleSend();
   snapshot.vendors.kimi.mode="api";

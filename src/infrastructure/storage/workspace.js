@@ -97,7 +97,7 @@ async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAll
     if (!ok || !session.current()) return stopped();
   }
   if (mode === "workspace-ask" || !session && replace) {
-    const ok = await view.requestWriteConfirmation(root, target, content, runCtx, false, snapshot.before);
+    const ok = await view.requestWriteConfirmation(root, target, content, runCtx, snapshot.before);
     if (!ok) runCtx.vaultWriteDenied = true;
     if (!ok) return { error: tr("User denied write to {0}", "用户拒绝写入文件：{0}", target) };
   }

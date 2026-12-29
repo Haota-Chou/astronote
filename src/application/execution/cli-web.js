@@ -4,22 +4,26 @@ const { randomBytes } = require("crypto");
 const { callActionTool } = require("../../core/action-channel.js");
 const { webCommand } = require("../../core/web-command.js");
 const { roundLimit, toolFlow } = require("../../core/tool-progress.js");
-const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 
+// Legacy clients without the required ACP capabilities only.
 // Use only the user's already selected provider and its existing conversation.
 // A normal reply needs one invocation and no Web viewer. No shell tool,
 // provider configuration file, or other provider is needed for this bridge.
 async function runWithWeb(view, conv, prompt, images, stream, hooks, invoke, stopped, saveImage) {
   const browser = hooks?.runCtx?.browser;
-  if (!browser?.attachmentTool && (!browser?.auto || browser.localOnly && !browser.vaultTool)) return invoke(prompt, images, stream);
+  const browserGranted = browser && (browser.auto || browser.manual) &&
+    (!browser.localOnly || browser.vaultTool || browser.windowTool);
+  if (!browserGranted && !browser?.attachmentTool) return invoke(prompt, images, stream);
   const header = "[Obsidian Web viewer | Astronote | browser turn]";
   const tag = randomBytes(6).toString("hex");
   const prefix = "[web-" + tag + "]";
-  // A manually connected tab only supplied a snapshot to these CLIs. Adding a
-  // file must never turn that tab into a new browser control channel.
-  const filesOnly = browser.attachmentOnly || !browser.auto;
-  const example = filesOnly ? '{"tool":"read_attachment","action":"read","ref":"use the supplied attachment ref"}' : browser.localOnly ? '{"tool":"obsidian_vault","action":"tabs"}' : '{"action":"search","query":"short terms"}';
-  const instructions = (filesOnly ? "" : [browser.rules, browser.firstRules].filter(Boolean).join("\n") + "\n" + (browser.localOnly ? "" : browser.tool.description)) +
+  // Only an explicit tab grant enables the manual browser tool.
+  const filesOnly = !browserGranted;
+  const example = filesOnly ? '{"tool":"read_attachment","action":"read","ref":"use the supplied attachment ref"}' :
+    browser.manual ? '{"action":"read"}' : browser.localOnly ? '{"tool":"obsidian_vault","action":"tabs"}' :
+    '{"action":"search","query":"short terms"}';
+  const guide = browser.packet ? "" : [browser.rules, browser.firstRules].filter(Boolean).join("\n") + "\n";
+  const instructions = (filesOnly ? "" : guide + (browser.localOnly ? "" : browser.tool?.description || "")) +
     (browser.attachmentTool ? '\nUse "tool":"read_attachment","action":"read","ref":"..." for selected files. ' + browser.attachmentTool.description : "") +
     (!filesOnly && browser.windowTool ? '\nUse "tool":"obsidian_computer" within the current Obsidian window. ' + browser.windowTool.description : "") +
     (!filesOnly && browser.vaultTool ? '\nUse "tool":"obsidian_vault" for vault actions. ' + browser.vaultTool.description : "") +
@@ -34,7 +38,7 @@ async function runWithWeb(view, conv, prompt, images, stream, hooks, invoke, sto
   let next = prompt + "\n\n" + header + "\n" + instructions;
   let sid = conv.sessionId, inputs = images;
   const flow = toolFlow(browser);
-  const limit = browser.enhanced ? roundLimit : MAX_TOOL_ROUNDS;
+  const limit = roundLimit;
   let terminal = false;
   for (let round = 0; round <= limit; round++) {
     const reply = await invoke(next, inputs, forward);
@@ -54,7 +58,7 @@ async function runWithWeb(view, conv, prompt, images, stream, hooks, invoke, sto
     const result = filesOnly && tool !== "read_attachment" ? {error:"Tool unavailable."} :
       browser.enhanced || tool === "read_attachment" ? await callActionTool(browser,tool,args) : await browser.call(command.input);
     if (!alive()) throw new Error(stopped?.() || "Attachment access ended.");
-    if (tool==="read_attachment" && result.image) {
+    if (result.image) {
       const {image}=result;
       delete result.image;
       if (saveImage) inputs=[saveImage(image)];

@@ -10,7 +10,7 @@ function usesCli(vendorId, cfg) {
 function permissionForUi(mode, vendorId, cfg) {
   if (!usesCli(vendorId, cfg)) return mode;
   if (mode.value === "workspace-ask") {
-    return { ...mode, shortLabel: tr("Ask per turn", "本轮确认"), label: tr("Confirm before running", "运行前确认"), desc: tr("Approve the whole CLI turn. Individual writes cannot be reviewed.", "每轮启动 CLI 前确认，无法逐文件审批") };
+    return { ...mode, desc: tr("Use native read-only or plan mode. Review writes made through Astronote.", "CLI 使用原生只读或计划模式。经 Astronote 写入时单独确认") };
   }
   if (mode.value === "chat-only") {
     return { ...mode, desc: tr("API only. A CLI may still read files.", "仅 API 支持。CLI 无法保证不读文件") };

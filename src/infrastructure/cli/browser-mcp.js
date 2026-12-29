@@ -5,8 +5,8 @@ const { randomBytes, timingSafeEqual } = require("crypto");
 const { fitMcpResult } = require("./result-size.js");
 const { actionTools, callActionTool } = require("../../core/action-channel.js");
 
-// A stateless Streamable HTTP endpoint for one Codex child, bound only while
-// its turn owns the connected tab. No global config file, cookie or URL token.
+// A stateless Streamable HTTP endpoint for one native child, bound only while
+// its turn owns the grant. No global config file, cookie or URL token.
 const protocols = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const tokenEnv = "ASTRONOTE_WEB_TOKEN";
 const service = "astronote_web";
@@ -33,6 +33,7 @@ async function dispatch(browser, method, params) {
     case "resources/templates/list": return { resourceTemplates: [] };
     case "prompts/list": return { prompts: [] };
     case "tools/call": {
+      if (browser.negotiating) return {isError:true,content:[{type:"text",text:"No active prompt."}]};
       const {image,...result} = await callActionTool(browser,params?.name,params?.arguments,
         value => fitMcpResult(value,browser.transport?.outputBytes,params?.name,params?.arguments));
       const content = [{type:"text",text:JSON.stringify(result)}];
@@ -107,6 +108,20 @@ function startBrowserTransport(browser) {
       const grants = () => actionTools(browser).map(t => t.name + '={approval_mode="approve"}').join(",");
       resolve({
         url, close,
+      // These descriptors are only handed to the requested local child.
+      // ACP takes the secret in a private stdin frame, never in argv.
+      acp() {
+        if (closed) throw Error("Browser channel closed.");
+        return [{name:service,type:"http",url,headers:[{name:"Authorization",value:"Bearer "+token}]}];
+      },
+      claude() {
+        if (closed) throw Error("Browser channel closed.");
+        const headers = {Authorization:"Bearer ${"+tokenEnv+"}"};
+        const config = JSON.stringify({mcpServers:{[service]:{type:"http",url,headers}}});
+        const tools = actionTools(browser).map(t => "mcp__"+service+"__"+t.name);
+        return {config,tools};
+      },
+      redact(value) { return String(value).replaceAll(token,"[redacted]"); },
         // exec has no interactive approvals. The sidebar's affirmative grant
         // covers only the tools exposed for this turn, on this ephemeral server.
         get config() { return 'mcp_servers.' + service + '={url="' + url + '",bearer_token_env_var="' + tokenEnv +

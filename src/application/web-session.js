@@ -24,7 +24,6 @@ const { currentPage, mainLeaf, samePage } = require("../infrastructure/web-viewe
 const { localEntries, openTabs, pageLinks, searchResults, showEntry, viewerReady } = require("../infrastructure/web-open.js");
 const { connectTab, grantedPage } = require("./web-link.js");
 const { getCurrentLanguage, tr } = require("../i18n/index.js");
-const { usesCli } = require("../core/permissions.js");
 
 
 
@@ -61,7 +60,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const ended = () => problem(reason || (controller.signal.aborted || !hooks.isCurrent() ? "stopped" :
     !ticket.valid() ? "disabled" : reader?.navigationProblem || "changed_tab"));
   const { vendorId, context } = hooks.runCtx;
-  let textOnly = vendorId !== "codex" && usesCli(vendorId, context.cfg || {});
+  let textOnly = false;
   let attempted = false, expired = false, refused = false, sawImage = false, actionCount = 0;
   let pageImages = 0;
   function guidance() {
@@ -88,8 +87,9 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     initial, focused,
     get refused() { return refused; },
     useTextOnly() {
-      if (!extended || textOnly || !session.current()) return false;
+      if ((!extended && !session.attachmentTool) || textOnly || !session.current()) return false;
       textOnly = true;
+      session.attachmentVisual = false;
       sawImage = false;
       session.visual = false;
       if (enhanced) session.tool = enhancedBrowserTool(false,materials?.writable());

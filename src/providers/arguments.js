@@ -4,15 +4,8 @@ const fs = require("fs");
 
 function mapAgyCliModelId(modelId) {
   const m = String(modelId || "").trim();
-  if (!m) return "";
-  if (
-    /^gemini-4-(neon|carbon|hydrogen)(?:-(low|medium|high|xhigh|max))?$/i.test(m) ||
-    /^gemini-pro-orchestrator/i.test(m) ||
-    /^claude-(opus|sonnet)-5-5(?:-(low|medium|high))?$/i.test(m)
-  ) {
-    return m;
-  }
-  return "";
+  if (/^-|[\p{Cc}]/u.test(m)) throw Error("Invalid CLI model ID.");
+  return m;
 }
 
 function mapKimiCliModelId(modelId) {
@@ -51,7 +44,7 @@ function buildAgyArgs({
   if (permissionMode === "workspace-write") {
     args.push("--mode", "accept-edits");
   } else if (permissionMode !== "full-access") {
-    args.push("--mode", "plan");
+    args.push("--mode", "plan", "--sandbox");
   } else if (permissionMode === "full-access") {
     args.push("--dangerously-skip-permissions");
   }
@@ -153,4 +146,4 @@ function buildCodexArgs({
   return args;
 }
 
-module.exports = { buildAgyArgs, buildCodexArgs, buildKimiArgs };
+module.exports = { buildAgyArgs, buildCodexArgs, buildKimiArgs, mapAgyCliModelId, mapKimiCliModelId };

@@ -155,11 +155,11 @@ test("a rejected save for an old reply cannot pause the replacement queue", {tim
   assert.equal(v.getQueueForConv(c.id).length, 0);
 });
 
-test("declining CLI approval preserves file contents and cannot leak the prompt into API history", async () => {
+test("a blocked chat-only CLI preserves file contents and cannot leak the prompt into API history", async () => {
   const v = getView(), s = v.plugin.settings;
   s.activeVendor = "kimi";
   s.vendors.kimi.mode = "cli";
-  s.permissionMode = "workspace-ask";
+  s.permissionMode = "chat-only";
   v.inputEl.value = "DECLINED";
   v.pendingAttachments = [{ kind: "file", name: "sample", text: "do not share" }];
   v.requestWriteConfirmation = async () => false;

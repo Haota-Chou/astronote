@@ -14,7 +14,7 @@ function latest(s) {
   if(live?.chat===s.chat && live.id===s.id && !live.row.project)return live.row;
   if(s.j.data.enabled && !s.chat.muted && s.chat.diagnostic?.project===s.id)return s.chat.diagnostic;
 }
-function installDiagnostics(view,run,s,files,active,attachmentText,compact) {
+function installDiagnostics(view,run,s,files,active,attachmentText) {
   if(!run?.conv || !s)return;
   const {context,vendorId,study,browser}=run;
   const cli=vendorId==="codex" || context.cfg.mode==="cli";
@@ -40,8 +40,8 @@ function installDiagnostics(view,run,s,files,active,attachmentText,compact) {
   row.cost.guide=estimateTokensFromText(browser?.packet);
   row.cost.files=files.slice(0,48).map((a,i)=>{
     const name=clean(a.name || a.sourcePath || "",110);
-    const size=a.kind==="image" ? undefined:estimateTokensFromText(view.formatAttachmentsAsText([a],compact));
-    return {index:i+1,name:name && keep() && !compact && canRemember(s.j.data,name) && !/[@?&#]|https?:/i.test(name) ? name:"",size};
+    const size=a.kind==="image" ? undefined:estimateTokensFromText(view.formatAttachmentsAsText([a]));
+    return {index:i+1,name:name && keep() && canRemember(s.j.data,name) && !/[@?&#]|https?:/i.test(name) ? name:"",size};
   });
   row.cost.files.sort((a,b)=>(b.size??-1)-(a.size??-1));
   row.cost.images=files.filter(a=>a.kind==="image").length;

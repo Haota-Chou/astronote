@@ -14,7 +14,7 @@ function rejectsImages(status, message) {
 // Track the exact objects created for tool output in this inference turn.
 // Never remove an attachment, resend an accepted image, or execute tools here.
 function toolImages(session, attachments) {
-  let disabled = !session?.enhanced || (attachments || []).some(a => a.kind === "image");
+  let disabled = (!session?.enhanced && !session?.attachmentTool) || (attachments || []).some(a => a.kind === "image");
   const pending = [];
   let group;
   return {

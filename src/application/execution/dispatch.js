@@ -6,6 +6,7 @@ const { installDiagnostics } = require("../study/diagnostics.js");
 const { currentScope } = require("../study/journal.js");
 const { connectTask } = require("../study/continuity.js");
 const { installTracker } = require("../study/tracker.js");
+const { runAcpTurn, shouldUseAcp } = require("../../providers/acp/turn.js");
 const { runWithWeb } = require("./cli-web.js");
 const os = require("os");
 const path = require("path");
@@ -25,45 +26,36 @@ async function dispatchTurn(view, {
     tempImageFiles.push(file);
     return file;
   };
-  const compact = context.cfg.mode === "cli" && ["kimi","antigravity"].includes(vendorId);
-  const attachmentText=view.formatAttachmentsAsText(attachmentsToSend,compact);
+  const attachmentText=view.formatAttachmentsAsText(attachmentsToSend);
   const extraAttachText = (liveHooks?.runCtx?.study?.text || "") + attachmentText + (liveHooks?.runCtx?.browser?.packet || "");
   try {
     installDiagnostics(view,liveHooks?.runCtx,currentScope(view,{conv,vendor:vendorId,root:context.workspacePath}),
-      attachmentsToSend,activeCtx,attachmentText,compact);
+      attachmentsToSend,activeCtx,attachmentText);
   } catch (_) { if(liveHooks?.runCtx)liveHooks.runCtx.observationIncomplete=true; }
-  let reply = { content: "", reasoning: "", toolTrace: [] };
   // Isolated prompts must not resume or replace a native conversation. Only
   // the plugin transcript retains this local island of messages.
   const native = liveHooks?.runCtx?.contextFree ? {id:conv.id} : conv;
-  const cli = invoke => runWithWeb(view, native, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, onStreamDelta,
-    liveHooks, invoke, liveHooks?.runCtx?.browser?.stopped,saveImage);
-
-  if (vendorId === "codex" || context.cfg.mode === "cli") {
-    for (const att of attachmentsToSend) {
-      if (att.kind === "image" && att.base64) saveImage({mimeType:att.mediaType || "image/png",data:att.base64});
+  const prompt = effectivePrompt + extraAttachText + activeCtx;
+  if (vendorId === "codex" || context.cfg.mode === "cli" && ["antigravity","kimi","claude"].includes(vendorId)) {
+    const images=attachmentsToSend.filter(a=>a.kind==="image" && a.base64).map(a=>({
+      mimeType:a.mediaType || "image/png",data:a.base64
+    }));
+    if (vendorId==="claude") return view.runClaudeTurn(native,prompt,setLiveStatus,onStreamDelta,liveHooks,images);
+    const run=liveHooks?.runCtx;
+    if (vendorId!=="codex" && shouldUseAcp(native,run,prompt,images)) {
+      const reply=await runAcpTurn(view,native,prompt,images,liveHooks,onStreamDelta);
+      if (reply) return reply;
+      if (!liveHooks.isCurrent() || run.userAborted || run.browser && !run.browser.current()) throw Error("Stopped.");
     }
+    for (const image of images) saveImage(image);
+    if (vendorId==="codex") return view.runCodexTurn(native,prompt,tempImageFiles,setLiveStatus,onStreamDelta,turnStartMs,liveHooks);
+    const invoke=(text,paths,stream)=>vendorId==="antigravity"
+      ? view.runAgyTurn(native,text,paths,setLiveStatus,stream,turnStartMs,liveHooks)
+      : view.runKimiTurn(native,text,paths,setLiveStatus,stream,turnStartMs,liveHooks);
+    return runWithWeb(view,native,prompt,tempImageFiles,onStreamDelta,liveHooks,invoke,run?.browser?.stopped,saveImage);
   }
-  if (vendorId === "codex" || ((vendorId === "antigravity" || vendorId === "kimi") && context.cfg.mode === "cli")) {
-    if (vendorId === "codex") {
-      reply = await view.runCodexTurn(native, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks);
-    } else if (vendorId === "antigravity") {
-      reply = await cli((text, images, stream) => view.runAgyTurn(native, text, images, setLiveStatus, stream, turnStartMs, liveHooks));
-    } else {
-      reply = await cli((text, images, stream) => view.runKimiTurn(native, text, images, setLiveStatus, stream, turnStartMs, liveHooks));
-    }
-  } else if (vendorId === "claude") {
-    if (context.cfg.mode === "cli") {
-      reply = await cli((text, images, stream) => view.runClaudeTurn(native,
-        text + (images.length ? "\n\n[Local paths of user-selected images. Inspect only as requested.]\n"+JSON.stringify(images) : ""),
-        setLiveStatus,stream,liveHooks));
-    } else {
-      reply = await view.runAnthropicTurn(conv, activeCtx, attachmentsToSend, setLiveStatus, turnStartMs, liveHooks);
-    }
-  } else {
-    reply = await view.runOpenAICompatibleTurn(vendorId, conv, activeCtx, attachmentsToSend, setLiveStatus, turnStartMs, liveHooks);
-  }
-  return reply;
+  if (vendorId==="claude") return view.runAnthropicTurn(conv,activeCtx,attachmentsToSend,setLiveStatus,turnStartMs,liveHooks);
+  return view.runOpenAICompatibleTurn(vendorId,conv,activeCtx,attachmentsToSend,setLiveStatus,turnStartMs,liveHooks);
 }
 
 module.exports = { dispatchTurn };

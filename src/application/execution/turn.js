@@ -400,11 +400,10 @@ async function executeTurnPayload(view, payload, renderStreamText) {
         throw new Error(tr("Switch to this folder · {0}", "切到当前目录 · {0}", conv.sourceCwd));
       }
     }
-    await view.prepareTurn(vendorId, context, runCtx, effectivePrompt);
+    await view.prepareTurn(vendorId, context, runCtx);
     if (!isRunCurrent()) return;
     if (payload.checkpoint) {
-      // A whole-turn CLI approval may have narrowed since the checkpoint.
-      // Never reuse its prior grant, even after the new approval succeeds.
+      // Never restore write access from a checkpoint, including on a native resume.
       verifyContinuation(view, runCtx, previous, payload.checkpoint);
     }
     runCtx.collectEvidence=collectEvidence(view,runCtx,effectivePrompt,context);

@@ -82,7 +82,9 @@ test("localized catalogs keep model origins and tool permissions independent of 
     assert.equal(catalog.find((m) => m.value === "synced-test").isSynced, true);
     const mode = api.PERMISSION_MODES.find((p) => p.value === "workspace-ask");
     const cli = local.permissionForUi(mode, "codex", {});
-    assert.equal(cli.shortLabel, language === "en" ? "Ask per turn" : "本轮确认");
+    assert.equal(cli.shortLabel, mode.shortLabel);
+    assert.match(cli.desc, /Astronote/);
+    assert.doesNotMatch(cli.desc,/whole CLI turn|每轮启动/);
     assert.equal(mode.shortLabel, language === "en" ? "Ask to write" : "写前确认");
     assert.equal(api.getToolsForPermissionMode("chat-only").length, 0);
     const tools = api.getAgentToolsForPermissionMode("read-only");
@@ -106,7 +108,7 @@ test("English workspace errors stop the turn before any request", async () => {
 test("all languages can override the host without changing workspace permissions", async () => {
   const { api, local, plugin } = localizedPlugin("fr-CA");
   assert.deepEqual(Object.keys(api.UI_LANGUAGES), Object.keys(languageSamples));
-  for (const [language, [title, turn, write, setting]] of Object.entries(languageSamples)) {
+  for (const [language, [title, write, setting]] of Object.entries(languageSamples)) {
     plugin.loadData = async () => ({ language, permissionMode: "workspace-ask" });
     await plugin.loadSettings();
     assert.equal(plugin.settings.language, language);
@@ -114,7 +116,7 @@ test("all languages can override the host without changing workspace permissions
     assert.equal(local.tr("Interface language", "界面语言"), setting);
     assert.equal(local.conversationTitle({}), title);
     const mode = api.PERMISSION_MODES.find((p) => p.value === plugin.settings.permissionMode);
-    assert.equal(local.permissionForUi(mode, "codex", {}).shortLabel, turn);
+    assert.equal(local.permissionForUi(mode, "codex", {}).shortLabel, write);
     assert.equal(local.permissionForUi(mode, "ollama", {}).shortLabel, write);
     assert.equal(api.getToolsForPermissionMode("chat-only").length, 0);
     const readOnly = api.getAgentToolsForPermissionMode("read-only");

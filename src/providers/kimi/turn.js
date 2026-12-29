@@ -19,7 +19,7 @@ async function runKimiTurn(view, conv, promptText, imagePaths, setLiveStatus, on
   const protocol = cliSessionPrompt(promptText, conv, liveHooks.runCtx);
   const bin = resolveKimiBinary(cfg.cliPath);
   let finalPrompt = protocol.text;
-  if (permMode === "chat-only" || permMode === "read-only") {
+  if (permMode !== "workspace-write" && permMode !== "full-access") {
     finalPrompt = tr("[Read-only or chat-only mode. Analyze only. Do not create, modify, or write workspace files.]\n\n{0}", "[约束：当前为只读/纯聊天模式，请仅读取分析，不要创建、修改或写入工作区文件]\n\n{0}", finalPrompt);
   }
   if (Array.isArray(imagePaths) && imagePaths.length > 0) {

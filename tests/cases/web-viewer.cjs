@@ -1,10 +1,10 @@
 "use strict";
 
-const { test, assert, getView, simple, state } = require("../fixture.cjs");
+const { test, assert, getView, simple, state, ctx } = require("../fixture.cjs");
 const { getEventListeners } = require("node:events");
 const { foregroundWebView, currentPage, samePage, readCurrentPage } = require("../../src/infrastructure/web-viewer.js");
 const { webCrop } = require("../../src/infrastructure/web-region.js");
-const { dispatchTurn } = require("../../src/application/execution/dispatch.js");
+const { dispatchTurn } = ctx.bundledModules["application/execution/dispatch.js"];
 
 function tab() {
   const view = getView();

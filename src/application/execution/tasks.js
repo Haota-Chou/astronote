@@ -52,7 +52,7 @@ function checkpointFor(conv) {
 }
 
 function pendingChoice(run) {
-  return !!(run.pendingQuestionReject || run.approvalModal || run.questionCardEl || run.browser?.confirming);
+  return !!(run.nativeChoice || run.pendingQuestionReject || run.approvalModal || run.questionCardEl || run.browser?.confirming);
 }
 
 function canPause(run) {
@@ -262,8 +262,7 @@ async function continueCheckpoint(view, conv, mark) {
   if (view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id,true);
   await view.executeTurnPayload({
     convId: conv.id, vendorId, rawPrompt: prompt, effectivePrompt: prompt,
-    context: Object.freeze({ ...context, restoreAccess: access, permissionMode:
-      usesCli(vendorId, context.cfg) && context.permissionMode === "workspace-ask" ? "workspace-ask" : access }),
+    context: Object.freeze({ ...context, restoreAccess: access, permissionMode: access }),
     checkpoint: mark, attachments: []
   });
   return true;

@@ -56,24 +56,25 @@ test("query cursors distinguish further matches from ordinary sequential reads",
   assert.equal((await documentPage(source,first.next,()=>true)).text,"tail");
 });
 
-test("Windows argument previews retain a file reference and a lossless restart even for escape-heavy text",async()=>{
+test("native input preserves full escape-heavy attachment previews and lossless reads across files",async()=>{
   const v=getView(),body='A\\\t"'.repeat(4200)+"TIDE-440";
   v.inputEl.focus=noop;
   await v.addAttachmentFiles([file("one.txt",body),file("two.txt",body)]);
   const files=v.pendingAttachments;
   assert.equal(files.length,2);
-  const compact=v.formatAttachmentsAsText(files,true);
-  assert.ok(compact.length<10500);
-  const packets=compact.split("\n").filter(s=>s.startsWith('{"ref":')).map(s=>JSON.parse(s));
+  const packetText=v.formatAttachmentsAsText(files);
+  assert.ok(packetText.length>30000);
+  const packets=packetText.split("\n").filter(s=>s.startsWith('{"ref":')).map(s=>JSON.parse(s));
   assert.equal(packets.length,2);
   const runCtx={vendorId:"kimi",context:{cfg:{mode:"cli"}}};
   await v.bindAttachmentTools(files,{runCtx,isCurrent:()=>true});
   try {
     for(const packet of packets) {
-      assert.equal(packet.partialPreview,true);
-      assert.deepEqual(packet.next,{page:1});
+      assert.equal(packet.partialPreview,undefined);
+      assert.equal(packet.text,files.find(file=>file.id===packet.ref).textContent);
+      assert.ok(packet.text.length>8000);
       const read=arg=>runCtx.browser.callAttachment({ref:packet.ref,...arg});
-      const first=await read(packet.next);
+      const first=await read({page:1});
       const second=await read(first.next);
       assert.equal(first.text+second.text,body);
     }

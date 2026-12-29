@@ -2,37 +2,38 @@
 const { assert, path, noop, state, mockWrites, mockFs, mockObs, ctx, I, getView, simple, test } = require("../fixture.cjs");
 
 for (const vendor of ["codex", "antigravity", "kimi", "claude"]) {
-  test(vendor + " CLI: denial, scoped approval, native restricted mode", async () => {
-    for (const mode of ["deny", "allow", "read-only", "chat-only"]) {
+  test(vendor + " CLI: native plan mode, no blanket grant, explicit write and chat-only remain distinct", async () => {
+    for (const mode of ["workspace-ask", "workspace-write", "read-only", "chat-only"]) {
       const v = getView(),
         s = v.plugin.settings;
       s.activeVendor = vendor;
       s.vendors[vendor].mode = "cli";
-      s.permissionMode = mode.endsWith("-only") ? mode : "workspace-ask";
+      s.permissionMode = mode;
       let asked = 0,
         calls = 0,
         argv = [];
-      v.requestWriteConfirmation = async (ws, label, content, run, cli) => {
-        assert(cli);
-        asked++;
-        return mode === "allow";
-      };
+      v.requestWriteConfirmation = async () => { asked++; return false; };
       v.spawnCliCommand = async (bin, args, wd) => {
         calls++;
         argv = args;
         return { code: 0, stdout: "demo", stderr: "" };
       };
       await v.handleSend();
-      assert.equal(asked, mode.endsWith("-only") ? 0 : 1);
+      assert.equal(asked, 0);
       const reply = v.getCurrentConversation().messages.at(-1).content;
-      assert.equal(calls, mode === "allow" || mode === "read-only" ? 1 : 0, mode + " " + reply);
-      if (mode === "read-only") {
+      assert.equal(calls, mode === "chat-only" ? 0 : 1, mode + " " + reply);
+      if (mode === "read-only" || mode === "workspace-ask") {
+        if (vendor === "antigravity") assert.ok(argv.includes("--sandbox"));
         assert(
           argv.includes(vendor === "codex" ? "read-only" : vendor === "kimi" ? "--plan" : "plan"),
           argv.join(","),
         );
       }
-      if (mode === "allow") assert(!argv.includes("--dangerously-skip-permissions"));
+      if (mode === "workspace-write") {
+        if (vendor === "kimi") assert.ok(!argv.includes("--plan"));
+        else assert.ok(argv.includes({antigravity:"accept-edits",codex:"workspace-write",claude:"acceptEdits"}[vendor]));
+      }
+      assert.ok(!argv.includes("--dangerously-skip-permissions"));
     }
   });
 }

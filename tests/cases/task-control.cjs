@@ -237,18 +237,14 @@ test("a failed checkpoint save holds the queue after resume", async t => {
   assert.equal(view.getQueueForConv(conv.id).length,1);
 });
 
-test("CLI pause ends the child, waits for exit, then rechecks approval and resumes the same session read-only", {timeout:5000}, async t => {
+test("CLI pause ends the child, rechecks workspace and resumes read-only without a blanket grant", {timeout:5000}, async t => {
   const view = sandbox("codex"), settings = view.plugin.settings, conv = view.getCurrentConversation();
   settings.permissionMode = "workspace-ask";
   const sid = "85fcb94e-9994-4eb3-a694-05613539f5bd";
   const started = Promise.withResolvers(), ended = Promise.withResolvers();
   const commands = [];
-  let approved = true, approvals = 0, killed = 0;
-  view.requestWriteConfirmation = async () => {
-    approvals++;
-    if (approvals === 3) settings.activeWorkspace = "X:\\Second";
-    return approved;
-  };
+  let approvals = 0, killed = 0;
+  view.requestWriteConfirmation = async () => { approvals++; return false; };
   const child = new EventEmitter();
   child.kill = () => { killed++; };
   view.spawnCliCommand = async (bin,args,cwd,stdin,line,stderr,run) => {
@@ -276,20 +272,17 @@ test("CLI pause ends the child, waits for exit, then rechecks approval and resum
   ended.resolve();
   await turn;
   assert.equal(conv.sessionId,sid);
-  approved = false;
-  await view.continueCheckpoint(conv,mark);
-  assert.equal(approvals,2);
-  assert.equal(commands.length,1);
-  assert.equal(conv.messages.length,1);
-  approved = true;
+  assert.ok(commands[0].args.includes("read-only"));
   const initialWorkspace = settings.activeWorkspace;
-  await view.continueCheckpoint(conv,mark);
-  assert.equal(approvals,3);
+  settings.activeWorkspace = "X:\\Second";
+  assert.equal(await view.continueCheckpoint(conv,mark),false);
+  assert.equal(approvals,0);
+  assert.equal(conv.messages.length,1);
   assert.equal(commands.length,1);
   assert.equal(conv.messages[0]._taskCheckpoint,mark);
   settings.activeWorkspace = initialWorkspace;
   await view.continueCheckpoint(conv,mark);
-  assert.equal(approvals,4);
+  assert.equal(approvals,0);
   assert.equal(commands.length,2);
   assert.equal(commands[1].args[1],"resume");
   assert.ok(commands[1].args.includes('sandbox_mode="read-only"'));
