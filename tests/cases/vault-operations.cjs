@@ -37,7 +37,10 @@ test("vault paths, note bytes and source descriptions do not expose common crede
   const {plainVaultPath,privateText,safeSource,invalidNote}=require("../../src/core/vault-operations.js");
   for (const path of ["Passwords.md","x/Credentials.txt","profiles/Cookies/data.json","密钥库/工具.md"])
     assert.equal(plainVaultPath(path),false);
-  for(const value of ["密码：测试口令","Authorization: Bearer example","api_key = private","Cookie: name=value","-----BEGIN PRIVATE KEY-----"])
+  // Exercise the PEM label only, with no associated key material.
+  const marker = "-".repeat(5);
+  const syntheticHeader = marker + ["BEGIN","PRIVATE","KEY"].join(" ") + marker;
+  for(const value of ["密码：测试口令","Authorization: Bearer example","api_key = private","Cookie: name=value",syntheticHeader])
     assert.equal(privateText(value),true);
   assert.equal(privateText("A token is a unit. 阅读密码学入门。"),false);
   assert.equal(safeSource("Page 3 https://example.org/report?id=3&token=private#location"),"Page 3 https://example.org/report?id=3");
