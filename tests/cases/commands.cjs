@@ -77,7 +77,7 @@ test("the shipped sponsor link points to the public creator profile", () => {
 });
 
 // The command palette and the Hotkeys screen use the same plugin registrations.
-async function commandFixture(t) {
+async function commandFixture(t, beforeLoad) {
   const v = getView(), plugin = v.plugin;
   const commands = new Map(), icons = testIcons, cleanup = [];
   t.after(() => icons.clear());
@@ -104,6 +104,7 @@ async function commandFixture(t) {
       commands.set(cmd.id, cmd);
     }
   });
+  if (beforeLoad) return beforeLoad({ v, plugin, commands });
   await plugin.onload();
   assert.deepEqual(hoverSources, [["multi-ai-sidebar", "Astronote", true]]);
   return { v, plugin, ribbon, icons, cleanup, commands, focus: () => focused,
@@ -260,4 +261,60 @@ test("a failed or unavailable right sidebar is retryable and an unloading view i
   };
   assert.equal(await plugin.activateView(), null);
   assert.equal(await plugin.activateView(), null);
+});
+
+function delayedSettings(t) {
+  return commandFixture(t, ({v,plugin,commands}) => {
+    let resume, fail, started, reveals = 0, checked = 0;
+    const loading = new Promise(resolve => { started = resolve; });
+    plugin.hideSelectionUi = noop;
+    plugin.loadSettings = () => new Promise((resolve,reject) => {
+      resume = resolve;
+      fail = reject;
+      started();
+    });
+    const workspace = v.app.workspace;
+    const getLeaves = workspace.getLeavesOfType;
+    workspace.getLeavesOfType = (...args) => { checked++; return getLeaves(...args); };
+    workspace.revealLeaf = async () => { reveals++; };
+    const loaded = plugin.onload();
+    const opened = plugin.activateView();
+    return { v, plugin, commands, loading, loaded, opened,
+      resume: () => resume(), fail: () => fail(new Error("settings unavailable")),
+      counts: () => [checked,reveals] };
+  });
+}
+test("early activation cannot open a tab before settings and view registration", async t => {
+  const ctx = await delayedSettings(t);
+  await ctx.loading;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(ctx.counts(),[0,0]);
+  assert.equal(ctx.commands.size,0);
+  ctx.resume();
+  await ctx.loaded;
+  assert.equal(await ctx.opened,ctx.v);
+  assert.equal(ctx.counts()[1],1);
+  assert.equal(ctx.commands.size,11);
+});
+test("unloading during settings initialization cannot resurrect the sidebar", async t => {
+  const ctx = await delayedSettings(t);
+  await ctx.loading;
+  ctx.plugin.onunload();
+  ctx.resume();
+  await ctx.loaded;
+  assert.equal(await ctx.opened,null);
+  await new Promise(resolve => setTimeout(resolve,10));
+  assert.equal(ctx.commands.size,0);
+  assert.deepEqual(ctx.counts(),[0,0]);
+  assert.equal(await ctx.plugin.activateView(),null);
+});
+test("failed startup releases queued activations and does not register a partial plugin", async t => {
+  const ctx = await delayedSettings(t);
+  await ctx.loading;
+  ctx.fail();
+  await assert.rejects(ctx.loaded,/settings unavailable/);
+  assert.equal(await ctx.opened,null);
+  assert.equal(await ctx.plugin.activateView(),null);
+  assert.equal(ctx.commands.size,0);
+  assert.deepEqual(ctx.counts(),[0,0]);
 });

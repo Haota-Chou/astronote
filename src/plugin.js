@@ -27,9 +27,43 @@ const { selectionRegionMethods } = require("./ui/selection/region.js");
 
 class MultiAISidebarPlugin extends ObsidianPlugin {
   async onload() {
-    await prepareProfile(this.app);
-    this.journal = createJournal(this.app);
-    await this.loadSettings();
+    // Obsidian exposes the plugin object before async onload has finished.
+    // Publish the barrier before the first await so an early activation waits
+    // for registered views as well as a fully restored layout.
+    this._unloading = false;
+    let release;
+    const ready = new Promise(resolve => { release = resolve; });
+    this._sidebarReady = ready;
+    this._releaseStartup = release;
+    try {
+      await prepareProfile(this.app);
+      if (this._sidebarReady !== ready) return;
+      this.journal = createJournal(this.app);
+      await this.loadSettings();
+      if (this._sidebarReady !== ready) return;
+      this.registerSidebar();
+      // A restored leaf can still report "empty" at onLayoutReady.
+      this.app.workspace.onLayoutReady(() => window.setTimeout(release, 0));
+    } catch (error) {
+      if (this._sidebarReady === ready) {
+        this._sidebarReady = null;
+        this._releaseStartup = null;
+        this._unloading = true;
+      }
+      release();
+      throw error;
+    }
+    void ready.then(() => {
+      if (this._sidebarReady !== ready) return;
+      this._releaseStartup = null;
+      return this.ensureSidebarLeaf(false);
+    }).catch(() => {
+      // The ribbon and palette can retry a failed initial open.
+      if (!this._unloading) console.warn("Astronote: could not open the sidebar at startup.");
+    });
+  }
+
+  registerSidebar() {
     this.buildInfo=checkBuild(this);
     if(this.buildInfo.matches===false)new Notice(tr("Installed files differ from the loaded build. Check the update before continuing.","已安装文件与运行版本不一致，请先检查更新。"),12000);
     refreshFiles(this);
@@ -135,29 +169,17 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
     this.setupTranslatorOverlapGuard();
 
     this.addSettingTab(new MultiAISettingTab(this.app, this));
-
-    // During plugin enablement a restored leaf can still report "empty" at
-    // onLayoutReady. Let the host finish restoring it before creating a tab.
-    this._unloading = false;
-    const ready = new Promise(resolve => {
-      this.app.workspace.onLayoutReady(() => window.setTimeout(resolve, 0));
-    });
-    this._sidebarReady = ready;
-    void ready.then(() => {
-      if (this._sidebarReady === ready) return this.ensureSidebarLeaf(false);
-    }).catch(() => {
-      // The ribbon and palette can retry a failed initial open.
-      if (!this._unloading) console.warn("Astronote: could not open the sidebar at startup.");
-    });
   }
 
   onunload() {
     this._unloading = true;
+    this._sidebarReady = null;
+    this._releaseStartup?.();
+    this._releaseStartup = null;
     for(const view of this.recoveryViews || [])flushAll(view);
     this.journal?.flush();
     closeWindows(this.app);
     stopAllMotion();
-    this._sidebarReady = null;
     this._sidebarOpening = null;
     this.hideSelectionUi({ immediate: true });
     if (this.selRepositionTimer) {
