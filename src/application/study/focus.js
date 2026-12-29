@@ -7,7 +7,7 @@ const { supplement } = require("./continuity.js");
 const { currentScope } = require("./journal.js");
 const { privateText } = require("../../core/private-text.js");
 const { canRefer, clean, canRemember, workspaceKey } = require("../../core/study/state.js");
-const { makePacket, intentFor, rememberVisit, pickFacts } = require("../../core/study/context.js");
+const { makePacket, localClock, intentFor, rememberVisit, pickFacts } = require("../../core/study/context.js");
 const { publicLocation } = require("../../core/viewer.js");
 const { notePosition, boxOf } = require("../../infrastructure/window-view.js");
 
@@ -77,7 +77,7 @@ function captureFocus(view,context,vendor,prompt,ticket,conv) {
   const focus = !request.suppress && request.focus && !hidden.includes("*") && focusOf(view,s,{
     vault:context.useObsidianVault,mode:context.permissionMode,online,selection:request.wantsSelection
   });
-  bound.set(context,{chatId:s.chatId,id:s.id,focus,online,skip:hidden.includes("*"),ignored:hidden,ignoreWeb:hidden.includes("web"),
+  bound.set(context,{today:localClock().today,chatId:s.chatId,id:s.id,focus,online,skip:hidden.includes("*"),ignored:hidden,ignoreWeb:hidden.includes("web"),
     taskId:s.chat.active || "",taskPathVersion:activeTask(s)?.pathVersion || 0,taskEdited:activeTask(s)?.edited || 0,
     pins:s.project.pins.slice(),recent:s.chat.recent.map(r=>({...r})),
     facts:pickFacts(s,prompt).map(({id,updated})=>({id,updated}))});
@@ -100,7 +100,7 @@ function contextFor(view,run,prompt,original) {
     online:snapshot.online && run.browser?.current?.() && !run.browser.localOnly,
     exists:p=>allowedFile(view,s,p),attachments:run.question?.attachments?.length
   });
-  run.study = {scope:s,taskId:snapshot.taskId,fold:s.chat.fold,skipHistory:snapshot.skip || intentFor(prompt).suppress,
+  run.study = {scope:s,today:snapshot.today,taskId:snapshot.taskId,fold:s.chat.fold,skipHistory:snapshot.skip || intentFor(prompt).suppress,
     ignored:snapshot.ignored,omitted:!collectEvidence(view,run,prompt,original),packet:result?.packet,ids:result?.ids || [],text:result?.text || ""};
 }
 

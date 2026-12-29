@@ -26,25 +26,48 @@ function inactive(ui) {
   if(!ui.s.j.data.enabled || ui.s.chat.muted) {hint(ui.body,tr("Paused","已暂停"));return true;}
   return false;
 }
+function showDeadlines(body,t,label) {
+  const dates=t.dates;
+  if(t.ambiguousDate)hint(body,tr("Date unclear. Review the course and date before rescheduling.","日期不明确，请核对课程和日期后再调整。"),true);
+  if(!t.deadline)return;
+  if(!dates?.length || dates.map(d=>d.value).join(" · ")!==t.deadline) {
+    line(body,t.deadline,label,"calendar");return;
+  }
+  const list=body.createDiv({cls:"mais-study-dates",attr:{role:"list","aria-label":label}});
+  for(const d of dates) {
+    const item=list.createDiv({cls:"mais-study-due",attr:{role:"listitem"}});
+    const name=[d.subject,d.kind].filter(Boolean).join(" ");
+    const value=name && d.value.startsWith(name+" ") ? d.value.slice(name.length+1) : d.value;
+    item.createSpan({text:name || label});
+    const when=item.createSpan({cls:"mais-study-when"});
+    const parts=/^((?:\d{4}[-./年]\s*)?\d{1,2}\s*(?:月|[-./])\s*\d{1,2}(?:\s*[日号])?)(.*)$/.exec(value);
+    if(parts) {
+      when.createSpan({text:parts[1]});
+      const detail=parts[2].replace(/^[，,\s]+/,"");
+      if(detail)when.createSpan({text:detail});
+    } else when.setText(value);
+  }
+}
+
 function editTask(ui,newTask=false) {
   const {s,body,show,save}=ui;
   const t=!newTask && activeTask(s), dict=taskNames();
   heading(body,t?tr("Edit summary","编辑摘要"):tr("New task","新任务"));
   const goal=field(body,dict.goal,t?.goal || "","long");goal.maxLength=480;
-  const deadline=field(body,dict.deadline,t?.deadline || "");deadline.maxLength=160;
+  const deadline=field(body,dict.deadline,t?.deadline || "",t?.deadline?.length>35?"long":"text");deadline.maxLength=480;
   const keys=["constraints","decisions","corrections","pending","aliases","notes"];
   const lists=keys.map(k=>field(body,dict[k],(t?.[k] || []).join("\n"),"long"));
   const warning=hint(body,tr("One item per line. Editing this summary leaves your messages intact.","每行一项。编辑摘要不会修改聊天原文。"));
   ok(body,()=>{
     if(!ui.current() || t && activeTask(s)!==t)return;
-    const goalValue=safeStatement(s,goal.value),due=safeStatement(s,deadline.value,160);
+    const goalValue=safeStatement(s,goal.value),due=deadline.value===t?.deadline?t.deadline:safeStatement(s,deadline.value,480);
     const rows=lists.map(f=>f.value.split("\n").map(v=>v.trim()).filter(Boolean));
     if(!goalValue || deadline.value && !due || rows.some(a=>a.some(v=>!safeStatement(s,v,950) || v.length>950))) {
       warning.textContent=tr("Check the fields, expiry and privacy exclusions.","请检查内容、有效期和隐私排除项。");
       warning.addClass("is-warning");return;
     }
     const active=t||startTask(s,goalValue);
-    if(active.deadline!==due)delete active.dates;
+    if(active.deadline!==due){delete active.dates;delete active.ambiguousDate;}
     active.goal=goalValue;active.deadline=due;active.edited=Date.now();
     for(const [i,key] of keys.entries())active[key]=rows[i];
     if(save())show("tasks");
@@ -85,12 +108,13 @@ function showTask(ui) {
   button(top,tr("New task","新任务"),"plus",()=>show("editTask",true),"",true);
   if(t) {
     line(body,t.goal || dict.goal,[dict[t.status],stamp(t.updated || t.created)].filter(Boolean).join(" · "),"target");
-    if(t.deadline)line(body,t.deadline,dict.deadline,"calendar");
+    showDeadlines(body,t,dict.deadline);
     if(t.awaiting)hint(body,t.awaiting,true);
     for(const key of ["pending","decisions","corrections","constraints","aliases","notes","discussions"]) {
       if(!t[key]?.length)continue;
       const block=body.createEl("details",{cls:"mais-study-details"});
-      block.open=["pending","decisions","corrections"].includes(key);
+      const visibleDates=key==="corrections" && t[key].every(value=>t.dates?.some(d=>d.value===value));
+      block.open=!visibleDates && ["pending","decisions","corrections"].includes(key);
       block.createEl("summary",{text:dict[key]+" · "+t[key].length});
       for(const value of t[key])line(block,value);
     }

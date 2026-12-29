@@ -7,7 +7,7 @@ const { facts } = require("./memory.js");
 const follow = /^(?:好了|现在呢|接下来呢?|继续|那然后呢|再试试|明天呢|等下|done|now what|go on|continue|what about tomorrow)[啊吧嘛呢。？！!?.,，\s]*$/i;
 const resuming = /继续(?:刚才|之前|原来|先前|上次|上一|前面)|回到(?:刚才|之前|原来|主)|接着上|接着刚才|resume (?:the |my )?(?:earlier|last|previous|original|main)|back to (?:the )?(?:main|previous)/i;
 const deictic = /这(?:个|份|篇|一|段|页|里|张|门|几|两|些)|刚(?:刚|才)(?:打|选|提|看|那|的|这|说)|当前|现[在於]|那(?:个|篇|段|份|本|一|些)|选中|选区|光标|正看|正在看|前两(?:个|份)|它|整理一下|\b(?:this|these|it|now|current|that|selected|former)\b/i;
-const calendar = /[今昨明前后每]天|[上下本]周|[上下本]月|刚才|明早|下午|早上|睡醒|现在|时间|日期|星期|日程|考试|截止|计划|安排|复习进度|\b(?:now|today|yesterday|tomorrow|this week|date|calendar|schedule|deadline|exam)\b/i;
+const calendar = /[今昨明前后每]天|[上下本]周|[上下本]月|刚才|明早|下午|早上|睡醒|现在|时间|日期|星期|日程|考试|截止|改(?:成|为|到)\s*\d{1,2}\s*[号日]|计划|安排|复习进度|\b(?:now|today|yesterday|tomorrow|this week|date|calendar|schedule|deadline|exam)\b/i;
 const ordinal = /前两(?:个|份)|上两(?:个|份)|两个文档|那两份|(?:both|previous two|last two) (?:documents|files|notes)/i;
 const explicitFile = /\[\[[^\]\n]+\]\]|[^ \n\\\/:*?"<>|]+\.(?:md|pdf|png|docx?|pptx?|xlsx?|od[pts]|csv|txt)\b|https?:\/\//i;
 const notNow = /(?:不要|不用|别)(?:使用|附带|读|带|参考|看|引用)?(?:当前|这篇|这个|上下文|记忆|历史|其他|其它)|忽略(?:之前|历史|上下文)|只发问题|不带上下文|without (?:any |the )?(?:context|memory|history)/i;
@@ -65,6 +65,7 @@ function makePacket(s,snapshot,prompt,opts={}) {
     !snapshot?.ignored?.includes(path) && (!opts.exists || opts.exists(path));
   const packet = {}, ids = [];
   if (intent.now || intent.follow || opts.summary?.deadline) packet.local=localClock(opts.date);
+  if(packet.local && snapshot?.today && snapshot.today!==packet.local.today)packet.local.messageDate=snapshot.today;
   const focus = snapshot?.focus;
   if (intent.focus && focus && !opts.attachments && (focus.web ? opts.online && !snapshot.ignoreWeb : usable(focus.path))) {
     packet.current = {...focus};

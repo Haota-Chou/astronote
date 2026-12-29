@@ -1,0 +1,81 @@
+"use strict";
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {emptyState,scopeOf}=require("../../src/core/study/state.js");
+const {makePacket}=require("../../src/core/study/context.js");
+const {beginTask,taskSummary}=require("../../src/core/study/tasks.js");
+const {updateDeadlines}=require("../../src/core/study/revisions.js");
+const setup=()=>{
+ const j={data:emptyState()},conv={id:"a",messages:[]};
+ return {...scopeOf(j.data,"Y:/campus","codex",conv),j,conv};
+};
+test("relative exam dates follow the day a message was drafted, including leap day and the year boundary",()=>{
+ const s=setup();
+ const {task:t}=beginTask(s,"请做复习计划。机器学习考试明天上午九点，闭卷。概率论考试 1 月 12 日上午，开卷。GIS 考试 1 月 13 日。",{today:"2026-12-31"});
+ assert.match(t.deadline,/机器学习.*2027-01-01上午九点.*闭卷/);
+ assert.match(t.deadline,/概率论.*1 月 12 日上午.*开卷/);
+ beginTask(s,"更正，GIS考试改到14号下午三点。",{today:"2027-01-01"});
+ assert.match(t.deadline,/GIS.*1\s*月\s*14号下午三点/);
+ assert.doesNotMatch(t.deadline,/13 日/);
+ beginTask(s,"纠正，机器学习考试改为后天上午。",{today:"2027-01-02"});
+ assert.match(t.deadline,/机器学习.*2027-01-04上午.*闭卷/);
+ assert.doesNotMatch(t.deadline,/2027-01-01|后天/);
+ assert.equal(t.dates.length,3);
+ const active=taskSummary(s,"明天呢？");
+ assert.equal(active.deadline,t.deadline);assert.doesNotMatch(active.originalGoal,/闭卷|开卷/);
+ assert.doesNotMatch(JSON.stringify(active),/改为后天/);
+ const one={};
+ updateDeadlines(one,"上交报告截止明天 17:00","2028-02-28");
+ assert.match(one.deadline,/2028-02-29 17:00/);
+});
+test("do not replace confirmed dates with impossible or ambiguous shorthand and do not record hypothetical corrections",()=>{
+ const s=setup();
+ const {task:t}=beginTask(s,"请整理复习计划。高数考试 2 月 13 日。英语考试 3 月 4 日。");
+ const stable=t.deadline;
+ beginTask(s,"如果高数考试改到3月17号怎么样？");
+ assert.equal(t.deadline,stable);
+ assert.doesNotMatch(JSON.stringify(taskSummary(s,"继续之前那个任务")),/17号/);
+ beginTask(s,"高数考试改到30号。");assert.equal(t.deadline,stable);assert.equal(t.ambiguousDate,true);
+ beginTask(s,"高数考试改到2027年2月29日。");assert.equal(t.deadline,stable);assert.equal(t.ambiguousDate,true);
+ beginTask(s,"高数考试改到2月14号。");assert.equal(t.ambiguousDate,false);assert.match(t.deadline,/2月14号/);
+ const other={};updateDeadlines(other,"物理考试改到14号。","2027-01-10");
+ assert.equal(other.deadline,undefined);assert.equal(other.ambiguousDate,true);
+});
+test("a correction replaces the old fact before dispatch while preserving other dates and protecting queued state",()=>{
+ const s=setup();
+ const {task:t}=beginTask(s,"请整理复习计划。化学考试 12 月 3 日，开卷。英语考试 12 月 10 日。");
+ const text="更正，化学考试改为明天，闭卷。明天还有几小时复习？";
+ const options={today:"2027-12-02"};
+ const packet=taskSummary(s,text,options);
+ assert.doesNotMatch(JSON.stringify(packet),/12 月 3 日|开卷/);
+ assert.match(packet.deadline,/2027-12-03.*闭卷/);
+ assert.match(packet.deadline,/12 月 10 日/);
+ assert.match(t.deadline,/12 月 3 日/);
+ beginTask(s,text,options);
+ assert.equal(packet.deadline,t.deadline);
+ const local=makePacket(s,{today:"2027-12-02"},"明天呢？",{date:new Date(2027,11,3,0,6)}).packet.local;
+ assert.equal(local.today,"2027-12-03");assert.equal(local.messageDate,"2027-12-02");
+});
+
+test("the same course date cannot contradict the summary via a project-level exam-time key",()=>{
+ const {putFact,facts}=require("../../src/core/study/memory.js");
+ const {closeTask}=require("../../src/core/study/tasks.js");
+ const s=setup();
+ for(const [key,text] of [["GIS考试时间","1月13日，闭卷"],["GIS作业截止","1月20日"],["地理考试","1月11日"]])
+   assert.ok(putFact(s.j,s,{key,text,scope:"project",source:"user"}).record);
+ const {task:t}=beginTask(s,"整理资料。GIS考试1月13日，闭卷。地理考试1月11日。");
+ const question="更正，GIS考试改到14号。明天复习什么？";
+ const current=text=>makePacket(s,{},text,{summary:taskSummary(s,text)}).packet;
+ const planned=JSON.stringify(current(question));
+ assert.doesNotMatch(planned,/13日/);assert.match(planned,/14号/);
+ assert.equal(facts(s.j,s).filter(x=>!x.reason).length,3);
+ beginTask(s,question);
+ const entries=current("明天呢？").facts;
+ assert.equal(entries.find(f=>f.key==="GIS考试时间").value,"1月14号，闭卷");
+ assert.equal(entries.find(f=>f.key==="GIS作业截止").value,"1月20日");
+ assert.equal(entries.find(f=>f.key==="地理考试").value,"1月11日");
+ beginTask(s,"GIS考试时间改为2月30日。");
+ assert.equal(current("好了。").facts.find(f=>f.key==="GIS考试时间").value,"1月14号，闭卷");
+ closeTask(s,t);
+ assert.equal(current("好了。").facts.find(f=>f.key==="GIS考试时间").value,"1月13日，闭卷");
+});

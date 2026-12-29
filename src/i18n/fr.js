@@ -1067,7 +1067,8 @@ const dictionaryfr = {
   "Pause tools in this chat": "Suspendre les outils dans ce chat",
   "Resume tools in this chat": "Réactiver les outils dans ce chat",
   "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "Envoi séparé avec les pièces jointes choisies. L’historique reste visible et reprend au tour suivant. La CLI garde ses paramètres.",
-  "Escape the pipe in a table link alias": "Échapper la barre verticale de l’alias dans le tableau"
+  "Escape the pipe in a table link alias": "Échapper la barre verticale de l’alias dans le tableau",
+  "Date unclear. Review the course and date before rescheduling.": "Date incertaine. Vérifiez le cours et la date avant de modifier le planning."
 };
 
 module.exports = { dictionaryfr };

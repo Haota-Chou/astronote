@@ -58,12 +58,12 @@ function connectTask(view,run) {
     if(!canRecord())return;
     const old=activeTask(s);
     if(study.taskId && study.taskId!==old?.id)return;
-    const turn=beginTask(s,prompt,{start:!!run.question.attachments?.length,answer:run.decisionAnswer?.answer,question:run.decisionAnswer?.question});
+    const turn=beginTask(s,prompt,{today:study.today,start:!!run.question.attachments?.length,answer:run.decisionAnswer?.answer,question:run.decisionAnswer?.question});
     j.save();
     if(!turn)return;
     const {task:t,aside}=turn;
     study.turn=turn;
-    if(!t.date)t.date=localClock().today;
+    if(!t.date)t.date=study.today || localClock().today;
     if(!aside) {
       if(study.packet?.task){t.lastSent=Date.now();delete t.resuming;}
       if(run.question?.attachments?.length)for(const att of run.question.attachments) {

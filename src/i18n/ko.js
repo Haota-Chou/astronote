@@ -1067,7 +1067,8 @@ const dictionaryko = {
   "Pause tools in this chat": "이 대화의 도구 일시 중지",
   "Resume tools in this chat": "이 대화의 도구 재개",
   "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "선택한 첨부 파일과 함께 별도로 전송합니다. 기록은 표시되며 다음에는 원래 대화로 돌아갑니다. CLI 설정은 계속 적용됩니다.",
-  "Escape the pipe in a table link alias": "표 안의 링크 별칭에서 세로줄을 이스케이프하세요"
+  "Escape the pipe in a table link alias": "표 안의 링크 별칭에서 세로줄을 이스케이프하세요",
+  "Date unclear. Review the course and date before rescheduling.": "날짜가 불분명합니다. 일정을 변경하기 전에 과목과 날짜를 확인하세요."
 };
 
 module.exports = { dictionaryko };

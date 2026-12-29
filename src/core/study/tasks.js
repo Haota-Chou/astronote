@@ -2,7 +2,7 @@
 
 const { uid, clean, canRemember, safeText, fieldKey, canRefer } = require("./state.js");
 const { transactionId } = require("../vault-operations.js");
-const { primaryGoal, hasDate, updateDeadlines, applyCorrection } = require("./revisions.js");
+const { statements, previewDeadline, primaryGoal, hasDate, updateDeadlines, applyCorrection } = require("./revisions.js");
 const { intentFor, localClock } = require("./context.js");
 
 const side=/临时(?:问题|讨论)|先(?:聊|问|讨论|看看|解决)|中途|为什么.{0,16}(?:无法|访问不了|不能)|(?:插件|浏览器|工具|网页).{0,12}(?:权限|故障|问题|读不了|打不开|优化|建议|能力|限制)|(?:修复|排查|反馈|改进)(?:一下)?(?:这个)?(?:插件|浏览器|问题)|\b(?:side question|before that|plugin issue|troubleshoot)\b/i;
@@ -69,13 +69,14 @@ function beginTask(s,prompt,opts={}) {
   task.status="running";
   if(intent.resume)task.resumed=task.updated;
   if(text && !opts.answer) {
-    updateDeadlines(task,text);
-    applyCorrection(s,task,text);
-    if(correction.test(text)) {
-      note(task,"corrections",text,12);
+    const dates=updateDeadlines(task,text,opts.today || localClock().today);
+    const declared=statements(text).join(" ");
+    applyCorrection(s,task,declared);
+    if(dates.length || correction.test(declared) && !hasDate(declared,task)) {
+      for(const entry of dates.length?dates:[declared])note(task,"corrections",entry,12);
       task.lastCorrection=task.updated;
     }
-    const clauses=text.split(/[。！？!?\n；;]/g).map(v=>v.trim()).filter(Boolean);
+    const clauses=declared.split(/[。！？!?\n；;]/g).map(v=>v.trim()).filter(Boolean);
     for(const clause of clauses) {
       if(limits.test(clause) && !hasDate(clause,task) && (!correction.test(clause) || /保留|不要|不能|禁止|不改/.test(clause)))note(task,"constraints",clean(clause,260),18);
       if(choice.test(clause))decision(s,task,"",clause);
@@ -141,7 +142,7 @@ function noteResult(t,result,aside=false) {
   }
 }
 function taskSummary(s,prompt,opts={}) {
-  const t=activeTask(s);
+  let t=activeTask(s);
   if(!t || !s.j.data.enabled || s.chat.muted || opts.skip || opts.ignored?.includes("task") ||
       opts.taskId!==undefined && opts.taskId!==t.id)return;
   const intent=intentFor(prompt),long=s.conv?.messages.length>14;
@@ -151,6 +152,7 @@ function taskSummary(s,prompt,opts={}) {
       !manual && !alias && !s.chat.fold && !s.chat.parent && !t.resuming)return;
   if(intent.suppress || restart.test(prompt))return;
   if(!opts.force && !intent.resume && !intent.follow && side.test(prompt))return;
+  t=previewDeadline(t,safeStatement(s,prompt,880),opts.today || localClock().today);
   const used=(key,n)=>t[key]?.map(v=>safeStatement(s,v)).filter(Boolean).slice(0,n);
   const allow=path=>opts.vault && path && (!opts.exists || opts.exists(path)) && canRefer(s.j.data,s.project,path,opts.configDir) && !opts.ignored?.includes(path);
   const keep=result=>{

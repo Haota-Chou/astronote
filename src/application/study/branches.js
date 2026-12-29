@@ -34,7 +34,8 @@ async function fork(view,s,options={}) {
         if(task[key])t[key]=task[key].map(v=>safeStatement(s,v)).filter(Boolean);
       }
       for(const key of ["files","outputs"])if(task[key])t[key]=task[key].filter(path=>canRefer(s.j.data,s.project,path,view.app.vault.configDir));
-      if(task.deadline)t.deadline=safeStatement(s,task.deadline,160);
+      if(task.deadline)t.deadline=safeStatement(s,task.deadline,480);
+      if(task.ambiguousDate)t.ambiguousDate=true;
     } else {
       t.branchText=excerpt;
       t.branchRole=chosen.role==="user"?"user":"assistant";

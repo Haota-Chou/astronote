@@ -102,6 +102,32 @@
   .mais-study-item .mais-study-mark { display: none; }
 }
 
+.mais-study-dates { margin: 7px 0 10px; }
+.mais-study-due {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-small);
+  line-height: 1.45;
+}
+.mais-study-due > span:first-child { font-weight: var(--font-medium); }
+.mais-study-when {
+  display: flex;
+  gap: 1px 5px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-ui-smaller);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mais-study-when > span:first-child { color: var(--text-normal); }
+
 .mais-study-details { font-size: var(--font-ui-smaller); margin: 6px 0; padding: 4px 0; }
 .mais-study-details > summary { color: var(--text-muted); cursor: pointer; }
 .mais-study-details > summary:hover { color: var(--text-normal); }
