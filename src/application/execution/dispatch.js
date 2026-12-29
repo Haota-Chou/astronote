@@ -20,7 +20,7 @@ async function dispatchTurn(view, {
     return file;
   };
   const compact = context.cfg.mode === "cli" && ["kimi","antigravity"].includes(vendorId);
-  const extraAttachText = view.formatAttachmentsAsText(attachmentsToSend,compact) + (liveHooks?.runCtx?.browser?.packet || "");
+  const extraAttachText = (liveHooks?.runCtx?.study?.text || "") + view.formatAttachmentsAsText(attachmentsToSend,compact) + (liveHooks?.runCtx?.browser?.packet || "");
   let reply = { content: "", reasoning: "", toolTrace: [] };
   const cli = invoke => runWithWeb(view, conv, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, onStreamDelta,
     liveHooks, invoke, liveHooks?.runCtx?.browser?.stopped,saveImage);

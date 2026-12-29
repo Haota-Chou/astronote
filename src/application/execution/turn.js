@@ -13,6 +13,7 @@ const { attachmentSource, recordSource, uniqueSources } = require("../../core/so
 const { webTraceFields } = require("../../core/web-browse.js");
 const { prepareBrowser } = require("../web-browse.js");
 const { releaseRun } = require("./lifecycle.js");
+const { contextFor, recordContext, mayAutoAttach } = require("../study/focus.js");
 const { checkpointFor, trackTask, verifyContinuation } = require("./tasks.js");
 const { dispatchTurn } = require("./dispatch.js");
 const { createQuestionPresenter } = require("./present-question.js");
@@ -27,7 +28,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   if (!conv) return;
   const previous = conv.messages.at(-1);
   if (payload.checkpoint && (view.isConvBusy(conv.id) || checkpointFor(conv) !== payload.checkpoint)) return;
-  const context = payload.context || view.captureTurnContext(vendorId, payload.attachments, payload.webTicket);
+  const context = payload.context || view.captureTurnContext(vendorId, payload.attachments, payload.webTicket, payload.effectivePrompt || payload.rawPrompt, conv);
   // Preserve identity across retries, including drafts without an initial queue id.
   const draftToken = payload.draftToken || Symbol("draft");
   const queueItem = () => ({
@@ -146,7 +147,10 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     question,
     markDispatched() {
       if (runCtx.runToken === -1) return;
-      if (question._pendingDispatch) releaseDraftNotice(view.plugin, draftToken);
+      if (question._pendingDispatch) {
+        releaseDraftNotice(view.plugin, draftToken);
+        recordContext(runCtx);
+      }
       delete question._pendingDispatch;
       if (previous?._taskCheckpoint) delete previous._taskCheckpoint;
       runCtx.restoreDraft = null;
@@ -388,7 +392,9 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       // Never reuse its prior grant, even after the new approval succeeds.
       verifyContinuation(view, runCtx, previous, payload.checkpoint);
     }
-    const activeCtx = view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" ? note : "";
+    const activeCtx = view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" &&
+      (!context.notePath || mayAutoAttach(view,context.notePath,effectivePrompt,conv,context,vendorId)) ? note : "";
+    runCtx.activeNotePath = activeCtx ? context.notePath : "";
     task.includedNote = !!activeCtx;
     runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
     if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath, attachedNote: true });
@@ -397,6 +403,8 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       if (!isRunCurrent()) return;
       if (runCtx.browser?.packet) estInputTok += estimateTokensFromText(runCtx.browser.packet);
     }
+    contextFor(view,runCtx,effectivePrompt,context);
+    if (runCtx.study?.text) estInputTok += estimateTokensFromText(runCtx.study.text);
     const reply = await dispatchTurn(view, {
       conv, vendorId, context, attachmentsToSend, effectivePrompt, activeCtx,
       runToken, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks

@@ -2,6 +2,8 @@
 
 const { addPageMenuItem, offerPage, renderPageOffer } = require("./web-context.js");
 const { browserTicket, connectedTab } = require("../../application/web-link.js");
+const { readNoteReference, referenceFile } = require("../../infrastructure/note-reference.js");
+const { mayAutoAttach } = require("../../application/study/focus.js");
 const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
 const { documentKind, documentLimit } = require("../../core/document.js");
 const { selectedFile, bindAttachmentTools } = require("../../application/attachment-tools.js");
@@ -331,7 +333,7 @@ const sidebarComposerMethods = {
       return;
     }
     if (activeFile || this.pendingAttachments.length) this._webChoice = null;
-    const hasNote = enabled && activeFile?.extension === "md" &&
+    const hasNote = enabled && activeFile?.extension === "md" && referenceFile(this.app.vault,activeFile) && mayAutoAttach(this,activeFile.path,this.inputEl?.value) &&
       !sectionAttached(this.pendingAttachments, activeFile.path);
     if (!this.inputEl?.value.trim()) this._starterDraft = null;
     if (!hasNote && this.pendingAttachments.length === 0) {
@@ -461,7 +463,7 @@ const sidebarComposerMethods = {
         this.plugin.settings.includeActiveNote || this.plugin.settings.permissionMode === "chat-only" ||
         this.getCurrentConversation() !== draft.conv || this.isConvBusy(draft.conv.id)) return null;
     const file = this.app.workspace.getActiveFile();
-    return file?.extension === "md" ? file : null;
+    return file?.extension === "md" && referenceFile(this.app.vault,file) && mayAutoAttach(this,file.path) ? file : null;
   },
 
   async quoteSuggestedNote(file) {
@@ -470,9 +472,9 @@ const sidebarComposerMethods = {
     const sourcePath = file.path;
     const missing = tr("Source unavailable", "来源不可用");
     try {
-      const text = await this.app.vault.cachedRead(file);
+      const text = await readNoteReference(this,file,()=>this._starterDraft===draft && this.suggestedNote()===file);
       if (this._starterDraft !== draft || file.path !== sourcePath || this.suggestedNote() !== file) return;
-      if (!text.trim()) return new Notice(missing);
+      if (!text?.trim()) return new Notice(missing);
       this.addQuoteAttachment({ text, sourcePath, source: { path: sourcePath }, vaultNote: true });
     } catch (_) {
       if (!this._closed && this._starterDraft === draft) new Notice(missing);

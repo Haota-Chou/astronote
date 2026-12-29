@@ -1,5 +1,6 @@
 "use strict";
 
+const { captureFocus, mayAutoAttach } = require("../study/focus.js");
 const { attachmentText } = require("../attachment-tools.js");
 const { sectionAttached } = require("../../core/sections.js");
 const { restrictPermission, usesCli } = require("../../core/permissions.js");
@@ -10,14 +11,14 @@ const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
 const { readNoteReference, referenceFile } = require("../../infrastructure/note-reference.js");
 const { sourceLabel } = require("../../core/sources.js");
 
-function captureTurnContext(view, vendorId, attachments, webTicket) {
+function captureTurnContext(view, vendorId, attachments, webTicket, prompt, conv) {
   const settings = view.plugin.settings;
   const workspacePath = view.getActiveWorkspacePath();
   const permissionMode = restrictPermission(settings.permissionMode, settings.permissionMode);
   const file = !webTicket?.separate && permissionMode !== "chat-only" && settings.includeActiveNote && !foregroundWebView(view) ? view.app.workspace.getActiveFile() : null;
-  const path = referenceFile(view.app.vault,file) ? file.path : "";
+  const path = referenceFile(view.app.vault,file) && mayAutoAttach(view,file.path,prompt,conv,undefined,vendorId) ? file.path : "";
   const sectionOnly = sectionAttached(attachments, path);
-  return Object.freeze({
+  const context = Object.freeze({
     workspacePath,
     useObsidianVault: normalizePathForCompare(workspacePath) === normalizePathForCompare(view.getVaultBasePath()),
     permissionMode,
@@ -27,6 +28,8 @@ function captureTurnContext(view, vendorId, attachments, webTicket) {
     notePath: sectionOnly ? "" : path,
     note: path && !sectionOnly ? view.getActiveNoteContext(file) : ""
   });
+  captureFocus(view,context,vendorId,prompt,webTicket,conv);
+  return context;
 }
 
 async function prepareTurn(view, vendorId, context, runCtx, prompt) {

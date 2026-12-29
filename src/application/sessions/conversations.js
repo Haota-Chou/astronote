@@ -219,7 +219,10 @@ async function deleteConversationById(view, targetId) {
   if (targetId && view.queuePausedByConv) view.queuePausedByConv.delete(targetId);
   view.ensureDefaultConversation(vendorId);
   switchComposer(view);
-  if (removed) view._composerDrafts?.delete(removed);
+  if (removed) {
+    view._composerDrafts?.delete(removed);
+    view.plugin.journal?.forget(vendorId,removed);
+  }
   await saveViewState(view.plugin);
   view.updateControlsDisplay();
   await view.renderMessages();

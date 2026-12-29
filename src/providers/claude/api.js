@@ -38,7 +38,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       return { role: m.role, content: m.content || "" };
     }
     const extraText = view.formatAttachmentsAsText(attachments);
-    const promptText = (liveHooks.runCtx.browser?.packet || "") + (m.content || "") + extraText;
+    const promptText = (liveHooks.runCtx.browser?.packet || "") + (m.content || "") + (liveHooks.runCtx.study?.text || "") + extraText;
     const imageAtts = (attachments || []).filter((a) => a.kind === "image" && a.base64);
     if (imageAtts.length === 0) {
       return { role: "user", content: promptText };

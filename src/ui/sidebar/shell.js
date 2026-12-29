@@ -1,5 +1,6 @@
 "use strict";
 
+const { attachPanel } = require("../study/panel.js");
 const { handlePageKey } = require("./web-context.js");
 const { bindMessageScroll } = require("../chat/scroll.js");
 const { bindComposerDrop } = require("./drop.js");
@@ -207,6 +208,7 @@ const sidebarShellMethods = {
     this.teleCtxGroupEl = this.teleBarEl.createDiv({ cls: "mais-tele-ctx" });
     const ring = this.createTelemetryRingSvg();
     this.teleCtxGroupEl.appendChild(ring.svg);
+    attachPanel(this);
     this.teleRingArcEl = ring.arc;
     this.teleCtxPctEl = this.teleCtxGroupEl.createSpan({ cls: "mais-tele-pct", text: "0%" });
     const detail = this.teleCtxGroupEl.createSpan({ cls: "mais-tele-ctx-detail" });

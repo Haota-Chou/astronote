@@ -1,0 +1,84 @@
+"use strict";
+
+const { normalizePathForCompare } = require("../paths.js");
+const { plainVaultPath, invalidNote, privateText } = require("../vault-operations.js");
+
+// These keys only live inside the encrypted record. Typed tuples avoid hash collisions.
+const keyFor = (...parts) => JSON.stringify(parts);
+let localId = 0;
+const uid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+"-"+(++localId).toString(36)+"-"+Math.random().toString(36).slice(2);
+const clean = (s,n=180) => typeof s === "string" && !privateText(s) && !invalidNote(s) ?
+  s.replace(/[\u0000-\u001F\u007F\u202a-\u202e\u2066-\u2069\s]+/g," ").trim().slice(0,n).replace(/[\uD800-\uDBFF]$/,"") : "";
+const safeText = (s,n=800) => typeof s === "string" && s.length <= n && !!s.trim() && !invalidNote(s) && !privateText(s) &&
+  !/[\u202a-\u202e\u2066-\u2069]|https?:\/\/\S*[@?#]\S*/i.test(s);
+const normalized = key => String(key ?? "").normalize("NFKC").toLowerCase().replace(/[\s:：]+/g,"");
+const fieldKey = key => normalized(clean(key,96));
+function canKeep(state,text) {
+  return typeof text==="string" && !invalidNote(text) && !privateText(text) &&
+    !state.never.some(word=>normalized(text).includes(fieldKey(word)));
+}
+
+function emptyState() {
+  return {schema:1,enabled:true,recovery:true,sharing:false,check:true,workspaces:{},vault:[],excluded:[],never:[]};
+}
+
+function validState(s) {
+  const obj = v => !!v && typeof v === "object" && !Array.isArray(v);
+  const list = a => Array.isArray(a) && a.every(obj);
+  const strings = a => Array.isArray(a) && a.every(x=>typeof x==="string");
+  const has = (w,id) => typeof id==="string" && Object.hasOwn(w.projects,id);
+  return obj(s) && s.schema === 1 && ["enabled","recovery","sharing","check"].every(k=>typeof s[k]==="boolean") &&
+    list(s.vault) && strings(s.excluded) && strings(s.never) &&
+    obj(s.workspaces) && Object.entries(s.workspaces).every(([id,w])=>id.startsWith('["workspace",') &&
+      obj(w) && obj(w.projects) && obj(w.chats) && has(w,w.active) &&
+      Object.entries(w.projects).every(([k,p])=>!Object.hasOwn(Object.prototype,k) && obj(p) &&
+        typeof p.title==="string" && typeof p.folder==="string" && list(p.memory) && strings(p.pins) &&
+        obj(p.sources) && obj(p.outputs) && list(p.dependencies) && list(p.checklist)) &&
+      Object.entries(w.chats).every(([key,c])=>key.startsWith('["conversation",') && obj(c) && has(w,c.project) &&
+        typeof c.muted==="boolean" && list(c.memory) && list(c.tasks) && c.tasks.every(t=>list(t.memory)) &&
+        list(c.recent) && list(c.branches)));
+}
+
+function workspaceKey(root) {
+  // Windows host paths are case insensitive. Preserve case on Linux.
+  const id = /^(?:[a-z]:|\\\\)/i.test(root) ? normalizePathForCompare(root) : String(root || "").replace(/\/+$/,"");
+  return keyFor("workspace",id);
+}
+
+function conversationKey(vendor,conv) {
+  return keyFor("conversation",vendor,conv.id);
+}
+
+function newProject(title="",folder="") {
+  return {title,folder,memory:[],pins:[],sources:{},outputs:{},dependencies:[],checklist:[],created:Date.now()};
+}
+function scopeOf(state,root,vendor,conv) {
+  const wsId = workspaceKey(root), chatId = conversationKey(vendor,conv);
+  const ws = state.workspaces[wsId] ||= {projects:{},chats:{},active:"default"};
+  const chat = ws.chats[chatId] ||= {project:conv.messages?.length || conv.sessionId ? "default" : ws.active,muted:false,memory:[],recent:[],tasks:[],branches:[]};
+  const id = chat.project;
+  const project = ws.projects[id] ||= newProject();
+  return {wsId,chatId,ws,project,id,chat};
+}
+
+// A project change starts a new context. Reusing the old transcript or an
+// existing provider session would leak the previous project's history.
+function addProject(ws,title,folder="") {
+  if (!safeText(title,60) || folder && !plainVaultPath(folder)) return null;
+  if (Object.values(ws.projects).some(p => fieldKey(p.title) === fieldKey(title))) return null;
+  const id = uid();
+  ws.projects[id] = newProject(clean(title,60),folder);
+  return id;
+}
+
+function underneath(path,folder) {
+  const norm = s=>String(s || "").replace(/\\/g,"/").normalize("NFKC").toLowerCase();
+  return !folder || norm(path) === norm(folder) || norm(path).startsWith(norm(folder)+"/");
+}
+
+function canRefer(state,project,path,configDir) {
+  return plainVaultPath(path,configDir) && underneath(path,project.folder) && !state.excluded.some(x=>underneath(path,x))
+    && canKeep(state,path);
+}
+
+module.exports = { keyFor, uid, clean, safeText, normalized, canKeep, fieldKey, emptyState, validState, workspaceKey, conversationKey, newProject, scopeOf, addProject, underneath, canRefer };

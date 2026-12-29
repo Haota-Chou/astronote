@@ -53,6 +53,7 @@ const {
 } = require("../application/execution/queue.js");
 const { abortConvRun, abortCurrentRun } = require("../application/execution/cancel.js");
 const { captureTurnContext, formatAttachmentsAsText, getActiveNoteContext, prepareTurn } = require("../application/execution/context.js");
+const { observeFocus } = require("../application/study/focus.js");
 const { executeTurnPayload } = require("../application/execution/turn.js");
 const { spawnCliCommand } = require("../infrastructure/cli/process.js");
 const { runCodexTurn } = require("../providers/codex/turn.js");
@@ -224,6 +225,7 @@ class MultiAISidebarView extends ItemView {
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", () => {
         checkPageOwner(this);
+        observeFocus(this);
         this._syncStarter?.();
         this.renderContextRow();
       })

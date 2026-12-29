@@ -45,7 +45,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       return;
     }
     const extraText = view.formatAttachmentsAsText(attachments);
-    const promptText = (liveHooks.runCtx.browser?.packet || "") + (m.content || "") + extraText;
+    const promptText = (liveHooks.runCtx.browser?.packet || "") + (m.content || "") + (liveHooks.runCtx.study?.text || "") + extraText;
     const imageAtts = (attachments || []).filter((a) => a.kind === "image" && a.dataUrl);
     if (imageAtts.length === 0) {
       apiMessages.push({ role: "user", content: promptText });

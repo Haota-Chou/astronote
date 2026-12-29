@@ -1,0 +1,107 @@
+/* Work within the same constrained surface as the original composer menus. */
+.mais-tele-ctx[role=button] {
+  cursor: pointer;
+  border-radius: var(--radius-s);
+}
+.mais-tele-ctx[role=button]:is(:hover,.is-open,:focus-visible) { color: var(--text-accent); }
+.mais-tele-ctx[role=button]:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.mais-study-panel.mais-popover {
+  width: 354px;
+  border-radius: 12px;
+  color: var(--text-normal);
+  box-shadow: var(--shadow-s), 0 10px 32px rgba(0,0,0,.075);
+  container: mais-study / inline-size;
+}
+.mais-study-panel .mais-popover-viewport { padding: 0; }
+.mais-study-nav,
+.mais-study-head,
+.mais-study-actions,
+.mais-study-item,
+.mais-study-toggle { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mais-study-nav {
+  padding: 7px 9px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.mais-study-body {
+  padding: 3px 12px 11px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+}
+.mais-study-panel .mais-study-btn {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  box-shadow: none;
+  height: auto;
+  min-height: 27px;
+  min-width: 26px;
+  max-width: 100%;
+  gap: 5px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
+}
+.mais-study-panel .mais-study-btn:hover { background-color: var(--background-modifier-hover); color: var(--text-normal); }
+.mais-study-panel .mais-study-btn:focus-visible { outline: 2px solid var(--interactive-accent); }
+.mais-study-panel .mais-study-btn.is-primary { background-color: var(--interactive-accent); color: var(--text-on-accent); padding-inline: 12px; }
+.mais-study-panel .mais-study-btn.is-wide { display: flex; width: 100%; justify-content: flex-start; margin-top: 6px; }
+.mais-study-panel .mais-study-btn.mais-study-project {
+  margin-inline-end: auto;
+  justify-content: flex-start;
+  font-weight: var(--font-medium);
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+  min-width: 0;
+}
+.mais-study-project > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mais-study-symbol, .mais-study-mark { display: inline-flex; flex: none; align-items: center; color: inherit; }
+.mais-study-mark { color: var(--text-muted); }
+.mais-study-symbol svg, .mais-study-mark svg { width: 14px; height: 14px; stroke-width: 1.7px; }
+.mais-study-head { margin: 6px 0 3px; min-height: 26px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.mais-study-head strong { margin-inline-end: auto; color: var(--text-normal); font-weight: var(--font-semibold); }
+.mais-study-head:not(:first-child) { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--background-modifier-border); }
+.mais-study-item { padding: 5px 0; }
+.mais-study-item.is-muted { color: var(--text-muted); }
+.mais-study-words { flex: 1 1 auto; min-width: 0; }
+.mais-study-title { font-size: var(--font-ui-small); white-space: pre-wrap; }
+.mais-study-meta, .mais-study-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.45; }
+.mais-study-hint { margin: 4px 0 8px; }
+.mais-study-hint.is-warning { color: var(--text-warning); }
+.mais-study-actions { flex-wrap: wrap; margin-top: 8px; }
+.mais-study-toggle { padding: 7px 0; cursor: pointer; font-size: var(--font-ui-small); }
+.mais-study-field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.mais-study-panel .mais-study-field :is(input,textarea),
+.mais-study-panel select.mais-study-select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--text-normal);
+  border-radius: 6px;
+  font: inherit;
+  font-size: var(--font-ui-small);
+}
+.mais-study-field textarea { resize: vertical; min-height: 68px; }
+@container mais-study (width < 265px) {
+  .mais-study-body { padding-inline: 8px; }
+  .mais-study-nav { padding-inline: 5px; }
+  .mais-study-item { gap: 3px; }
+  .mais-study-item .mais-study-mark { display: none; }
+}
+
+.mais-study-details { font-size: var(--font-ui-smaller); margin: 6px 0; padding: 4px 0; }
+.mais-study-details > summary { color: var(--text-muted); cursor: pointer; }
+.mais-study-details > summary:hover { color: var(--text-normal); }
