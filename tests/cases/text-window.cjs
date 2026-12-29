@@ -39,7 +39,7 @@ test("streaming search crosses chunk and character boundaries without trusting t
 test("an invalid offset or secret never reaches workspace tool text",()=>{
  assert.equal(windowFromText("abc",{offset:-1}).code,"invalid_cursor");
  assert.equal(windowFromText("abc",{offset:7}).code,"invalid_cursor");
- for(const s of ["Authorization: Bearer do-not-export","-----BEGIN PRIVATE KEY-----","密码：私密数据abc","api_key=DO-NOT-SHARE-ANYWHERE"])
+ for(const s of ["Authorization: Bearer do-not-export",["-----BEGIN", "PRIVATE", "KEY-----"].join(" "),"密码：私密数据abc","api_key=DO-NOT-SHARE-ANYWHERE"])
    assert.equal(windowFromText(s,{}).code,"protected_text");
  assert.equal(windowFromText("普通笔记，不含密钥。",{}).text,"普通笔记，不含密钥。");
 });

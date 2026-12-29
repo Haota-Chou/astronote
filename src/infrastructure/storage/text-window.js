@@ -81,7 +81,8 @@ function decoderFor(bytes) {
     } catch (_) { /* Chinese legacy text is checked by decodeText below. */ }
   }
   for (let cut=0;cut<4;cut++) {
-    try { return decodeText(bytes.subarray(0,bytes.length-cut)).encoding; } catch (_) {}
+    try { return decodeText(bytes.subarray(0,bytes.length-cut)).encoding; }
+    catch (_) { /* A sample may stop mid-character. Try the preceding byte. */ }
   }
   return null;
 }
