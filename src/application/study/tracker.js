@@ -1,5 +1,6 @@
 "use strict";
 
+const { whenDelivered } = require("../../core/study/delivery.js");
 const { watchResults } = require("../../core/tool-progress.js");
 const { originOf } = require("../../core/study/trace.js");
 const { protectPath, clean, safeText, canKeep, canRemember, keyFor } = require("../../core/study/state.js");
@@ -7,7 +8,7 @@ const { rememberVisit } = require("../../core/study/context.js");
 const { sourceFor, recordRead, recordMedia, markChanged } = require("../../core/study/coverage.js");
 const { noteSections } = require("../../core/study/clips.js");
 const { saveOutput, observedAnchors } = require("../../core/study/citations.js");
-const { publicLocation } = require("../../core/viewer.js");
+const { publicLocation, mediaLocation } = require("../../core/viewer.js");
 const { rememberTopics } = require("./impact.js");
 const { fileSource, stampOf, permitted } = require("./catalog.js");
 
@@ -81,7 +82,7 @@ function installTracker(view,run,files,activeNote) {
     }
     const media=!!result.videoId && !!result.evidence;
     const type=media ? "media" : meta?.remote?"remote":"web";
-    const base=address.replace(/#(?:t=|page=|\d).*$/,"");
+    const base=media ? mediaLocation(address) : address.replace(/#(?:t=|page=|\d).*$/,"");
     const title=safe(result.title)?clean(result.title,150):"";
     // Same-title players and replacements in a single page must not pool
     // samples, captions or checkpoint evidence. Never use this to authorize.
@@ -95,10 +96,11 @@ function installTracker(view,run,files,activeNote) {
     if(!result.error && (result.text || result.image || result.cues?.length || result.evidence==="playback"))observed(row,result,{},media);
   }
 
-  const selected=new Map();
+  const selected=new Map(),excerpts=new Set();
   for(const file of files || []) {
     if(file.kind!=="file" || !file.id || !safe(file.name))continue;
     selected.set(file.id,file.name);
+    if(run.attachmentPreviews?.has(file.id))excerpts.add(file.id);
   }
   function attachment(id,r) {
     const name=selected.get(id);
@@ -109,24 +111,56 @@ function installTracker(view,run,files,activeNote) {
   }
 
   function observe(name,args={},r) {
+    if (!enabled() || !r) return;
+    if (r.error) return received(name,args,r);
+    // A note may change before the provider acknowledges this tool batch.
+    // Keep a version stamp, never credit an old reply to the new revision.
+    const paths=new Map();
+    if (["obsidian_vault","read_file","read_range","search_files","list_files"].includes(name)) {
+      const items=[r.files,r.entries,r.matches,r.results].find(Array.isArray) || [];
+      for (const item of [r,...items]) {
+        const path=typeof item==="string"?item:item?.path;
+        if (typeof path!=="string" || !usable(path)) continue;
+        if (item.code==="protected" || item.redacted || [item.text,item.content].some(t=>typeof t==="string" && !canKeep(j.data,t))) {
+          protectPath(j.data,path);
+          j.save();
+        }
+        const file=app.vault.getAbstractFileByPath(path);
+        paths.set(path,{file,stamp:stampOf(file)});
+      }
+    }
+    whenDelivered(run,r,value=>received(name,args,value,paths));
+  }
+
+  function received(name,args,r,paths) {
     if(!enabled() || !r)return;
+    // Each file in the same response has its own revision. A changed file
+    // cannot invalidate a different, unchanged part of the same request.
+    function confirmed(path,...rest) {
+      const before=paths?.get(path);
+      if(before && (before.file!==app.vault.getAbstractFileByPath(path) || before.stamp!==stampOf(before.file))) {
+        run.observationIncomplete=true;
+        return;
+      }
+      local(path,...rest);
+    }
     const action=args?.action || name;
     if(name==="obsidian_browser")captureWeb(r);
     else if(name==="read_attachment")attachment(args?.ref,r);
     else if(name==="obsidian_vault" || ["list_files","read_file","read_range","search_files"].includes(name)) {
       if (action==="read_many") {
-        for (const file of r.files || [])local(file.path,file,action);
+        for (const file of Array.isArray(r.files) ? r.files : [])confirmed(file.path,file,action);
       } else if(readActions.has(action)) {
-        local(r.path || (r.error && args?.path),r,action,{excerpt:!!args?.heading});
-      } else if(action==="open" && r.status==="opened")local(r.path,r,action,{opened:true});
-      else if(["selection","cursor","state"].includes(action) && r.path)local(r.path,r,action,{excerpt:true});
+        confirmed(r.path || (r.error && args?.path),r,action,{excerpt:!!args?.heading});
+      } else if(action==="open" && r.status==="opened")confirmed(r.path,r,action,{opened:true});
+      else if(["selection","cursor","state"].includes(action) && r.path)confirmed(r.path,r,action,{excerpt:true});
       else if(["tabs","search","list","attachments","list_files","search_files","fulltext","related"].includes(action)) {
-        for(const item of r.entries || r.files || r.results || r.matches || []) {
+        for(const item of [r.entries,r.files,r.results,r.matches].find(Array.isArray) || []) {
           if(item.type==="folder")continue;
           const path=typeof item==="string"?item:item.path;
-          local(path,item.snippet?{text:item.snippet}:{},action,{discovered:!item.snippet,excerpt:!!item.snippet});
+          confirmed(path,item.snippet?{text:item.snippet}:{},action,{discovered:!item.snippet,excerpt:!!item.snippet});
         }
-      } else if(["outline","links"].includes(action) && !r.error)local(r.path || args.path,r,action,{opened:true});
+      } else if(["outline","links"].includes(action) && !r.error)confirmed(r.path || args.path,r,action,{opened:true});
     }
     j.save();
   }
@@ -169,17 +203,21 @@ function installTracker(view,run,files,activeNote) {
   };
   run.onStudyDispatched=()=>{
     if(!enabled())return;
-    if(activeNote && run.activeNotePath)local(run.activeNotePath,{text:"excerpt"},"note",{excerpt:true});
-    if(run.foregroundResult) {
-      captureWeb(run.foregroundResult.result);
-      delete run.foregroundResult;
-    }
-    for(const [id,name] of selected) {
-      const row=sourceFor(project,{type:"attachment",identity:id,name});
-      row.opened=true;
-      row.excerpt=true;
-    }
-    j.save();
+    const active=activeNote && run.activeNotePath;
+    const stamp=active && stampOf(app.vault.getAbstractFileByPath(active));
+    const foreground=run.foregroundResult;
+    delete run.foregroundResult;
+    whenDelivered(run,null,()=>{
+      if(!enabled())return;
+      if(active && stamp && stamp===stampOf(app.vault.getAbstractFileByPath(active)))local(active,{text:"excerpt"},"note",{excerpt:true});
+      if(foreground)captureWeb(foreground.result);
+      for(const [id,name] of selected) {
+        const row=sourceFor(project,{type:"attachment",identity:id,name});
+        row.opened=true;
+        if(excerpts.has(id))row.excerpt=true;
+      }
+      j.save();
+    });
   };
   run.observeResult=observe;
   watchResults(run.browser || run,(name,args,r)=>run.observeResult?.(name,args,r));

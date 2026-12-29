@@ -574,6 +574,7 @@ const dictionaryde = {
   "Copy original options": "Originaloptionen kopieren",
   "Player {0}": "Player {0}",
   "Chapter starts": "Kapitelanfänge",
+  "Image not delivered to model": "Bild nicht an das Modell übermittelt",
   "Page controls": "Seitenelemente",
   "View page image": "Seitenbild ansehen",
   "Submit form": "Formular absenden",

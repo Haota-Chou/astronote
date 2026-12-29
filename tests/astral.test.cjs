@@ -84,3 +84,4 @@ require("./cases/changed-evidence.cjs");
 require("./cases/foreground-economy.cjs");
 require("./cases/controls-scope.cjs");
 require("./cases/media-identity.cjs");
+require("./cases/study-delivery.cjs");

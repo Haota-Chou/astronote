@@ -574,6 +574,7 @@ const dictionaryes = {
   "Copy original options": "Copiar opciones originales",
   "Player {0}": "Reproductor {0}",
   "Chapter starts": "Inicio de los capítulos",
+  "Image not delivered to model": "Imagen no entregada al modelo",
   "Page controls": "Controles de página",
   "View page image": "Ver imagen de la página",
   "Submit form": "Enviar formulario",

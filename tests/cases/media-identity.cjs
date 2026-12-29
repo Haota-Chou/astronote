@@ -53,3 +53,18 @@ test("chapter markers, concealed text and cue gaps cannot establish lecture cove
  assert.equal(locationObserved(item,{time:25,generation:1}),true);
  for(const time of [12,16,18,21,22,29,33])assert.equal(locationObserved(item,{time,generation:1}),false);
 });
+
+test("Bilibili timestamp links resume one source, not other parts, other sites or private URLs",()=>{
+ const {mediaLocation,publicLocation}=require("../../src/core/viewer.js");
+ const page="https://www.bilibili.com/video/BV1owrpYKEtP/?p=3";
+ const link=page+"&t=42";
+ assert.equal(mediaLocation(link),page);
+ assert.equal(publicLocation(link),link);
+ assert.notEqual(mediaLocation(link),mediaLocation(page.replace("p=3","p=2")));
+ assert.equal(mediaLocation(page+"&signature=ignorable#t=20.2"),page);
+ assert.equal(mediaLocation("https://media.test/unit#t=20"),"https://media.test/unit");
+ for(const raw of ["https://bilibili.com.example.org/?t=12","https://notbilibili.com/?t=2",page+"&t=word",page+"&t=1&t=2"])
+   assert.equal(mediaLocation(raw),raw);
+ assert.equal(mediaLocation("javascript:void(0)"),"");
+ assert.equal(mediaLocation("https://user@example.org/"),"");
+});

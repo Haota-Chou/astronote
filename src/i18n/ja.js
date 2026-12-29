@@ -574,6 +574,7 @@ const dictionaryja = {
   "Copy original options": "選択肢の原文をコピー",
   "Player {0}": "プレーヤー {0}",
   "Chapter starts": "チャプター開始位置",
+  "Image not delivered to model": "画像がモデルに届いていません",
   "Page controls": "ページの操作項目",
   "View page image": "ページの画像を確認",
   "Submit form": "フォームを送信",

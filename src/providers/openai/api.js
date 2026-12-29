@@ -8,6 +8,7 @@ const { tr } = require("../../i18n/index.js");
 const { decisionRequest } = require("../../core/questions.js");
 const { describeForRound } = require("../../core/tools/foreground.js");
 const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
+const { beginDelivery } = require("../../core/study/delivery.js");
 const { toolImages } = require("../../core/tool-images.js");
 const { listedChoices } = require("../../core/web-request.js");
 const { toolFlow, reduceToolHistory, markImageGroup } = require("../../core/tool-progress.js");
@@ -65,6 +66,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
 
   const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
   const flow = toolFlow(runCtx?.browser || runCtx);
+  const delivery = beginDelivery(runCtx);
   const images = toolImages(runCtx?.browser,attachments);
   const controller = new AbortController();
   if (runCtx) {
@@ -233,6 +235,8 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     }
 
     const toolCalls = assistantMsg.tool_calls;
+    if (!data.error && (Array.isArray(toolCalls) && toolCalls.length ||
+        typeof assistantMsg.content==="string" && assistantMsg.content.trim())) delivery.accepted(body.messages);
     const list = listedChoices(runCtx?.browser,round,toolCalls,assistantMsg.content);
     if (list || !Array.isArray(toolCalls) || toolCalls.length === 0) {
       const usage = data.usage || {};
@@ -285,10 +289,12 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
         throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
       }
       if (fnName === "read_attachment" || fnName === "obsidian_browser" || fnName === "obsidian_computer" || fnName === "obsidian_vault") {
-        const {image,...result} = await callActionTool(runCtx?.browser,fnName,fnArgs);
+        const raw = await callActionTool(runCtx?.browser,fnName,fnArgs);
+        const {image,...result} = raw;
         runCtx?.task?.recordTool(fnName,result);
         if (image) screenshots.push({type:"image_url",image_url:{url:"data:" + image.mimeType + ";base64," + image.data}});
         const message = { role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) };
+        delivery.bind(raw,message);
         if (image) images.record(message,result);
         apiMessages.push(message);
         continue;
@@ -344,6 +350,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
           tool_call_id: tc.id,
           content: JSON.stringify(result)
         });
+        delivery.bind(result,apiMessages.at(-1));
       }
     }
     if (screenshots.length) {

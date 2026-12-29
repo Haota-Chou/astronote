@@ -26,6 +26,7 @@ function sourceLabels() {
     exclusion_unconfirmed:tr("Exclusion not confirmed","排除范围待确认"),conflict:tr("Conflicting evidence","证据有冲突"),
     plan:tr("Schedule","日程"),reference:tr("Reference","引用"),section:tr("Section","小节"),
     protected:tr("Protected content","受保护内容"),denied:tr("Not approved","未获授权"),unavailable:tr("Source unavailable","来源不可用"),
+    image_unavailable:tr("Image not delivered to model","图片未送达模型"),
     invalid:tr("Invalid location","位置无效"),no_text:tr("No extractable text","未提取到正文"),read_failed:tr("Read failed","读取失败")
   };
 }

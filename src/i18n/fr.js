@@ -574,6 +574,7 @@ const dictionaryfr = {
   "Copy original options": "Copier les options originales",
   "Player {0}": "Lecteur {0}",
   "Chapter starts": "Début des chapitres",
+  "Image not delivered to model": "Image non transmise au modèle",
   "Page controls": "Commandes de la page",
   "View page image": "Voir l’image de la page",
   "Submit form": "Envoyer le formulaire",

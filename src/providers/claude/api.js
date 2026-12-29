@@ -7,6 +7,7 @@ const { tr } = require("../../i18n/index.js");
 const { decisionRequest } = require("../../core/questions.js");
 const { describeForRound } = require("../../core/tools/foreground.js");
 const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
+const { beginDelivery } = require("../../core/study/delivery.js");
 const { toolImages } = require("../../core/tool-images.js");
 const { listedChoices } = require("../../core/web-request.js");
 const { toolFlow, reduceToolHistory } = require("../../core/tool-progress.js");
@@ -67,6 +68,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
   let anthropicTools = makeTools();
   const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
   const flow = toolFlow(runCtx?.browser || runCtx);
+  const delivery = beginDelivery(runCtx);
   const images = toolImages(runCtx?.browser,attachments);
   const controller = new AbortController();
   if (runCtx) {
@@ -169,6 +171,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       }
     }
 
+    if (!data.error && (toolUses.length || textParts.join("").trim())) delivery.accepted(body.messages);
     const list = listedChoices(runCtx?.browser,round,toolUses,textParts.join("").trim());
     if (list || toolUses.length === 0) {
       const usage = data.usage || {};
@@ -207,11 +210,13 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
         throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
       }
       if (tu.name === "read_attachment" || tu.name === "obsidian_browser" || tu.name === "obsidian_computer" || tu.name === "obsidian_vault") {
-        const {image,...result} = await callActionTool(runCtx?.browser,tu.name,tu.input || {});
+        const raw = await callActionTool(runCtx?.browser,tu.name,tu.input || {});
+        const {image,...result} = raw;
         runCtx?.task?.recordTool(tu.name,result);
         const text = JSON.stringify(result);
         const content = image ? [{type:"text",text},{type:"image",source:{type:"base64",media_type:image.mimeType,data:image.data}}] : text;
         const message = {type:"tool_result",tool_use_id:tu.id,content};
+        delivery.bind(raw,message);
         if (image) images.record(message,result);
         toolResults.push(message);
         continue;
@@ -265,6 +270,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
           tool_use_id: tu.id,
           content: JSON.stringify(result)
         });
+        delivery.bind(result,toolResults.at(-1));
       }
     }
 

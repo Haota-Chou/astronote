@@ -118,6 +118,10 @@ async function bindAttachmentTools(files,hooks) {
   const items=new Map(files.filter(f=>selected.has(f)).map(f=>[f.id,f]));
   if (!items.size || !hooks?.runCtx || !hooks.isCurrent()) return;
   const run=hooks.runCtx;
+  // Render-only previews can contain placeholder strings. Only record a
+  // text excerpt for a bound file with a real text layer.
+  run.attachmentPreviews=new Set([...items].filter(([,file])=>selected.get(file).imageOnly!==true &&
+    typeof file.textContent==="string" && file.textContent.trim()).map(([id])=>id));
   const channel=run.browser ||= localChannel(hooks);
   if (!channel.current()) return;
   const valid=()=>hooks.isCurrent() && channel.current() && !run.abortController?.signal.aborted;

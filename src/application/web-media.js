@@ -5,7 +5,7 @@ const { privateText } = require("../core/private-text.js");
 const { rememberOrigin } = require("../core/study/trace.js");
 const { createHash } = require("crypto");
 const { mediaPlan, normalizeCues } = require("../core/media.js");
-const { problem, publicLocation } = require("../core/viewer.js");
+const { problem, publicLocation, mediaLocation } = require("../core/viewer.js");
 const { currentPage, samePage } = require("../infrastructure/web-viewer.js");
 const { delay } = require("../infrastructure/web-navigation.js");
 const { runPlayer } = require("../infrastructure/viewer-player.js");
@@ -54,7 +54,7 @@ function checkpoints(app) {
   return {
     key(page,info) {
       const source = /^[a-f0-9]{64}$/.test(info.sourceDigest) ? info.sourceDigest : info.token;
-      return createHash("sha256").update(JSON.stringify([publicLocation(page.url).replace(/#(?:t=|page=|\\d).*$/,""),
+      return createHash("sha256").update(JSON.stringify([mediaLocation(page.url),
         source,info.ordinal,Math.round(info.duration || 0),info.width,info.height])).digest("hex");
     },
     read(key) {

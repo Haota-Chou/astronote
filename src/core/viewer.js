@@ -45,6 +45,19 @@ function publicLocation(raw) {
   } catch (_) { return ""; }
 }
 
+// Our timestamp links change the playback position, not the resource.
+// Keep Bilibili's part number, and keep unknown site-specific query fields
+// already allowed by publicLocation. This key never authorizes navigation.
+function mediaLocation(raw) {
+  const address=publicLocation(raw);
+  if (!address) return "";
+  const u=new URL(address);
+  u.hash="";
+  const times=u.searchParams.getAll("t");
+  if (/(^|\.)bilibili\.com$/i.test(u.hostname) && times.length===1 && /^\d+$/.test(times[0])) u.searchParams.delete("t");
+  return u.href;
+}
+
 const faults = {
   stopped:"Stopped by the user. End this task.",
   disabled:"Viewer access disabled or revoked. Stop this operation.",
@@ -91,4 +104,4 @@ function navArguments(a,visit) {
   }
 }
 
-module.exports = { knownSite, publicLocation, problem, navActions, navFields, navArguments };
+module.exports = { knownSite, publicLocation, mediaLocation, problem, navActions, navFields, navArguments };

@@ -88,6 +88,11 @@ function beginRevision(row) {
       "sampled","played","captions","chapterStarts","speech","speechCues","duration","partial","warning","sections","next"]) delete row[k];
 }
 
+function imageStatus(row,r) {
+  if (r.imageRejected) row.warning="image_unavailable";
+  else if (r.image && ["image_unavailable","no_text"].includes(row.warning)) delete row.warning;
+}
+
 function recordRead(row,r,options={}) {
   row.at=Date.now();
   if(r.error) {
@@ -103,6 +108,7 @@ function recordRead(row,r,options={}) {
     markChanged(row,row.stamp);
   if(row.stale && (r.matched===false || !body && !r.image && !r.evidence))return;
   beginRevision(row);
+  imageStatus(row,r);
   if(r.revision && /^[\w-]{1,240}$/.test(r.revision))row.revision=r.revision;
   if(format)row.layout=format;
   if(natural(r.pages))row.count=r.pages;
@@ -123,7 +129,7 @@ function recordRead(row,r,options={}) {
   const page=row.pages[n] ||= {ranges:[]};
   if(r.image)page.image=true;
   if(r.redacted)page.redacted=true;
-  if(!body) {if(!r.image && r.warning)row.warning="no_text";return;}
+  if(!body) {if(!r.image && !r.imageRejected && r.warning)row.warning="no_text";return;}
   const from=Number.isSafeInteger(r.offset) && r.offset>=0?r.offset:0, to=from+body.length;
   if(body.trim())page.nonblank=true;
   if(r.partial && !r.next)page.uncertain=true;
@@ -144,6 +150,7 @@ function recordMedia(row,r) {
   row.at=Date.now();
   if (r.error) { row.failed="media_failed";return; }
   beginRevision(row);
+  imageStatus(row,r);
   if (nonnegative(r.duration) && r.duration>0)row.duration=r.duration;
   row.opened=true;
   delete row.failed;
