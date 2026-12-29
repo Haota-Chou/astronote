@@ -32,3 +32,16 @@ test("vault contracts keep preview, writes, local history and attachments inside
       {action:"preview",changes:[{...changes[0],text:null}]},{action:"list",recursive:"yes"}])
     assert.equal(validVaultAction(arg,true),false,JSON.stringify(arg));
 });
+
+test("vault paths, note bytes and source descriptions do not expose common credential forms",()=>{
+  const {plainVaultPath,privateText,safeSource,invalidNote}=require("../../src/core/vault-operations.js");
+  for (const path of ["Passwords.md","x/Credentials.txt","profiles/Cookies/data.json","密钥库/工具.md"])
+    assert.equal(plainVaultPath(path),false);
+  for(const value of ["密码：测试口令","Authorization: Bearer example","api_key = private","Cookie: name=value","-----BEGIN PRIVATE KEY-----"])
+    assert.equal(privateText(value),true);
+  assert.equal(privateText("A token is a unit. 阅读密码学入门。"),false);
+  assert.equal(safeSource("Page 3 https://example.org/report?id=3&token=private#location"),"Page 3 https://example.org/report?id=3");
+  assert.equal(safeSource("Password: hidden"),"");
+  for(const v of ["%PDF-1.3","PK\u0003\u0004正文","JPG\ufffd","Note\0text"])assert.equal(invalidNote(v),true);
+  assert.equal(invalidNote("# 正文\r\n😀\t下一项"),false);
+});
