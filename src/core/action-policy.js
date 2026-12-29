@@ -25,11 +25,19 @@ function pagePermissions() {
   };
 }
 
-// A user focus change does not implicitly authorize the newly visible file.
-// Reads that already name their own object do not depend on foreground focus.
-const backgroundReads = new Set(["search","list","fulltext","read_many","attachments","history","diff","read","outline","links"]);
+// File operations target their arguments or the immutable send-time path.
+// Only actions that depend on a live UI or host command need foreground focus.
+const surface = new Set(["run","cursor","selection","state","layout"]);
+const defaultPath = new Set(["read","outline","links"]);
 function needsForeground(arg) {
-  return !backgroundReads.has(arg?.action) || ["read","outline","links"].includes(arg.action) && !arg.path;
+  return surface.has(arg?.action);
 }
 
-module.exports = { pagePermissions, needsForeground };
+function requestedFile(arg,initial,vault) {
+  if (arg.path || !defaultPath.has(arg.action)) return arg;
+  if (!initial?.path || initial.file?.path !== initial.path ||
+      vault.getAbstractFileByPath(initial.path) !== initial.file) return null;
+  return {...arg,path:initial.path};
+}
+
+module.exports = { pagePermissions, needsForeground, requestedFile };

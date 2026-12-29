@@ -73,7 +73,7 @@ function installTracker(view,run,files,activeNote) {
 
   const passages=new WeakMap();
   function captureWeb(result,meta=originOf(result)) {
-    if(!result || ignored.includes("web") || run.browser?.localOnly && !run.browser?.fragment)return;
+    if(!result || ignored.includes("web") || run.browser?.localOnly)return;
     if(Array.isArray(result.pages)) {for(const page of result.pages) captureWeb(page);return;}
     const address=publicLocation(meta?.url || result.url);
     if(!address || !canRemember(j.data,address) || /(?:^|\/)~(?:\/|$)/.test(address))return;

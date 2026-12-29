@@ -33,7 +33,7 @@ function preview(view,s) {
   const snapshot={focus,skip:separateTurn(s.conv,prompt),ignored:[...hidden],ignoreWeb:hidden.has("web")};
   const plan=makePacket(s,snapshot,prompt,{vault,online,configDir:view.app.vault.configDir,
     summary:supplement(view,s,prompt,snapshot,vault),privateOnly:permission==="chat-only",exists:path=>allowedFile(view,s,path),attachments:files.length});
-  const file = !snapshot.skip && !ticket?.separate && permission!=="chat-only" && view.plugin.settings.includeActiveNote && !foregroundWebView(view)
+  const file = !snapshot.skip && permission!=="chat-only" && view.plugin.settings.includeActiveNote
     ? view.app.workspace.getActiveFile() : null;
   const auto = referenceFile(view.app.vault,file) && !sectionAttached(files,file.path) &&
     mayAutoAttach(view,file.path,prompt) ? file.path : "";

@@ -1,11 +1,21 @@
 "use strict";
 
 const { noBrowser, separateTurn } = require("./study/omit.js");
-const { currentPage, samePage } = require("../infrastructure/web-viewer.js");
-const { webRequestLimit } = require("../core/web-request.js");
-const { excluded } = require("../core/web-browse.js");
-const { separateWebContext, webDeclined } = require("../core/web-intent.js");
-const { mainLeaf } = require("../infrastructure/web-viewer.js");
+const { currentPage, mainLeaf, samePage } = require("../infrastructure/web-viewer.js");
+const { tabPage } = require("../infrastructure/viewer-tabs.js");
+
+// Active captures follow the UI. A grant already bound to a guest can keep
+// reading that exact guest in the main window, even if its tab is now hidden.
+function grantedPage(view,leaf,guest) {
+  if (!guest?.isConnected) return null;
+  const page = mainLeaf(view) === leaf ? currentPage(view) : tabPage(view,leaf);
+  if (page?.guest === guest) return page;
+  if (!leaf?.getRoot) {
+    const active = currentPage(view);
+    if (active?.guest === guest) return active;
+  }
+  return null;
+}
 
 // The permission lives only in this sidebar. A fresh grant has a unique
 // identity. Queued turns carry no guest handle, address, text or credential.
@@ -19,8 +29,8 @@ function connectedTab(view) {
   return link;
 }
 
-function connectTab(view, expected, auto = false) {
-  const page = currentPage(view);
+function connectTab(view, expected, auto = false, leaf = mainLeaf(view)) {
+  const page = grantedPage(view,leaf,expected?.guest);
   if (!page || !samePage(page, expected)) return null;
   const { guest } = page, origin = new URL(page.url).origin;
   const settings = view.plugin.settings;
@@ -31,13 +41,13 @@ function connectTab(view, expected, auto = false) {
   view._browseLink?.disconnect();
 
   const link = {
-    auto, key: Symbol("web-viewer"), guest, origin, host: new URL(page.url).host, run: null, revision: 0,
+    auto, leaf, key: Symbol("web-viewer"), guest, origin, host: new URL(page.url).host, run: null, revision: 0,
     current() {
       if (view._browseLink !== link || view._closed || owner !== view.getCurrentConversation() ||
           view.plugin.settings.activeVendor !== vendor) return null;
       const now = view.plugin.settings.vendors[vendor] || {};
       if (now.mode !== mode || now.baseUrl !== endpoint || now.cliPath !== cli) return null;
-      const active = currentPage(view);
+      const active = grantedPage(view,leaf,guest);
       return active && active.guest === guest && new URL(active.url).origin === origin ? active : null;
     },
     disconnect() {
@@ -99,7 +109,7 @@ function resetWebAccess(view) {
 
 // A queued capability is scoped to the sender, service, window and grant.
 // No browser content or URL is serialized into a message or settings.
-function automaticTicket(view, prompt, localOnly = false, fragment = "") {
+function automaticTicket(view, localOnly = false) {
   const { settings } = view.plugin;
   const vendor = settings.activeVendor, owner = view.getCurrentConversation();
   const { mode, baseUrl, cliPath } = settings.vendors[vendor] || {};
@@ -109,52 +119,36 @@ function automaticTicket(view, prompt, localOnly = false, fragment = "") {
   const online = settings.autoBrowseWeb === true;
   const localWindow = !enhanced && windowEnabled(view);
   const leaf = mainLeaf(view), before = currentPage(view), file = leaf?.view?.file;
-  // Capability details live with valid() in this turn's closure. A queued
-  // request retains its scope in memory, never in a serialized snapshot.
-  const scope = Object.freeze({enhanced,localOnly,...(localWindow ? {localWindow:true} : {}),...(fragment ? {fragment} : {})});
+  const target = Object.freeze({leaf, page:before, file, path:file?.path});
+  const scope = Object.freeze({enhanced,localOnly,...(localWindow ? {localWindow:true} : {})});
   return {
     auto: true,
-    separate: !!fragment || !localOnly && separateWebContext(prompt),
+    target: () => target,
     scope: () => scope,
-    valid(start = false) {
+    valid() {
       const now = view.plugin.settings, cfg = now.vendors[vendor] || {};
       if (view._closed || !owner || owner !== view.getCurrentConversation() ||
           online !== (now.autoBrowseWeb === true) || (online ? !autoEnabled(view) : !localWindow || !windowEnabled(view)) ||
           epoch !== view._webAccessEpoch || now.activeVendor !== vendor || cfg.mode !== mode ||
           cfg.baseUrl !== baseUrl || cfg.cliPath !== cliPath) return false;
       if (enhanced !== (now.enhancedActions === true) || windowActions !== (now.windowActions === true)) return false;
-      if ((enhanced || localWindow) && (now.activeWorkspace !== workspace || now.permissionMode !== permission)) return false;
-      return !start || (leaf === mainLeaf(view) && file === leaf?.view?.file && (before ? samePage(before, currentPage(view)) : !currentPage(view)));
+      if (now.activeWorkspace !== workspace || now.permissionMode !== permission) return false;
+      return true;
     }
   };
 }
 
-function browserTicket(view, prompt, attachments) {
-  if (!prompt) return;
-  const owner=view.getCurrentConversation();
-  if (noBrowser(owner,prompt)) {
-    if (separateTurn(owner,prompt)) return;
-    if (view.plugin.settings.permissionMode!=="chat-only" && (windowEnabled(view) ||
-        autoEnabled(view) && view.plugin.settings.enhancedActions===true)) return automaticTicket(view,prompt,true);
-    return;
-  }
-  const localOnly = excluded(prompt) || attachments?.some(a => a.web);
-  const limit = webRequestLimit(prompt);
-  if (autoEnabled(view) && view.plugin.settings.enhancedActions === true && (limit || localOnly || webDeclined(prompt))) {
-    // A scoped fragment has no live browser tool, even with full file access.
-    const fragment = !attachments?.length && !webDeclined(prompt) && limit !== "hold" ? limit : "";
-    if (fragment || view.plugin.settings.permissionMode !== "chat-only") return automaticTicket(view,prompt,true,fragment);
-    return;
-  }
-  // An explicit one-tab link still takes precedence over the local window.
-  // A window grant alone must never attach a live guest or a page fragment.
-  if (windowEnabled(view) && (localOnly || limit || webDeclined(prompt) || !autoEnabled(view) && !connectedTab(view))) {
-    return automaticTicket(view,prompt,true);
-  }
-  if (localOnly || limit === "hold" || webDeclined(prompt)) return;
-  const link = connectedTab(view);
-  if (link && !link.auto) return { key: link.key, revision: link.revision };
-  if (autoEnabled(view)) return automaticTicket(view, prompt);
+// UI grants are the only selector. A message, filename, quotation or browser
+// response may guide the agent, but cannot add or remove tools for a turn.
+function browserTicket(view) {
+  const owner = view.getCurrentConversation();
+  if (!owner || separateTurn(owner)) return;
+  const online = autoEnabled(view) && !noBrowser(owner);
+  if (online) return automaticTicket(view);
+  const link = !noBrowser(owner) && connectedTab(view);
+  if (link && !link.auto) return {key:link.key,revision:link.revision};
+  if (windowEnabled(view) || (autoEnabled(view) && view.plugin.settings.enhancedActions &&
+      view.plugin.settings.permissionMode !== "chat-only")) return automaticTicket(view,true);
 }
 
-module.exports = { autoEnabled, browserTicket, connectTab, connectedTab, resetWebAccess, windowEnabled };
+module.exports = { grantedPage, autoEnabled, browserTicket, connectTab, connectedTab, resetWebAccess, windowEnabled };

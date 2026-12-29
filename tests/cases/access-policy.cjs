@@ -16,10 +16,10 @@ test("declined surface actions stay declined in the control, coordinate and chap
  assert.equal(guard.blocked(page,{action:"close_tab"}),true);
  assert.equal(guard.blocked({...page,guest:{}},{action:"close_tab"}),false);
 });
-test("background pages do not grant a read or an edit on a newly focused note",()=>{
- for(const action of ["read","selection","open","run","cursor","state","layout","tabs","create","batch","unknown"])
+test("foreground checks apply to live surface operations, file work is addressed separately",()=>{
+ for(const action of ["selection","run","cursor","state","layout"])
    assert.ok(needsForeground({action}),action);
- for(const action of ["read","outline","links","fulltext","search","list","history","read_many"])
+ for(const action of ["read","outline","links","fulltext","search","list","history","read_many","batch","create","trash","rollback"])
    assert.equal(needsForeground({action,path:"Ok.md"}),false);
 });
 test("a risky overwrite is reviewed once even with the viewer off and refuses a retry",async()=>{

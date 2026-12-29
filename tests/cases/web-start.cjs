@@ -1,7 +1,7 @@
 "use strict";
 
 const { assert, test } = require("../fixture.cjs");
-const { webGuidance, webStartHint, bookmarkLookup, autoGuide, validAutoAction } = require("../../src/core/web-intent.js");
+const { webGuidance, webStartHint, autoGuide, validAutoAction } = require("../../src/core/web-intent.js");
 const { bookmarkEntries } = require("../../src/infrastructure/web-open.js");
 
 test("an empty web viewer explains how to recover without starting a search or disclosing a note", () => {
@@ -16,30 +16,14 @@ test("an empty web viewer explains how to recover without starting a search or d
   }
 });
 
-test("personal bookmark references are distinct from public topics about bookmarks", () => {
-  for (const question of ["查一下我在 Obsidian 书签里保存的资料", "打开书签中的项目", "搜索我的书签", "看看書籤裡的文檔",
-    "find the page in my bookmarks", "Check my Obsidian bookmarks for a demo"]) {
-    assert.ok(bookmarkLookup(question), question);
-  }
-  for (const topic of ["在网上搜索 Obsidian 书签使用教程", "网页书签管理器", "书签中文教程", "搜索书签中心的帮助", "某网站的书签功能", "搜索书签同步插件",
-    "Where is the Bookmarks menu?", "open https://docs.example.org/my-bookmarks", undefined]) {
-    assert.equal(bookmarkLookup(topic), false, String(topic));
+test("bookmark names and online discovery remain distinct explicit tool arguments", () => {
+  for(const action of ["search","find"]) {
+    const args={action,query:"书签里的参考资料"};
+    assert.ok(validAutoAction(args,"Find public articles on bookmarks"));
+    assert.ok(validAutoAction(args,"查阅我的书签"));
+    assert.doesNotMatch(webGuidance(),/书签里的参考资料/);
   }
 });
-
-test("local entry guidance never embeds a private bookmark title in tool instructions", () => {
-  const request = "找我书签里的 UNTRUSTED-SAVED-ENTRY";
-  for (const lang of ["zh","en","zh-Hant"]) {
-    const guide = webGuidance(request, lang);
-    assert.match(guide, /"action":"find"/);
-    assert.match(guide, /"action":"open"/);
-    assert.doesNotMatch(guide, /UNTRUSTED-SAVED-ENTRY|书签标题关键词|<bookmark keywords>/);
-    assert.ok(guide.startsWith(autoGuide));
-    assert.doesNotMatch(webGuidance(request,lang,true), /[{}"]|UNTRUSTED-SAVED-ENTRY/);
-    assert.match(webGuidance(request+" https://example.org/demo",lang), /"action":"visit"/);
-  }
-});
-
 test("a misdirected personal lookup can use local URL bookmarks without reading notes or pages", () => {
   const asked = [];
   const view = { app: { internalPlugins: { getPluginById(id) {
@@ -65,16 +49,12 @@ test("bookmark and no-page recovery leave the normal search and visit contracts 
     }
     assert.ok(validAutoAction({action,query:"书签同步使用手册"}));
   }
-  assert.strictEqual(webGuidance("查公开新闻","en",true),autoGuide);
+  assert.strictEqual(webGuidance(false),autoGuide);
   assert.ok(validAutoAction({action:"visit",url:"https://docs.example.org/"}));
 });
 
-test("a request for the current page keeps the read instruction and the stop boundary", () => {
-  for (const prompt of ["读一下当前页", "read this web page", "Find an online reference"]) {
-    const guide = webGuidance(prompt,"en");
-    assert.match(guide, /"action":"read"/);
-    assert.match(guide, /"action":"search"/);
-    assert.doesNotMatch(guide, /"action":"find"/);
-    assert.match(guide, /Stop at sign-in/);
-  }
+test("guidance honors the configured mode independently of topic",()=>{
+  assert.equal(webGuidance(false),autoGuide);
+  assert.match(webGuidance(true),/Stop at sign-in/);
+  assert.match(webGuidance(false),/Stop at sign-in/);
 });

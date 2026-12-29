@@ -5,9 +5,7 @@ const { Notice, setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
 const { composerReady, startFileBatch } = require("../../application/sessions/drafts.js");
 const { currentPage, foregroundWebView, readCurrentPage, samePage } = require("../../infrastructure/web-viewer.js");
-const { asksToBrowse } = require("../../core/web-browse.js");
 const { autoEnabled, connectTab, connectedTab, resetWebAccess, windowEnabled } = require("../../application/web-link.js");
-const { asksForPage } = require("../../core/web-request.js");
 const { quoteAttachment } = require("./attachments.js");
 
 function quoteLabel() {
@@ -29,13 +27,8 @@ function offerPage(view, connectOnly = false) {
   const text = view.inputEl.value.trim();
   if (noBrowser(view.getCurrentConversation(),text)) return false;
   if (connectedTab(view) || autoEnabled(view)) return false;
-  const browsing = connectOnly || asksToBrowse(text);
-  // A specific request for the built-in browser should not fall through to
-  // an unrelated model or attach an old page from a background tab.
-  const needsTab = !foregroundWebView(view);
-  if (needsTab && (!browsing || !/(?:obsid|内置|內建|web\s*viewer)/i.test(text) ||
-      !/(?:网页|網頁|浏览器|瀏覽器|web\s*viewer|browser|page)/i.test(text))) return false;
-  if (!browsing && (!text || (!asksForPage(text) && text !== tr("Summarize this page", "总结当前网页要点")))) return false;
+  if (!connectOnly || !foregroundWebView(view)) return false;
+  const browsing = true, needsTab = false;
   const page = currentPage(view);
   if (stillAsking(view, view._webChoice) && samePage(view._webChoice.page, page)) return true;
   view._webChoice = {

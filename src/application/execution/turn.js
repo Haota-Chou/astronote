@@ -7,12 +7,11 @@ const { AGY_ERROR, NEW_CHAT, tr } = require("../../i18n/index.js");
 const { usesCli } = require("../../core/permissions.js");
 const { buildTurnTelemetry, estimateTokensFromText } = require("../../core/telemetry.js");
 const fs = require("fs");
-const { parseQuestionBlocksFromText, repeatedDecision } = require("../../core/questions.js");
+const { parseQuestionBlocksFromText } = require("../../core/questions.js");
 const { extractLatestCodexTurnQuestion, findCodexRolloutPathBySessionId } = require("../../providers/codex/history.js");
 const { extractLatestAgyPendingQuestion, findAgyTranscriptPathBySessionId } = require("../../providers/antigravity/history.js");
 const path = require("path");
 const { attachmentSource, recordSource, uniqueSources } = require("../../core/sources.js");
-const { verifyLabels } = require("../../core/tools/controls.js");
 const { webTraceFields } = require("../../core/web-browse.js");
 const { prepareBrowser } = require("../web-browse.js");
 const { releaseRun } = require("./lifecycle.js");
@@ -253,7 +252,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       if (vendorId === "codex") {
         const polledSpec = extractLatestCodexTurnQuestion(conv.sessionId, turnStartMs);
         if (polledSpec) {
-          presentLiveQuestion(polledSpec, { fromDiskPoll: true, haltCliForUserChoice: true });
+          presentLiveQuestion(polledSpec, { haltCliForUserChoice: true });
         }
       } else if (
         vendorId === "antigravity" &&
@@ -262,7 +261,6 @@ async function executeTurnPayload(view, payload, renderStreamText) {
         const pending = extractLatestAgyPendingQuestion(conv.sessionId, turnStartMs);
         if (pending && pending.spec) {
           presentLiveQuestion(pending.spec, {
-            fromDiskPoll: true,
             haltCliForUserChoice: true,
             assistantText: pending.content || ""
           });
@@ -458,8 +456,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       shouldAnimateFinal = true;
     }
     const parsed = parseQuestionBlocksFromText(reply.content);
-    finalQuestionSpec = reply.questionSpec || liveQuestionState.spec ||
-      (repeatedDecision(parsed.questionSpec, runCtx) ? null : parsed.questionSpec);
+    finalQuestionSpec = reply.questionSpec || parsed.questionSpec || liveQuestionState.spec;
     runCtx.studyStatus=reply.isErrorReply ? "failed" : finalQuestionSpec && !liveQuestionState.answered ? "awaiting":"answered";
     if(runCtx.studyStatus==="awaiting")runCtx.pendingTopic=finalQuestionSpec.question;
     runCtx.diagnosticUsage = reply.telemetry;
@@ -480,7 +477,6 @@ async function executeTurnPayload(view, payload, renderStreamText) {
           }
         : {})
     });
-    if (!reply.isErrorReply && parsed.cleanText) verifyLabels(runCtx.browser,conv.messages.at(-1));
     await persist();
   } catch (err) {
     if (!isRunCurrent()) return;

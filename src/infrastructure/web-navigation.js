@@ -39,7 +39,7 @@ async function settle(view, run, previous, viewport) {
     const page = run.current();
     if (!page || (run.expected && run.expected !== page.url && !page.guest.isLoadingMainFrame?.())) break;
     if (page.guest.isLoadingMainFrame?.()) continue;
-    const next = await scanPage(view, page, run.signal, { viewport, automatic: run.automatic, documents: run.documents, outputBytes: run.outputBytes });
+    const next = await scanPage(view, page, run.signal, { current: run.current, viewport, automatic: run.automatic, documents: run.documents, outputBytes: run.outputBytes });
     if (next.error || (!next.text && !next.controls.length)) continue;
     if (!viewport && samePage(previous.page, page) && next.text === previous.data.text &&
         next.title === previous.data.title && next.epoch === previous.data.epoch) continue;
@@ -57,7 +57,7 @@ async function navigate(view, run, previous, target) {
   const { page } = previous;
   const { guest } = page;
   if (!samePage(page, run.current()) || guest.isLoadingMainFrame?.()) return { error: "changed" };
-  const fresh = await scanPage(view, page, run.signal, { automatic: run.automatic, documents: run.documents });
+  const fresh = await scanPage(view, page, run.signal, { current: run.current, automatic: run.automatic, documents: run.documents });
   if (fresh.error || !samePage(page, run.current()) || previous.data.epoch !== fresh.epoch) return { error: "changed" };
   const scroll = target.direction === 1 || target.direction === -1;
   if (!scroll && !target.back && !fresh.controls.some(item => item.label === target.label &&

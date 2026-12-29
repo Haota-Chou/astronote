@@ -15,7 +15,7 @@ function maybeAppendCliQuestionProtocol(promptText, bound = false) {
   const txt = String(promptText || "");
   if (!txt.trim() || !bound && (txt.includes(CLI_QUESTION_PROTOCOL_TAG) || txt.includes(CLI_QUESTION_PROTOCOL_TAG_EN))) return txt;
   const tag = getCurrentLanguage() === "zh" ? CLI_QUESTION_PROTOCOL_TAG : CLI_QUESTION_PROTOCOL_TAG_EN;
-  const policy = tr("Noninteractive CLI. Choose tools by goal, capability and risk. Handle routine details yourself. Only stop for essential missing input, a consequential user choice or unclear authorization. Empty replies give no consent. Keep host approvals. Only when blocked, end with a fenced JSON block", "非交互 CLI。按目标、能力和风险选工具，常规实现自行处理。仅缺少关键信息、需用户权衡或授权不明时才提问。空回复不算同意，保留宿主审批。提问时以 JSON 代码块结束本轮");
+  const policy = tr("Ask the user to resolve genuine ambiguity in intent, scope or approach. Never assume a consequential choice. Proceed with clear execution details. Host approvals remain separate. Ask in a fenced JSON block", "当用户意图、范围、方案选型存在真实歧义时，主动使用提问工具与用户对齐确认，禁止替用户做高影响假设。目标明确的执行细节直接推进。提问不代替操作审批。可使用如下 JSON 代码块提问");
   return txt + "\n\n" + tag + policy + ':\n```mais-question\n{"question":"…","options":["A","B"]}\n```\n]';
 }
 
@@ -27,7 +27,7 @@ function conversationScope(run) {
 function toolScope(browser) {
   if (!browser) return "";
   return JSON.stringify([!!browser.auto,!!browser.enhanced,!!browser.localOnly,!!browser.visual,
-    !!browser.windowTool,!!browser.vaultTool,!!browser.webEnhanced,browser.fragment || ""]);
+    !!browser.windowTool,!!browser.vaultTool,!!browser.webEnhanced,!!browser.study]);
 }
 
 function needsToolGuide(run) {

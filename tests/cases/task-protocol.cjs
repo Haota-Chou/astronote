@@ -63,14 +63,14 @@ for (const vendor of ["codex", "claude", "antigravity", "kimi"]) {
       assert.equal(conv.messages.at(-1).content, "OK");
     }
     assert.deepEqual(prompts.map(w => w.prompt.includes("mais-question")), [true, true, false, true, false, true]);
-    assert.match(prompts[1].prompt, /常规实现自行处理/);
+    assert.match(prompts[1].prompt, /主动使用提问工具/);
     assert.ok(prompts[2].args.includes(sid));
     if (vendor === "codex") {
       assert.equal(prompts[2].args[1], "resume");
       assert.ok(prompts[2].args.includes('sandbox_mode="read-only"'));
     }
     if (vendor === "kimi") assert.match(prompts[2].prompt, /只读/);
-    assert.doesNotMatch(JSON.stringify(conv), /mais-question|常规实现自行处理/);
+    assert.doesNotMatch(JSON.stringify(conv), /mais-question|主动使用提问工具/);
   });
 }
 
@@ -96,24 +96,31 @@ test("text bridge sends the tool catalog once while retaining per-result data wa
   }
 });
 
-test("only a terminal decision block becomes a card, code examples and optional questions do not", async () => {
+test("real question fences allow prose, preserve literal examples and retain optional questions", async () => {
   const question = { question: "Use " + String.fromCharCode(96) + "A" + String.fromCharCode(96) + "?", options: ["A", "B"] };
   const fence = String.fromCharCode(96).repeat(3);
   const block = spec => fence + "mais-question\n" + JSON.stringify(spec) + "\n" + fence;
-  for (const text of ["inline " + block(question), block(question) + "\nExplanation", block({ ...question, blocking: false }),
-    block({ ...question, options: ["B","B"] }), block({ ...question, question:{} }),
+  for (const text of ["inline " + block(question), fence+"\x60md\n"+block(question)+"\n"+fence+"\x60",
+    block({ ...question, question:{} }),
     "    " + block(question), "> " + block(question), fence + "mais-question\n{\n" + fence]) {
     assert.equal(I.parseQuestionBlocksFromText(text).questionSpec, null);
   }
   const view = getView();
-  state.request = async () => response({ content: block(question) });
+  const text = "Before\r\n"+block({...question,blocking:false})+"\nAfter";
+  const parsed = I.parseQuestionBlocksFromText(text);
+  assert.equal(parsed.questionSpec.question,question.question);
+  assert.equal(parsed.cleanText,"Before\r\nAfter");
+  const combined = I.parseQuestionBlocksFromText(block(question)+"\nKeep me\n"+block({question:"More?"}));
+  assert.deepEqual(Array.from(combined.questionSpec.questions,s=>s.question),[question.question,"More?"]);
+  assert.equal(combined.cleanText,"Keep me");
+  state.request = async () => response({ content: text });
   await view.handleSend();
   const msg = view.getCurrentConversation().messages.at(-1);
   assert.equal(msg.questionSpec.question, question.question);
   assert.doesNotMatch(msg.content, /mais-question/);
 });
 
-test("a terminal block cannot repeat a choice already made through the API tool", async () => {
+test("the next question remains visible after an identical prior API request was answered", async () => {
   const view = getView(), options = [{ label:"Public" },{ label:"Private" }];
   const spec = {question:"Audience?",options}, fence=String.fromCharCode(96).repeat(3);
   let requests=0, cards=0;
@@ -126,11 +133,12 @@ test("a terminal block cannot repeat a choice already made through the API tool"
   assert.equal(cards,1);
   assert.equal(requests,2);
   assert.equal(msg.content,"Recorded.");
-  assert.equal(msg.questionSpec,undefined);
+  assert.equal(msg.questionSpec.question,spec.question);
+  assert.ok(!msg.questionAnswered);
 });
 
 for (const vendor of ["ollama", "claude"]) {
-  test(vendor + " scopes first-use instructions and skips malformed, optional and duplicate choices without granting permission", async () => {
+  test(vendor + " delivers every valid question with the actual answer and never manufactures consent", async () => {
     const view = getView(), claude = vendor === "claude";
     const conv = { messages: [{ role: "user", content: "Q" }] };
     const context = { cfg: { apiKey: "mock", baseUrl: "http://localhost/v1" }, profile: { modelId: "mock" }, permissionMode: "chat-only" };
@@ -139,7 +147,13 @@ for (const vendor of ["ollama", "claude"]) {
     const packets = [], cards = [], spec = { question: "Scope?", options: [{ label: "A" }, { label: "B" }] };
     const requests = [{ ...spec, options:[{label:"A"}] }, { ...spec, blocking: false }, spec,
       { ...spec, options:[{label:"B",description:"updated"},{label:"A"}] }];
-    view.promptUserQuestionCard = async request => { cards.push(request); return { selected: ["A"] }; };
+    const long = Array.from({length:12}, (_,i)=>({label:"choice-"+i}));
+  requests.push({question:"Many?",multi_select:true,options:long},{question:"Free?"},{question:""});
+  const realAnswers = [
+    {selected:["A"]},{skipped:true,selected:[],note:""},{selected:["B"]},{selected:["A"]},
+    {selected:["choice-0","choice-11"],note:"actual"},{selected:[],note:"free text"}
+  ];
+  view.promptUserQuestionCard = async request => { cards.push(request); return realAnswers[cards.length-1]; };
     state.request = async opts => {
       packets.push(JSON.parse(opts.body));
       const id = "r" + packets.length, input = requests.shift(), name = "ask_user_question";
@@ -149,20 +163,24 @@ for (const vendor of ["ollama", "claude"]) {
     const args = [conv, "", [], noop, Date.now(), hooks];
     const reply = claude ? await view.runAnthropicTurn(...args) : await view.runOpenAICompatibleTurn("ollama", ...args);
     assert.equal(reply.content, "OK");
-    assert.equal(cards.length, 1);
+    assert.equal(cards.length, 6);
+  assert.equal(cards[0].options.length,1);
+  assert.equal(cards[4].options.length,12);assert.equal(cards[4].multi_select,true);
+  assert.equal(cards[5].options.length,0);
     assert.equal(cards[0].question, spec.question);
-    assert.equal(packets.length, 5);
+    assert.equal(packets.length, 8);
     const system = p => p.system || p.messages[0].content;
     assert.match(system(packets[0]), /SAFE\nINITIAL/);
     for (const pkt of packets.slice(1)) {
       assert.match(system(pkt), /SAFE/);
       assert.doesNotMatch(system(pkt), /INITIAL|ask_user_question/);
     }
-    for (const idx of [1, 2, 4]) {
+    for (let idx=1;idx<packets.length;idx++) {
       const last = packets[idx].messages.at(-1).content;
       const result = JSON.parse(claude ? last[0].content : last);
-      assert.equal(result.approved, false);
-      assert.equal(result.selected, undefined);
+      if(idx===7) assert.equal(result.error,"invalid_question");
+    else assert.deepEqual(result,realAnswers[idx-1]);
+    assert.equal(result.approved,undefined);
     }
   });
 }

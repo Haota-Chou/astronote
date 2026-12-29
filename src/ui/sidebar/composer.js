@@ -5,7 +5,7 @@ const { dirtyDraft } = require("../../application/sessions/recovery.js");
 const { feedbackIntent } = require("../../core/study/feedback.js");
 const { openPanel } = require("../study/panel.js");
 const { currentScope } = require("../../application/study/journal.js");
-const { addPageMenuItem, offerPage, renderPageOffer } = require("./web-context.js");
+const { addPageMenuItem, renderPageOffer } = require("./web-context.js");
 const { browserTicket, connectedTab } = require("../../application/web-link.js");
 const { readNoteReference, referenceFile } = require("../../infrastructure/note-reference.js");
 const { mayAutoAttach } = require("../../application/study/focus.js");
@@ -520,7 +520,6 @@ const sidebarComposerMethods = {
       this.renderContextRow();
       return;
     }
-    if (!skipWebOffer && offerPage(this)) return;
     this._webChoice = null;
     const conv = this.getCurrentConversation();
     if (conv && this.isConvBusy(conv.id)) {

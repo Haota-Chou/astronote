@@ -20,9 +20,10 @@ const chatQuestionsMethods = {
     const drafts = this._questionDrafts ||= new WeakMap();
     const previous = draftKey && drafts.get(draftKey);
     const rawList = Array.isArray(spec && spec.questions) && spec.questions.length > 0 ? spec.questions : [spec];
-    const questionList = rawList.filter((q) => q && Array.isArray(q.options) && q.options.length > 0);
+    const questionList = rawList.filter((q) => q && typeof q.question === "string" && Array.isArray(q.options));
     const isMultiGroup = questionList.length > 1;
-    const singleMulti = Boolean(!isMultiGroup && spec && spec.multi_select);
+    const freeText = !isMultiGroup && !questionList[0]?.options.length;
+    const singleMulti = Boolean(!isMultiGroup && !freeText && spec && spec.multi_select);
     const card = parentEl.createDiv({ cls: isMultiGroup ? "mais-question-card is-multi-group" : "mais-question-card" });
 
     const head = card.createDiv({ cls: "mais-q-head" });
@@ -31,7 +32,7 @@ const chatQuestionsMethods = {
     setIcon(qIconPill, isMultiGroup || singleMulti ? "list-checks" : "sparkles");
     headLeft.createSpan({
       cls: "mais-q-badge",
-      text: isMultiGroup ? tr("Questions: {0}", "方案决策 · {0} 题", questionList.length) : singleMulti ? tr("Select multiple", "多选确认") : tr("Choose an option", "方案决策")
+      text: freeText ? tr("Your answer…", "补充回答…") : isMultiGroup ? tr("Questions: {0}", "方案决策 · {0} 题", questionList.length) : singleMulti ? tr("Select multiple", "多选确认") : tr("Choose an option", "方案决策")
     });
 
     const hintPill = head.createSpan({
@@ -39,6 +40,7 @@ const chatQuestionsMethods = {
       text: isMultiGroup ? tr("Answer each question, then confirm", "逐题选择 · 点确认提交") : singleMulti ? tr("Select one or more, then confirm", "可多选 · 点确认提交") : tr("Click to submit", "点选即可提交")
     });
 
+    if (freeText) hintPill.hidden = true;
     const selectionsByGroup = questionList.map((_, i) => new Set(previous?.groups[i]));
     let submitted = false;
     const finishCard = (summaryText, payload) => {
@@ -115,6 +117,7 @@ const chatQuestionsMethods = {
         card.createDiv({ cls: "mais-q-title", text: (qItem && qItem.question) || tr("Choose one to continue", "请选择一项以继续：") });
       }
 
+      if (!options.length) return;
       const optsWrap = hostWrap.createDiv({ cls: "mais-q-opts" });
       const groupButtons = [];
 
@@ -219,7 +222,7 @@ const chatQuestionsMethods = {
     submitBtn.addEventListener("click", doSubmit);
     customInput.addEventListener("input", syncSubmitState);
     customInput.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter" && !ev.isComposing) {
+      if (ev.key === "Enter" && !ev.isComposing && ev.keyCode !== 229) {
         ev.preventDefault();
         doSubmit();
       }

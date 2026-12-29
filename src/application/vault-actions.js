@@ -18,6 +18,7 @@ const { readDocument } = require("../infrastructure/documents/read.js");
 const { openMarkdown } = require("../infrastructure/editor.js");
 const { resolvePathInsideRoot } = require("../infrastructure/paths.js");
 const { verifyDiskTarget, writeWorkspaceChange } = require("../infrastructure/storage/workspace.js");
+const { requestedFile } = require("../core/action-policy.js");
 const { mainLeaf } = require("../infrastructure/web-viewer.js");
 const { tr } = require("../i18n/index.js");
 
@@ -62,6 +63,10 @@ function vaultActions(view,hooks,session,openLocal) {
 
   async function call(arg) {
     if (!current()) return ended();
+    if (arg && session.initial) {
+      arg = requestedFile(arg,session.initial,vault);
+      if (!arg) return {error:"No current send-time file. Supply an explicit vault path."};
+    }
     if (!validVaultAction(arg,allowEdits && writable(),session.visual,study)) return {error:"Unknown action, invalid arguments or insufficient vault permission."};
     count++;
     const action = arg.action;
@@ -106,6 +111,7 @@ function vaultActions(view,hooks,session,openLocal) {
     const {action,offset = 0} = arg;
     const next = (total,size) => total > offset+size ? {truncated:true,next:{offset:offset+size}} : {truncated:false};
     const leaf = mainLeaf(view);
+    const origin = session.initial ? session.initial.path : leaf?.view?.file?.path;
     if (study && studyActions.includes(action))return studyAction(view,runCtx,arg,{env,edits,writable});
     if (["layout","cursor","state","selection"].includes(action)) return readView(view,env,runCtx,arg);
     if (["list","fulltext","attachments"].includes(action)) return browseFiles(env,runCtx,arg);
@@ -154,22 +160,24 @@ function vaultActions(view,hooks,session,openLocal) {
       refs.clear();
       if (!item || local || !item.command) return {error:"No current command available."};
       if (runCtx.vaultWriteDenied || session.refused) return refused();
+      const commandFile = leaf?.view?.file, commandView = leaf?.view;
       const ok = await session.confirm({title:tr("Run an Obsidian command?","执行 Obsidian 命令？"),target:item.name,
         detail:item.id + "\n" + tr("The command can affect files, plugins or external services. Its own behavior applies.","此命令可能修改文件、调用插件或访问外部服务，具体行为由命令决定。"),
         approve:tr("Run once","执行一次")});
       if (!ok) { runCtx.vaultWriteDenied = true; return refused(); }
-      if (!current() || !writable() || app.commands.commands?.[item.id] !== item.command ||
+      if (!current() || !writable() || mainLeaf(view) !== leaf || leaf?.view !== commandView ||
+          leaf?.view?.file !== commandFile || app.commands.commands?.[item.id] !== item.command ||
           !commands(app).some(c => c.id === item.id && c.name === item.name)) return ended();
       return app.commands.executeCommandById(item.id) ? {status:"dispatched",command:item.id} : {error:"Command unavailable here."};
     }
     if (linkedPath(arg.path) && ["open","read"].includes(action)) {
-      const loc = vaultLocation(app,arg.path,leaf?.view?.file?.path || "");
+      const loc = vaultLocation(app,arg.path,origin || "");
       if (!loc || (loc.page && arg.page && loc.page !== arg.page) ||
           (loc.heading && arg.heading && loc.heading !== arg.heading)) return {error:"Missing or conflicting vault link. Search for its exact path."};
       arg = {...arg,...loc};
       if (!validVaultAction(arg,false,session.visual)) return {error:"Invalid link location."};
     }
-    const raw = arg.path || leaf?.view?.file?.path;
+    const raw = arg.path || origin;
     if (!visible(raw)) return {error:"Supply a vault file path or activate a note first."};
     const check = resolvePathInsideRoot(context.workspacePath,raw,vault.configDir);
     if (!check.ok) return {error:check.error};

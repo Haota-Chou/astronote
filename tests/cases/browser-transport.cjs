@@ -6,7 +6,7 @@ const { request } = require("node:http");
 const { getEventListeners } = require("node:events");
 const { startBrowserTransport } = require("../../src/infrastructure/cli/browser-mcp.js");
 const { connectTab, connectedTab, browserTicket } = require("../../src/application/web-link.js");
-
+const { omissions } = require("../../src/application/study/omit.js");
 function mockTab() {
   const doc = {};
   const guest = Object.assign(new EventTarget(), {
@@ -32,9 +32,11 @@ test("a web permission stays in memory, is scoped to one site and cannot reopen 
   const ticket=browserTicket(view,"read next",[]);
   assert.equal(ticket.key,key.key);
   assert.ok(!JSON.stringify(ticket).includes("hidden"));
-  assert.equal(browserTicket(view,"不要读取当前网页",[]),undefined);
-  assert.equal(browserTicket(view,"manual",[{web:{}}]),undefined);
+  assert.equal(browserTicket(view,"不要读取当前网页",[]).key,key.key);
+  assert.equal(browserTicket(view,"manual",[{web:{}}]).key,key.key);
+  omissions(view.getCurrentConversation()).add("web");
   assert.equal(browserTicket(view,"",[]),undefined);
+  omissions(view.getCurrentConversation()).clear();
   const event=new Event("did-navigate-in-page");
   guest.url="https://lesson.example.edu/s2";
   guest.dispatchEvent(Object.assign(event,{url:guest.url,isMainFrame:true}));
@@ -158,7 +160,7 @@ test("the wire shape of a queued automatic request excludes the in-memory action
     Object.assign(view.plugin.settings,{autoBrowseWeb:true,enhancedActions:enhanced,activeWorkspace:"vault-private",permissionMode:"read-only"});
     const ticket=browserTicket(view,"访问一个网页",[]);
     assert.equal(ticket.valid(true),true);
-    assert.equal(JSON.stringify(ticket),'{"auto":true,"separate":true}');
+    assert.equal(JSON.stringify(ticket),'{"auto":true}');
     assert.deepEqual(ticket.scope(),{enhanced,localOnly:false});
     view.plugin.settings.enhancedActions=!enhanced;
     assert.equal(ticket.valid(),false);
@@ -171,33 +173,34 @@ test("local-only queued access is immutable and cannot survive serialization or 
   const leaf=view.app.workspace.getMostRecentLeaf();
   view.app.workspace.getMostRecentLeaf=()=>leaf;
   Object.assign(view.plugin.settings,{autoBrowseWeb:true,enhancedActions:true,activeWorkspace:"private",permissionMode:"workspace-write"});
+  omissions(view.getCurrentConversation()).add("web");
   const ticket=browserTicket(view,"只用本地资料，查阅笔记",[]);
   assert.equal(ticket.valid(true),true);
   assert.deepEqual(ticket.scope(),{enhanced:true,localOnly:true});
   assert.ok(Object.isFrozen(ticket.scope()));
   assert.equal(({...ticket}).scope().localOnly,true);
   const restored=JSON.parse(JSON.stringify(ticket));
-  assert.deepEqual(restored,{auto:true,separate:false});
+  assert.deepEqual(restored,{auto:true});
   assert.equal(restored.valid,undefined);
   assert.equal(restored.scope,undefined);
   view.plugin.settings.activeWorkspace="other";
   assert.equal(ticket.valid(),false);
 });
 
-test("a queued fragment is local-only for follow-up tools, cannot be persisted or upgraded by changing file access",()=>{
+test("a queued ticket exposes the same grant for title, selection, attachments and clarification",()=>{
   for(const mode of ["chat-only","read-only","full-access"]) {
     const {view}=mockTab(),w=view.app.workspace,leaf=w.getMostRecentLeaf();
     w.getMostRecentLeaf=()=>leaf;
     Object.assign(view.plugin.settings,{autoBrowseWeb:true,enhancedActions:true,permissionMode:mode});
     const t=browserTicket(view,"阅读当前网页，只要标题。",[]);
     assert.equal(t.valid(true),true);
-    assert.deepEqual(t.scope(),{enhanced:true,localOnly:true,fragment:"title"});
+    assert.deepEqual(t.scope(),{enhanced:true,localOnly:false});
     assert.ok(Object.isFrozen(t.scope()));
-    assert.equal(JSON.stringify(t),'{"auto":true,"separate":true}');
+    assert.equal(JSON.stringify(t),'{"auto":true}');
     const other=browserTicket(view,"请阅读当前网页，只看选区。",[{kind:"image"}]);
-    assert.ok(mode==="chat-only"?!other:other.scope().localOnly&&!other.scope().fragment);
+    assert.deepEqual(other.scope(),t.scope());
     const held=browserTicket(view,"请阅读当前网页，等我确认再读。",[]);
-    assert.ok(mode==="chat-only"?!held:held.scope().localOnly&&!held.scope().fragment);
+    assert.deepEqual(held.scope(),t.scope());
     view.plugin.settings.permissionMode="workspace-ask";
     assert.equal(t.valid(),false);
   }
@@ -211,9 +214,9 @@ test("a local window grant never privileges the browser or survives pause, revoc
   const local=browserTicket(view,"整理当前笔记",[]);
   assert.deepEqual(local.scope(),{enhanced:false,localOnly:true,localWindow:true});
   assert.equal(local.valid(true),true);
-  assert.equal(local.separate,false);
+  assert.equal(local.separate,undefined);
   assert.equal(browserTicket(view,"只读网页标题",[]).scope().fragment,undefined);
-  assert.equal(JSON.stringify(local),'{"auto":true,"separate":false}');
+  assert.equal(JSON.stringify(local),'{"auto":true}');
   view._webPaused=new WeakSet([view.getCurrentConversation()]);
   assert.equal(local.valid(),false);
   assert.equal(browserTicket(view,"笔记",[]),undefined);

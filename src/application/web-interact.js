@@ -52,8 +52,7 @@ function interactivePage(view,session,prompt,report,navigate,open) {
     }
     report(tr("Page controls","网页控件"));
     const offset = (arg.offset || 0)+scanned;
-    const hint = session.controlScope ? "Inspection only. Copy labels exactly. Use next for remaining controls." :
-      "Use the exact ref. For a form, submit once on its button with fields. Inspect again after each action.";
+    const hint = "Use the exact ref. For a form, submit once on its button with fields. Inspect again after each action.";
     return {host:page.host,controls,version:result.version,partial:result.limited || controls.some(c => c.optionsPartial),
       ...(offset < result.total ? {next:{...arg,offset}} : {}),contentType:"controls_only",hint};
   }

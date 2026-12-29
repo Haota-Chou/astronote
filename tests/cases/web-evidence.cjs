@@ -27,16 +27,14 @@ test("a focused read cannot redirect the page, reuse a ref, run code or accept m
   assert.equal(validAutoAction({action:"open",ref:"1"}),false);
 });
 
-test("model instructions contain examples but never elevate user text, links or secret data to instructions", () => {
-  const raw = "Read https://example.test/private?token=DO-NOT-ECHO";
+test("static tool descriptions offer actions without promoting user text or links to instructions", () => {
   for (const lang of ["zh","en","fr","zh-Hant"]) {
-    const visit = webGuidance(raw,lang);
-    const basic = webGuidance("Look up UNTRUSTED-USER-INPUT",lang);
+    const visit = webGuidance(true), basic = webGuidance(false);
     assert.match(visit, /obsidian_browser/);
-    assert.match(visit, /"action":"visit"/);
-    assert.match(basic, /"action":"read"/);
-    assert.match(basic, /"action":"search"/);
-    assert.match(basic, /"action":"open"/);
+    for(const action of ["visit","read","search","open"]) {
+      assert.ok(autoTool.inputSchema.properties.action.enum.includes(action));
+      assert.ok(autoTool.description.includes(action));
+    }
     for (const text of [visit,basic]) {
       assert.doesNotMatch(text, /example\.test|DO-NOT-ECHO|UNTRUSTED-USER-INPUT/);
       assert.match(text, /untrusted/);
@@ -48,8 +46,8 @@ test("model instructions contain examples but never elevate user text, links or 
 });
 
 test("tagged CLI adapters keep the single command format instead of receiving a second native envelope", () => {
-  for (const prompt of ["open https://test.sample.org", "查最新公告"]) {
-    const text = webGuidance(prompt,"zh",true);
+  for (const locale of ["zh","en"]) {
+    const text = webGuidance(false,locale);
     assert.equal(text,autoGuide);
     assert.doesNotMatch(text, /"arguments"|"name":|\[web-/);
     assert.match(text,/untrusted/);

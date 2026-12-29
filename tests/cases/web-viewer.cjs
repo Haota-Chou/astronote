@@ -3,7 +3,6 @@
 const { test, assert, getView, simple, state } = require("../fixture.cjs");
 const { getEventListeners } = require("node:events");
 const { foregroundWebView, currentPage, samePage, readCurrentPage } = require("../../src/infrastructure/web-viewer.js");
-const { asksForPage } = require("../../src/core/web-request.js");
 const { webCrop } = require("../../src/infrastructure/web-region.js");
 const { dispatchTurn } = require("../../src/application/execution/dispatch.js");
 
@@ -23,17 +22,6 @@ function tab() {
   w.getMostRecentLeaf = root => root === w.rootSplit ? leaf : null;
   return { view, guest, w, leaf, containerEl };
 }
-
-test("Web viewer hints are limited to likely page requests", () => {
-  for (const q of [
-    "帮我根据 Obsidian 里面浏览器打开的内容整理一份课程笔记", "根据当前网页整理这节课",
-    "整理一下这页", "請整理這個網頁", "Summarize the current page", "Read this web page."
-  ]) assert.ok(asksForPage(q), q);
-  for (const q of [
-    "", "hello", "总结当前笔记", "不要分析这张网页", "不用阅读当前页面",
-    "Read this page https://example.org", "Don't summarize this page.", "Tell me about web browsers"
-  ]) assert.equal(asksForPage(q), false, q);
-});
 
 test("Web captures require a mounted foreground Web viewer in the sidebar window", () => {
   for (const change of [
@@ -123,17 +111,17 @@ test("web errors and malformed or oversized responses expose no raw page errors"
   });
 });
 
-test("automatically included notes pause only while the foreground page is active", async () => {
+test("the active Markdown file reported by the workspace remains attached on a web request", async () => {
   const { view, leaf } = tab();
   const snapshots = [];
   view.app.vault.cachedRead = f => snapshots.push(f.path) && Promise.resolve("note");
   const ctx = view.captureTurnContext("ollama", []);
-  assert.equal(ctx.notePath, "");
-  assert.equal(await ctx.note, "");
-  assert.equal(snapshots.length, 0);
+  assert.ok(ctx.notePath);
+  assert.match(await ctx.note, /note/);
+  assert.deepEqual(snapshots,[ctx.notePath]);
   leaf.view.getViewType = () => "markdown";
   assert.match(await view.getActiveNoteContext(), /note/);
-  assert.equal(snapshots.length, 1);
+  assert.equal(snapshots.length, 2);
   assert.equal(view.plugin.settings.includeActiveNote, true);
 });
 

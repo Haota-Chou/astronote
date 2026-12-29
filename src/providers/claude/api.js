@@ -5,13 +5,10 @@ const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { requestHistory } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
 const { decisionRequest } = require("../../core/questions.js");
-const { describeForRound } = require("../../core/tools/foreground.js");
 const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
 const { beginDelivery } = require("../../core/study/delivery.js");
 const { toolImages } = require("../../core/tool-images.js");
-const { listedChoices } = require("../../core/web-request.js");
 const { toolFlow, reduceToolHistory } = require("../../core/tool-progress.js");
-const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 const { requestUrl } = require("obsidian");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
 const {
@@ -108,7 +105,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       body.output_config = { effort: profile.effectiveEffort };
     }
     if (allowedTools.length > 0) {
-      body.tools = describeForRound(allowedTools,runCtx,round);
+      body.tools = allowedTools;
     }
 
     if (permMode !== "chat-only" && restrictPermission(permMode, view.plugin.settings.permissionMode) === "chat-only") {
@@ -172,8 +169,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     }
 
     if (!data.error && (toolUses.length || textParts.join("").trim())) delivery.accepted(body.messages);
-    const list = listedChoices(runCtx?.browser,round,toolUses,textParts.join("").trim());
-    if (list || toolUses.length === 0) {
+    if (toolUses.length === 0) {
       const usage = data.usage || {};
       const endMs = Date.now();
       const telemetry =
@@ -192,7 +188,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
             })
           : null;
       return {
-        content: list ? tr("Page controls","网页控件") + " · " + list : textParts.join("\n").trim(),
+        content: textParts.join("\n").trim(),
         reasoning: reasoningParts.join("\n\n").trim(),
         toolTrace: trace,
         telemetry
@@ -206,7 +202,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       if (runCtx?.task?.gate) await runCtx.task.wait();
       if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
       const stepId = `claude-tool-${round}-${tu.id || trace.length}`;
-      if (round >= MAX_TOOL_ROUNDS && !allowedTools.some(t => (t.function?.name || t.name) === tu.name)) {
+      if (!allowedTools.length) {
         throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
       }
       if (tu.name === "read_attachment" || tu.name === "obsidian_browser" || tu.name === "obsidian_computer" || tu.name === "obsidian_vault") {
@@ -222,6 +218,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
         continue;
       }
       if (tu.name === "ask_user_question") {
+        flow.interrupted();
         const { spec, result } = decisionRequest(tu.input || {}, runCtx);
         if (!spec) {
           toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify(result) });
@@ -255,8 +252,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
             detail: argsPreview
           });
         }
-        const result = flow.blocked() || await view.executeWorkspaceTool(tu.name, tu.input || {}, runCtx);
-        flow.record(tu.name, tu.input || {},result);
+        const result = flow.blocked() || flow.record(tu.name, tu.input || {}, await view.executeWorkspaceTool(tu.name, tu.input || {}, runCtx));
         runCtx?.task?.recordTool(tu.name,result);
         if (liveHooks) {
           liveHooks.finishStep(stepId, {

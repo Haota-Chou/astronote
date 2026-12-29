@@ -89,6 +89,7 @@ const ctx = {
     return mocks[n];
   },
   activeDocument: { createElement: fakeElement },
+  MutationObserver: class { observe() {} disconnect() {} },
   window: { setTimeout, clearTimeout, setInterval, clearInterval },
   process: { env: {}, platform: "win32" },
   Buffer,
@@ -104,7 +105,7 @@ const ctx = {
   URL,
 };
 vm.createContext(ctx);
-vm.runInContext(src, ctx, { timeout: 1500, filename: "main.js" });
+vm.runInContext(src.replace("module.exports = loaded[", "globalThis.bundledModules = loaded; module.exports = loaded["), ctx, { timeout: 1500, filename: "main.js" });
 const View = ctx.module.exports._internals.MultiAISidebarView,
   Plugin = ctx.module.exports,
   I = Plugin._internals;

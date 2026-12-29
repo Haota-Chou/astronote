@@ -76,7 +76,7 @@ function enqueueCurrentDraft(view, question = null, skipWeb = false) {
   const vendorId = view.plugin.settings.activeVendor;
   const conv = view.getCurrentConversation();
   const queue = view.getQueueForConv(conv.id);
-  const webTicket = question || skipWeb ? undefined : browserTicket(view, rawPrompt, attachmentsToSend);
+  const webTicket = skipWeb ? undefined : browserTicket(view, rawPrompt, attachmentsToSend);
   queue.push({
     id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     convId: conv.id,

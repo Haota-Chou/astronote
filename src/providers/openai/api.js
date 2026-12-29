@@ -6,13 +6,10 @@ const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { requestHistory } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
 const { decisionRequest } = require("../../core/questions.js");
-const { describeForRound } = require("../../core/tools/foreground.js");
 const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
 const { beginDelivery } = require("../../core/study/delivery.js");
 const { toolImages } = require("../../core/tool-images.js");
-const { listedChoices } = require("../../core/web-request.js");
 const { toolFlow, reduceToolHistory, markImageGroup } = require("../../core/tool-progress.js");
-const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 const { requestUrl } = require("obsidian");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
 const {
@@ -102,7 +99,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       messages: apiMessages
     };
     if (allowedTools.length > 0) {
-      body.tools = describeForRound(allowedTools,runCtx,round);
+      body.tools = allowedTools;
       body.tool_choice = "auto";
     }
     if (vendorId === "antigravity" && profile.reasoningMode === "slider" && profile.effectiveEffort) {
@@ -237,8 +234,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     const toolCalls = assistantMsg.tool_calls;
     if (!data.error && (Array.isArray(toolCalls) && toolCalls.length ||
         typeof assistantMsg.content==="string" && assistantMsg.content.trim())) delivery.accepted(body.messages);
-    const list = listedChoices(runCtx?.browser,round,toolCalls,assistantMsg.content);
-    if (list || !Array.isArray(toolCalls) || toolCalls.length === 0) {
+    if (!Array.isArray(toolCalls) || toolCalls.length === 0) {
       const usage = data.usage || {};
       const inTok = Number(usage.prompt_tokens ?? usage.input_tokens ?? 0);
       const cacheTok = Number(
@@ -262,7 +258,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
             })
           : null;
       return {
-        content: list ? tr("Page controls","网页控件") + " · " + list : assistantMsg.content || "",
+        content: assistantMsg.content || "",
         reasoning: reasoningParts.join("\n\n").trim(),
         toolTrace: trace,
         telemetry
@@ -285,7 +281,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
         fnArgs = tc.function && tc.function.arguments ? JSON.parse(tc.function.arguments) : {};
       } catch (_) { /* Leave arguments empty so the tool can reject missing fields. */ }
       const stepId = `oai-tool-${round}-${tc.id || trace.length}`;
-      if (round >= MAX_TOOL_ROUNDS && !allowedTools.some(t => (t.function?.name || t.name) === fnName)) {
+      if (!allowedTools.length) {
         throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
       }
       if (fnName === "read_attachment" || fnName === "obsidian_browser" || fnName === "obsidian_computer" || fnName === "obsidian_vault") {
@@ -300,6 +296,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
         continue;
       }
       if (fnName === "ask_user_question") {
+        flow.interrupted();
         const { spec, result } = decisionRequest(fnArgs, runCtx);
         if (!spec) {
           apiMessages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) });
@@ -333,8 +330,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
             detail: argsPreview
           });
         }
-        const result = flow.blocked() || await view.executeWorkspaceTool(fnName, fnArgs, runCtx);
-        flow.record(fnName, fnArgs,result);
+        const result = flow.blocked() || flow.record(fnName, fnArgs, await view.executeWorkspaceTool(fnName, fnArgs, runCtx));
         runCtx?.task?.recordTool(fnName,result);
         deniedWriteOnly = round === 0 && fnName === "write_file" && Boolean(result.error) &&
           apiMessages.at(-1)?.tool_calls?.length === 1;

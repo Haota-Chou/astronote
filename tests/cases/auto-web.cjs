@@ -1,6 +1,6 @@
 "use strict";
 const { assert, test, I } = require("../fixture.cjs");
-const { autoTool, separateWebContext, validAutoAction, webDeclined } = require("../../src/core/web-intent.js");
+const { autoTool, validAutoAction } = require("../../src/core/web-intent.js");
 const { entryUrl, isSearch, localMatches, noteEntries, searchAddress, searchEntry } = require("../../src/core/web-entry.js");
 
 test("automatic browsing is an explicit boolean grant, absent from a legacy installation", () => {
@@ -26,7 +26,6 @@ test("the model can search for a course in its own words, without site or uttera
     ["查找《数值分析》课程并阅读。备注：不要漏掉细节", "数值分析"]
   ];
   for (const [s,name] of cases) {
-    assert.equal(webDeclined(s),false,s);
     for (const query of [name, "another plausible topic", "site:edu.cn 公开课 2026 名称", "dérivées partielles"]) {
       assert.equal(validAutoAction({action:"search",query},s),true,s);
       assert.equal(validAutoAction({action:"find",query},s),true,s);
@@ -51,10 +50,7 @@ test("reading, searching, following results and paging are available in one capa
     assert.equal(validAutoAction(arg,"打开"),false);
 });
 
-test("explicit denials prevent the tool grant and unsafe query data is not sent to search", () => {
-  for (const s of ["只发问题","不要联网，帮我总结当前笔记","别搜数据结构课程","不要打开学习通","不用看这页",
-    "Do not open GitHub","Don't search for this","离线回答","禁止上网","不需要浏览网页","不要读取当前网页"])
-    assert.ok(webDeclined(s),s);
+test("unsafe query data is not sent to search", () => {
   for (const query of [""," ",null,1,"a\nb","邮箱 test@personal.test","密码：test00001","https://learn.test/?token=x",
     "API_KEY=SECRET","value 15543210098","a".repeat(161),"X".repeat(50),"C:\\Users\\j"])
     assert.equal(validAutoAction({action:"search",query},"find"),false,String(query));
@@ -68,14 +64,6 @@ test("known public URLs work directly, and a loopback exception must be the exac
   assert.equal(validAutoAction({action:"visit",url},"阅读 "+url+"/another"),false);
   assert.equal(validAutoAction({action:"visit",url:url+"/sub"},"阅读 "+url),false);
   assert.equal(validAutoAction({action:"visit",url:"https://u:pass@test.org/"},"打开"),false);
-});
-
-test("active note context stays separate from an explicit web task", () => {
-  for (const s of ["帮我根据 Obsidian 里面浏览器打开的内容整理一份课程笔记","总结当前网页要点","打开这个网站",
-    "打开机器学习基础课程","Summarize this page online","根据这个网址查一下","打开当前笔记中的课程链接"])
-    assert.ok(separateWebContext(s),s);
-  for (const s of ["普通问题","帮我写邮件","打开笔记","总结这篇笔记中的课程","整理这篇笔记","生成摘要","解释这个 PDF"])
-    assert.equal(separateWebContext(s),false,s);
 });
 
 test("public result URLs cannot jump to an app, a local target or a sensitive action", () => {

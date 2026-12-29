@@ -7,7 +7,6 @@ const { supplement } = require("./continuity.js");
 const { currentScope } = require("./journal.js");
 const { privateText } = require("../../core/private-text.js");
 const { canRefer, clean, canRemember, workspaceKey } = require("../../core/study/state.js");
-const { foregroundRead } = require("../../core/tools/foreground.js");
 const { makePacket, localClock, intentFor, rememberVisit, pickFacts } = require("../../core/study/context.js");
 const { publicLocation } = require("../../core/viewer.js");
 const { notePosition, boxOf } = require("../../infrastructure/window-view.js");
@@ -95,16 +94,13 @@ function contextFor(view,run,prompt,original) {
   const s = currentScope(view,{conv,vendor:vendorId,root:context.workspacePath});
   const snapshot = bound.get(original || context);
   if (!s || !s.j.data.enabled || !snapshot || s.chatId!==snapshot.chatId || snapshot.id!==s.id || s.chat.muted) return;
-  const result = !run.contextFree && !run.browser?.controlScope && makePacket(s,snapshot,prompt,{
+  const result = !run.contextFree && makePacket(s,snapshot,prompt,{
     summary:supplement(view,s,prompt,snapshot,context.useObsidianVault),
-    pageAnswer:foregroundRead(run),
-    publicLookup:run.browser?.publicLookup && !run.browser.fragment && !run.activeNotePath && !run.question?.attachments?.length,
-    foregroundUrl:run.browser?.packet && !run.foregroundResult?.result?.error ? run.foregroundResult?.result?.url : undefined,
     vault:context.useObsidianVault,configDir:view.app.vault.configDir,privateOnly:context.permissionMode==="chat-only",
     online:snapshot.online && run.browser?.current?.() && !run.browser.localOnly,
     exists:p=>allowedFile(view,s,p),attachments:run.question?.attachments?.length
   });
-  run.study = {scope:s,today:snapshot.today,taskId:snapshot.taskId,fold:s.chat.fold,skipHistory:snapshot.skip || intentFor(prompt).suppress,
+  run.study = {scope:s,today:snapshot.today,taskId:snapshot.taskId,fold:s.chat.fold,skipHistory:snapshot.skip,
     ignored:snapshot.ignored,omitted:!collectEvidence(view,run,prompt,original),packet:result?.packet,ids:result?.ids || [],text:result?.text || ""};
 }
 
@@ -122,7 +118,6 @@ function recordContext(run) {
 }
 
 function mayAutoAttach(view,path,prompt="",conv,context,vendor) {
-  if (intentFor(prompt).suppress) return false;
   const s = currentScope(view,{conv,root:context?.workspacePath,vendor});
   if (!s) return true;
   if (!s.j.data.enabled || s.chat.muted || !canRefer(s.j.data,s.project,path,view.app.vault.configDir)) return false;

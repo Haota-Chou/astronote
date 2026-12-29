@@ -2,7 +2,7 @@
 
 
 function normalizeSingleQuestionItem(item) {
-  if (!item || typeof item !== "object" || item.blocking === false) return null;
+  if (!item || typeof item !== "object") return null;
   const field = value => typeof value === "string" ? value.trim() : "";
   const q = field(item.question || item.title || item.prompt);
   const rawOpts = Array.isArray(item.options) ? item.options : [];
@@ -27,16 +27,16 @@ function normalizeSingleQuestionItem(item) {
       return { label: lbl, ...(desc ? { description: desc } : {}), ...(recommended ? { recommended: true } : {}) };
     })
     .filter(Boolean);
-  if (!q || !options.length || new Set(options.map(o => o.label)).size !== options.length) return null;
+  if (!q) return null;
   return {
     question: q,
     options,
-    multi_select: Boolean(item.multi_select ?? item.is_multi_select)
+    multi_select: Boolean(item.multi_select ?? item.multiSelect ?? item.is_multi_select)
   };
 }
 
 function normalizeQuestionSpec(raw) {
-  if (!raw || typeof raw !== "object" || raw.blocking === false) return null;
+  if (!raw || typeof raw !== "object") return null;
   let items = [];
   if (typeof raw.questions === "string") {
     try {
@@ -61,49 +61,45 @@ function normalizeQuestionSpec(raw) {
 
 function parseQuestionBlocksFromText(text) {
   const raw = String(text || "");
-  // A quoted example or an intermediate progress message is not a decision.
-  // Keep the legacy fence name for existing native transcripts.
-  const unchanged = { cleanText: raw, questionSpec: null };
-  const tail = raw.trimEnd();
-  if (!tail.endsWith("```")) return unchanged;
-  const start = tail.lastIndexOf("```", tail.length - 6);
-  if (start < 0 || !/(?:^|\n)[ \t]{0,3}$/.test(tail.slice(0, start))) return unchanged;
-  const m = tail.slice(start, -3).match(/^```(?:mais-question|question)[ \t]*\r?\n([\s\S]*)$/i);
-  if (!m) return unchanged;
-  try {
-    const data = JSON.parse(m[1].trim());
-    const questionSpec = normalizeQuestionSpec(data);
-    if (questionSpec || data?.blocking === false) return { cleanText: tail.slice(0, start).trim(), questionSpec };
-  } catch (_) { /* Preserve the original message when the block is malformed. */ }
-  return unchanged;
+  const lines = raw.split("\n");
+  const remaining = [];
+  const questions = [];
+  // Recognize complete, top-level Markdown fences only. Skip other fenced
+  // blocks as units, including examples containing nested question fences.
+  for (let i = 0; i < lines.length;) {
+    const open = lines[i].match(/^ {0,3}(\x60{3,}|~{3,})([^\r\n]*)\r?$/);
+    if (!open) { remaining.push(lines[i++]); continue; }
+    const marker = open[1];
+    let end = i + 1;
+    for (; end < lines.length; end++) {
+      const close = lines[end].match(/^ {0,3}(\x60{3,}|~{3,})[ \t]*\r?$/);
+      if (close && close[1].startsWith(marker)) break;
+    }
+    if (end === lines.length) {
+      for (; i < end; i++) remaining.push(lines[i]);
+      break;
+    }
+    let spec;
+    if (/^(?:mais-question|question)$/i.test(open[2].trim())) {
+      try { spec = normalizeQuestionSpec(JSON.parse(lines.slice(i+1,end).join("\n"))); }
+      catch (_) { /* Incomplete or invalid JSON remains ordinary Markdown. */ }
+    }
+    if (spec) {
+      for (const q of spec.questions || [spec]) questions.push(q);
+      i = end+1;
+    } else {
+      for (; i <= end; i++) remaining.push(lines[i]);
+    }
+  }
+  if (!questions.length) return {cleanText:raw,questionSpec:null};
+  return {cleanText:remaining.join("\n").trim(),questionSpec:normalizeQuestionSpec({questions})};
 }
 
-function decisionKey(spec) {
-  return JSON.stringify((spec.questions || [spec]).map(q =>
-    [q.question, q.multi_select, q.options.map(o => o.label).sort()]));
-}
-
-function repeatedDecision(spec, run) {
-  return !!(spec && run.askedDecisions?.has(decisionKey(spec)));
-}
-
-// A provider can suggest its own implementation choice. Never select an
-// option for the user, invent consent, or convert a card into host approval.
-function decisionRequest(raw, run) {
+// Report malformed tool arguments as such. Only the card callback can
+// produce a user response. Identical requests remain separate interactions.
+function decisionRequest(raw) {
   const spec = normalizeQuestionSpec(raw);
-  const choices = spec?.questions || [spec];
-  if (!spec || choices.some(q => q.options.length < 2 || q.options.length > 6)) return { result: {
-    skipped: true, approved: false,
-    message: "No decision recorded. Handle routine details yourself. Ask only for a blocking decision with distinct options."
-  } };
-  const prior = run.askedDecisions ||= new Set();
-  const key = decisionKey(spec);
-  if (prior.has(key)) return { result: {
-    skipped: true, approved: false,
-    message: "This question was already asked this turn. No new authorization."
-  } };
-  prior.add(key);
-  return { spec };
+  return spec ? {spec} : {result:{error:"invalid_question",message:"Provide a non-empty question."}};
 }
 
 function extractQuestionFromToolCall(name, rawArgs) {
@@ -123,4 +119,4 @@ function extractQuestionFromToolCall(name, rawArgs) {
   return normalizeQuestionSpec(argObj);
 }
 
-module.exports = { decisionRequest, extractQuestionFromToolCall, normalizeQuestionSpec, parseQuestionBlocksFromText, repeatedDecision };
+module.exports = { decisionRequest, extractQuestionFromToolCall, normalizeQuestionSpec, parseQuestionBlocksFromText };

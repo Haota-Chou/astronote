@@ -163,9 +163,9 @@ test("locate at the 96k edge continues from the match without widening the searc
   assert.equal(miss.nextOffset,6000);
 });
 
-test("manual, basic and malformed grants cannot obtain extended offsets", async () => {
+test("manual and malformed grants cannot obtain extended offsets", async () => {
   const parts=["文".repeat(70001), "tail"];
-  for (const opts of [{}, {documents:true}, {ceiling:outputLimit}, {ceiling:outputLimit,documents:true,automatic:false}]) {
+  for (const opts of [{}, {documents:true}, {ceiling:Infinity}, {automatic:"true",ceiling:outputLimit}, {ceiling:outputLimit,documents:true,automatic:false}]) {
     const stop=await scan(parts, "", true, {command:{offset:42000, ...opts}});
     assert.equal(stop.nextOffset,0);
     assert.equal(stop.endMark,undefined);
@@ -195,4 +195,22 @@ test("a continuation compares only text that was already read", async () => {
   assert.equal(p.endMark,a.startMark);
   assert.notEqual(p.endMark,b.startMark);
   assert.equal(a.text,"改");
+});
+
+test("basic mode keeps the continuation boundary and changed-text guard beyond 48k", async()=>{
+  const {automaticReadLimit:ceiling}=require("../../src/core/tool-progress.js");
+  assert.ok(ceiling>=768000);
+  const original = "原".repeat(90000)+"文末";
+  const part=(offset,s=original)=>scan([s],"",true,{command:{offset,ceiling,documents:false}});
+  let page=await part(42000);
+  assert.equal(page.nextOffset,48000);
+  assert.ok(page.endMark);
+  const changed=await part(48000,"改"+original.slice(1));
+  assert.notEqual(page.endMark,changed.startMark);
+  while(page.nextOffset){
+    const next=await part(page.nextOffset);
+    assert.equal(page.endMark,next.startMark);
+    page=next;
+  }
+  assert.ok(page.text.endsWith("文末"));
 });

@@ -4,7 +4,7 @@ const { isolated, viewerSource } = require("./viewer-runtime.js");
 
 const { labelText, pickControls } = require("../core/web-browse.js");
 const { guardedRead } = require("./web-viewer.js");
-const { outputLimit } = require("../core/tool-progress.js");
+const { automaticReadLimit, outputLimit } = require("../core/tool-progress.js");
 
 // This function runs inside the connected tab. It returns data, never page
 // code. Commands use JSON data. A search term is matched as plain text,
@@ -94,9 +94,9 @@ function pageProbe(command) {
 
   const needle = command.automatic && command.query;
   const offset = command.offset || 0, cap = needle ? 96000 : offset + 6400;
-  // Only the host enables continuation for the enhanced viewer. The limit
+  // Both automatic modes can continue through long articles. The limit
   // for manual connections and the independent find window stay unchanged.
-  const extended = command.automatic && command.documents && Number.isSafeInteger(command.ceiling) && command.ceiling > 48000;
+  const extended = command.automatic === true && Number.isSafeInteger(command.ceiling) && command.ceiling > 48000;
   const ceiling = extended ? command.ceiling : 48000;
   const rawLimit = needle ? 2 * cap : extended ? Math.min(2 * ceiling, Math.max(192000, 2 * cap)) : 0;
   // Count the normalized text across nodes. Also bound the raw input, since
@@ -309,15 +309,15 @@ function probe(guest, command) {
 }
 
 async function scanPage(view, page, signal, options = {}) {
-  const extended = options.automatic === true && options.documents === true;
-  const ceiling = extended ? outputLimit : 48000;
+  const extended = options.automatic === true;
+  const ceiling = !extended ? 48000 : options.documents ? outputLimit : automaticReadLimit;
   const read = await guardedRead(view, page, signal, guest => probe(guest, {
     ceiling,
     textBytes: Number.isSafeInteger(options.outputBytes) ? Math.max(64, options.outputBytes - 1400) : 0,
     kind: "read", offset: options.offset || 0, viewport: !!options.viewport,
     automatic: options.automatic === true, documents: options.documents === true, query: options.query,
     readOnMiss: options.automatic === true && options.readOnMiss === true
-  }));
+  }),3500,options.current);
   if (read.error) return { error: read.error };
   const data = read.result;
   if (options.query && data?.missing) return { error: data.limited ? "not_found_in_scanned_text" : "not_found_on_page" };

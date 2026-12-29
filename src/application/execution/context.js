@@ -8,7 +8,6 @@ const { restrictPermission, usesCli } = require("../../core/permissions.js");
 const { normalizePathForCompare } = require("../../core/paths.js");
 const fs = require("fs");
 const { tr } = require("../../i18n/index.js");
-const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
 const { readNoteReference, referenceFile } = require("../../infrastructure/note-reference.js");
 const { filterExcerpt } = require("../../core/study/state.js");
 const { sourceLabel } = require("../../core/sources.js");
@@ -17,8 +16,8 @@ function captureTurnContext(view, vendorId, attachments, webTicket, prompt, conv
   const settings = view.plugin.settings;
   const workspacePath = view.getActiveWorkspacePath();
   const permissionMode = restrictPermission(settings.permissionMode, settings.permissionMode);
-  const contextFree = separateTurn(conv || view.getCurrentConversation?.(),prompt);
-  const file = !contextFree && !webTicket?.separate && permissionMode !== "chat-only" && settings.includeActiveNote && !foregroundWebView(view) ? view.app.workspace.getActiveFile() : null;
+  const contextFree = separateTurn(conv || view.getCurrentConversation?.());
+  const file = !webTicket?.continuation && !contextFree && permissionMode !== "chat-only" && settings.includeActiveNote ? view.app.workspace.getActiveFile() : null;
   const path = referenceFile(view.app.vault,file) && mayAutoAttach(view,file.path,prompt,conv,undefined,vendorId) ? file.path : "";
   const sectionOnly = sectionAttached(attachments, path);
   const context = Object.freeze({
@@ -32,7 +31,7 @@ function captureTurnContext(view, vendorId, attachments, webTicket, prompt, conv
     notePath: sectionOnly ? "" : path,
     note: path && !sectionOnly ? view.getActiveNoteContext(file) : ""
   });
-  captureFocus(view,context,vendorId,prompt,webTicket,conv);
+  if (!webTicket?.continuation) captureFocus(view,context,vendorId,prompt,webTicket,conv);
   return context;
 }
 
@@ -58,7 +57,7 @@ async function prepareTurn(view, vendorId, context, runCtx, prompt) {
 
 async function getActiveNoteContext(view, file = view.app.workspace.getActiveFile()) {
   const allowed = () => view.plugin.settings.includeActiveNote && view.plugin.settings.permissionMode !== "chat-only";
-  if (!allowed() || foregroundWebView(view)) return "";
+  if (!allowed()) return "";
   if (!file) return "";
   if (file.extension && file.extension !== "md") return "";
   const notePath = file.path;

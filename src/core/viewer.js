@@ -1,25 +1,5 @@
 "use strict";
 
-const { directVisitRequest } = require("./web-request.js");
-
-const official = new Map([
-  ["b站","https://www.bilibili.com/"],["哔哩哔哩","https://www.bilibili.com/"],["bilibili","https://www.bilibili.com/"],
-  ["知乎","https://www.zhihu.com/"],["zhihu","https://www.zhihu.com/"],["github","https://github.com/"]
-]);
-
-// This shortcut is for a *whole*, unambiguous user command only. All other
-// public addresses still work through visit, including sites outside this map.
-function knownSite(prompt) {
-  if (typeof prompt !== "string" || prompt.length > 2200 || /[\r\n]/.test(prompt)) return "";
-  const m = /^(?:请|請|帮我|麻烦|please\s+)?\s*(?:在\s*(?:Obsidian|内置浏览器)\s*(?:里[面]?|内|中)?\s*)?(?:打开|打開|访问|进入|前往|去|(?:open|visit|go to)\s+)\s*(.+?)(?:\s+in\s+Obsidian)?[。.!！]?\s*$/i.exec(prompt.trim());
-  if (!m) return "";
-  const target = m[1].trim();
-  // A URL parser alone accepts a trailing Chinese instruction as path text.
-  // Never reinterpret an address rejected by the full prompt parser.
-  if (/^https?:\/\//i.test(target)) return directVisitRequest("open "+target)===target ? target : "";
-  return official.get(target.replace(/\s+/g,"").replace(/(?:官方网站|官网|网页版|主页|首页)$/,"").toLowerCase()) || "";
-}
-
 // Keep the real URL only in memory. Return useful page coordinates without
 // exporting session fragments, opaque path components or signed parameters.
 function publicLocation(raw) {
@@ -104,4 +84,4 @@ function navArguments(a,visit) {
   }
 }
 
-module.exports = { knownSite, publicLocation, mediaLocation, problem, navActions, navFields, navArguments };
+module.exports = { publicLocation, mediaLocation, problem, navActions, navFields, navArguments };

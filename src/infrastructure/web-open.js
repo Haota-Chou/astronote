@@ -73,9 +73,9 @@ function linksInView(search, documents) {
   return results;
 }
 
-async function anchors(view, page, signal, search, documents) {
+async function anchors(view, page, signal, search, documents, current) {
   const script = viewerSource(linksInView) + "(" + JSON.stringify(!!search) + "," + JSON.stringify(!!documents) + ")";
-  const { result } = await guardedRead(view, page, signal, guest => isolated(guest,script));
+  const { result } = await guardedRead(view, page, signal, guest => isolated(guest,script),3500,current);
   return Array.isArray(result) ? result.slice(0, 200) : [];
 }
 
@@ -86,11 +86,11 @@ function openTabs(view, query, documents = false) {
   return listEntries(rows, query, documents);
 }
 
-async function pageLinks(view, active, signal, query, documents = false) {
+async function pageLinks(view, active, signal, query, documents = false, current) {
   if (!active) return [];
   const origin = new URL(active.url).origin;
   const rows = [];
-  for (const item of await anchors(view, active, signal, false, documents)) {
+  for (const item of await anchors(view, active, signal, false, documents, current)) {
     const url = entryUrl(item?.url, true, documents);
     if (!url || url === active.url || (new URL(url).origin !== origin && !entryUrl(url, false, documents))) continue;
     rows.push({ title: item.title, source: "link", url, page: active });
@@ -98,16 +98,17 @@ async function pageLinks(view, active, signal, query, documents = false) {
   return listEntries(rows, query, documents);
 }
 
-async function localEntries(view, query, active, signal, canReadNotes, documents = false) {
+async function localEntries(view, query, active, signal, canReadNotes, documents = false, initial, current) {
   const rows = [...tabs(view, documents), ...bookmarks(view, documents)];
   if (active) {
-    rows.push(...await pageLinks(view, active, signal, query, documents));
+    rows.push(...await pageLinks(view, active, signal, query, documents, current));
   } else if (canReadNotes) {
-    const leaf = mainLeaf(view);
-    const file = leaf?.view?.getViewType?.() === "markdown" ? leaf.view.file : null;
-    if (file?.extension === "md" && file.stat?.size < 2e6) {
-      const source = await within(signal, 2000, () => readNoteReference(view,file,() => !signal?.aborted && leaf.view.file === file && mainLeaf(view) === leaf));
-      if (typeof source === "string" && leaf.view.file === file && mainLeaf(view) === leaf) {
+    const file = initial?.file;
+    const valid = () => !signal?.aborted && initial.path === file.path &&
+      view.app.vault.getAbstractFileByPath(initial.path) === file;
+    if (file?.extension === "md" && file.stat?.size < 2e6 && valid()) {
+      const source = await within(signal, 2000, () => readNoteReference(view,file,valid));
+      if (typeof source === "string" && valid()) {
         for (const item of noteEntries(source, documents)) rows.push({ ...item, source: "note" });
       }
     }
@@ -115,17 +116,17 @@ async function localEntries(view, query, active, signal, canReadNotes, documents
   return localMatches(query, rows.filter(row => !privateText(row.title) && !privateText(row.snippet)));
 }
 
-async function searchResults(view, page, signal, query, documents = false) {
+async function searchResults(view, page, signal, query, documents = false, current = () => currentPage(view)) {
   if (!isSearch(page.url, query)) return [];
   const until = Date.now() + 2100;
   do {
     const entries = new Map();
-    for (const row of await anchors(view, page, signal, true, documents)) {
+    for (const row of await anchors(view, page, signal, true, documents, current)) {
       const item = searchEntry(row, documents);
       if (item) entries.set(item.url, { ...item, source: "search" });
     }
     if (entries.size) return [...entries.values()].slice(0, 10);
-  } while (Date.now() < until && samePage(page, currentPage(view)) && await delay(signal, 200));
+  } while (Date.now() < until && samePage(page, current()) && await delay(signal, 200));
   return [];
 }
 
@@ -146,28 +147,36 @@ async function showEntry(view, entry, session, query = "") {
   const before = mainLeaf(view);
   const existing = !entry.newTab && tabs(view).find(row => row.url === entry.url && (!entry.leaf || row.leaf === entry.leaf));
   if (entry.leaf && !existing) return null;
-  const reuse = !entry.newTab && before && before === session.owned && before.view?.getViewType?.() === "webviewer";
-  const leaf = existing?.leaf || (reuse ? before : w.getLeaf("tab"));
+  const keepFocus = !session.focused() && !entry.reveal;
+  const owned = session.owned;
+  const reuse = !entry.newTab && owned && (before === owned || keepFocus) &&
+    owned.view?.getViewType?.() === "webviewer" && owned.getRoot() === w.rootSplit &&
+    session.ownedGuest && session.ownedGuest === tabPage(view,owned)?.guest;
+  const leaf = existing?.leaf || (reuse ? owned : w.getLeaf("tab"));
   if (!leaf || leaf.getRoot() !== w.rootSplit) return null;
   if (!existing) { session.owned = leaf; session.tabs?.mine.add(leaf); }
   session.moving = leaf;
-  const visible = () => session.current() && mainLeaf(view) === leaf;
+  const valid = () => session.current() && leaf.getRoot() === w.rootSplit;
+  session.destination = leaf;
   try {
     const opened = await within(signal, 4200, async () => {
-      if (!existing) await leaf.setViewState({ type:"webviewer", state:{url:entry.url}, active:true });
-      else if (leaf !== before || leaf.isDeferred) await w.revealLeaf(leaf);
-      if (!session.current() || (mainLeaf(view) !== before && mainLeaf(view) !== leaf)) return false;
-      if (mainLeaf(view) !== leaf) w.setActiveLeaf(leaf, { focus: false });
+      if (!existing) await leaf.setViewState({ type:"webviewer", state:{url:entry.url}, active:!keepFocus });
+      else if (!keepFocus && (leaf !== before || leaf.isDeferred)) await w.revealLeaf(leaf);
+      if (!valid()) return false;
+      if (!keepFocus && mainLeaf(view) === before && before !== leaf) w.setActiveLeaf(leaf, { focus: false });
       return true;
     });
-    if (!opened || !visible()) return null;
+    if (!opened || !valid()) return null;
     const until = Date.now() + 9500;
     let candidate = null;
-    while (visible() && Date.now() < until) {
-      const page = currentPage(view);
+    while (valid() && Date.now() < until) {
+      const page = tabPage(view,leaf);
       if (page && !page.guest.isLoadingMainFrame?.() && destinationMatches(page.url, entry.url, query) &&
           (!reuse || existing || page.url === entry.url || !samePage(page, session.anchor))) {
-        if (samePage(page, candidate)) return page;
+        if (samePage(page, candidate)) {
+          if (!existing) session.ownedGuest = page.guest;
+          return page;
+        }
         candidate = page;
       } else candidate = null;
       if (!await delay(signal, 110)) break;

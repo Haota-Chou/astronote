@@ -64,6 +64,7 @@ require("./cases/private-office.cjs");
 require("./cases/reference-privacy.cjs");
 require("./cases/viewer-privacy.cjs");
 require("./cases/access-policy.cjs");
+require("./cases/background-target.cjs");
 require("./cases/study-context.cjs");
 require("./cases/study-coverage.cjs");
 require("./cases/study-tasks.cjs");

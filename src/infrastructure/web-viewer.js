@@ -113,8 +113,8 @@ function extractVisibleText(part) {
 const script = viewerSource(extractVisibleText) + "()";
 const checkScript = viewerSource(extractVisibleText) + '("check")';
 
-async function guardedRead(view, page, signal, read, timeout = 3500) {
-  if (!samePage(page, currentPage(view))) return { error: "changed" };
+async function guardedRead(view, page, signal, read, timeout = 3500, resolvePage = () => currentPage(view)) {
+  if (!samePage(page, resolvePage())) return { error: "changed" };
   const { guest } = page;
   const win = guest.ownerDocument.defaultView;
   let timer, changed = false, cancel;
@@ -131,7 +131,7 @@ async function guardedRead(view, page, signal, read, timeout = 3500) {
     signal?.addEventListener("abort", invalidate);
     timer = win.setTimeout(cancel, timeout);
     const result = await Promise.race([read(guest), stopped]);
-    if (changed || !samePage(page, currentPage(view)) || guest.isLoadingMainFrame?.()) return { error: "changed" };
+    if (changed || !samePage(page, resolvePage()) || guest.isLoadingMainFrame?.()) return { error: "changed" };
     return result == null ? { error: "unavailable" } : { result };
   } catch (_) {
     return { error: changed ? "changed" : "unavailable" };
@@ -148,11 +148,11 @@ async function guardedRead(view, page, signal, read, timeout = 3500) {
 const titleScript = viewerSource(extractVisibleText) + '("title")';
 const selectedScript = viewerSource(extractVisibleText) + '("selection")';
 
-async function readWebFragment(view,page,signal,part) {
+async function readWebFragment(view,page,signal,part,resolvePage) {
   const failure = {error:"Requested title or selection unavailable. Do not read other content."};
   if (!page || part !== "title" && part !== "selection") return failure;
   const source = part === "title" ? titleScript : selectedScript;
-  const {result} = await guardedRead(view,page,signal,guest => isolated(guest,source));
+  const {result} = await guardedRead(view,page,signal,guest => isolated(guest,source),3500,resolvePage);
   if (typeof result !== "string" || privateText(result) || result.length > (part === "title" ? 140 : 6001)) return failure;
   if (part === "title") {
     const title = result.replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g," ").trim();

@@ -2,7 +2,6 @@
 
 const { reportSaveFailure } = require("../../infrastructure/storage/settings.js");
 const { RUN_FAILED, tr } = require("../../i18n/index.js");
-const { observedLabels } = require("../../core/tools/controls.js");
 const { quoteDocument, sourceLabel } = require("../../core/sources.js");
 const { renderAttachmentImage, renderSources, sourceButton } = require("../sources/reveal.js");
 const { Component, MarkdownRenderer, setIcon } = require("obsidian");
@@ -241,21 +240,6 @@ const chatMessagesMethods = {
       const markdown = normalizeChatMath(cleanText || msg.content || "");
       pending.push(MarkdownRenderer.render(this.app, markdown, bodyEl, sourcePath || tr("Home.md", "主页.md"), owner)
         .then(() => prepareReadingBlocks(bodyEl), () => bodyEl.setText(cleanText || msg.content || "")));
-
-      const checked = observedLabels(msg);
-      if (checked) {
-        const source = wrap.createDiv({cls:"mais-control-source"});
-        const top = source.createDiv({cls:"mais-control-origin"});
-        top.createSpan({text:tr("Original page options · {0}","网页选项原文 · {0}",checked.label)});
-        const copy = top.createEl("button",{cls:"mais-action-btn",attr:{type:"button","aria-label":tr("Copy original options","复制选项原文")}});
-        setIcon(copy,"copy");
-        copy.addEventListener("click",() => { void copyReply(checked.options.join("\n")); });
-        const list = source.createEl("ul");
-        for (const text of checked.options) {
-          const item = list.createEl("li",{text});
-          if (!msg.content.includes(text)) item.addClass("is-unmatched");
-        }
-      }
 
       let qCardEl = null;
       if (questionSpec && idx === total - 1 && !msg.questionAnswered && !convBusy) {

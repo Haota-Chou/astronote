@@ -1,7 +1,6 @@
 "use strict";
 
-const { browserTool } = require("./web-browse.js");
-const { MAX_TOOL_ROUNDS } = require("../constants.js");
+const { originOf, rememberOrigin } = require("./study/trace.js");
 
 // These references live for one inference turn. They are never persisted.
 // Signatures only compare progress. They are not used as permission tokens.
@@ -15,28 +14,23 @@ const imageLimit = 72;
 const actionLimit = 512;
 const roundLimit = 128;
 const outputLimit = 2400000;
+const automaticReadLimit = 768000;
 
-function sample(s) {
-  if (typeof s !== "string") return "";
-  return [s.length,s.slice(0,72),s.slice(-48)];
+// Compare complete JSON input and delivered output, not selected parameters or
+// fragments of long pages. Hold only the immediately preceding call in memory.
+function signature(name,args,result) {
+  return JSON.stringify([name,args,result]);
 }
-function signature(name,args,r) {
-  const key = JSON.stringify([name,args?.action,args?.path,args?.query,args?.page,args?.offset,args?.start,args?.time,args?.tabId,args?.ref,
-    args?.frameId,args?.cursor,args?.videoId,args?.index,args?.range,args?.direction,
-    r?.path,r?.url,r?.page,r?.offset,r?.next,r?.code,r?.currentTime,r?.end,r?.scrollTop,r?.scroll?.y,r?.transaction,
-    sample(r?.text || r?.content),sample(r?.image?.data),sample(JSON.stringify(r?.matches || r?.entries || r?.items || r?.controls || r?.cues || []))]);
-  let h = 0;
-  for (let i=0;i<key.length;i++) h = Math.imul(h,31)+key.charCodeAt(i)|0;
-  return h;
-}
+
 function toolFlow(owner) {
   if (owner && turns.has(owner)) return turns.get(owner);
-  const seen = new Set();
+  let previous;
   let calls = 0, repeats = 0, fresh = 0, size = 0, pictures = 0, final = -1;
   const state = {
     get calls() { return calls; },
     get progress() { return fresh; },
     get stalled() { return repeats>=7; },
+    interrupted() { previous=undefined; repeats=0; },
     get exhausted() { return calls>=actionLimit || size>=outputLimit; },
     get finishing() { return final>=0; },
     terminal(round) {
@@ -45,7 +39,6 @@ function toolFlow(owner) {
       return [];
     },
     blocked() {
-      if (state.stalled) return {code:"no_progress",error:"Repeated operations gave no new evidence. Report progress, limitations and the next cursor."};
       if (state.exhausted || state.finishing) return {code:"segment_complete",error:"This segment is complete. Summarize verified results and give a continuation point."};
     },
     record(name,args,result) {
@@ -54,9 +47,14 @@ function toolFlow(owner) {
       if (image) pictures++;
       const id = signature(name,args,result);
       size += JSON.stringify(data).length;
-      if (result?.error || !result || seen.has(id)) repeats++;
-      else { repeats = 0; fresh++; }
-      seen.add(id);
+      if (id === previous) repeats++;
+      else { repeats=0; if (result && !result.error) fresh++; }
+      previous=id;
+      if (state.stalled && result && typeof result === "object" && !Array.isArray(result)) {
+        const withHint = {...result,progressHint:"The same call keeps returning the same result. Check the cursor, adjust the arguments or try another tool."};
+        const origin = originOf(result);
+        result = origin ? rememberOrigin(withHint,origin) : withHint;
+      }
       // An optional observer cannot break the tool transaction or its result.
       try {listeners.get(owner)?.(name,args,result);}
       catch (_) {state.observationIncomplete=true;}
@@ -71,7 +69,7 @@ function toolFlow(owner) {
 // Keep original tool-call IDs and order. Never modify an attachment, a user
 // message or the most recent result. Flag compacted content explicitly.
 function markImageGroup(message) { imageGroups.add(message); }
-function reduceToolHistory(messages,limit=114000) {
+function reduceToolHistory(messages,limit=420000) {
   const parts = [], visual = [];
   let total = 0, reduced = false;
   for (const item of messages) {
@@ -117,16 +115,13 @@ function reduceToolHistory(messages,limit=114000) {
   return reduced;
 }
 
-// An observed result extends a working task. Repeated failures and resource
-// exhaustion leave a final answer turn. Preserve the legacy read-only bridge.
+// Every authorized tool stays available across rounds. A finite resource
+// boundary still reserves one last response to report partial progress.
 function roundTools(tools,round,browser,flow) {
-  if (flow && (flow.finishing || flow.blocked() || round >= roundLimit)) return flow.terminal(round);
-  if (round < MAX_TOOL_ROUNDS) return tools;
-  if (flow?.progress && (!browser || browser.enhanced || browser.attachmentTool)) return tools;
-  if (browser?.enhanced && browser.engaged) return flow ? flow.terminal(round) : [];
-  if (!browser?.auto || !browser.engaged || round > MAX_TOOL_ROUNDS + 3) return null;
-  if (round === MAX_TOOL_ROUNDS + 3) return [];
-  return tools.filter(t => (t.function?.name || t.name) === browserTool.name);
+  if (flow?.finishing || flow?.exhausted || round>=roundLimit) {
+    return flow ? flow.terminal(round) : round===roundLimit ? [] : null;
+  }
+  return tools;
 }
 
-module.exports = { watchResults, roundTools, toolFlow, reduceToolHistory, markImageGroup, actionLimit, imageLimit, outputLimit, roundLimit };
+module.exports = { watchResults, roundTools, toolFlow, reduceToolHistory, markImageGroup, automaticReadLimit, actionLimit, imageLimit, outputLimit, roundLimit };

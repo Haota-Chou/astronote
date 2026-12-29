@@ -105,7 +105,7 @@ test("interactive guidance keeps host approvals, offline turns and user data sep
   const { webGuidance } = require("../../src/core/web-intent.js");
   const { actionGuidance } = require("../../src/core/action-tools.js");
   for (const plain of [true,false]) {
-    const base = webGuidance("find a book USER-EXAMPLE", "zh", plain, true);
+    const base = webGuidance(true);
     const msg = actionGuidance(base,false,true,!plain);
     assert.match(msg,/inspect first/);
     assert.match(msg,/Stop at sign-in/);
@@ -116,7 +116,7 @@ test("interactive guidance keeps host approvals, offline turns and user data sep
     const offline = actionGuidance(base,true,true,!plain);
     assert.match(offline,/Do not use the network/);
     assert.doesNotMatch(offline,/obsidian_browser|Use capture|USER-EXAMPLE/);
-    assert.match(webGuidance("a","zh",plain),/or actions that may change data/);
+    assert.match(webGuidance(false),/or actions that may change data/);
   }
 });
 

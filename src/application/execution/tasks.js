@@ -75,7 +75,7 @@ function validOwner(view, run) {
 
 function currentContext(view, vendor) {
   // An explicit continuation must never attach a newly focused note or tab.
-  return view.captureTurnContext(vendor, [], { separate: true });
+  return view.captureTurnContext(vendor, [], { continuation: true });
 }
 
 function unavailable() {

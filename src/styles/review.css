@@ -490,37 +490,3 @@
   background: var(--mais-glass-hover);
   color: var(--mais-text);
 }
-
-.mais-root .mais-control-source {
-  margin-block: var(--size-4-2);
-  padding-inline: var(--size-4-3);
-  border-inline-start: 2px solid var(--interactive-accent);
-  font-size: var(--font-ui-small);
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-.mais-root .mais-control-source .mais-control-origin {
-  display: flex;
-  gap: var(--size-4-1);
-  justify-content: space-between;
-  align-items: center;
-  color: var(--text-muted);
-  unicode-bidi: isolate;
-}
-.mais-root .mais-control-source ul {
-  padding-inline-start: 1.2em;
-  margin-block: var(--size-4-1) 0;
-}
-.mais-root .mais-control-source li {
-  unicode-bidi: isolate;
-}
-
-.mais-root .mais-control-source .mais-action-btn {
-  flex: 0 0 auto;
-}
-.mais-root .mais-control-source li.is-unmatched {
-  font-weight: var(--font-semibold);
-}
-.mais-root .mais-control-source li.is-unmatched::marker {
-  color: var(--interactive-accent);
-}

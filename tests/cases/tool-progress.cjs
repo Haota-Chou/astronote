@@ -16,13 +16,28 @@ test("distinct document and workspace pages advance beyond the historical six an
  assert.equal(roundTools(tools,28,null,local).length,2);
  assert.equal(toolFlow(b),state);
 });
-test("unchanged results or alternating errors end in a summary turn, not more dispatch",async()=>{
- let calls=0;
- const b={enhanced:true,auto:true,engaged:true,current:()=>true,call:async a=>{calls++;return {error:"unavailable",code:a.action}}};
- for(let i=0;i<20;i++)await callActionTool(b,"obsidian_browser",{action:i%2?"wait":"status"});
- const s=toolFlow(b);assert.ok(calls<14);assert.equal(s.stalled,true);assert.deepEqual(roundTools([{name:"x"}],8,b,s),[]);
- assert.equal(roundTools([{name:"x"}],9,b,s),null);
- assert.equal((await callActionTool(b,"obsidian_browser",{action:"visit"})).code,"no_progress");
+test("a warning needs contiguous identical inputs and results, and never revokes tools",async()=>{
+ const b={enhanced:true,auto:true,engaged:true,current:()=>true,call:async a=>({error:"unavailable",code:a.action})};
+ const s=toolFlow(b), tools=[{name:"obsidian_browser"},{name:"ask_user_question"},{name:"read_file"}];
+ for(let i=0;i<22;i++)assert.equal((await callActionTool(b,"obsidian_browser",{action:i%2?"wait":"status"})).progressHint,undefined);
+ assert.equal(s.stalled,false);
+ for(let i=0;i<10;i++) assert.equal(s.record("read",{extra:{id:i}},{error:"same"}).progressHint,undefined);
+ for(let i=0;i<10;i++) assert.equal(s.record("read",{extra:{id:1}},{text:"a".repeat(100)+i+"b".repeat(100)}).progressHint,undefined);
+ const call=()=>callActionTool(b,"obsidian_browser",{action:"wait"});
+ for(let i=0;i<7;i++)assert.equal((await call()).progressHint,undefined);
+ const warned=await call();assert.equal(warned.error,"unavailable");assert.match(warned.progressHint,/another tool/);
+ assert.equal(s.stalled,true);assert.equal(s.blocked(),undefined);assert.equal(roundTools(tools,60,b,s),tools);
+ const recovery=await callActionTool(b,"obsidian_browser",{action:"visit"});assert.ok(!recovery.progressHint);
+ assert.equal(recovery.code,"visit");assert.equal(s.stalled,false);
+ assert.deepEqual(roundTools(tools,128,b,s),[]);assert.equal(roundTools(tools,129,b,s),null);
+ assert.equal((await call()).code,"segment_complete");
+});
+test("the default history keeps more than 400k text characters and eventually compacts older results",()=>{
+ const one=()=>({role:"tool",content:JSON.stringify({text:"字".repeat(10000)})});
+ const many=Array.from({length:41},one);
+ assert.equal(reduceToolHistory(many),false);
+ many.push(one(),one());assert.equal(reduceToolHistory(many),true);
+ assert.ok(JSON.parse(many[0].content).omittedEarlierContent);assert.equal(JSON.parse(many.at(-1).content).text.length,10000);
 });
 test("long tool results lose only old retransmissions and preserve recent evidence, user data and tool pairing",()=>{
  const messages=[{role:"system",content:"SAFE"},{role:"user",content:"NOTE"+"u".repeat(11000)}];

@@ -13,12 +13,16 @@ let issued = 0;
 
 function tabId(leaf) {
   if (!leaf) return "";
-  if (!handles.has(leaf)) handles.set(leaf,"t" + ++issued);
-  return handles.get(leaf);
+  const guest = leaf.view?.containerEl?.querySelector?.("webview");
+  const old = handles.get(leaf);
+  // A reused leaf can host a different guest. Never recycle an old handle.
+  if (!old || guest !== old.guest) handles.set(leaf,{id:"t" + ++issued,guest});
+  return handles.get(leaf).id;
 }
 function tabPage(view,leaf) {
   try {
     if (!leaf || leaf.getRoot() !== view.app.workspace.rootSplit || leaf.view?.getViewType?.() !== "webviewer") return null;
+    if (view.app.workspace.getLeavesOfType && !view.app.workspace.getLeavesOfType("webviewer").includes(leaf)) return null;
     const guest = leaf.view.containerEl.querySelector("webview");
     if (!guest?.isConnected || guest.ownerDocument !== view.rootEl.ownerDocument || !guest.executeJavaScript) return null;
     const url = guest.getURL(), u = new URL(url);
@@ -76,14 +80,14 @@ function viewerTabs(view,session) {
   const mine = new WeakSet(), stamps = new WeakMap();
   let binding = null;
   function find(key) {
-    return w.getLeavesOfType("webviewer").find(l => l.getRoot() === w.rootSplit && handles.get(l) === key);
+    return w.getLeavesOfType("webviewer").find(l => l.getRoot() === w.rootSplit && handles.get(l)?.id === key && tabId(l) === key);
   }
   function select(leaf,page) {
     if (!page || !leaf) return;
     if (!binding || binding.leaf !== leaf || !samePage(binding.page,page)) binding = {leaf,page};
     tabId(leaf);
   }
-  const target = id => id ? find(id) : binding?.leaf || mainLeaf(view);
+  const target = id => id ? find(id) : binding?.leaf || session.targetLeaf;
   const valid = () => !!binding && samePage(binding.page,tabPage(view,binding.leaf));
   const background = () => !!binding && mainLeaf(view) !== binding.leaf;
   async function state(a) {
@@ -94,7 +98,8 @@ function viewerTabs(view,session) {
     do {
       const page = tabPage(view,leaf);
       if (page && !session.signal.aborted) {
-        if (background() && (!binding || leaf !== binding.leaf || !samePage(binding.page,page)) && a.action !== "status") return problem("changed_tab");
+        if (!a.tabId && !samePage(binding?.page,page)) return problem("disconnected");
+        if (a.tabId && tabId(leaf) !== a.tabId) return problem("stale_element");
         const summary = tabSummary(view,leaf,page);
         if (!summary.loading) {
           const data = await runGuest(page,session.signal,examineTab,a);

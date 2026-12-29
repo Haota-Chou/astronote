@@ -12,18 +12,11 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
     answerSummary: "",
     cardEl: null
   };
-  const previouslyAnsweredQuestions = new Set(
-    (conv.messages || [])
-      .filter((m) => m && m.questionSpec && m.questionAnswered && m.questionSpec.question)
-      .map((m) => m.questionSpec.question)
-  );
-
-  const presentLiveQuestion = async (rawSpec, { fromDiskPoll = false, haltCliForUserChoice = false, assistantText = "" } = {}) => {
+  const presentLiveQuestion = async (rawSpec, { haltCliForUserChoice = false, assistantText = "" } = {}) => {
     if (!isRunCurrent() || liveQuestionState.answered) return;
     const spec = normalizeQuestionSpec(rawSpec);
     if (!spec) return;
     if (liveQuestionState.spec && liveQuestionState.spec.question === spec.question) return;
-    if (fromDiskPoll && previouslyAnsweredQuestions.has(spec.question)) return;
 
     liveQuestionState.spec = spec;
     liveController.startStep({
