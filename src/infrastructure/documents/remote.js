@@ -61,9 +61,51 @@ function publicBytes(url, signal, current) {
   });
 }
 
+// A viewer may name its file as an explicit URL parameter. Match that file
+// exactly before treating it as a pagination hint. Do not follow the value.
+function viewerFile(page,url) {
+  const view = new URL(page), target = new URL(url);
+  const params = view.searchParams.getAll("file");
+  if (params.length!==1 || !params[0] || documentKind(url)!=="pdf") return false;
+  try {
+    const file = new URL(params[0],view);
+    view.searchParams.delete("file");
+    if (file.hash || file.origin!==view.origin || !entryUrl(view.href,true,true)) return false;
+    target.hash="";
+    return file.href===target.href;
+  } catch (_) { return false; }
+}
+
+// Runs in the isolated guest. Only a bounded integer leaves the DOM. Use the
+// visible area of a PDF.js page, never an input value, title or arbitrary URL.
+function visiblePdfPage(tree,url,bound) {
+  if (tree.error || tree.partial) return;
+  const target=new URL(url);
+  target.hash="";
+  let best=0, page, owner;
+  for (const {el,f} of tree.entries) {
+    if (f.id!=="f0" || !el.matches(".pdfViewer .page[data-page-number]") || tree.privateNode(el) || !tree.visible(el)) continue;
+    const viewer=el.closest(".pdfViewer");
+    const file=viewer.getAttribute("data-document-url") || viewer.getAttribute("data-file");
+    if (file) {
+      try { if (new URL(file,location.href).href!==target.href) continue; }
+      catch (_) { continue; }
+    } else if (!bound) continue;
+    if (owner && owner!==viewer) return;
+    owner=viewer;
+    const n=Number(el.getAttribute("data-page-number"));
+    if (!Number.isInteger(n) || n<1 || n>100000) continue;
+    const box=el.getBoundingClientRect(), clip=(viewer.parentElement || viewer).getBoundingClientRect();
+    const w=Math.min(innerWidth,box.right,clip.right)-Math.max(0,box.left,clip.left);
+    const h=Math.min(innerHeight,box.bottom,clip.bottom)-Math.max(0,box.top,clip.top);
+    if (w>0 && h>0 && w*h>best) {best=w*h;page=n;}
+  }
+  return page;
+}
+
 // The Web viewer can read a document with its own same-origin session.
 // Credentials, redirects and response headers never cross the guest bridge.
-async function linkedFile(tree, {url,limit}) {
+async function linkedFile(tree, {url,limit,bound}, readPage) {
   if (tree.error || new URL(url).origin !== location.origin) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(),11000);
@@ -83,7 +125,7 @@ async function linkedFile(tree, {url,limit}) {
     const bytes = new Uint8Array(size);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length; }
-    return bytes.buffer;
+    return {bytes:bytes.buffer,page:readPage?.(tree,url,bound)};
   } finally { clearTimeout(timer); controller.abort(); }
 }
 
@@ -94,18 +136,21 @@ function expected(bytes,kind) {
   return null;
 }
 
-async function remoteBytes(view, url, source, signal, current) {
+async function remoteBytes(view, url, source, signal, current, preview) {
   if (signal.aborted || !current() || !documentKind(url) || !entryUrl(url,true,true)) return null;
   if (source && new URL(source.url).origin === new URL(url).origin) {
-    if (!entryUrl(source.url,true,true)) return null;
+    const bound=viewerFile(source.url,url);
+    if (!bound && !entryUrl(source.url,true,true)) return null;
+    const pageReader=preview && documentKind(url)==="pdf" ? visiblePdfPage : null;
     const {result} = await guardedRead(view,source,signal,() =>
-      runGuest(source,signal,linkedFile,{url,limit:documentLimit},12000),12500);
+      runGuest(source,signal,linkedFile,{url,limit:documentLimit,bound},12000,pageReader),12500);
     if (!current() || !result || signal.aborted) return null;
     // Use the built-in brand check for cross-world ArrayBuffers.
     try {
-      const length = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype,"byteLength").get.call(result);
+      const length = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype,"byteLength").get.call(result.bytes);
       if (!length || length>documentLimit) return null;
-      return expected(new Uint8Array(result),documentKind(url));
+      if (pageReader && Number.isSafeInteger(result.page) && result.page>=1 && result.page<=100000) preview.page=result.page;
+      return expected(new Uint8Array(result.bytes),documentKind(url));
     } catch (_) { return null; }
   }
   return expected(await publicBytes(url,signal,current),documentKind(url));
