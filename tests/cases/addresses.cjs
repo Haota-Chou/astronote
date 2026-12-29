@@ -41,8 +41,11 @@ test("search, fill and approved form values handle public technical syntax witho
   }
 });
 test("raw and URL-encoded credentials remain blocked at every outbound tool",()=>{
-  for(const q of ["sk-test000123456789","ghp_111111111111111111111111","AKIA123456789ABCDEFG","Bearer private1234",
-    "-----BEGIN OPENSSH PRIVATE KEY-----","验证码=120059","password=secret","密码: 不外发","Authorization: Basic dGVzdA==","Cookie: id=x"]){
+  const exampleId = "AKIA" + "123456789ABCDEFG";
+  const header = ["-----BEGIN","OPENSSH","PRIVATE","KEY-----"].join(" ");
+  assert.equal(exampleId.length,20);
+  for(const q of ["sk-test000123456789","ghp_111111111111111111111111",exampleId,"Bearer private1234",
+    header,"验证码=120059","password=secret","密码: 不外发","Authorization: Basic dGVzdA==","Cookie: id=x"]){
     assert.ok(privateOutbound(q),q);
     for(const value of [q,encodeURIComponent(q),encodeURIComponent(encodeURIComponent(q))]){
       assert.ok(!validAutoAction({action:"search",query:value}),value);

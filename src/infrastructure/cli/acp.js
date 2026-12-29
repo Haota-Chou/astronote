@@ -8,6 +8,7 @@ const { tr } = require("../../i18n/index.js");
 function acpClient(child, { current, signal, update, permission, form, redact, dispatched }) {
   let seq = 0, failure, received = false, errors = "", buffer = "", active = "";
   const pending = new Map();
+  let decisions = Promise.resolve();
   const stopped = () => Error(tr("Stopped","已停止"));
   function write(value) {
     if (failure || !child.stdin.writable) throw failure || stopped();
@@ -22,12 +23,22 @@ function acpClient(child, { current, signal, update, permission, form, redact, d
       item.reject(error);
     }
     pending.clear();
-    try { child.stdin.end(); } catch (_) {}
-    if (child.exitCode == null && !child.killed) { try { child.kill(); } catch (_) {} }
+    try { child.stdin.end(); }
+    catch (e) {
+      if (e?.code!=="EPIPE" && !child.stdin.destroyed) console.warn("Astronote: unable to close ACP input.");
+    }
+    if (child.exitCode == null && !child.killed) {
+      try {
+        if (child.kill()===false && child.exitCode==null) console.warn("Astronote: ACP client did not acknowledge stop.");
+      } catch (e) {
+        if (e?.code!=="ESRCH") console.warn("Astronote: ACP client stop failed.");
+      }
+    }
   }
   function cancel() {
     if (active && !failure) {
-      try { write({jsonrpc:"2.0",method:"session/cancel",params:{sessionId:active}}); } catch (_) {}
+      try { write({jsonrpc:"2.0",method:"session/cancel",params:{sessionId:active}}); }
+      catch (_) { return finish(stopped()); }
     }
     finish(stopped());
   }
@@ -69,7 +80,14 @@ function acpClient(child, { current, signal, update, permission, form, redact, d
     if (frame?.jsonrpc !== "2.0" || failure) return;
     received = true;
     if (frame.method) {
-      if (frame.id != null) respond(frame).catch(()=>finish(stopped()));
+      if (frame.id != null) {
+        const decision = frame.method==="elicitation/create" || frame.method==="session/request_permission";
+        // Concurrent requests require distinct cards and answers. Reject historic
+        // requests immediately so they cannot become eligible on a later prompt.
+        if (decision && active && frame.params?.sessionId===active && current()) {
+          decisions = decisions.then(()=>failure ? undefined : respond(frame)).catch(()=>finish(stopped()));
+        } else respond(frame).catch(()=>finish(stopped()));
+      }
       else if (active && frame.method === "session/update" && frame.params?.sessionId === active && current()) {
         update(frame.params.update);
       }
@@ -107,7 +125,10 @@ function acpClient(child, { current, signal, update, permission, form, redact, d
   child.on("error",finish);
   child.on("close", code => {
     if (failure) return;
-    if (buffer.trim()) { try { line(buffer); } catch (_) {} }
+    if (buffer.trim()) {
+      try { line(buffer); }
+      catch (_) { return finish(Error("Invalid final ACP frame.")); }
+    }
     const err=Error("ACP process closed ("+code+").");
     if (!received && code && pending.get(1)?.method === "initialize" &&
         /(?:unknown (?:sub)?command|unrecognized (?:sub)?command|invalid choice|no such command)[^\r\n]{0,32}\bacp\b/i.test(errors)) {

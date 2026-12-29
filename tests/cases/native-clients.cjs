@@ -248,3 +248,37 @@ test("Claude Code uses one grant, plan, real image blocks and no text-loop instr
  assert.doesNotMatch(body.message.content[0].text,/\[web-[a-f0-9]{12}\]/);
  assert.equal(f.legacy(),0);
 });
+
+for (const stop of [false,true]) test("simultaneous identical native questions "+(stop?"stop before the queued card":"show serially with independent answers"), async t=>{
+  let id;
+  const f=client(t,"kimi",{onMessage:({frame,write,push})=>{
+    if(frame.method==="session/prompt"){
+      id=frame.id;
+      for(const key of ["one","two"])write({id:key,method:"elicitation/create",params:{sessionId:"session-one",mode:"form",
+        message:"Choose",requestedSchema:{type:"object",properties:{plan:{type:"string",enum:["first","second"]}}}}});
+      return true;
+    }
+    if(frame.id==="two"){push("recorded");write({id,result:{stopReason:"end_turn"}});}
+  }});
+  let count=0,active=false;
+  f.view.promptUserQuestionCard=async spec=>{
+    assert.ok(!active);
+    active=true;count++;
+    assert.match(spec.question,/Choose/);
+    await new Promise(resolve=>setImmediate(resolve));
+    if(stop)f.run.abortController.abort();
+    active=false;
+    return {selected:[count===1?"first":"second"],note:""};
+  };
+  if(stop){
+    await assert.rejects(f.invoke());
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(count,1);
+    assert.equal(f.frames.filter(x=>["one","two"].includes(x.id)).length,0);
+    assert.equal(f.legacy(),0);
+    return;
+  }
+  assert.equal((await f.invoke()).content,"recorded");
+  assert.equal(count,2);
+  assert.deepEqual(f.frames.filter(x=>["one","two"].includes(x.id)).map(x=>[x.id,x.result.content.plan]),[["one","first"],["two","second"]]);
+});

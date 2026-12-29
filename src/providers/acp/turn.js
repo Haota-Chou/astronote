@@ -31,7 +31,7 @@ async function runAcpTurn(view, conv, prompt, images, hooks, stream) {
   run.child = child;
   run.abortController = ctrl;
   browser?.signal.addEventListener("abort",stop,{once:true});
-  let text="", reasoning="", sent=false, busy=false, done=false, legacy=false;
+  let text="", reasoning="", sent=false, done=false, legacy=false;
   function compatibility() { legacy=true; return null; }
   const step = "acp-"+vendorId;
   const steps = new Map();
@@ -60,10 +60,9 @@ async function runAcpTurn(view, conv, prompt, images, hooks, stream) {
     }
   }
   const one = fn => async params => {
-    if (busy || !current() || run.pendingQuestionReject || view._actionPending) return;
-    busy=true;
+    if (!current() || run.pendingQuestionReject || view._actionPending) return;
     run.nativeChoice=true;
-    try { return await fn(params); } finally { busy=false; run.nativeChoice=false; }
+    try { return await fn(params); } finally { run.nativeChoice=false; }
   };
   const rpc = acpClient(child,{
     current, update, signal:ctrl.signal,
