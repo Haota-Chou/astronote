@@ -36,7 +36,7 @@ function guestTree(expected) {
     Object.defineProperty(document,vault,{value:Object.freeze({id,watch,revision:() => version})});
   }
   const {id,watch,revision} = document[vault];
-  const {text:clean,unsafe:confidential,aggregatesPrivate,protectedBlock} = privacy;
+  const {text:clean,unsafe:confidential,aggregatesPrivate,protectedBlock,blockedForm} = privacy;
   const secret = /(?:password|passwd|passcode|secret|security.?code|\b(?:pin|otp|cvv|cvc|token|iban|pwd)\b|credit.?card|card.?number|cc-|payment|one.time.code|captcha|authenticat|verification.?code|wallet|密码|口令|密钥|验证码|银行卡|身份证|支付|转账|助记词|动态码|扫码登录|付款|结算)/i;
   const forbidden = "input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=searchbox],object,embed,applet,[data-private],[data-sensitive]";
   const visible = el => !!el?.getClientRects().length && !el.closest("[hidden],[inert],[aria-hidden=true],details:not([open]) > :not(summary)") &&
@@ -138,7 +138,7 @@ function guestTree(expected) {
     pageHeight:document.scrollingElement.scrollHeight,pageWidth:document.scrollingElement.scrollWidth};
   const epoch = performance.timeOrigin;
   const version = [epoch,revision(),viewport.width,viewport.height,scrollX,scrollY,devicePixelRatio].join("/");
-  return {epoch,version,revision,viewport,frames,entries,masks,partial,frame,rect,id,clean,visible,privateNode,secret,sensitiveField,confidential,aggregatesPrivate};
+  return {epoch,version,revision,viewport,frames,entries,masks,partial,frame,rect,id,clean,visible,privateNode,secret,sensitiveField,confidential,aggregatesPrivate,blockedForm};
 }
 
 module.exports = { contentsFor, runGuest, guestTree };

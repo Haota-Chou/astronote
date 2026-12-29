@@ -72,3 +72,4 @@ require("./cases/schedule.cjs");
 require("./cases/study-quality.cjs");
 require("./cases/associate.cjs");
 require("./cases/study-clips.cjs");
+require("./cases/cms-article.cjs");

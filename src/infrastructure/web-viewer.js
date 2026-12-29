@@ -55,7 +55,7 @@ function extractVisibleText(part) {
     if (part === "title") return privacy.text(document.title,140);
   }
   const ignore = "script, style, noscript, template, iframe, object, embed, canvas, svg, audio, video, " +
-    "input, textarea, select, button, form, [role=textbox], [contenteditable]:not([contenteditable=false]), " +
+    "input, textarea, select, button, [role=textbox], [contenteditable]:not([contenteditable=false]), " +
     "[data-private],[data-sensitive],[data-redact],[data-confidential],[hidden], [inert], [aria-hidden=true]";
   const selection = window.getSelection();
   const range = selection && !selection.isCollapsed && selection.rangeCount ? selection.getRangeAt(0) : null;
@@ -66,7 +66,7 @@ function extractVisibleText(part) {
   // A selection far down a long course page need not walk the entire page.
   const root = scope ? (scope.nodeType === Node.TEXT_NODE ? scope.parentElement : scope)
     : main?.getClientRects().length ? main : document.body;
-  if (!root?.closest || root.closest(ignore)) return null;
+  if (!root?.closest || root.closest(ignore) || privacy.blockedForm(root)) return null;
   const hidden = el => {
     const s = getComputedStyle(el);
     return s.display === "none" || s.visibility !== "visible" || s.opacity === "0" || s.contentVisibility === "hidden";
@@ -75,7 +75,7 @@ function extractVisibleText(part) {
   const skip = range ? ignore : ignore + ", nav, footer, aside, [role=navigation], [role=banner], [role=button]";
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => {
     if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
-    if (node.matches(skip) || hidden(node)) return NodeFilter.FILTER_REJECT;
+    if (node.localName === "form" && privacy.blockedForm(node) || node.matches(skip) || hidden(node)) return NodeFilter.FILTER_REJECT;
     return NodeFilter.FILTER_ACCEPT;
   });
   let text = "", block, line = false, count = 0;

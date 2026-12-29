@@ -59,7 +59,31 @@ function privacyRules(pattern) {
   };
   const aggregatesPrivate = el => !!(el && (protectedBlock(el) || el.querySelector?.(hidden) ||
     unsafe(el.getAttribute?.("aria-label")) || unsafe(el.getAttribute?.("title")) || unsafe(el.textContent)));
-  return {unsafe,text,protectedBlock,aggregatesPrivate};
+  // University CMS templates sometimes wrap the whole article in a form.
+  // Expose static prose only. Do not grant a new click, submit or fill path.
+  const forms = new WeakMap();
+  const blockedForm = el => {
+    for (let p = el; p?.nodeType === 1; p = p.getRootNode?.()?.host) {
+      const form = p.closest("form");
+      if (!form) continue;
+      if (!forms.has(form)) {
+        let blocked = true;
+        try {
+          // elements includes controls associated with the form from outside.
+          // Also reject non-native controls and clobbered named properties.
+          const area = ["action","name","id","aria-label"].map(k => form.getAttribute(k)).join(" ");
+          blocked = form.elements?.length !== 0 ||
+            /(?:login|signin|signup|checkout|payment|password|passcode|verify|captcha|otp|oauth|authenticat|account|wallet|密码|验证|登录|支付|付款|账户)/i.test(area) ||
+            !!form.querySelector("input,button,label,select,textarea,option,output,fieldset,object,embed,iframe,[contenteditable],[role=textbox],[role=searchbox],[role=combobox],[role=checkbox],[role=switch],[role=button],[role=radio],[role=spinbutton],[role=slider],[formaction]") ||
+            !form.querySelector("article,main,[role=main],p,h1,h2,blockquote");
+        } catch (_) { /* Unsupported or shadowed form APIs stay private. */ }
+        forms.set(form,blocked);
+      }
+      if (forms.get(form)) return true;
+    }
+    return false;
+  };
+  return {unsafe,text,protectedBlock,aggregatesPrivate,blockedForm};
 }
 
 const privacyCode = "(" + privacyRules.toString() + ")(" + JSON.stringify(secret.source) + ")";

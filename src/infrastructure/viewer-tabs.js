@@ -48,13 +48,13 @@ function examineTab(tree,a) {
   if (a.action !== "read" && a.action !== "frame_read" && !(a.action === "wait" && query)) return state;
   const start = a.offset || 0;
   let text = "", cut = false, offset = 0, match = !query;
-  const ignore = "script,style,noscript,template,form,textarea,select,button,svg,canvas,video,object,iframe,[hidden],[role=textbox],[aria-hidden=true],[contenteditable],[inert]";
+  const ignore = "script,style,noscript,template,input,textarea,select,button,svg,canvas,video,object,iframe,[hidden],[role=textbox],[aria-hidden=true],[contenteditable],[inert]";
   const roots = f.roots;
   for (const root of roots) {
     const walker = f.doc.createTreeWalker(root,NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const p = walker.currentNode.parentElement;
-      if (!p || p.closest(ignore) || tree.privateNode(p) || !tree.visible(p)) continue;
+      if (!p || p.closest(ignore) || tree.blockedForm(p) || tree.privateNode(p) || !tree.visible(p)) continue;
       const value = walker.currentNode.data.replace(/\s+/g," ").trim();
       if (!value || tree.confidential(value)) continue;
       const s = value + "\n";

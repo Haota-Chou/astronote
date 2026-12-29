@@ -10,7 +10,7 @@ const { guardedRead } = require("./web-viewer.js");
 // never as a selector, expression, script, or URL.
 function pageProbe(command) {
   if (!document.body || document.readyState === "loading") return null;
-  const privateArea = "[data-private],[data-sensitive],[data-redact],[data-confidential],form,input,textarea,select,option,[contenteditable]:not([contenteditable=false]),[role=textbox]," +
+  const privateArea = "[data-private],[data-sensitive],[data-redact],[data-confidential],input,textarea,select,option,[contenteditable]:not([contenteditable=false]),[role=textbox]," +
     "[hidden],[aria-hidden=true],[inert],dialog:not([open]),[aria-modal=true],details:not([open]) > :not(summary)";
   const ignore = privateArea + ",script,noscript,style,template,object,embed,canvas,audio,video,svg,button,[role=button]";
   const hidden = el => {
@@ -18,7 +18,7 @@ function pageProbe(command) {
     return s.display === "none" || s.visibility !== "visible" || s.opacity === "0" || s.contentVisibility === "hidden";
   };
   const visible = el => {
-    if (!el?.isConnected || el.closest(privateArea) || !el.getClientRects().length) return false;
+    if (!el?.isConnected || el.closest(privateArea) || privacy.blockedForm(el) || !el.getClientRects().length) return false;
     for (let p = el; p; p = p.parentElement) if (hidden(p)) return false;
     return true;
   };
@@ -37,7 +37,7 @@ function pageProbe(command) {
   for (const el of document.querySelectorAll(selector)) {
     if (++ordinal > 1200 || controls.length >= 240) break;
     if (el.hasAttribute("download") && (!command.documents || !el.matches("a[href]") || !/\.(?:pdf|docx|xlsx|pptx|csv)$/i.test(el.pathname))) continue;
-    if (privacy.aggregatesPrivate(el) || !visible(el) || el.matches("[disabled],[aria-disabled=true],[ping],[form],[formaction],[popovertarget],button[type=submit],button[type=reset]")) continue;
+    if (el.closest("form") || privacy.aggregatesPrivate(el) || !visible(el) || el.matches("[disabled],[aria-disabled=true],[ping],[form],[formaction],[popovertarget],button[type=submit],button[type=reset]")) continue;
     const label = labelFor(el) || (el.rel === "next" ? "Next" : el.rel === "prev" ? "Previous" : "");
     if (!label || privacy.unsafe(label) || label.length > 160) continue;
     if (el.matches("a[href]")) {
@@ -103,7 +103,7 @@ function pageProbe(command) {
     if (!visible(root) || level > (command.documents ? 12 : 1)) return;
     const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => {
       if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
-      if (node.matches(ignore + ",nav,footer,aside,[role=navigation],[role=banner]") || hidden(node)) return NodeFilter.FILTER_REJECT;
+      if (node.localName === "form" && privacy.blockedForm(node) || node.matches(ignore + ",nav,footer,aside,[role=navigation],[role=banner]") || hidden(node)) return NodeFilter.FILTER_REJECT;
       // Standalone navigation labels belong to the host-filtered links section,
       // not in the prose. Preserve inline links that are part of a sentence.
       if (!level && node.matches("a[href]") && !node.closest("p,blockquote,dd,td,h1,h2,h3,h4,h5,h6") &&

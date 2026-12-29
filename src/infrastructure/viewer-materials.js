@@ -10,7 +10,7 @@ function materialsInView(tree,a) {
   if (tree.error) return {code:tree.error};
   if (a.frameId && !tree.frame(a.frameId)) return {code:"restricted"};
   const result = [], pages = [], query = String(a.query || "").toLowerCase();
-  const skip = el => !tree.visible(el) || tree.privateNode(el) || el.closest("form,dialog,[aria-modal=true],[aria-disabled=true],template,[disabled],[inert],[data-private]");
+  const skip = el => !tree.visible(el) || tree.privateNode(el) || tree.blockedForm(el) || a.links && el.closest("form") || el.closest("dialog,[aria-modal=true],[aria-disabled=true],template,[disabled],[inert],[data-private]");
   const privateText = t => tree.confidential(t) || /(?:password|cookie|token|authorization|secret|验证码|密码|口令)\s*[:=：]\s*\S+|\bbearer\s+\S+|(?:\d[ -]?){15,19}\b/i.test(t);
   const pageInfo = (el,f) => {
     if (pages.length >= 12 || el.matches("input,textarea,[contenteditable]")) return;
