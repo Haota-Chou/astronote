@@ -70,23 +70,27 @@ function installTracker(view,run,files,activeNote) {
     }
   }
 
-  function captureWeb(result) {
+  function captureWeb(result,meta=originOf(result)) {
     if(!result || ignored.includes("web") || run.browser?.localOnly && !run.browser?.fragment)return;
     if(Array.isArray(result.pages)) {for(const page of result.pages) captureWeb(page);return;}
-    const meta=originOf(result);
     const address=publicLocation(meta?.url || result.url);
     if(!address || !canRemember(j.data,address) || /(?:^|\/)~(?:\/|$)/.test(address))return;
     if(result.players?.length) {
-      for(const player of result.players)captureWeb({...player,url:address,evidence:"metadata"});
+      for(const player of result.players)captureWeb({...player,url:address,evidence:"metadata"},originOf(player));
       return;
     }
     const media=!!result.videoId && !!result.evidence;
     const type=media ? "media" : meta?.remote?"remote":"web";
     const base=address.replace(/#(?:t=|page=|\d).*$/,"");
     const title=safe(result.title)?clean(result.title,150):"";
-    const identity=media ? keyFor(base,title || result.videoId) : base;
+    // Same-title players and replacements in a single page must not pool
+    // samples, captions or checkpoint evidence. Never use this to authorize.
+    const identity=media ? keyFor(base,meta?.mediaKey || result.videoId) : base;
     const row=sourceFor(project,{type,identity,url:base,name:title || base,kind:media?"video":result.kind});
-    if(media)recordMedia(row,result);
+    if(media) {
+      if(Number.isSafeInteger(meta?.slot))row.player=meta.slot;
+      recordMedia(row,result);
+    }
     else recordRead(row,result,{reason:reason(result)});
     if(!result.error && (result.text || result.image || result.cues?.length || result.evidence==="playback"))observed(row,result,{},media);
   }

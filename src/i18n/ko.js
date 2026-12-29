@@ -572,6 +572,8 @@ const dictionaryko = {
   "Resume web and vault actions": "웹 및 보관함 작업 재개",
   "Original page options · {0}": "페이지 선택지 원문 · {0}",
   "Copy original options": "선택지 원문 복사",
+  "Player {0}": "플레이어 {0}",
+  "Chapter starts": "챕터 시작 시간",
   "Page controls": "페이지 컨트롤",
   "View page image": "페이지 이미지 보기",
   "Submit form": "양식 제출",

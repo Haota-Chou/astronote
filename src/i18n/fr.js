@@ -572,6 +572,8 @@ const dictionaryfr = {
   "Resume web and vault actions": "Reprendre les actions web et du coffre",
   "Original page options · {0}": "Options de la page · {0}",
   "Copy original options": "Copier les options originales",
+  "Player {0}": "Lecteur {0}",
+  "Chapter starts": "Début des chapitres",
   "Page controls": "Commandes de la page",
   "View page image": "Voir l’image de la page",
   "Submit form": "Envoyer le formulaire",

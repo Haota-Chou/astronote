@@ -11,10 +11,10 @@ const { evidenceOf, missingPages } = require("../../core/study/coverage.js");
 function overview(row) {
   const {status,read,full,seen,images,pages}=evidenceOf(row);
   const observed=row.stale?{}:row;
-  return {sourceId:row.id,path:row.path,url:row.url,title:!row.path?row.name:undefined,type:row.type,
+  return {sourceId:row.id,path:row.path,url:row.url,title:!row.path?row.name:undefined,type:row.type,player:row.player,
     category:row.category,status,read,pages,returnedTextPages:full,seen,rendered:images,missing:missingPages(row),
     sections:observed.sections,reason:row.failed || observed.warning,played:observed.played,sampledSeconds:observed.sampled,
-    captions:observed.captions,speech:observed.speech,reviewed:!!observed.reviewed,analyzed:!!observed.analyzed};
+    chapterStarts:observed.chapterStarts,captions:observed.captions,speech:observed.speechCues,reviewed:!!observed.reviewed,analyzed:!!observed.analyzed};
 }
 function studyAction(view,run,arg,access) {
   const t=run.study;

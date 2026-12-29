@@ -62,7 +62,7 @@ function locationObserved(row,ref) {
     return !!(page?.ranges?.length || page?.image);
   }
   if(ref.time!==undefined)return row.sampled?.some(t=>Math.abs(t-ref.time)<.11) ||
-    [row.played,row.speech,row.captions].some(list=>list?.some(([a,b])=>a<=ref.time && b>=ref.time)) || false;
+    [row.played,row.speechCues,row.captions].some(list=>list?.some(([a,b])=>a<=ref.time && b>ref.time)) || false;
   if(ref.heading)return !!(row.sections?.includes(ref.heading) || row.anchors?.has(ref.heading));
   return ["partial","complete"].includes(evidenceOf(row).read);
 }

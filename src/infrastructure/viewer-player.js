@@ -13,9 +13,10 @@ async function playerTask(tree,a,task) {
     work.get(a.abort)?.abort();
     return {};
   }
-  const players = tree.entries.filter(({el,f}) => el.localName === "video" && (!a.frameId || f.id === a.frameId) &&
+  const visible = tree.entries.filter(({el}) => el.localName === "video" &&
     tree.visible(el) && !el.closest("[data-private],[data-sensitive],[hidden]") && !el.parentElement?.closest("form:has(input[type=password])") &&
     (!tree.privateNode(el) || (el.mediaKeys || el.webkitKeys || el.srcObject || el.controlsList?.contains("nodownload")) && !tree.privateNode(el.parentElement)));
+  const players = a.frameId ? visible.filter(row => row.f.id === a.frameId) : visible;
   const times = t => Number.isFinite(t) && t >= 0 ? t : null;
   const title = t => tree.secret.test(t) ? "" : tree.clean(t);
   const protectedPlayer = v => !!(v.mediaKeys || v.webkitKeys || v.srcObject || v.controlsList?.contains("nodownload"));
@@ -32,7 +33,35 @@ async function playerTask(tree,a,task) {
       tracks:Array.from(v.textTracks).slice(0,512).map((t,i) => ({track:i+1,kind:t.kind,
         language:tree.clean(t.language,22),label:title(t.label),mode:t.mode,cues:t.cues?.length ?? null}))};
   }
-  if (!a.token) return {players:players.map(describe).slice(0,100),partial:tree.partial || players.length > 100};
+  if (!a.token) {
+    // Compute a local discriminator in the isolated viewer. Stream locations,
+    // signatures, query strings and fragments must never enter an API result.
+    const list = await Promise.all(players.slice(0,100).map(async row => {
+      const item = describe(row,visible.indexOf(row));
+      const source = sources.get(row.el);
+      if (item.protected || !source.src || source.src.length>8192) return item;
+      try {
+        if (source.digest === undefined) {
+          const u = new URL(source.src);
+          if (!/^https?:$/.test(u.protocol) || u.username || u.password || !globalThis.crypto?.subtle) return item;
+          const ids = [];
+          for (const name of ["id","v","vid","videoId","bvid","aid","cid","p","part","episode","chapter","lesson","lessonId","unit"]) {
+            const id = u.searchParams.get(name);
+            if (id && /^[a-zA-Z0-9_-]{1,24}$/.test(id)) ids.push([name,id]);
+          }
+          const bytes = new TextEncoder().encode(JSON.stringify([u.origin,u.pathname,ids]));
+          const hash = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256",bytes));
+          source.digest = Array.from(hash,b=>b.toString(16).padStart(2,"0")).join("");
+        }
+        item.sourceDigest = source.digest;
+      } catch (_) { /* Opaque streams keep only their live player identity. */ }
+      return item;
+    }));
+    for (let i=0;i<list.length;i++) {
+      if (!players[i].el.isConnected || describe(players[i],i).token!==list[i].token) return {code:"stale_element"};
+    }
+    return {players:list,partial:tree.partial || players.length>100};
+  }
   const index = players.findIndex((row,i) => describe(row,i).token === a.token);
   if (index < 0) return {code:"stale_element"};
   const row = players[index], v = row.el, info = () => describe(row,index);

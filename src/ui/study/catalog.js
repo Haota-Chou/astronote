@@ -10,7 +10,8 @@ const { reviewButton } = require("./reviews.js");
 const { reveal } = require("./locate.js");
 const { button, heading, line, hint, toggle, field, select, ok, remove, stamp } = require("./widgets.js");
 
-const relativeName=(row,folder)=>folder && row.path?.startsWith(folder+"/")?row.path.slice(folder.length+1):row.name;
+const relativeName=(row,folder)=>folder && row.path?.startsWith(folder+"/")?row.path.slice(folder.length+1):
+  row.type==="media" && row.player ? row.name+" · "+tr("Player {0}","播放器 {0}",row.player) : row.name;
 function folders(ui) {
   const {s,body,save,show,view}=ui;
   heading(body,tr("Source coverage","资料覆盖"));
@@ -89,7 +90,7 @@ function addClaim(ui,row) {
 function describe(row,names) {
   const e=evidenceOf(row);
   return [names[e.status],e.pages && !row.stale && e.pagesRead+" / "+e.pages,
-    row.stale && stamp(row.changed),row.failed && names[row.failed]].filter(Boolean).join(" · ");
+    !row.stale && row.sampled?.length && seconds(row.sampled[0]),row.stale && stamp(row.changed),row.failed && names[row.failed]].filter(Boolean).join(" · ");
 }
 
 function detail(ui,row) {
@@ -108,8 +109,9 @@ function detail(ui,row) {
   if(missing?.length)line(body,ranges(missing),tr("Missing pages","未读完的页"),"circle-dashed");
   if(!row.stale && row.sections?.length)line(body,row.sections.join(" · "),names.section);
   if(!row.stale && row.warning || row.failed)hint(body,names[row.failed || row.warning] || names.failed,true);
-  for(const [value,label] of [[times(row.played),tr("Playback","实际播放")],[times(row.captions),tr("Subtitles","字幕")],
-    [times(row.speech),tr("Speech recognition","语音转写")],[row.sampled?.map(seconds).join(", "),tr("Sampled frames","采样帧")]])
+  for(const [value,label] of [[row.chapterStarts?.map(seconds).join(", "),tr("Chapter starts","章节起点")],
+    [times(row.played),tr("Playback","实际播放")],[times(row.captions),tr("Subtitles","字幕")],
+    [times(row.speechCues),tr("Speech recognition","语音转写")],[row.sampled?.map(seconds).join(", "),tr("Sampled frames","采样帧")]])
     if(value && !row.stale)line(body,value,label);
   if(!row.stale) {
     for(const k of ["analyzed","reviewed"])toggle(body,names[k],!!row[k],yes=>{

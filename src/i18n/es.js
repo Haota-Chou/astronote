@@ -572,6 +572,8 @@ const dictionaryes = {
   "Resume web and vault actions": "Reanudar acciones web y de la bóveda",
   "Original page options · {0}": "Opciones de la página · {0}",
   "Copy original options": "Copiar opciones originales",
+  "Player {0}": "Reproductor {0}",
+  "Chapter starts": "Inicio de los capítulos",
   "Page controls": "Controles de página",
   "View page image": "Ver imagen de la página",
   "Submit form": "Enviar formulario",

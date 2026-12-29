@@ -572,6 +572,8 @@ const dictionaryde = {
   "Resume web and vault actions": "Web- und Tresoraktionen fortsetzen",
   "Original page options · {0}": "Originaloptionen der Seite · {0}",
   "Copy original options": "Originaloptionen kopieren",
+  "Player {0}": "Player {0}",
+  "Chapter starts": "Kapitelanfänge",
   "Page controls": "Seitenelemente",
   "View page image": "Seitenbild ansehen",
   "Submit form": "Formular absenden",

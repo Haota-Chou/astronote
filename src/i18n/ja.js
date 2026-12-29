@@ -572,6 +572,8 @@ const dictionaryja = {
   "Resume web and vault actions": "ウェブと保管庫の操作を再開",
   "Original page options · {0}": "ページの選択肢の原文 · {0}",
   "Copy original options": "選択肢の原文をコピー",
+  "Player {0}": "プレーヤー {0}",
+  "Chapter starts": "チャプター開始位置",
   "Page controls": "ページの操作項目",
   "View page image": "ページの画像を確認",
   "Submit form": "フォームを送信",

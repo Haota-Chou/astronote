@@ -85,7 +85,7 @@ function beginRevision(row) {
   if(!row.stale)return;
   row.pages={};
   for(const k of ["revision","count","opened","excerpt","analyzed","incorporated","reviewed","failed","stale","layout",
-      "sampled","played","captions","speech","duration","partial","warning","sections","next"]) delete row[k];
+      "sampled","played","captions","chapterStarts","speech","speechCues","duration","partial","warning","sections","next"]) delete row[k];
 }
 
 function recordRead(row,r,options={}) {
@@ -143,6 +143,7 @@ function recordRead(row,r,options={}) {
 function recordMedia(row,r) {
   row.at=Date.now();
   if (r.error) { row.failed="media_failed";return; }
+  beginRevision(row);
   if (nonnegative(r.duration) && r.duration>0)row.duration=r.duration;
   row.opened=true;
   delete row.failed;
@@ -150,8 +151,29 @@ function recordMedia(row,r) {
     row.played ||= [];
     if (r.decodedFrames>0 || r.decodedFrames==null && r.elapsedMs>0)row.played=includeRange(row.played,r.start,r.end);
   }
-  if (r.evidence==="speech" && Array.isArray(r.cues) && r.cues.length)row.speech=includeRange(row.speech || [],r.start,r.end);
-  if (r.evidence==="captions")for(const cue of r.cues || [])row.captions=includeRange(row.captions || [],cue.start,cue.end);
+  if (r.evidence==="speech" && Array.isArray(r.cues) && r.cues.length) {
+    const cues=r.cues.filter(c=>typeof c?.text==="string" && c.text.trim() && c.text.trim()!=="[private]");
+    // An old transcript may have a segment window but no word timestamps.
+    // Keep the processing window separate from citable utterances.
+    row.speechCues ||= [];
+    if (cues.length && cues.every(c=>c.start==null && c.end==null))
+      row.speech=includeRange(row.speech || [],r.start,r.end);
+    for (const c of cues) {
+      if (!nonnegative(c.start) || !nonnegative(c.end)) continue;
+      const a=Math.max(c.start,r.start), b=Math.min(c.end,r.end);
+      row.speech=includeRange(row.speech || [],a,b);
+      row.speechCues=includeRange(row.speechCues,a,b);
+    }
+  }
+  if (r.evidence==="captions" && Array.isArray(r.cues)) {
+    // HTML chapter cues commonly span the entire lecture. Their labels are
+    // navigation metadata. Do not turn them into evidence for any timestamp.
+    const usable=r.cues.filter(c=>nonnegative(c?.start) && nonnegative(c.end) && c.end>c.start &&
+      (c.text==null || typeof c.text==="string" && c.text.trim() && c.text.trim()!=="[private]"));
+    if (r.kind==="chapters")
+      row.chapterStarts=[...new Set([...(row.chapterStarts||[]),...usable.map(c=>c.start)])].sort((a,b)=>a-b);
+    else for(const cue of usable)row.captions=includeRange(row.captions || [],cue.start,cue.end);
+  }
   if (r.image && Array.isArray(r.frames))row.sampled=[...new Set([...(row.sampled||[]),...r.frames.map(f=>f.time).filter(nonnegative)])].sort((a,b)=>a-b);
 }
 

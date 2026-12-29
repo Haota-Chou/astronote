@@ -2,6 +2,7 @@
 
 const { privateText } = require("../core/private-text.js");
 
+const { rememberOrigin } = require("../core/study/trace.js");
 const { createHash } = require("crypto");
 const { mediaPlan, normalizeCues } = require("../core/media.js");
 const { problem, publicLocation } = require("../core/viewer.js");
@@ -52,8 +53,9 @@ function checkpoints(app) {
   }
   return {
     key(page,info) {
-      return createHash("sha256").update(JSON.stringify([publicLocation(page.url),info.title,info.ordinal,
-        Math.round(info.duration || 0),info.width,info.height])).digest("hex");
+      const source = /^[a-f0-9]{64}$/.test(info.sourceDigest) ? info.sourceDigest : info.token;
+      return createHash("sha256").update(JSON.stringify([publicLocation(page.url).replace(/#(?:t=|page=|\\d).*$/,""),
+        source,info.ordinal,Math.round(info.duration || 0),info.width,info.height])).digest("hex");
     },
     read(key) {
       const record = get()[key];
@@ -92,10 +94,10 @@ function mediaController(view,session,report) {
     }
     started.clear();
   }
-  function expose(page,info) {
-    const {token,ordinal,...player} = info;
+  function expose(page,info,key = saved.key(page,info)) {
+    const {token,ordinal,sourceDigest,...player} = info;
     if (!ids.has(token)) ids.set(token,"v"+(ids.size+1));
-    return {videoId:ids.get(token),...player,checkpoint:saved.read(saved.key(page,info))};
+    return rememberOrigin({videoId:ids.get(token),...player,checkpoint:saved.read(key)},{mediaKey:key,slot:ordinal+1});
   }
   function current(page) {
     return session.current() && !session.tabs?.background() && samePage(page,currentPage(view));
@@ -130,7 +132,8 @@ function mediaController(view,session,report) {
     const finish = (evidence,result,chars,mark) => {
       if (!current(page)) return issue("changed_tab");
       report(label(evidence),!!result.image,chars);
-      return {...base,evidence,...result,...(mark ? {checkpointScope:saved.set(key,mark)} : {})};
+      return rememberOrigin({...base,evidence,...result,...(mark ? {checkpointScope:saved.set(key,mark)} : {})},
+        {mediaKey:key,slot:player.ordinal+1});
     };
     if (a.action === "video_info") return finish("metadata",players[idx]);
     if (a.action === "video_forget") return {videoId,status:"cleared",scope:saved.set(key,null)};
@@ -194,7 +197,7 @@ function mediaController(view,session,report) {
     if (v.code) return issue(v.code);
     if (a.action === "video_play" && player.paused) started.set(token,page);
     if (a.action === "video_pause") started.delete(token);
-    const result = expose(page,v.player);
+    const result = expose(page,v.player,key);
     const save = ["video_seek","video_pause"].includes(a.action);
     if (save) result.checkpoint.position = result.currentTime;
     return finish("player_state",{...result,status:resume ? "position_restored" : "observed"},0,save ? {position:result.currentTime} : null);
