@@ -110,3 +110,23 @@ test("CLI attachment requests forward one selected image without adding browser 
   assert.equal(reads,1);
   assert.equal(calls,3);
 });
+
+test("full-page checks exclude protected late text, workbook metadata and previews before any rendering or search",async()=>{
+  const sample="course material ".repeat(1100)+"\napi_key=FAKE-BOUNDARY-118";
+  const source={kind:"xlsx",names:["Intro","Other"],count:2,text:i=>i===1?sample:"normal"};
+  for (const arg of [{},{visual:true},{offset:4},{query:"course"},{query:"missing"}]) {
+    const out=await documentPage(source,arg,()=>true);
+    assert.match(out.error,/Protected/);
+    assert.doesNotMatch(JSON.stringify(out),/FAKE|course|Intro/);
+  }
+  assert.equal((await documentPage(source,{page:2},()=>true)).text,"normal");
+  source.names[0]="token=FAKE-ONLY";
+  const result=await documentPage(source,{page:2},()=>true);
+  assert.match(result.error,/Protected/);
+  assert.doesNotMatch(JSON.stringify(result),/FAKE|normal/);
+  const view=getView();
+  view.inputEl.focus=noop;
+  await view.addAttachmentFiles([file("normal.txt","A lecture on password hygiene and properties of access tokens."),
+    file("late.txt",sample),file("token=FAKE-STRING.txt","ordinary")]);
+  assert.deepEqual(Array.from(view.pendingAttachments,f=>f.name),["normal.txt"]);
+});

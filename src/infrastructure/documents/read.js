@@ -1,6 +1,7 @@
 "use strict";
 
 const { loadPdfJs } = require("obsidian");
+const { privateText } = require("../../core/private-text.js");
 const { documentLimit, documentPage, imageKinds } = require("../../core/document.js");
 const { officeSource } = require("./office.js");
 const { officePdf } = require("./convert.js");
@@ -104,6 +105,7 @@ async function renderedOffice(kind,bytes,source,current,signal,owner) {
       return;
     }
     return {...(kind==="docx" ? pages : source),kind,render:pages.render,close:pages.close,
+      renderedText:kind==="docx" ? null : i=>pages.text(i),
       layout:"LibreOffice PDF export (may differ from Microsoft Office)"};
   } catch (_) { pages?.close(); }
 }
@@ -120,6 +122,9 @@ async function readDocument(kind,data,args,current,signal) {
       if (!args.visual || !result.page || result.error || !valid()) return result;
       try {
         const visual = kind === "xlsx" && result.truncated ? source : active;
+        // Native pages may also contain a header, footer or master slide
+        // that is absent from the searchable body/cell representation.
+        if (visual.renderedText && privateText(await visual.renderedText(result.page))) return {error:"Protected text on this page."};
         const image = visual.render ? await visual.render(result) :
           ["csv","tsv"].includes(kind) ? await gridPage(await visual.text(result.page),kind,result,valid) :
             await reflow(await visual.text(result.page),result,valid);
@@ -138,26 +143,30 @@ async function readDocument(kind,data,args,current,signal) {
 async function documentAttachment(kind,data,current) {
   return withSource(kind,data,current,null,async (source,valid) => {
     const count=source.count,limit=16000;
-    let text="",found=false,next;
+    let text="",found=false,next,omitted=0;
     for (let i=1;i<=count;i++) {
       if (!valid()) throw Error();
       if (i>48 || text.length>=limit) {next={page:i};break;}
-      const page=await source.text(i);
+      const raw=await source.text(i);
+      const blocked=privateText(raw);
+      if (blocked) omitted++;
+      const page=blocked ? "[Protected page omitted]" : raw;
       const name=source.names ? " · "+source.names[i-1] : "";
       const header=(i>1?"\n\n":"") + (count===1 && !name ? "" : "["+kind.toUpperCase()+" "+i+"/"+count+name+"]\n");
       const room=limit-text.length-header.length;
       if (room<=0) {next={page:i};break;}
       const shown=page.trim() ? page : "[No text layer]";
       const part=shown.slice(0,room).replace(/[\uD800-\uDBFF]$/,"");
-      if (page.trim()) found=true;
+      if (!blocked && page.trim()) found=true;
       text+=header+part;
       if (shown.length>part.length) {
         next={page:i,offset:page.trim() ? part.length : 0};
         break;
       }
     }
+    if (omitted && !found && !next) return {error:"Protected text on this page."};
     const metadata={pages:count,layout:source.layout,encoding:source.encoding,...(next?{next}:{})};
-    if (!found && valid() && kind==="pdf" && count===1) return {...metadata,...await source.render({page:1})};
+    if (!omitted && !found && valid() && kind==="pdf" && count===1) return {...metadata,...await source.render({page:1})};
     return {...metadata,text,truncated:!!next,...(!found ? {imageOnly:true} : {})};
   });
 }
@@ -175,6 +184,7 @@ async function withSource(kind,data,current,signal,read) {
   try {
     source=await sourceFor(kind,bytes,valid,controller.signal);
     if (!valid()) throw Error();
+    if (source.names?.some(privateText)) return {error:"Protected worksheet name."};
     const result=await read(source,valid,bytes,controller.signal);
     return valid() ? result : {error:signal?.aborted || !current() ? "Stopped." : "Document read timed out."};
   } catch (_) {

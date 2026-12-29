@@ -1,5 +1,7 @@
 "use strict";
 
+const { privateText } = require("./private-text.js");
+
 // Compressed document bytes. Individual decoded parts, pixels and text
 // excerpts have their own budgets. Never silently read only a binary prefix.
 const documentLimit = 96 * 1024 * 1024;
@@ -52,6 +54,7 @@ function requestedPage(question,path) {
 async function documentPage(source, args, current) {
   if (!documentArguments(args)) return { error: "Invalid page, offset or query." };
   const { kind, count } = source;
+  if (source.names?.some(privateText)) return {error:"Protected worksheet name."};
   const page = args.page || 1, offset = args.offset || 0;
   const query = args.query?.trim();
   const base = { kind, pages: count, ...(source.layout ? { layout:source.layout } : {}),
@@ -64,6 +67,8 @@ async function documentPage(source, args, current) {
     if (!current()) return { error: "Stopped." };
     const raw = await source.text(i);
     if (!current()) return { error: "Stopped." };
+    // An excerpt may look harmless even when an image of the same page is not.
+    if (privateText(raw)) return {error:"Protected text on this page.",page:i,pages:count};
     const start = i === page ? offset : 0;
     if (start > raw.length || start && /[\uDC00-\uDFFF]/.test(raw[start])) return { ...base, error: "Offset outside this page." };
     if (!raw.trim()) empty++;

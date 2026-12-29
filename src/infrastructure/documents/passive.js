@@ -2,6 +2,7 @@
 
 const { archive, checksum, all, attr } = require("./package.js");
 const { imageInfo } = require("./canvas.js");
+const { privateText } = require("../../core/private-text.js");
 
 // The office process never sees the original download, ZIP offsets, names
 // from a filesystem, embedded packages, remote relationships or executable
@@ -88,7 +89,7 @@ async function passivePackage(kind,bytes,current) {
       const xml = await pkg.source(name);
       if (xml.length > 8000000 || /<\?(?!xml\s)/i.test(xml)) return;
       const doc = pkg.parse(xml);
-      if (!inspectXml(doc,name,pkg)) return;
+      if (!inspectXml(doc,name,pkg) || privateText(doc.documentElement.textContent)) return;
       data = Buffer.from(new XMLSerializer().serializeToString(doc.documentElement),"utf8");
     } else if (/\.(?:png|jpe?g|gif|bmp)$/i.test(name)) {
       data = await pkg.read(name);

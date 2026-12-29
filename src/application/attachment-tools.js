@@ -1,6 +1,7 @@
 "use strict";
 
 const { actionLimit, imageLimit, toolFlow } = require("../core/tool-progress.js");
+const { privateText } = require("../core/private-text.js");
 const { documentArguments, documentKind, documentLimit, imageKinds, requestedPage } = require("../core/document.js");
 const { readDocument, documentAttachment } = require("../infrastructure/documents/read.js");
 const { startBrowserTransport } = require("../infrastructure/cli/browser-mcp.js");
@@ -31,7 +32,7 @@ function classify(name,bytes,current) {
 }
 
 async function selectedFile(name,data,current) {
-  if (!current() || !data?.byteLength || data.byteLength>documentLimit) throw Error();
+  if (!current() || privateText(name) || !data?.byteLength || data.byteLength>documentLimit) throw Error();
   const bytes=new Uint8Array(data);
   const kind=classify(name,bytes,current);
   if (imageKinds.includes(kind)) {
