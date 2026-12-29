@@ -1,6 +1,7 @@
 "use strict";
 
 const { canRefer, protectPath, protectedPath, canRemember, keyFor, underneath, workspaceKey } = require("../../core/study/state.js");
+const { changeTaskPath } = require("../../core/study/tasks.js");
 const { extension } = require("../../core/vault-operations.js");
 const { sourceFor, markChanged, totals } = require("../../core/study/coverage.js");
 const { impacts, coverageGaps } = require("../../core/study/citations.js");
@@ -69,10 +70,23 @@ function catalog(view,s,folder="",omit=[]) {
   return {rows,files,folder,skipped:(inv?.skipped || 0)+(inv ? inv.rows.length-all.length:0),all:visible,known,downstream,topics,deps};
 }
 
+function followPath(c,from,to) {
+  let changed=false;
+  if(c.muted)to="";
+  if(c.recent.some(r=>r.path===from)) {
+    c.recent=c.recent.filter(r=>r.path!==(to || from));
+    if(to)for(const item of c.recent)if(item.path===from)item.path=to;
+    changed=true;
+  }
+  if(c.inventory===from){c.inventory=to;changed=true;}
+  for(const task of c.tasks)if(!task.closed && changeTaskPath(task,from,to))changed=true;
+  return changed;
+}
+
 function refreshFiles(plugin) {
   const vault=plugin.app.vault, root=vault.adapter?.getBasePath?.();
   if(!root || !vault.on || !plugin.registerEvent)return;
-  function changed(file,oldPath="") {
+  function changed(file,oldPath="",removed=false) {
     const j=plugin.journal;
     const w=j?.data.workspaces[workspaceKey(root)];
     if(!j?.data.enabled || !w || !file?.path)return;
@@ -83,9 +97,12 @@ function refreshFiles(plugin) {
       if(!canRefer(j.data,p,name,vault.configDir))continue;
       const key=keyFor("vault",name), row=p.sources[key];
       const next=keyFor("vault",file.path), oldOutput=keyFor("output",name);
+      const moved=oldPath && canRefer(j.data,p,file.path,vault.configDir) && !p.sources[next] && !p.outputs[keyFor("output",file.path)];
+      if(oldPath || removed)for(const c of Object.values(w.chats))if(c.project===id &&
+          followPath(c,name,moved?file.path:""))dirty=true;
       if (!row && !p.outputs[oldOutput] && !p.pins.includes(name))continue;
       const stamp=stampOf(vault.getAbstractFileByPath(file.path)) || "missing";
-      if (oldPath && canRefer(j.data,p,file.path,vault.configDir) && !p.sources[next]) {
+      if (moved) {
         if(row) {
           delete p.sources[key];p.sources[next]=row;
           Object.assign(row,{key:next,path:file.path,name:file.path,stamp});
@@ -96,8 +113,6 @@ function refreshFiles(plugin) {
         }
         p.pins=p.pins.map(x=>x===name?file.path:x);
         for (const link of p.dependencies)if(link.output===name)link.output=file.path;
-        for (const c of Object.values(w.chats))if(c.project===id)
-          for(const r of c.recent)if(r.path===name)r.path=file.path;
       } else if (row && (oldPath || row.stamp!==stamp))markChanged(row,oldPath?"missing":stamp);
       const out=p.outputs[oldOutput];
       if(out && out.stamp!==stamp)out.changed=Date.now();
@@ -105,7 +120,7 @@ function refreshFiles(plugin) {
     }
     if(dirty)j.save();
   }
-  for (const event of ["modify","delete"])plugin.registerEvent(vault.on(event,file=>changed(file)));
+  for (const event of ["modify","delete"])plugin.registerEvent(vault.on(event,file=>changed(file,"",event==="delete")));
   plugin.registerEvent(vault.on("rename",(file,oldPath)=>changed(file,oldPath)));
 }
 

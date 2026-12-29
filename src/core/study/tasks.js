@@ -1,6 +1,7 @@
 "use strict";
 
 const { uid, clean, canRemember, safeText, fieldKey, canRefer } = require("./state.js");
+const { transactionId } = require("../vault-operations.js");
 const { primaryGoal, hasDate, updateDeadlines, applyCorrection } = require("./revisions.js");
 const { intentFor, localClock } = require("./context.js");
 
@@ -89,15 +90,47 @@ function beginTask(s,prompt,opts={}) {
   }
   return {task,aside:false};
 }
+// The event log records the path that was acted on. Only the current lists
+// follow a move. Never let a later file with the same name inherit that work.
+function changeTaskPath(t,from,to) {
+  if(!from || from===to)return false;
+  let changed=false;
+  for(const key of ["files","outputs"]) {
+    if(!t[key]?.includes(from))continue;
+    t[key]=[...new Set(t[key].map(p=>p===from?to:p).filter(Boolean))];
+    changed=true;
+  }
+  for(const event of [t.last,t.failure,...(t.events || [])]) {
+    if(event?.path===from && !event.pastPath) {event.pastPath=true;changed=true;}
+  }
+  if(changed)t.pathVersion=(t.pathVersion || 0)+1;
+  return changed;
+}
+
+function outputEffect(t,row,undo) {
+  const path=row.path;
+  if(!path || row.aside)return;
+  if(row.status==="written" && row.transaction)row.replacedOutput=t.outputs?.includes(path) || false;
+  if(row.status==="removed" || row.status==="rolled_back") {
+    const previous=transactionId(undo) && t.events?.findLast(e=>e.transaction===undo && e.path===path && !e.aside && !e.pastPath);
+    if(previous)previous.reverted=true;
+    if(row.status==="removed" || !previous?.replacedOutput) {
+      if(t.outputs)t.outputs=t.outputs.filter(p=>p!==path);
+    }
+  }
+}
+
 function noteResult(t,result,aside=false) {
   if(!t || t.closed)return;
   const {action,status,path,code}=result;
   const row={action,status,at:Date.now(),...(path?{path}:{}),...(code?{code}:{}),...(aside?{aside:true}:{})};
+  if(transactionId(result.transaction))row.transaction=result.transaction;
+  outputEffect(t,row,result.undoOf);
   t.updated=row.at;
   if(!aside)t.last=row;
   t.events ||= [];
   const last=t.events.at(-1);
-  if(last && last.action===action && last.status===status && last.path===path && last.code===code && !!last.aside===aside) {
+  if(last && !row.transaction && !last.transaction && !last.pastPath && last.action===action && last.status===status && last.path===path && last.code===code && !!last.aside===aside) {
     last.count=(last.count||1)+1;last.at=row.at;
   } else t.events.push(row);
   if(t.events.length>96)t.events=t.events.slice(-96);
@@ -119,11 +152,11 @@ function taskSummary(s,prompt,opts={}) {
   if(intent.suppress || restart.test(prompt))return;
   if(!opts.force && !intent.resume && !intent.follow && side.test(prompt))return;
   const used=(key,n)=>t[key]?.map(v=>safeStatement(s,v)).filter(Boolean).slice(0,n);
-  const allow=path=>opts.vault && path && canRefer(s.j.data,s.project,path,opts.configDir) && !opts.ignored?.includes(path);
+  const allow=path=>opts.vault && path && (!opts.exists || opts.exists(path)) && canRefer(s.j.data,s.project,path,opts.configDir) && !opts.ignored?.includes(path);
   const keep=result=>{
     if(!result)return;
     const {action,status,path,code}=result;
-    return {action,status,...(allow(path)?{path}:{}),...(code?{code}:{})};
+    return {action,status,...(!result.pastPath && allow(path)?{path}:{}),...(result.reverted?{reverted:true}:{}),...(code?{code}:{})};
   };
   const payload={originalGoal:safeStatement(s,t.goal),status:t.status,
     ...(intent.resume || t.resuming?{resume:true}:{}),...(t.deadline?{deadline:safeStatement(s,t.deadline)}:{})};
@@ -163,4 +196,4 @@ function taskSummary(s,prompt,opts={}) {
   return payload;
 }
 
-module.exports = { safeStatement, activeTask, startTask, closeTask, beginTask, decision, note, noteResult, taskSummary, labels };
+module.exports = { changeTaskPath, safeStatement, activeTask, startTask, closeTask, beginTask, decision, note, noteResult, taskSummary, labels };

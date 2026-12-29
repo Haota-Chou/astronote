@@ -78,7 +78,7 @@ function captureFocus(view,context,vendor,prompt,ticket,conv) {
     vault:context.useObsidianVault,mode:context.permissionMode,online,selection:request.wantsSelection
   });
   bound.set(context,{chatId:s.chatId,id:s.id,focus,online,skip:hidden.includes("*"),ignored:hidden,ignoreWeb:hidden.includes("web"),
-    taskId:s.chat.active || "",taskEdited:activeTask(s)?.edited || 0,
+    taskId:s.chat.active || "",taskPathVersion:activeTask(s)?.pathVersion || 0,taskEdited:activeTask(s)?.edited || 0,
     pins:s.project.pins.slice(),recent:s.chat.recent.map(r=>({...r})),
     facts:pickFacts(s,prompt).map(({id,updated})=>({id,updated}))});
 }

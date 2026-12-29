@@ -12,7 +12,9 @@ function supplement(view,s,prompt,snapshot,vault) {
   const active=activeTask(s);
   if(snapshot.taskId!==undefined && (active?.id || "")!==snapshot.taskId)return;
   if(snapshot.taskEdited!==undefined && (active?.edited || 0)!==snapshot.taskEdited)return;
-  return taskSummary(s,prompt,{...snapshot,vault,configDir:view.app.vault.configDir});
+  if(snapshot.taskPathVersion!==undefined && (active?.pathVersion || 0)!==snapshot.taskPathVersion)return;
+  const exists=path=>{const file=view.app.vault.getAbstractFileByPath(path);return file && !file.children && file.path===path;};
+  return taskSummary(s,prompt,{...snapshot,exists,vault,configDir:view.app.vault.configDir});
 }
 function reportTool(view,s,turn,name,args,r) {
   if(!turn || !r || s.chat.muted || !s.j.data.enabled)return;
@@ -30,13 +32,14 @@ function reportTool(view,s,turn,name,args,r) {
   }
   const committed=!["unchanged","preview"].includes(r.status) && (["committed","rolled_back","moved","renamed","created","updated","trashed","repaired"].includes(r.status));
   if(committed && Array.isArray(r.items) && r.items.length) {
-    for(const f of r.items)noteResult(t,{action:f.action==="trash"?"trash":action,
-      path:safePath(f.to || f.path),status:r.status==="rolled_back"?"rolled_back":f.action==="trash"?"removed":"written"},aside);
+    for(const f of r.items)noteResult(t,{action:r.status==="rolled_back"?"rollback":f.action==="trash"?"trash":action,
+      path:safePath(f.to || f.path),transaction:r.transaction,undoOf:r.undoOf,
+      status:r.status==="rolled_back"?"rolled_back":f.action==="trash"?"removed":"written"},aside);
     return;
   }
-  const status=committed?"written":r.status==="preview"?"preview":r.status==="unchanged"?"unchanged":
+  const status=r.status==="rolled_back"?"rolled_back":r.status==="trashed"?"removed":committed?"written":r.status==="preview"?"preview":r.status==="unchanged"?"unchanged":
     r.text || r.content || r.cues?.length ? "read":r.image ? "rendered":"returned";
-  noteResult(t,{action,path:safePath(r.path),status},aside);
+  noteResult(t,{action,path:safePath(r.path),status,transaction:r.transaction,undoOf:r.undoOf},aside);
   if(action==="coverage" && Number.isSafeInteger(r.files) && !aside) {
     t.inventory={filesRead:r.filesRead,files:r.files,pagesRead:r.pagesRead,pages:r.pages,observedAt:Date.now()};
   }
