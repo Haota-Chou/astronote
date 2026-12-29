@@ -3,7 +3,7 @@
 const { tr } = require("../../i18n/index.js");
 const { canRemember } = require("../../core/study/state.js");
 const { cite, origins, scopeFlags, studyParts } = require("../../core/study/citations.js");
-const { evidenceOf, missingPages } = require("../../core/study/coverage.js");
+const { webTextOf, evidenceOf, missingPages } = require("../../core/study/coverage.js");
 const { catalog, selectedFolder } = require("../../application/study/catalog.js");
 const { sourceLabels, shortLocation, ranges, seconds, times } = require("./labels.js");
 const { reviewButton } = require("./reviews.js");
@@ -103,6 +103,12 @@ function detail(ui,row) {
   if(row.url && row.url!==row.name)hint(body,row.url);
   if(row.stale && row.previous?.full?.length)
     line(body,ranges(row.previous.full),tr("Previous version · text returned","上一版已取回的正文页"));
+  const range=webTextOf(row);
+  if(range) {
+    const {start,end,more,limited}=range;
+    const state=limited?tr("Limited view","部分受限"):more?tr("More available","还有后文"):tr("End of visible text","已到可读末段");
+    line(body,(start+1).toLocaleString()+"–"+end.toLocaleString(),tr("Last text range","最近取回的正文范围")+" · "+state);
+  }
   if(e.full.length)line(body,ranges(e.full),names.complete);
   if(e.images.length)line(body,ranges(e.images),tr("Rendered pages","已渲染页"));
   const missing=missingPages(row);

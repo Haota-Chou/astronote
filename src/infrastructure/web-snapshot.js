@@ -4,6 +4,7 @@ const { isolated, viewerSource } = require("./viewer-runtime.js");
 
 const { labelText, pickControls } = require("../core/web-browse.js");
 const { guardedRead } = require("./web-viewer.js");
+const { outputLimit } = require("../core/tool-progress.js");
 
 // This function runs inside the connected tab. It returns data, never page
 // code. Commands use JSON data. A search term is matched as plain text,
@@ -93,6 +94,11 @@ function pageProbe(command) {
 
   const needle = command.automatic && command.query;
   const offset = command.offset || 0, cap = needle ? 96000 : offset + 6400;
+  // Only the host enables continuation for the enhanced viewer. The limit
+  // for manual connections and the independent find window stay unchanged.
+  const extended = command.automatic && command.documents && Number.isSafeInteger(command.ceiling) && command.ceiling > 48000;
+  const ceiling = extended ? command.ceiling : 48000;
+  const rawLimit = needle ? 2 * cap : extended ? Math.min(2 * ceiling, Math.max(192000, 2 * cap)) : 0;
   // Count the normalized text across nodes. Also bound the raw input, since
   // a single run of whitespace can be much longer than the visible article.
   const locations = [];
@@ -159,12 +165,11 @@ function pageProbe(command) {
         continue;
       }
       if (!n.length || !n.parentElement || privacy.protectedBlock(n.parentElement) || privacy.unsafe(n.data) || n.parentElement.matches("details:not([open])")) continue;
-      const length = Math.min(n.length, needle ? cap * 2 - inspected : 64000);
+      const length = Math.min(n.length, rawLimit ? rawLimit - inspected : 64000);
       const source = n.substringData(0, length);
-      if (needle) {
-        inspected += length;
-        clipped = length < n.length;
-      }
+      if (rawLimit) inspected += length;
+      // Do not join the start of a clipped paragraph to the next paragraph.
+      clipped = length < n.length;
       if (!length || length > 8 && !source.trim()) continue;
       range.selectNodeContents(n);
       if (clipped) range.setEnd(n, length);
@@ -175,7 +180,7 @@ function pageProbe(command) {
       const value = source.replace(/\s+/g, " ");
       let fragment = br ? value.trimStart() : value;
       if (!fragment) continue;
-      if (needle && size >= cap) { clipped = true; break; }
+      if ((needle || extended && !command.viewport) && size >= cap) { clipped = true; break; }
       const leading = value.length - fragment.length;
       if (text.length && br) {
         // Keep related cells together without changing the offset accounting.
@@ -188,11 +193,11 @@ function pageProbe(command) {
         const box = rects[0];
         if (box.bottom > bounds.top && box.top < bounds.bottom) viewportStart = size;
       }
+      if ((needle || extended && !command.viewport) && size + fragment.length > cap) {
+        fragment = fragment.slice(0, cap - size);
+        clipped = true;
+      }
       if (needle) {
-        if (size + fragment.length > cap) {
-          fragment = fragment.slice(0, cap - size);
-          clipped = true;
-        }
         locations.push({ start: size, end: size + fragment.length, node: n, length, leading });
       }
       text.push(fragment);
@@ -255,13 +260,44 @@ function pageProbe(command) {
   }
   if (/[\uDC00-\uDFFF]/.test(all.charAt(start))) start++;
   let part = all.slice(start, start + (needle && !missing ? 2000 : 6000)).replace(/[\uD800-\uDBFF]$/, "");
+  // Preserve the real end mark *after* fitting a multibyte response to
+  // the active transport. JSON escapes also consume the CLI's byte budget.
+  if (command.textBytes && part.length * 6 > command.textBytes) {
+    const encoder = new TextEncoder();
+    const bytes = n => encoder.encode(JSON.stringify(part.slice(0,n))).length;
+    if (bytes(part.length) > command.textBytes) {
+      let low = 0, high = part.length;
+      while (low + 1 < high) {
+        const n = Math.floor((low + high) / 2);
+        if (bytes(n) <= command.textBytes) low = n;
+        else high = n;
+      }
+      part = part.slice(0,low).replace(/[\uD800-\uDBFF]$/, "");
+    }
+  }
   const end = start + part.length;
+  const unsafe = privacy.unsafe(part);
+  const remains = end < all.length || extended && clipped && all.length >= cap;
+  const nextOffset = !unsafe && end > start && remains && end < ceiling ? end : 0;
+  // A transient comparison of already scanned text catches ordinary edits
+  // in a single-page app. Never used to authorize actions or stored on disk.
+  function mark(n) {
+    let value = 0;
+    for (let i = 0; i < n; i++) value = (Math.imul(value, 31) + all.charCodeAt(i)) | 0;
+    return n + ":" + value;
+  }
+  const keepEdges = extended && (start > 0 || nextOffset);
+  const scanLimit = unsafe ? "protected" : remains && !nextOffset ? "range" :
+    !nextOffset && count > 24000 ? "nodes" : !nextOffset && clipped ? "raw_text" : "";
   return {
-    title: privacy.text(document.title,160), text: privacy.unsafe(part) ? "" : part.trim(), controls, epoch: performance.timeOrigin,
+    title: privacy.text(document.title,160), text: unsafe ? "" : keepEdges ? part : part.trim(), controls, epoch: performance.timeOrigin,
+    ...(extended && offset ? { startMark: mark(Math.min(start, all.length)) } : {}),
+    ...(extended && nextOffset ? { endMark: mark(end) } : {}),
+    ...(extended && scanLimit ? { scanLimit } : {}),
     ...(missing ? { hintMiss: true, limited } : {}),
     heading: privacy.text(Array.from(main.querySelectorAll("h1")).find(el => visible(el) && !privacy.aggregatesPrivate(el))?.innerText,90),
-    offset: start, nextOffset: end < all.length && end < 48000 ? end : 0,
-    truncated: clipped || count > 24000 || end < all.length || start > 0,
+    offset: start, nextOffset,
+    truncated: unsafe || clipped || count > 24000 || end < all.length || start > 0,
     blockedFrames, readableFrames, position: Math.round(scroll.scrollTop),
     canScroll: scroll.scrollTop + scroll.clientHeight < scroll.scrollHeight - 2
   };
@@ -273,7 +309,11 @@ function probe(guest, command) {
 }
 
 async function scanPage(view, page, signal, options = {}) {
+  const extended = options.automatic === true && options.documents === true;
+  const ceiling = extended ? outputLimit : 48000;
   const read = await guardedRead(view, page, signal, guest => probe(guest, {
+    ceiling,
+    textBytes: Number.isSafeInteger(options.outputBytes) ? Math.max(64, options.outputBytes - 1400) : 0,
     kind: "read", offset: options.offset || 0, viewport: !!options.viewport,
     automatic: options.automatic === true, documents: options.documents === true, query: options.query,
     readOnMiss: options.automatic === true && options.readOnMiss === true
@@ -287,16 +327,23 @@ async function scanPage(view, page, signal, options = {}) {
   const controls = pickControls(page.url, data.controls, options.automatic, options.documents);
   const title = labelText(data.title).slice(0, 120);
   const heading = labelText(data.heading).slice(0, 80);
+  const offset = Number.isSafeInteger(data.offset) && data.offset >= 0 ? data.offset : 0;
+  const nextOffset = Number.isSafeInteger(data.nextOffset) && data.nextOffset > offset && data.nextOffset < ceiling ? data.nextOffset : 0;
+  const keepEdges = extended && (offset > 0 || nextOffset);
+  const text = data.text.replace(/\u0000/g, "");
+  const validMark = s => typeof s === "string" && /^\d{1,8}:-?\d{1,10}$/.test(s);
   return {
-    text: data.text.replace(/\u0000/g, "").trim(),
+    text: keepEdges ? text : text.trim(),
+    ...(extended && validMark(data.startMark) ? { startMark: data.startMark } : {}),
+    ...(extended && validMark(data.endMark) ? { endMark: data.endMark } : {}),
+    ...(extended && ["nodes", "raw_text", "range", "protected"].includes(data.scanLimit) ? { scanLimit: data.scanLimit } : {}),
     ...(options.readOnMiss && data.hintMiss === true
       ? { queryMiss: data.limited ? "not_found_in_scanned_text" : "not_found_on_page" } : {}),
     title: /https?:\/\/|[?&#]\S+=/i.test(title) ? "" : title,
     heading: /https?:\/\/|[?&#]\S+=/i.test(heading) ? "" : heading,
     controls, epoch: data.epoch, position: Number(data.position) || 0,
     canScroll: data.canScroll === true, incomplete: data.truncated === true,
-    offset: Number.isSafeInteger(data.offset) ? data.offset : 0,
-    nextOffset: Number.isSafeInteger(data.nextOffset) && data.nextOffset > 0 && data.nextOffset < 48000 ? data.nextOffset : 0,
+    offset, nextOffset,
     blockedFrames: data.blockedFrames > 0, readableFrames: data.readableFrames > 0
   };
 }

@@ -69,7 +69,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     session.firstRules = [introduction, !localOnly && (hint || examples.join("\n"))].filter(Boolean).join("\n");
   }
   const session = {
-    controlScope, visual:extended && !controlScope && !textOnly, webEnhanced:enhanced,
+    controlScope, publicLookup, visual:extended && !controlScope && !textOnly, webEnhanced:enhanced,
     vaultLocalOnly:localOnly || !enhanced,
     reserveImage:() => !textOnly && toolFlow(session).imageAvailable && ++pageImages <= imageLimit,
     auto: true, enhanced:extended, localOnly, fragment, tool: enhanced ? enhancedBrowserTool(!textOnly) : autoTool, signal: controller.signal, trace: budget.trace,
@@ -231,6 +231,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const media = !controlScope && enhanced && !localOnly && !fragment ? mediaController(view,session,reportAction) : null;
   const controls = enhanced && !localOnly ? interactivePage(view,session,prompt,reportAction,dispatchControl,go) : null;
   const documents = !controlScope && enhanced && !localOnly ? webDocuments(view,session,reportAction) : null;
+  budget.outputBytes = () => session.transport?.outputBytes;
   if (documents) budget.readDocument = documents.read;
   const vault = !controlScope && extended && vaultActions(view,hooks,session,openLocal);
   const materials = !controlScope && enhanced && !localOnly && !fragment ? pageMaterials(view,session,reportAction,vault,documents,key => results.get(key)) : null;
@@ -434,6 +435,8 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   async function read(arg) {
     if (blocked || !session.current()) return { error: "No readable page. Open a result or visit a site first." };
     if (!reader) {
+      // A new turn has no cursor. Do not silently read and discard page one.
+      if (arg.action === "more") return { error: "no_more_text" };
       const page = currentPage(view);
       if (!page) return { error: "No visible web page.", hint: webStartHint(getCurrentLanguage(), textOnly) };
       link = connectTab(view, page, true);

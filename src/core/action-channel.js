@@ -22,13 +22,14 @@ async function dispatch(browser,name,args) {
   return {error:"Tool unavailable."};
 }
 
-async function callActionTool(browser,name,args) {
+async function callActionTool(browser,name,args,prepare) {
   if (!browser?.current()) return {error:"Tool unavailable."};
   const flow = toolFlow(browser);
   const stopped = flow.blocked();
   if (stopped) return stopped;
   const result = await dispatch(browser,name,args);
-  return flow.record(name,args,result);
+  // Evidence must describe the actual reply after transport pagination.
+  return flow.record(name,args,prepare ? prepare(result) : result);
 }
 
 module.exports = { actionTools, callActionTool };

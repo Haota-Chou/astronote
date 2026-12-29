@@ -59,9 +59,9 @@ function pickFacts(s,prompt,budget=3600) {
   return selected;
 }
 
-// A timetable's printed date alone does not need the user's local time.
+// Neither a printed date nor a public release date needs the local clock.
 // Relative questions, personal schedules and a pending deadline still do.
-const localQuery=/[今昨明前后每]天|[上下本这]周|[上下本这]月|今年|[今明昨][晚早日]|周末|现在|此刻|目前|睡醒|[本当]地|时差|时区|换算|倒计时|还[有剩]|距[离开]|到期|过期|日程|考试|安排|课表|计划|复习进度|\b(?:now|today|tonight|yesterday|tomorrow|current time|local|time ?zone|until|remaining|time left|this week|next week|weekend|calendar|schedule|deadline|exam)\b/i;
+const localQuery=/[今昨明前后每]天|[上下本这]周|[上下本这]月|今年|[今明昨][晚早日]|周末|现在|此刻|目前|睡醒|[本当]地|时差|时区|换算|倒计时|还[有剩]|距[离开]|到期|过期|截止|当前(?:时间|日期)|下个月|本学期|本年度|周[一二三四五六日天]|日程|考试|安排|课表|计划|复习进度|\b(?:now|today|tonight|yesterday|tomorrow|current (?:time|date)|local|time ?zone|until|remaining|time left|this week|next week|weekend|calendar|schedule|deadline|exam)\b/i;
 function makePacket(s,snapshot,prompt,opts={}) {
   const intent = intentFor(prompt);
   if (!s?.j.data.enabled || s.chat.muted || snapshot?.skip || intent.suppress || opts.privateOnly) return null;
@@ -69,7 +69,8 @@ function makePacket(s,snapshot,prompt,opts={}) {
   const usable = path => opts.vault && canRefer(j.data,project,path,opts.configDir) &&
     !snapshot?.ignored?.includes(path) && (!opts.exists || opts.exists(path));
   const packet = {}, ids = [];
-  if ((opts.pageAnswer ? localQuery.test(prompt) : intent.now) || intent.follow || opts.summary?.deadline) packet.local=localClock(opts.date);
+  const needsClock = opts.pageAnswer || opts.publicLookup ? localQuery.test(prompt) : intent.now;
+  if (needsClock || intent.follow || opts.summary?.deadline) packet.local=localClock(opts.date);
   if(packet.local && snapshot?.today && snapshot.today!==packet.local.today)packet.local.messageDate=snapshot.today;
   const focus = snapshot?.focus;
   if (intent.focus && focus && !opts.attachments && (focus.web ? opts.online && !snapshot.ignoreWeb : usable(focus.path))) {

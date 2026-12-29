@@ -123,3 +123,76 @@ test("expanded details must belong to the exact visible controller in the same a
     for (const el of [unrelated, hidden, other]) assert.equal(filter(el), 2);
   } });
 });
+
+
+const { outputLimit } = require("../../src/core/tool-progress.js");
+const expanded = (parts, offset = 0, query) =>
+  scan(parts, query, true, { command: { documents: true, ceiling: outputLimit, offset } });
+
+test("enhanced reads reassemble normalized paragraphs without losing boundary whitespace or UTF-16 pairs", async () => {
+  const parts = ["中".repeat(5999)+"🌿"+"介".repeat(5997)+"\t    此处"+"段".repeat(88001)+"📘", "尾行"];
+  const expected = parts.map(t => t.replace(/\s+/g, " ")).join("\n");
+  let result = "", mark, calls = 0;
+  for (;;) {
+    const page = await expanded(parts, result.length);
+    if (mark) assert.equal(page.startMark, mark);
+    assert.equal(page.offset, result.length);
+    assert.doesNotMatch(page.text, /^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/);
+    assert.ok(page.text.length > 0 && page.text.length <= 6000 && ++calls < 20);
+    result += page.text;
+    if (!page.nextOffset) break;
+    mark = page.endMark;
+    assert.ok(mark);
+    assert.equal(page.nextOffset, result.length);
+  }
+  assert.equal(result.length, expected.length);
+  assert.equal(result, expected);
+});
+
+test("locate at the 96k edge continues from the match without widening the search window", async () => {
+  const head = "甲".repeat(95997)+"尾部点", tail = "📘后续";
+  const hit = await expanded([head+tail], 0, "尾部点");
+  assert.ok(hit.text.endsWith("尾部点"));
+  assert.equal(hit.nextOffset, 96000);
+  const next = await expanded([head+tail],hit.nextOffset);
+  assert.equal(next.startMark,hit.endMark);
+  assert.equal(next.text,tail);
+  assert.equal(next.nextOffset,0);
+  const miss = await expanded([head+tail],0,"后续");
+  assert.ok(miss.hintMiss && miss.limited);
+  assert.equal(miss.nextOffset,6000);
+});
+
+test("manual, basic and malformed grants cannot obtain extended offsets", async () => {
+  const parts=["文".repeat(70001), "tail"];
+  for (const opts of [{}, {documents:true}, {ceiling:outputLimit}, {ceiling:outputLimit,documents:true,automatic:false}]) {
+    const stop=await scan(parts, "", true, {command:{offset:42000, ...opts}});
+    assert.equal(stop.nextOffset,0);
+    assert.equal(stop.endMark,undefined);
+    assert.ok(stop.truncated);
+  }
+  const page=await expanded(parts,42000);
+  assert.equal(page.nextOffset,48000);
+  assert.ok(page.endMark);
+});
+
+test("an exhausted DOM or raw scan is reported without stitching unrelated later text", async () => {
+  const raw = await expanded([" ".repeat(192001), "NEVER"]);
+  assert.equal(raw.text,"");
+  assert.equal(raw.scanLimit,"raw_text");
+  assert.ok(raw.truncated && !raw.nextOffset);
+  const count = await expanded([...Array(24000).fill(""),"NEVER"]);
+  assert.equal(count.text,"");
+  assert.equal(count.scanLimit,"nodes");
+  assert.ok(count.truncated && !count.nextOffset);
+});
+
+test("a continuation compares only text that was already read", async () => {
+  const first = "甲".repeat(6000);
+  const p=await expanded([first+"初"]);
+  const a=await expanded([first+"改"],p.nextOffset);
+  const b=await expanded(["乙"+first.slice(1)+"初"],p.nextOffset);
+  assert.equal(p.endMark,a.startMark);
+  assert.notEqual(p.endMark,b.startMark);
+  assert.equal(a.text,"改");
+});

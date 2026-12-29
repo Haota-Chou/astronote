@@ -231,3 +231,69 @@ test("a local window grant never privileges the browser or survives pause, revoc
   assert.equal(mixed.valid(),false);
   assert.deepEqual(browserTicket(view,"整理笔记",[]).scope(),{enhanced:false,localOnly:false});
 });
+
+
+const {policyFor,toolBudget}=require("../../src/providers/codex/tool-budget.js");
+const {fitMcpResult}=require("../../src/infrastructure/cli/result-size.js");
+const {rememberOrigin,originOf}=require("../../src/core/study/trace.js");
+const bytes=value=>Buffer.byteLength(JSON.stringify(value),"utf8");
+test("CLI output policy respects explicit, ambiguous and project budgets without changing settings",()=>{
+ const {mkdtempDisposableSync,mkdirSync,writeFileSync,readFileSync}=require("node:fs");
+ const path=require("node:path"),temp=mkdtempDisposableSync(path.join(require("node:os").tmpdir(),"astronote-budget-"));
+ const root=temp.path;
+ try {
+   const file=path.join(root,"config.toml"),cwd=path.join(root,"demo");
+   const config='# tool_output_token_limit = 900\n"tool_output_token_limit" = 3_000 # reader\n';
+   mkdirSync(cwd);writeFileSync(file,config);
+   assert.equal(policyFor(config).bytes,11232);
+   assert.equal(policyFor(config).config,undefined);
+   assert.equal(policyFor("model='demo'").config,"tool_output_token_limit=49152");
+   assert.equal(policyFor(config+config).config,undefined);
+   assert.equal(policyFor("tool_output_token_limit = broken").config,undefined);
+   assert.equal(toolBudget(cwd,root).config,undefined);
+   writeFileSync(file,"[features]\n");
+   mkdirSync(path.join(cwd,".codex"));
+   const project=path.join(cwd,".codex","config.toml");writeFileSync(project,config);
+   assert.equal(toolBudget(cwd,root).config,undefined);
+   assert.equal(readFileSync(file,"utf8"),"[features]\n");
+   assert.equal(readFileSync(project,"utf8"),config);
+   assert.equal(toolBudget(cwd,"relative").config,undefined);
+ } finally {temp.remove();}
+});
+test("CLI pages multibyte vault text without counting clipped ranges as delivered",()=>{
+ const body=("长文🌿\n\t\\\"").repeat(600);
+ const row={page:3,offset:2000,path:"讲义.md",revision:"v3",text:body,next:{page:4}};
+ const meta={url:"https://example.org/demo"};
+ rememberOrigin(row,meta);
+ for(const cap of [1536,2900,6150]) {
+  const part=fitMcpResult(row,cap,"obsidian_vault",{action:"read"});
+  assert.ok(bytes(part)<=cap && part.truncated && part.text && body.startsWith(part.text));
+  assert.doesNotMatch(part.text,/[\uD800-\uDBFF]$/);
+  assert.deepEqual(part.next,{page:3,offset:2000+part.text.length,revision:"v3"});
+  assert.equal(originOf(part),meta);
+  const attachment=fitMcpResult(row,cap,"read_attachment",{cursor:"preview"});
+  assert.deepEqual(attachment.next,{page:3,offset:2000+attachment.text.length,cursor:"preview"});
+ }
+ assert.equal(row.text,body);
+ assert.deepEqual(row.next,{page:4});
+ assert.equal(fitMcpResult(row,100000,"obsidian_vault",{action:"read"}),row);
+ const files=[row,{...row,path:"备份.md"}];
+ const batch=fitMcpResult({files},4700,"obsidian_vault",{action:"read_many"});
+ assert.ok(bytes(batch)<=4700 && batch.files.length===2);
+ for (const file of batch.files) assert.equal(file.next.offset,2000+file.text.length);
+});
+test("CLI link previews can shrink without changing text, cursor or provenance",()=>{
+ const page={links:Array.from({length:48},(_,n)=>({ref:"p1-"+n,label:"入口".repeat(44)})),text:"页".repeat(1000),
+  sourceRange:{start:20,end:1020},more:true,partialText:true};
+ const meta={passage:{}};rememberOrigin(page,meta);
+ const fitted=fitMcpResult({pages:[{alreadyRead:true,...page,text:""},page]},4096,"obsidian_browser",{action:"full"});
+ const [out]=fitted.pages;
+ assert.ok(fitted.pages.length===1&&bytes(fitted)<=4096);
+ assert.equal(out.text,page.text);assert.equal(out.more,true);
+ assert.ok(out.partialLinks && out.links.length<48 && page.links.length===48);
+ assert.equal(originOf(out),meta);
+ assert.deepEqual(out.sourceRange,page.sourceRange);
+ const error=fitMcpResult({transaction:"tx1",report:page.text},720,"obsidian_vault",{action:"apply"});
+ assert.equal(error.transaction,"tx1");
+ assert.equal(error.code,"tool_output_limit");assert.match(error.error,/Do not repeat/);
+});

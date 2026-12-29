@@ -39,7 +39,7 @@ async function settle(view, run, previous, viewport) {
     const page = run.current();
     if (!page || (run.expected && run.expected !== page.url && !page.guest.isLoadingMainFrame?.())) break;
     if (page.guest.isLoadingMainFrame?.()) continue;
-    const next = await scanPage(view, page, run.signal, { viewport, automatic: run.automatic, documents: run.documents });
+    const next = await scanPage(view, page, run.signal, { viewport, automatic: run.automatic, documents: run.documents, outputBytes: run.outputBytes });
     if (next.error || (!next.text && !next.controls.length)) continue;
     if (!viewport && samePage(previous.page, page) && next.text === previous.data.text &&
         next.title === previous.data.title && next.epoch === previous.data.epoch) continue;

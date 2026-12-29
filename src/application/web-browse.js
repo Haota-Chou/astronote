@@ -42,6 +42,8 @@ function browserPacket(pages, cli, compact) {
     const info = {};
     if (item.links.length) info.links = item.links;
     if (item.more) info.more = true;
+    if (item.sourceRange) info.sourceRange = item.sourceRange;
+    if (item.scanLimit) info.scanLimit = item.scanLimit;
     if (item.partialLinks) info.partialLinks = true;
     if (item.canScrollDown) info.canScrollDown = true;
     if (Object.keys(info).length) lines.push(JSON.stringify(info));
@@ -59,6 +61,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
   const trace = budget.trace, history = [];
   let last = null, busy = false;
   const browser = {
+    get outputBytes() { return browser.transport?.outputBytes || budget.outputBytes?.(); },
     acceptMove: budget.acceptMove, documents: !!budget.readDocument, signal: controller.signal, origin: link.origin, automatic: link.auto === true, trace,
     current: () => !controller.signal.aborted && hooks.isCurrent() && link.run === browser ? link.current() : null,
     close() {
@@ -102,7 +105,8 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
   function publish({ page, data }, query) {
     if (!samePage(page, browser.current())) return { error: "stopped" };
     if (data.error) return {error:data.error};
-    if (!data.text && !data.controls.length) return {error:"no_text",code:"no_text",pageLoaded:true,textAvailable:false};
+    if (!data.text && !data.controls.length) return {error:"no_text",code:"no_text",pageLoaded:true,textAvailable:false,
+      ...(data.scanLimit ? {partialText: true, scanLimit: data.scanLimit} : {})};
     budget.sequence++;
     let controls = data.controls;
     if (controls.length > 48) {
@@ -112,10 +116,12 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
     const targets = new Map(controls.map((c, index) => ["p" + budget.sequence + "-" + (index + 1), c]));
     last = { page, data, targets };
     const links = Array.from(targets, ([ref, item]) => ({ ref, label: item.label, kind: item.kind }));
-    if (budget.chars + data.text.length > (budget.maxChars || 48000)) {
-      data.text = data.text.slice(0, (budget.maxChars || 48000) - budget.chars).replace(/[\uD800-\uDBFF]$/, "");
+    const remaining = (budget.maxChars || 48000) - budget.chars;
+    if (data.text.length > remaining || data.nextOffset && data.text.length === remaining) {
+      data.text = data.text.slice(0, remaining).replace(/[\uD800-\uDBFF]$/, "");
       data.incomplete = true;
       data.nextOffset = 0;
+      if (browser.documents) data.scanLimit = "budget";
     }
     budget.chars += data.text.length;
     report(data);
@@ -124,6 +130,9 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
     const published = {
       page: budget.sequence, host: page.host, title: data.title, text: data.text, links,
       ...(data.nextOffset ? { more: true } : {}),
+      ...(browser.documents && data.text && (data.offset || data.nextOffset || data.scanLimit)
+        ? { sourceRange: { start: data.offset, end: data.offset + data.text.length } } : {}),
+      ...(data.scanLimit ? { scanLimit: data.scanLimit } : {}),
       ...(data.incomplete ? { partialText: true } : {}),
       ...(data.blockedFrames ? { inaccessibleFrame: true } : {}),
       ...(data.readableFrames ? { includesSameOriginFrame: true } : {}),
@@ -133,7 +142,9 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
       ...(hint ? { hint } : {})
     };
     last.published = published;
-    return rememberOrigin(published,{url:page.url});
+    // Identity only. Do not put marks or the page address on the wire.
+    if (published.sourceRange) data.passage ||= {};
+    return rememberOrigin(published,{url:page.url,passage:data.passage});
   }
 
   async function perform({ action, ref, query }) {
@@ -143,7 +154,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
       if (action === "more" && (!last?.data.nextOffset || !samePage(page, last.page))) return { error: "no_more_text" };
       const offset = action === "more" ? last.data.nextOffset : 0;
       const options = {
-        offset, automatic: browser.automatic, documents: browser.documents,
+        offset, automatic: browser.automatic, documents: browser.documents, outputBytes: browser.outputBytes,
         query: browser.automatic && action !== "more" ? query?.trim() : undefined,
         readOnMiss: action === "read" && browser.automatic && !!query
       };
@@ -155,7 +166,18 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
           Date.now() < until && samePage(page, browser.current()) && await delay(browser.signal, 230)) {
         data = await scanPage(view, page, browser.signal, options);
       }
-      if (action === "more" && !data.error && data.epoch !== last.data.epoch) return { error: "changed" };
+      if (action === "more" && !data.error) {
+        const previous = last?.data;
+        if (!previous || data.epoch !== previous.epoch) {
+          last = null;
+          return { error: "changed" };
+        }
+        if (previous.endMark && (data.offset !== offset || data.startMark !== previous.endMark)) {
+          last = null;
+          return { error: "changed", code: "content_changed", hint: "Text changed. Read the page again before continuing." };
+        }
+        if (previous.endMark) data.passage = previous.passage;
+      }
       return publish({ page, data }, action === "read" ? options.query : undefined);
     }
     if (!last || !samePage(page, last.page)) return { error: "Read the current page first." };
@@ -191,9 +213,17 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
   // per chapter. A course index can use a next link or a set of sibling links.
   browser.initial = async (action, compact) => {
     const pages = [];
-    const resume = (action === "course" || action === "full" && !last?.data.offset) && samePage(last?.page, browser.current());
+    const single = browser.outputBytes && browser.outputBytes < 96000;
+    const resume = (action === "course" || action === "full" && (!last?.data.offset || single)) &&
+      samePage(last?.page, browser.current());
     const first = resume ? last.published : await browser.call({ action: "read" });
     if (first.error) throw new Error(browser.current() ? unavailable() : stopped());
+    // With a small history budget, deliver one intact segment at a time.
+    // Keep the cursor on the last paragraph actually returned.
+    if (single && action === "full") {
+      if (resume && first.more) return [await browser.call({ action: "more" })];
+      return [first];
+    }
     pages.push(resume ? { ...first, text: "", alreadyRead: true } : first);
     if (action === "read") return pages;
     if (action === "full") {
@@ -218,7 +248,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
     const siblings = [...last.targets.values()].filter(c => c.kind === "chapter" && c.href);
     const seen = new Set([first.title + "\n" + first.text]);
     const index = last.page.url;
-    const limit = compact ? 3 : 6;
+    const limit = single ? (resume ? 2 : 1) : compact ? 3 : 6;
     while (pages.length < limit && budget.chars < (compact ? 9000 : 24000) && browser.current()) {
       const candidate = () => {
         const options = [...last.targets.entries()].filter(([, c]) => !c.href || !visited.has(c.href));

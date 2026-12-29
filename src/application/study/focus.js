@@ -98,6 +98,7 @@ function contextFor(view,run,prompt,original) {
   const result = !run.contextFree && !run.browser?.controlScope && makePacket(s,snapshot,prompt,{
     summary:supplement(view,s,prompt,snapshot,context.useObsidianVault),
     pageAnswer:foregroundRead(run),
+    publicLookup:run.browser?.publicLookup && !run.browser.fragment && !run.activeNotePath && !run.question?.attachments?.length,
     foregroundUrl:run.browser?.packet && !run.foregroundResult?.result?.error ? run.foregroundResult?.result?.url : undefined,
     vault:context.useObsidianVault,configDir:view.app.vault.configDir,privateOnly:context.permissionMode==="chat-only",
     online:snapshot.online && run.browser?.current?.() && !run.browser.localOnly,

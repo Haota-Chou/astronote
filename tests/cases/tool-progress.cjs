@@ -38,3 +38,40 @@ test("long tool results lose only old retransmissions and preserve recent eviden
  reduceToolHistory(claude,24000);assert.ok(JSON.parse(claude[0].content[0].content).omittedEarlierContent);
  assert.equal(claude[0].content[0].tool_use_id,"r0");assert.equal(claude.at(-1).content[0].content.length,8411);
 });
+
+
+const { returnedPassage, webTextOf } = require("../../src/core/study/coverage.js");
+
+test("web text evidence never joins dropped deliveries or infers the rest of a site",()=>{
+ const result=(start,more=true)=>({text:"甲乙",sourceRange:{start,end:start+2},more});
+ const a=returnedPassage(null,result(0));
+ const b=returnedPassage(a,result(2));
+ assert.deepEqual(b,{start:0,end:4,more:true,limited:false});
+ assert.equal(returnedPassage(b,result(6)).start,6);
+ assert.equal(returnedPassage(b,result(2)).start,2);
+ assert.equal(returnedPassage(b,{...result(4),text:""}),undefined);
+ assert.equal(returnedPassage(b,{...result(4),error:"changed"}),undefined);
+ const c=returnedPassage(b,{...result(4),inaccessibleFrame:true});
+ const end=returnedPassage(c,result(6,false));
+ assert.deepEqual(end,{start:0,end:8,more:false,limited:true});
+ assert.equal(returnedPassage(end,result(8)).start,8);
+ const row={type:"web",webText:{...end,body:"ignored"}};
+ assert.deepEqual(webTextOf(row),end);
+ assert.equal(webTextOf({...row,stale:true}),undefined);
+ assert.equal(webTextOf({...row,type:"vault"}),undefined);
+ assert.equal(webTextOf({...row,webText:{...end,end:"discard"}}),undefined);
+});
+
+test("tool history reduction keeps web boundaries and redaction notices but drops long bodies",()=>{
+ const value=JSON.stringify({text:"中".repeat(6000),partialText:true,sourceRange:{start:6000,end:12000},
+  scanLimit:"raw_text",inaccessibleFrame:true});
+ const messages=Array.from({length:4},()=>({role:"tool",content:value}));
+ assert.ok(reduceToolHistory(messages,12000));
+ for(const message of messages.slice(0,2)){
+  const r=JSON.parse(message.content);
+  assert.ok(r.omittedEarlierContent && !r.text && r.inaccessibleFrame && r.partialText);
+  assert.deepEqual(r.sourceRange,{start:6000,end:12000});
+  assert.equal(r.scanLimit,"raw_text");
+ }
+ for(const message of messages.slice(-2))assert.equal(message.content,value);
+});

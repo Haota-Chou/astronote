@@ -100,6 +100,7 @@ function reduceToolHistory(messages,limit=114000) {
     if (!value || typeof value!=="object" || value.omittedEarlierContent) continue;
     const saved = {omittedEarlierContent:true,previousCharacters:raw.length};
     for (const k of ["path","ref","title","url","kind","page","pages","offset","next","revision","code","status","error",
+      "sourceRange","scanLimit","partialText","inaccessibleFrame","more",
       "start","end","videoId","transaction","assetRef","imageRef","evidence","partial","truncated","count","matched"]) {
       const v = value[k];
       if (v!=null && JSON.stringify(v).length <= 420) saved[k] = v;

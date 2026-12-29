@@ -2,6 +2,7 @@
 
 const http = require("http");
 const { randomBytes, timingSafeEqual } = require("crypto");
+const { fitMcpResult } = require("./result-size.js");
 const { actionTools, callActionTool } = require("../../core/action-channel.js");
 
 // A stateless Streamable HTTP endpoint for one Codex child, bound only while
@@ -32,7 +33,8 @@ async function dispatch(browser, method, params) {
     case "resources/templates/list": return { resourceTemplates: [] };
     case "prompts/list": return { prompts: [] };
     case "tools/call": {
-      const {image,...result} = await callActionTool(browser,params?.name,params?.arguments);
+      const {image,...result} = await callActionTool(browser,params?.name,params?.arguments,
+        value => fitMcpResult(value,browser.transport?.outputBytes,params?.name,params?.arguments));
       const content = [{type:"text",text:JSON.stringify(result)}];
       if (image) content.push({type:"image",data:image.data,mimeType:image.mimeType});
       return {content,isError:!!result.error};

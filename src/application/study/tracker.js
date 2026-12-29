@@ -5,7 +5,7 @@ const { watchResults } = require("../../core/tool-progress.js");
 const { originOf } = require("../../core/study/trace.js");
 const { protectPath, clean, safeText, canKeep, canRemember, keyFor } = require("../../core/study/state.js");
 const { rememberVisit } = require("../../core/study/context.js");
-const { sourceFor, recordRead, recordMedia, markChanged } = require("../../core/study/coverage.js");
+const { returnedPassage, sourceFor, recordRead, recordMedia, markChanged } = require("../../core/study/coverage.js");
 const { noteSections } = require("../../core/study/clips.js");
 const { saveOutput, observedAnchors } = require("../../core/study/citations.js");
 const { publicLocation, mediaLocation } = require("../../core/viewer.js");
@@ -71,6 +71,7 @@ function installTracker(view,run,files,activeNote) {
     }
   }
 
+  const passages=new WeakMap();
   function captureWeb(result,meta=originOf(result)) {
     if(!result || ignored.includes("web") || run.browser?.localOnly && !run.browser?.fragment)return;
     if(Array.isArray(result.pages)) {for(const page of result.pages) captureWeb(page);return;}
@@ -92,7 +93,16 @@ function installTracker(view,run,files,activeNote) {
       if(Number.isSafeInteger(meta?.slot))row.player=meta.slot;
       recordMedia(row,result);
     }
-    else recordRead(row,result,{reason:reason(result)});
+    else {
+      recordRead(row,result,{reason:reason(result)});
+      if (type==="web" && result.text) {
+        const range=meta?.passage && returnedPassage(passages.get(meta.passage),result);
+        if (range) {
+          passages.set(meta.passage,range);
+          row.webText=range;
+        } else delete row.webText;
+      }
+    }
     if(!result.error && (result.text || result.image || result.cues?.length || result.evidence==="playback"))observed(row,result,{},media);
   }
 

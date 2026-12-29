@@ -6,14 +6,14 @@ const { matchOutline } = require("./impact.js");
 const { catalog, permitted, stampOf } = require("./catalog.js");
 const { canRemember, keyFor } = require("../../core/study/state.js");
 const { cite, locationObserved, relationship, kindOf } = require("../../core/study/citations.js");
-const { evidenceOf, missingPages } = require("../../core/study/coverage.js");
+const { webTextOf, evidenceOf, missingPages } = require("../../core/study/coverage.js");
 
 function overview(row) {
   const {status,read,full,seen,images,pages}=evidenceOf(row);
   const observed=row.stale?{}:row;
   return {sourceId:row.id,path:row.path,url:row.url,title:!row.path?row.name:undefined,type:row.type,player:row.player,
     category:row.category,status,read,pages,returnedTextPages:full,seen,rendered:images,missing:missingPages(row),
-    sections:observed.sections,reason:row.failed || observed.warning,played:observed.played,sampledSeconds:observed.sampled,
+    returnedWebText:webTextOf(row),sections:observed.sections,reason:row.failed || observed.warning,played:observed.played,sampledSeconds:observed.sampled,
     chapterStarts:observed.chapterStarts,captions:observed.captions,speech:observed.speechCues,reviewed:!!observed.reviewed,analyzed:!!observed.analyzed};
 }
 function studyAction(view,run,arg,access) {

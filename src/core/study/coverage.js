@@ -85,7 +85,26 @@ function beginRevision(row) {
   if(!row.stale)return;
   row.pages={};
   for(const k of ["revision","count","opened","excerpt","analyzed","incorporated","reviewed","failed","stale","layout",
-      "sampled","played","captions","chapterStarts","speech","speechCues","duration","partial","warning","sections","next"]) delete row[k];
+      "sampled","played","captions","chapterStarts","speech","speechCues","duration","partial","warning","sections","next","webText"]) delete row[k];
+}
+
+// Count only consecutive deliveries from one checked reader cursor. Do not
+// merge different tabs, restarts, indirect hits, or gaps after compaction.
+// Text offsets are UTF-16 positions after normalization, not byte counts.
+function returnedPassage(previous, result) {
+  const {start,end} = result.sourceRange || {};
+  if (!Number.isSafeInteger(start) || start<0 || !natural(end) || end<=start ||
+      typeof result.text!=="string" || end-start!==result.text.length || result.error) return;
+  const linked=previous && previous.end===start && previous.more;
+  const limited=!!(result.scanLimit || result.inaccessibleFrame || linked && previous.limited);
+  return {start:linked?previous.start:start,end,more:!!result.more,limited};
+}
+
+function webTextOf(row) {
+  if(row.type!=="web" || row.stale || !row.webText)return;
+  const {start,end,more,limited}=row.webText;
+  if(Number.isSafeInteger(start) && start>=0 && natural(end) && end>start &&
+      typeof more==="boolean" && typeof limited==="boolean")return {start,end,more,limited};
 }
 
 function imageStatus(row,r) {
@@ -215,4 +234,4 @@ function totals(rows,defined=false) {
     pages:defined && !unknown ? knownPages:null,unknownPageCounts:unknown,failed,updated,groups};
 }
 
-module.exports = { includeRange, compactPages, evidenceOf, sourceFor, markChanged, recordRead, recordMedia, missingPages, totals };
+module.exports = { returnedPassage, webTextOf, includeRange, compactPages, evidenceOf, sourceFor, markChanged, recordRead, recordMedia, missingPages, totals };

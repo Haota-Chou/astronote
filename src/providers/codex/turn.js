@@ -1,5 +1,6 @@
 "use strict";
 
+const { toolBudget } = require("./tool-budget.js");
 const { installedCli } = require("../../infrastructure/cli/diagnostics.js");
 const { resolveCodexBinary } = require("../../infrastructure/cli/launch.js");
 const path = require("path");
@@ -46,7 +47,12 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
   const transport = liveHooks.runCtx.browser?.transport;
   // Scope the bearer credential to the MCP client. Preserve the user's
   // existing filters, including older shell_environment_policy settings.
-  if (transport) args.splice(1, 0, "-c", transport.config, "-c", 'shell_environment_policy.set.ASTRONOTE_WEB_TOKEN=""');
+  if (transport) {
+    const policy = toolBudget(workspacePath);
+    transport.outputBytes = policy.bytes;
+    if (policy.config) args.splice(1, 0, "-c", policy.config);
+    args.splice(1, 0, "-c", transport.config, "-c", 'shell_environment_policy.set.ASTRONOTE_WEB_TOKEN=""');
+  }
   liveHooks.runCtx.inspectProtocol?.(protocol.text.slice(promptText.length),!!conv.sessionId,installedCli(cfg.cliPath));
 
   let finalText = "";

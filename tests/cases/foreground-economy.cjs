@@ -99,3 +99,15 @@ test("short discovery guidance distinguishes public sites and supplied web text 
   ...["请上网查一下今天的课程表并保存到笔记。","请先等我同意再上网查找。","请上网查一下表格并截图。","Read my notes first."].map(content=>({...search,question:{content}}))
  ])assert.equal(describeForRound(tools,v,0),tools,v.question.content);
 });
+
+test("public release dates and opening times omit the local clock, relative time and deadlines retain it",()=>{
+ for(const text of ["核实官网正式发布日期","请上网查一下蓝谷展馆的开放时间。","Search the web for the issue date of the manual."]){
+   assert.ok(material(text)?.packet.local,text);
+   assert.equal(material(text,{publicLookup:true})?.packet.local,undefined,text);
+   assert.ok(material(text,{publicLookup:true,summary:{deadline:"2027-03-20"}})?.packet.local,text);
+ }
+ for(const text of ["今天的开放时间","明天呢？","查下周五的课表","请核对截止日期","到当地的时间","离考试还有几天","换算成北京时间，注明时差",
+   "Check the date for this week","Is the release date today?", "Is the exam tomorrow?"]){
+   assert.ok(material(text,{publicLookup:true})?.packet.local,text);
+ }
+});
