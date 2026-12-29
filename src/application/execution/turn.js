@@ -1,5 +1,6 @@
 "use strict";
 
+const { bindQuality } = require("../study/review.js");
 const { flushDraft } = require("../sessions/recovery.js");
 const { Notice } = require("obsidian");
 const { AGY_ERROR, NEW_CHAT, tr } = require("../../i18n/index.js");
@@ -416,6 +417,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       if (runCtx.browser?.packet) estInputTok += estimateTokensFromText(runCtx.browser.packet);
     }
     contextFor(view,runCtx,effectivePrompt,context);
+    bindQuality(view,runCtx);
     if (runCtx.study?.text) estInputTok += estimateTokensFromText(runCtx.study.text);
     const reply = await dispatchTurn(view, {
       conv, vendorId, context, attachmentsToSend, effectivePrompt, activeCtx,

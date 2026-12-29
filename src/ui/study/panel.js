@@ -15,6 +15,7 @@ const { browserTicket } = require("../../application/web-link.js");
 const { button, heading, line, hint, toggle, notice, remove } = require("./widgets.js");
 const { showDiagnostics, showFeedback, showUpdate } = require("./diagnostics.js");
 const { showTask, editTask, branchForm } = require("./tasks.js");
+const { reviewList, showReport } = require("./reviews.js");
 const { showCatalog, detail, addClaim, folders } = require("./catalog.js");
 const { inspectDocument } = require("./locate.js");
 const { projectPicker, showMemory, privacy, scopeNames } = require("./preferences.js");
@@ -145,6 +146,8 @@ function openPanel(view,start="context",arg) {
       }
       const back=()=>{
         if(section==="addClaim" || section==="document" && entry?.row?.id)return show("source",entry.row || entry);
+        if(section==="report")return show("reviews");
+        if(section==="reviews")return show("sources");
         if(section==="disableRecovery")return show("privacy");
         if(section==="feedback" || section==="update")return show("runtime");
         if(["editTask","branch","message"].includes(section))return show("tasks");
@@ -167,6 +170,8 @@ function openPanel(view,start="context",arg) {
           show("privacy");
         });
       }
+      else if(section==="reviews")reviewList(ui,entry);
+      else if(section==="report")showReport(ui,entry);
       else if(section==="sources")showCatalog(ui,entry);
       else if(section==="folders")folders(ui);
       else if(section==="source")detail(ui,entry);

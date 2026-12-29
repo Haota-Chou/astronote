@@ -40,7 +40,8 @@ async function reveal(ui,row,ref={}) {
   const subpath=ref.page && /\.pdf$/i.test(file.path) ? "#page="+ref.page :
     ref.heading && /\.md$/i.test(file.path) ? "#"+ref.heading.replace(/^#/,""):"";
   view.closePopover();
-  await openReplyDocument(view,workspace.getLeaf("tab"),file,{subpath});
+  const line=Number.isSafeInteger(ref.line) && ref.line>0 && /\.md$/i.test(file.path)?ref.line-1:undefined;
+  await openReplyDocument(view,workspace.getLeaf("tab"),file,line===undefined?{subpath}:{line});
 }
 
 function inspectDocument(ui,{row,ref={}}) {

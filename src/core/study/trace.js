@@ -9,10 +9,16 @@ function rememberOrigin(value,meta) {
 }
 function originOf(value) {return links.get(value);}
 
-function onWrite(run,items) {
-  if(!run?.observeWrite)return;
-  try{run.observeWrite(items);}
-  catch(_){run.observationIncomplete=true;}
+async function onWrite(run,items) {
+  if(!run?.observeWrite)return {};
+  try{
+    const reports=await run.observeWrite(items);
+    if(!reports?.length)return {};
+    return {checks:reports.slice(0,12),...(reports.length>12?{additionalChecks:reports.length-12}:{})};
+  } catch(_){
+    run.observationIncomplete=true;
+    return {checksIncomplete:true};
+  }
 }
 
 module.exports = { rememberOrigin, originOf, onWrite };

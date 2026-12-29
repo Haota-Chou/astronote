@@ -1,5 +1,6 @@
 "use strict";
 
+const { scheduleNote } = require("./notes.js");
 const { matchOutline } = require("./impact.js");
 const { catalog, permitted } = require("./catalog.js");
 const { canKeep } = require("../../core/study/state.js");
@@ -13,12 +14,14 @@ function overview(row) {
     sections:row.sections,reason:row.failed || row.warning,played:row.played,sampledSeconds:row.sampled,
     captions:row.captions,speech:row.speech,reviewed:!!row.reviewed,analyzed:!!row.analyzed};
 }
-function studyAction(view,run,arg) {
+function studyAction(view,run,arg,access) {
   const t=run.study;
   if(!run.collectEvidence || !t || t.omitted || t.scope.chat.muted || !t.scope.j.data.enabled ||
       t.scope.ws.chats[t.scope.chatId]!==t.scope.chat)return {error:"Project context is off for this turn."};
   const s=t.scope, offset=arg.offset || 0;
   const excluded=[...t.ignored,...(run.browser?.localOnly ? ["web"]:[])];
+  if(arg.action==="quality")return run.quality?run.quality(arg,access.env):{error:"Review unavailable."};
+  if(arg.action==="schedule")return scheduleNote(view,s,excluded,arg,access);
   const folder=arg.action==="coverage"?arg.path || s.project.folder || "":"";
   if(folder && excluded.includes(folder))return {error:"Folder excluded."};
   let data=catalog(view,s,folder,excluded);

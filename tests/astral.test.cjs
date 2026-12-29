@@ -68,3 +68,5 @@ require("./cases/study-coverage.cjs");
 require("./cases/study-tasks.cjs");
 require("./cases/study-diagnostics.cjs");
 require("./cases/study-recovery.cjs");
+require("./cases/schedule.cjs");
+require("./cases/study-quality.cjs");

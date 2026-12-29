@@ -75,6 +75,8 @@ function vaultActions(view,hooks,session,openLocal) {
       rename:tr("Rename file","重命名文件"), repair_links:tr("Repair links","修复双链"), preview:tr("Preview edits","预览修改"),
       batch:tr("Apply edits","批量修改"), history:tr("Change history","修改历史"), diff:tr("Compare revisions","对比修改"),
       rollback:tr("Roll back changes","回滚修改"),
+      quality:tr("Check note","检查笔记"),
+      schedule:tr("Review study schedule","核对复习日程"),
       coverage:tr("Source coverage","资料覆盖"), impact:tr("Affected sections","受影响章节"),cite:tr("Record attribution","记录出处"),
       commands:tr("Find command","查找命令"), run:tr("Run command","执行命令")
     };
@@ -102,7 +104,7 @@ function vaultActions(view,hooks,session,openLocal) {
     const {action,offset = 0} = arg;
     const next = (total,size) => total > offset+size ? {truncated:true,next:{offset:offset+size}} : {truncated:false};
     const leaf = mainLeaf(view);
-    if (study && studyActions.includes(action))return studyAction(view,runCtx,arg);
+    if (study && studyActions.includes(action))return studyAction(view,runCtx,arg,{env,edits,writable});
     if (["layout","cursor","state","selection"].includes(action)) return readView(view,env,runCtx,arg);
     if (["list","fulltext","attachments"].includes(action)) return browseFiles(env,runCtx,arg);
     if (action === "read_many") return readMany(env,arg,perform);

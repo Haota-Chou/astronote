@@ -6,6 +6,7 @@ const { cite, origins, scopeFlags, studyParts } = require("../../core/study/cita
 const { evidenceOf, missingPages } = require("../../core/study/coverage.js");
 const { catalog, selectedFolder } = require("../../application/study/catalog.js");
 const { sourceLabels, shortLocation, ranges, seconds, times } = require("./labels.js");
+const { reviewButton } = require("./reviews.js");
 const { reveal } = require("./locate.js");
 const { button, heading, line, hint, toggle, field, select, ok, remove, stamp } = require("./widgets.js");
 
@@ -151,6 +152,7 @@ function showCatalog(ui,{tab="files",page=0}={}) {
   line(metrics,f.pagesRead+" / "+(f.pages ?? "?"),tr("Pages","页数"));
   hint(body,tr("Extracted text only. Unknown totals use “?”.","仅统计已取回的正文。总量未知用“?”表示。"));
   const groups=Object.entries(f.groups).filter(([k])=>!!names[k]).map(([k,v])=>names[k]+" "+v.complete+"/"+v.observed);
+  reviewButton(ui);
   if(groups.length)hint(body,groups.join(" · "));
   const nav=body.createDiv({cls:"mais-study-actions mais-study-filters"});
   for(const [k,title] of [["files",tr("All","全部")],["gaps",tr("Gaps","遗漏")],["claims",tr("Claims","知识点")],["impact",tr("Impact","影响")]]) {

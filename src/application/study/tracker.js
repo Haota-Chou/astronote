@@ -113,7 +113,8 @@ function installTracker(view,run,files,activeNote) {
     }
     j.save();
   }
-  run.observeWrite=items=>{
+  run.observeWrite=async items=>{
+    const reports=[];
     if(!enabled())return;
     for (const item of items) {
       const path=item.to || item.path;
@@ -131,9 +132,17 @@ function installTracker(view,run,files,activeNote) {
       const target=saveOutput(project,j.data,path,item.after,resolve,p=>fileSource(view,s,p),stamp);
       delete target.changed;
       study.written.add(path);
-      if(j.data.check && run.checkWritten)run.checkWritten(path,item.after,target);
+      delete target.review;
+      if(j.data.check && run.checkWritten) {
+        try {
+          const result=await run.checkWritten(path,item.after,target,item.before);
+          if(result)reports.push(result);
+          else if(enabled() && usable(path))reports.push({path,auto:"incomplete"});
+        }catch(_){if(enabled() && usable(path))reports.push({path,auto:"incomplete"});}
+      }
     }
     j.save();
+    if(enabled())return reports.filter(r=>usable(r.path));
   };
   run.onStudyDispatched=()=>{
     if(!enabled())return;

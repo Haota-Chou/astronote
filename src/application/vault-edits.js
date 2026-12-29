@@ -162,7 +162,7 @@ function vaultEdits(view,session,runCtx,current,writable,mode) {
     assertAllowed(env.allowed);
     const result = await commitVault(env,plan);
     if (result.error) return result;
-    if (result.transaction)onWrite(runCtx,rows);
+    const report = result.transaction ? await onWrite(runCtx,rows) : {};
     if (undoOf) {
       const edit = plugin.recentEdits?.find(item=>item.transaction === undoOf);
       if (edit) forgetEdit(plugin,edit);
@@ -179,8 +179,22 @@ function vaultEdits(view,session,runCtx,current,writable,mode) {
       rememberEdit(plugin,{root,target,transaction:result.transaction,files,before:"",after:""});
     }
     const status = {trash:"trashed",move:"moved",rename:"renamed",attach:"updated",repair_links:"repaired"}[a.action];
-    return {...result,...(plan.links !== undefined ? {links:plan.links} : {}),
+    return {...result,...report,...(plan.links !== undefined ? {links:plan.links} : {}),
       ...(status && rows.length ? {status,path:rows[0].path,...(rows[0].to ? {to:rows[0].to} : {})} : {})};
+  }
+
+  // Only local computations may supply a full, already inspected editor snapshot.
+  // Reuse the normal journal, approval path and optimistic concurrency checks.
+  function notePreview(snapshot,after,allowed) {
+    const permission=mode(),env=environment(permission);
+    assertAllowed(env.allowed);
+    assertAllowed(allowed);
+    assertTarget(snapshot.file && md(snapshot.path) && typeof snapshot.before==="string" && typeof after==="string");
+    const row={...snapshot,after};
+    validateRows([row],app.vault.configDir);
+    const ref="p"+(++serial);
+    pending={ref,permission,plan:{rows:[row],links:0,references:[],allowed}};
+    return {status:"preview",ref};
   }
 
   async function call(a) {
@@ -196,6 +210,11 @@ function vaultEdits(view,session,runCtx,current,writable,mode) {
       if (!last || last.ref !== a.ref || last.permission !== permission)
         throw failure("stale","This preview is no longer valid. Review the current files.");
       plan = last.plan;
+      if (plan.allowed) {
+        const previous = env.allowed;
+        env.allowed = () => previous() && plan.allowed();
+        assertAllowed(env.allowed);
+      }
     } else plan = await prepareChanges(env,a.changes || [a]);
     if (a.action === "preview") {
       assertAllowed(env.allowed);
@@ -238,7 +257,7 @@ function vaultEdits(view,session,runCtx,current,writable,mode) {
       return {...result,status:"created",path:name,kind,bytes:bytes.length};
     } catch (e) { return resultError(e); }
   }
-  return {call,saveAsset};
+  return {call,saveAsset,notePreview};
 }
 
 module.exports = { prepareChanges, vaultEdits };

@@ -109,8 +109,8 @@ async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAll
     edit.file = app.vault.getAbstractFileByPath(target);
     edit.transaction = result.transaction;
     rememberEdit(plugin,edit);
-    onWrite(runCtx,[{path:target,after:content}]);
-    return {...result,status:snapshot.created ? "created" : "updated",path:target};
+    const report = await onWrite(runCtx,[{path:target,before:snapshot.before,after:content}]);
+    return {...result,...report,status:snapshot.created ? "created" : "updated",path:target};
   }
   if (verifyPath) await verifyDiskTarget(root, check);
   if (!stillAllowed()) return stopped();
@@ -137,8 +137,8 @@ async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAll
     await createExternal(check.absPath, content, stillAllowed, onPublished);
   }
   if (useObsidianVault) onPublished();
-  onWrite(runCtx,[{path:target,after:content}]);
-  return { status: snapshot.created ? "created" : "updated", path: target };
+  const report = await onWrite(runCtx,[{path:target,before:snapshot.before,after:content}]);
+  return { ...report, status: snapshot.created ? "created" : "updated", path: target };
 }
 
 module.exports = { replaceReviewedText, verifyDiskTarget, writeWorkspaceChange };

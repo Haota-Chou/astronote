@@ -73,6 +73,7 @@ function privacy(ui) {
   });
   hint(body,tr("Drafts and attachments are encrypted on this device. Queued drafts reopen for editing only.","草稿和附件仅在本机加密保存，排队内容恢复后只供编辑。"));
   toggle(body,tr("Use local context","启用本机上下文"),j.data.enabled,on=>{j.data.enabled=on;save();show("privacy");});
+  toggle(body,tr("Check notes after writing","写入后自动检查笔记"),j.data.check,on=>{j.data.check=on;save();});
   toggle(body,tr("Allow shared preferences on this device","允许在本机各库共用全局偏好"),j.data.sharing,on=>{
     if (!j.sharing(on)) notice();
     save();show("privacy");

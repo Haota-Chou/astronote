@@ -198,4 +198,4 @@ async function withSource(kind,data,current,signal,read) {
   }
 }
 
-module.exports = { documentAttachment, readDocument };
+module.exports = { documentAttachment, readDocument, pdfSource };
