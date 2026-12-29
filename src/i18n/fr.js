@@ -4,6 +4,7 @@ const { composerLabels } = require("./composer.js");
 
 const dictionaryfr = {
   ...composerLabels["fr"],
+  "Search saved messages in the library": "Rechercher dans les messages enregistrés",
   "Copied": "Copié",
   "Jump to question": "Aller à la question",
   "Your reply": "Votre réponse",

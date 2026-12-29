@@ -473,6 +473,29 @@
   color: var(--mais-text-faint);
 }
 
+.mais-thread-popover .mais-pop-empty {
+  color: var(--text-muted);
+  padding-block: 10px 6px;
+}
+
+.mais-thread-popover .mais-search-library {
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+}
+
+.mais-thread-popover .mais-search-library .mais-pop-item-main { flex: 0 1 auto; }
+.mais-thread-popover .mais-search-library :is(.mais-pop-item-title, .mais-pop-item-icon) {
+  color: var(--mais-menu-accent);
+}
+
+.mais-thread-popover .mais-search-library .mais-pop-item-title {
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
 .mais-popover.is-slider-popover {
   padding: 0;
   border-radius: 16px;

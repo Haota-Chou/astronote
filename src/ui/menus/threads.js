@@ -1,6 +1,7 @@
 "use strict";
 
-const { rememberChoice } = require("./navigation.js");
+const { markChoice, rememberChoice } = require("./navigation.js");
+const { SessionLibraryModal } = require("../modal/sessions.js");
 const { hasComposerDraft, switchComposer } = require("../../application/sessions/drafts.js");
 const { saveViewState } = require("../../infrastructure/storage/settings.js");
 const { VENDORS, getVendorMeta } = require("../../core/models/vendors.js");
@@ -137,6 +138,7 @@ const menusThreadsMethods = {
         }
       });
 
+      const libraryResult = Symbol("library");
       const renderList = () => {
         const restoreFocus = rememberChoice(list, searchInput);
         list.replaceChildren();
@@ -345,6 +347,23 @@ const menusThreadsMethods = {
         if (q) list.querySelector(".mais-pop-item.is-chat")?.classList.add("is-suggested");
         if (list.childElementCount === 0) {
           this.createPopElement(list, "div", "mais-pop-empty", tr("No matching chats", "没有匹配的对话"));
+          if (q) {
+            // The quick filter stays cheap. Open the wider search only when
+            // selected explicitly, never on Enter in the empty search box.
+            const query = searchInput.value.trim();
+            const more = this.createPopItem(list, {
+              title: tr("Search saved messages in the library", "在会话库中搜索正文"),
+              icon: "library",
+              onClick: () => {
+                if (this._closed || !this.activePopoverEl?.contains(more) || !anchorEl.isConnected ||
+                    query !== searchInput.value.trim() || initVendorId !== this.plugin.settings.activeVendor) return;
+                this.closePopover({ immediate: true });
+                new SessionLibraryModal(this, { query }).open(anchorEl);
+              }
+            });
+            more.classList.add("mais-search-library");
+            markChoice(more, libraryResult);
+          }
         }
         restoreFocus();
       };

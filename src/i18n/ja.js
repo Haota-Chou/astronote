@@ -4,6 +4,7 @@ const { composerLabels } = require("./composer.js");
 
 const dictionaryja = {
   ...composerLabels["ja"],
+  "Search saved messages in the library": "ライブラリで保存済みのメッセージを検索",
   "Copied": "コピー済み",
   "Jump to question": "質問に移動",
   "Your reply": "回答",
