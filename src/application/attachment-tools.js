@@ -1,5 +1,6 @@
 "use strict";
 
+const { actionLimit, imageLimit, toolFlow } = require("../core/tool-progress.js");
 const { documentArguments, documentKind, documentLimit, imageKinds, requestedPage } = require("../core/document.js");
 const { readDocument, documentAttachment } = require("../infrastructure/documents/read.js");
 const { startBrowserTransport } = require("../infrastructure/cli/browser-mcp.js");
@@ -116,7 +117,7 @@ async function bindAttachmentTools(files,hooks) {
         "cursor" in arg && (arg.cursor!=="preview" || selected.get(file).kind!=="docx"))
       return {error:"Choose the current attachment ref and a valid page, offset or query."};
     if (busy) return {error:"Wait for the current attachment read."};
-    if (++calls>64 || arg.visual && images>=24) return {error:"Attachment read limit reached. Summarize what was read."};
+    if (++calls>actionLimit || arg.visual && (images>=imageLimit || !toolFlow(channel).imageAvailable)) return {error:"Attachment read limit reached. Summarize what was read."};
     const {kind,bytes}=selected.get(file);
     const page=!arg.page && !arg.query && arg.offset===undefined && requestedPage(run.question?.content,file.name);
     if (channel.attachmentOnly) channel.engaged=true;

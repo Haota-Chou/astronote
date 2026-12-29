@@ -1,5 +1,6 @@
 "use strict";
 
+const { toolFlow } = require("./tool-progress.js");
 const { browserTool } = require("./web-browse.js");
 
 function actionTools(browser) {
@@ -8,7 +9,7 @@ function actionTools(browser) {
     ...(browser.attachmentTool ? [browser.attachmentTool] : [])];
 }
 
-async function callActionTool(browser,name,args) {
+async function dispatch(browser,name,args) {
   if (browser?.current()) {
     if (name === "read_attachment" && browser.attachmentTool && browser.callAttachment) return browser.callAttachment(args);
     if (name === browserTool.name && !browser.localOnly) return browser.call(args);
@@ -16,6 +17,15 @@ async function callActionTool(browser,name,args) {
     if (name === "obsidian_vault" && browser.vaultTool && browser.callVault) return browser.callVault(args);
   }
   return {error:"Tool unavailable."};
+}
+
+async function callActionTool(browser,name,args) {
+  if (!browser?.current()) return {error:"Tool unavailable."};
+  const flow = toolFlow(browser);
+  const stopped = flow.blocked();
+  if (stopped) return stopped;
+  const result = await dispatch(browser,name,args);
+  return flow.record(name,args,result);
 }
 
 module.exports = { actionTools, callActionTool };

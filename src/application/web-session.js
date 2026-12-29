@@ -9,6 +9,7 @@ const { viewerTabs, tabId, tabPage, tabSummary } = require("../infrastructure/vi
 const { pageMaterials } = require("./web-assets.js");
 const { assetReads, assetWrites } = require("../core/assets.js");
 const { viewerLinks } = require("../infrastructure/viewer-materials.js");
+const { actionLimit, imageLimit, outputLimit, toolFlow } = require("../core/tool-progress.js");
 const { mediaActions } = require("../core/media.js");
 const { mediaController } = require("./web-media.js");
 const { documentKind } = require("../core/document.js");
@@ -29,7 +30,7 @@ const { usesCli } = require("../core/permissions.js");
 function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const controller = new AbortController();
   const { enhanced, localOnly, fragment } = ticket.scope();
-  const budget = { calls:0, chars:0, sequence:0, trace:[], maxCalls:enhanced ? 40 : 16, maxChars:enhanced ? 160000 : 48000 };
+  const budget = { calls:0, chars:0, sequence:0, trace:[], maxCalls:enhanced ? actionLimit : 16, maxChars:enhanced ? outputLimit : 48000 };
   let source = mainLeaf(view), active = currentPage(view), reader, link, busy = false;
   let file = source?.view?.file, counter = 0, operations = 0, blocked = false;
   const results = new Map();
@@ -49,7 +50,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   }
   const session = {
     visual:enhanced && !textOnly,
-    reserveImage:() => !textOnly && ++pageImages <= 24,
+    reserveImage:() => !textOnly && toolFlow(session).imageAvailable && ++pageImages <= imageLimit,
     auto: true, enhanced, localOnly, fragment, tool: enhanced ? enhancedBrowserTool(!textOnly) : autoTool, signal: controller.signal, trace: budget.trace,
     rules: enhanced ? "" : webGuidance(prompt, getCurrentLanguage(), textOnly),
     // A lookup, an empty page or a failed call never counts as a body read.
@@ -138,7 +139,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       const arg = autoArguments(input);
       if (!(enhanced ? validEnhancedAction(arg,prompt,!textOnly,materials?.writable()) : validAutoAction(arg,prompt))) return { error: "Invalid action or unsafe destination. Use public pages and the listed arguments." };
       if (busy) return { error: "Wait for the current browser operation." };
-      if (++operations > (enhanced ? 64 : 24) || budget.calls >= budget.maxCalls || budget.chars >= budget.maxChars) return { error: "Reading limit reached. Summarize the evidence received." };
+      if (++operations > (enhanced ? actionLimit : 24) || budget.calls >= budget.maxCalls || budget.chars >= budget.maxChars) return { error: "Reading limit reached. Summarize the evidence received." };
       if (!viewerReady(view) && !(enhanced && (arg.action === "document" || documentKind(arg.url)))) return { error: "Enable the Web viewer core plugin in Obsidian and use the main window." };
       session.engaged = true;
       busy = true;

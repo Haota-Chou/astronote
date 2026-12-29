@@ -8,6 +8,7 @@ const { decisionRequest } = require("../../core/questions.js");
 const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
 const { toolImages } = require("../../core/tool-images.js");
 const { listedChoices } = require("../../core/web-request.js");
+const { toolFlow, reduceToolHistory } = require("../../core/tool-progress.js");
 const { MAX_TOOL_ROUNDS } = require("../../constants.js");
 const { requestUrl } = require("obsidian");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
@@ -64,6 +65,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
 
   let anthropicTools = makeTools();
   const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
+  const flow = toolFlow(runCtx?.browser || runCtx);
   const images = toolImages(runCtx?.browser,attachments);
   const controller = new AbortController();
   if (runCtx) {
@@ -74,7 +76,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
 
   let textRound = -1;
   for (let round = 0; ; ) {
-    const allowedTools = roundTools(anthropicTools, round, runCtx?.browser);
+    const allowedTools = roundTools(anthropicTools, round, runCtx?.browser, flow);
     if (!allowedTools) break;
     if (runCtx?.task?.gate) await runCtx.task.wait();
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
@@ -91,6 +93,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
         detail: round > 0 ? tr("Tool round {0}", "第 {0} 轮工具推理", round + 1) : tr("Analyze instructions", "分析指令")
       });
     }
+    if (round > 0) reduceToolHistory(apiMessages);
     const body = {
       model,
       max_tokens: 16384,
@@ -243,7 +246,8 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
             detail: argsPreview
           });
         }
-        const result = await view.executeWorkspaceTool(tu.name, tu.input || {}, runCtx);
+        const result = flow.blocked() || await view.executeWorkspaceTool(tu.name, tu.input || {}, runCtx);
+        flow.record(tu.name, tu.input || {},result);
         runCtx?.task?.recordTool(tu.name,result);
         if (liveHooks) {
           liveHooks.finishStep(stepId, {

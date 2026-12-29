@@ -1,8 +1,7 @@
 "use strict";
 
 const { actionTools, callActionTool } = require("./action-channel.js");
-const { browserTool } = require("./web-browse.js");
-const { MAX_TOOL_ROUNDS } = require("../constants.js");
+const { roundTools } = require("./tool-progress.js");
 const { tr } = require("../i18n/index.js");
 const { PERMISSION_MODES } = require("./models/vendors.js");
 
@@ -159,20 +158,6 @@ function getAgentToolsForPermissionMode(permissionMode, browser = null) {
     });
   }
   return tools;
-}
-
-// Only actual browser use earns three more navigation steps and a final
-// answer round. Workspace / file tools keep their original limit.
-function roundTools(tools, round, browser) {
-  if (round < MAX_TOOL_ROUNDS) return tools;
-  if (browser?.enhanced && browser.engaged) {
-    if (round > 32) return null;
-    const allowed = new Set(actionTools(browser).map(t => t.name));
-    return round === 32 ? [] : tools.filter(t => allowed.has(t.function?.name || t.name));
-  }
-  if (!browser?.auto || !browser.engaged || round > MAX_TOOL_ROUNDS + 3) return null;
-  if (round === MAX_TOOL_ROUNDS + 3) return [];
-  return tools.filter(t => (t.function?.name || t.name) === browserTool.name);
 }
 
 module.exports = { apiInstructions, workspaceHint, callActionTool, getAgentToolsForPermissionMode, getToolsForPermissionMode, roundTools };
