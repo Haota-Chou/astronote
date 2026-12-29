@@ -172,3 +172,56 @@ for(const stop of [false,true]){
   assert.equal(w.getMostRecentLeaf(),a.leaf);
  });
 }
+
+for(const enhanced of [false,true]) for(const diverted of [false,true]) {
+  test("hidden guest navigation keeps its target and verifies the actual route, enhanced="+enhanced+", diverted="+diverted,async t=>{
+    const {a,b,focus,start}=lab(enhanced);
+    const g=a.guest;
+    const old=g.getURL(),next="https://docs.test/chapter(2)?code=42";
+    let url=old,loads=0;
+    g.getURL=()=>url;
+    g.loadURL=async requested=>{
+      assert.equal(requested,next);
+      loads++;
+      url=diverted?"https://docs.test/changed":requested;
+      g.dispatchEvent(Object.assign(new Event("did-start-navigation"),{isMainFrame:true,url}));
+    };
+    g.executeJavaScript=async code=>{
+      g.count++;
+      const arg=JSON.parse(code.slice(code.lastIndexOf(")({")+2,-1));
+      if(url===old)return {title:"A",text:"index",controls:[{href:next,label:"Next chapter",rel:"next"}],epoch:17};
+      return {title:"B",text:url===next?(arg.offset?"tail":"head"):"diverted",controls:[],epoch:19,offset:arg.offset||0,nextOffset:arg.offset?0:4};
+    };
+    const session=await start(); t.after(()=>session.close());
+    const index=await session.call({action:"read"});assert.equal(index.text,"index");
+    focus(b.leaf);
+    const result=await session.call({action:"next"});
+    assert.equal(loads,1);
+    if(diverted){
+      assert.equal(result.code,"unexpected_navigation",JSON.stringify(result));
+      assert.equal(result.retryable,false);
+      const seen=g.count;
+      assert.equal((await session.call({action:"read"})).code,"unexpected_navigation");
+      if(enhanced)assert.equal((await session.call({action:"read",tabId:index.tabId})).code,"unexpected_navigation");
+      assert.equal(g.count,seen);
+    } else {
+      assert.equal(result.text,"head",JSON.stringify(result));
+      if(enhanced){assert.equal(result.tabId,index.tabId);assert.equal(result.background,true);}
+      assert.equal((await session.call({action:"more"})).text,"tail");
+    }
+    assert.ok(session.current());
+    assert.equal(b.guest.count,0);
+  });
+}
+
+test("a named background Web viewer is rechecked before dispatch and after its guest is replaced",async t=>{
+  const {a,b,focus,start}=lab(true);
+  const session=await start();t.after(()=>session.close());
+  const first=await session.call({action:"read"});
+  const path="https://docs.test/destination";
+  a.guest.loadURL=async()=>{a.guest.isConnected=false;};
+  focus(b.leaf);
+  const res=await session.call({action:"navigate",tabId:first.tabId,url:path});
+  assert.equal(res.code,"disconnected",JSON.stringify(res));
+  assert.ok(session.current());assert.equal(b.guest.count,0);
+});

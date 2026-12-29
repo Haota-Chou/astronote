@@ -10,7 +10,7 @@ const { controlDispatch, controlProbe } = require("../infrastructure/web-control
 const { currentPage, samePage } = require("../infrastructure/web-viewer.js");
 const { tr } = require("../i18n/index.js");
 
-function interactivePage(view,session,report,navigate,open) {
+function interactivePage(view,session,report,navigate,open,boundPage = () => currentPage(view)) {
   const refs = new Map(), attempts = new Set();
   let shot,serial = 0;
   let source, epoch, sequence = 0;
@@ -19,8 +19,8 @@ function interactivePage(view,session,report,navigate,open) {
 
   async function inspect(page,arg) {
     clear();
-    const result = await controlProbe(view,page,session.signal,"inspect",arg);
-    if (!session.current() || !samePage(page,currentPage(view))) return stale();
+    const result = await controlProbe(view,page,session.signal,"inspect",arg,boundPage);
+    if (!session.current() || !samePage(page,boundPage())) return stale();
     if (!Array.isArray(result?.rows) || !Number.isFinite(result.epoch)) return problem(result?.code || "loading");
     source = page;
     epoch = result.epoch;
@@ -94,10 +94,11 @@ function interactivePage(view,session,report,navigate,open) {
   }
 
   async function call(arg) {
-    const page = currentPage(view);
-    if (!page || !session.current()) return stale();
+    const inspection = ["frames","tree","inspect"].includes(arg.action);
+    const page = inspection ? boundPage() : currentPage(view);
+    if (!page || !session.current() || !samePage(page,boundPage())) return stale();
     if (arg.action === "frames" || arg.action === "tree") {
-      const info = await surfaceProbe(view,page,session.signal,arg);
+      const info = await surfaceProbe(view,page,session.signal,arg,boundPage);
       if (!info.error) report(tr("Page controls","网页控件"));
       return info;
     }

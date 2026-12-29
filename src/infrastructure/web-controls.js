@@ -150,9 +150,9 @@ function guestControls(tree,command) {
   return true;
 }
 
-async function controlProbe(view,page,signal,op,args) {
+async function controlProbe(view,page,signal,op,args,boundPage) {
   const command = {op,url:page.url,...args};
-  const {result} = await guardedRead(view,page,signal,() => runGuest(page,signal,guestControls,command,4200));
+  const {result} = await guardedRead(view,page,signal,() => runGuest(page,signal,guestControls,command,4200),3500,op==="inspect" ? boundPage : undefined);
   return result;
 }
 

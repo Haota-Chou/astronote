@@ -139,11 +139,12 @@ function gesture(tree,a) {
   return {status:"dispatched"};
 }
 
-async function surfaceProbe(view,page,signal,arg) {
-  if (!samePage(page,currentPage(view))) return problem("changed_tab");
+async function surfaceProbe(view,page,signal,arg,boundPage) {
+  const resolve = boundPage && ["tree","frames"].includes(arg.action) ? boundPage : () => currentPage(view);
+  if (!samePage(page,resolve())) return problem("changed_tab");
   const fn = ["tree","frames"].includes(arg.action) ? semanticTree : gesture;
   const result = await runGuest(page,signal,fn,arg);
-  if (!samePage(page,currentPage(view))) return problem("changed_tab");
+  if (!samePage(page,resolve())) return problem("changed_tab");
   return result && !result.code ? result : problem(result?.code || "stale_element");
 }
 

@@ -27,6 +27,12 @@ const { getCurrentLanguage, tr } = require("../i18n/index.js");
 
 
 
+const backgroundActions = new Set([
+  "status","wait","read","frame_read","links","title","selection","more","locate","full",
+  "open","next","previous","scroll_down","scroll_up","course","inspect","frames","tree",
+  "navigate","back","forward","reload"
+]);
+
 function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const controller = new AbortController();
   const { enhanced, localOnly, localWindow } = ticket.scope();
@@ -37,7 +43,8 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const initial = ticket.target();
   let source = initial.leaf, active = initial.page, file = initial.file;
   let reader, link, busy = false, counter = 0, operations = 0, blocked = false;
-  const observed = () => active && grantedPage(view,source,active.guest);
+  const diverted = new WeakSet();
+  const observed = () => active && !diverted.has(active.guest) && grantedPage(view,source,active.guest);
   const boundPage = () => {
     const page = observed();
     return samePage(active,page) ? page : null;
@@ -155,18 +162,29 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       busy = true;
       try {
         const inventory = ["tabs","find","visit","search","new_tab","switch_tab","bind"].includes(arg.action);
-        const named = arg.tabId && ["status","wait","read","frame_read","close_tab"].includes(arg.action);
+        const named = arg.tabId && ["status","wait","read","frame_read","close_tab","navigate","reload","back","forward"].includes(arg.action);
         const byRef = arg.action === "open" && /^w/.test(arg.ref);
         const direct = arg.action === "document" && (arg.url || /^d/.test(arg.ref));
         if (!inventory && !named && !byRef && !direct) {
+          if (diverted.has(active?.guest)) return problem("unexpected_navigation");
           if (active && !boundPage()) return problem("disconnected");
-          if (!focused() && !["status","wait","read","frame_read","links","title","selection","more","locate","full"].includes(arg.action))
+          // DOM reads and link navigation run against the bound guest. Keep native
+          // gestures and mutations tied to a visible, freshly verified surface.
+          if (!focused() && !backgroundActions.has(arg.action))
             return problem("changed_tab");
         }
         if (!inventory && !named && !direct && !byRef && active && session.navigation.blocked(active.url)) return problem("denied");
         if (access.blocked(boundPage(),arg) && arg.action !== "close_tab") return problem("denied");
         const result = await perform(arg);
         if (!session.current()) return ended();
+        if (reader?.navigationProblem) {
+          // A rejected move ends the reader, never the vault or transport.
+          // Exclude the unexpected guest from implicit and named reads alike.
+          const code = reader.navigationProblem;
+          if (active && code === "unexpected_navigation") diverted.add(active.guest);
+          detach(); controls?.clear(); results.clear();
+          return problem(code);
+        }
         const page = boundPage();
         // An empty text layer is not an access denial or evidence of a
         // successful read. Never capture automatically. Any explicit next
@@ -199,6 +217,8 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   if (enhanced && !localOnly) {
     session.tabs = viewerTabs(view,session);
     if (active) session.tabs.select(source,active);
+  }
+  if (!localOnly) {
     // The reader has rechecked the clicked link and settled two consecutive
     // observations. Advance the binding before it releases the moving flag.
     // A changed leaf, different guest or revoked grant cannot take this path.
@@ -208,12 +228,12 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
           before.guest !== after.guest || !samePage(run.current(),after)) return false;
       if (!samePage(before,after)) controls?.clear();
       active = after;
-      session.tabs.select(source,after);
+      session.tabs?.select(source,after);
       return true;
     };
   }
   const media = enhanced && !localOnly ? mediaController(view,session,reportAction) : null;
-  const controls = enhanced && !localOnly ? interactivePage(view,session,reportAction,dispatchControl,go) : null;
+  const controls = enhanced && !localOnly ? interactivePage(view,session,reportAction,dispatchControl,go,boundPage) : null;
   const documents = enhanced && !localOnly ? webDocuments(view,session,reportAction) : null;
   budget.outputBytes = () => session.transport?.outputBytes;
   if (documents) budget.readDocument = documents.read;
@@ -381,6 +401,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
 
   async function go(entry, query = "") {
     if (!session.current()) return ended();
+    if (entry.leaf && diverted.has(tabPage(view,entry.leaf)?.guest)) return problem("unexpected_navigation");
     if (entry.download && !documentKind(entry.url)) return problem("restricted");
     const refusal = await session.navigation.authorize(entry.url);
     if (refusal) return refusal;
@@ -406,6 +427,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       if (active) session.tabs?.select(source,active);
       return problem(!page ? "network_timeout" : "restricted");
     }
+    if (!entry.leaf) diverted.delete(page.guest);
     source = leaf;
     file = leaf.view?.file;
     active = page;
@@ -446,6 +468,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     if (arg.action === "tabs") return choices(openTabs(view,arg.query,true),"tabs");
     if (!leaf) return problem("disconnected");
     const dest = tabPage(view,leaf);
+    if (diverted.has(dest?.guest) && arg.action !== "close_tab") return problem("unexpected_navigation");
     if (dest && session.navigation.blocked(dest.url) && arg.action !== "close_tab") return problem("denied");
     if (["status","wait","read","frame_read"].includes(arg.action)) {
       const result = await tabs.state(arg);
@@ -480,13 +503,18 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       } finally { endMove(); session.closingTab = false; }
       return tabs.find(arg.tabId) ? problem("unavailable") : {status:"closed",tabId:arg.tabId};
     }
-    if (!samePage(page,currentPage(view))) return problem("changed_tab");
+    if (!arg.tabId && !samePage(page,boundPage())) return problem("disconnected");
     detach(); controls?.clear(); results.clear();
-    session.moving = source; session.creating = session.arrived = true;
+    session.moving = leaf; session.creating = session.arrived = true;
     let result;
-    try { result = await tabs.travel(arg.action,arg.url); }
-    finally { endMove(); }
+    try { result = await tabs.travel(arg.action,arg.url,leaf,page); }
+    finally {
+      // Do not adopt a guest swapped into the same leaf during the wait.
+      if (!result || result.error || tabPage(view,leaf)?.guest !== page.guest) session.moving = null;
+      endMove();
+    }
     if (result.error) return result;
+    if (source !== leaf || active?.guest !== page.guest) return problem("disconnected");
     return {...result,...await read({action:"read"})};
   }
 

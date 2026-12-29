@@ -4,7 +4,7 @@ const { privateText } = require("../core/private-text.js");
 const { entryUrl } = require("../core/web-entry.js");
 const { labelText } = require("../core/web-browse.js");
 const { publicLocation, problem } = require("../core/viewer.js");
-const { currentPage, mainLeaf, samePage } = require("./web-viewer.js");
+const { mainLeaf, samePage } = require("./web-viewer.js");
 const { contentsFor, runGuest } = require("./viewer-guest.js");
 const { delay, within } = require("./web-navigation.js");
 
@@ -122,8 +122,8 @@ function viewerTabs(view,session) {
   }
 
   function clear() { binding = null; }
-  async function travel(action,dest) {
-    const page = currentPage(view), leaf = mainLeaf(view);
+  async function travel(action,dest,leaf,page) {
+    if (!samePage(page,tabPage(view,leaf))) return problem("disconnected");
     if (!page || !session.current() || !entryUrl(page.url,true,true) || page.guest.isLoadingMainFrame?.()) return problem("restricted");
     const {guest} = page;
     const wc = contentsFor(guest);
@@ -140,7 +140,8 @@ function viewerTabs(view,session) {
     if (!dest && (session.unsafeHistory?.has(leaf) || !entryUrl(url,true))) return problem("submitted");
     const refusal = await session.navigation.authorize(url);
     if (refusal) return refusal;
-    if (!samePage(page,currentPage(view)) || session.signal.aborted) return problem("changed_tab");
+    if (session.signal.aborted || !session.current()) return problem("stopped");
+    if (!samePage(page,tabPage(view,leaf))) return problem("stale_element");
     let started = false;
     const start = () => { started = true; };
     guest.addEventListener("did-start-loading",start);
@@ -153,8 +154,9 @@ function viewerTabs(view,session) {
       else guest.goForward();
       const until = Date.now()+12000;
       while (await delay(session.signal,135) && Date.now() < until) {
-        if (mainLeaf(view) !== leaf || !session.current()) return problem("changed_tab");
-        const current = currentPage(view);
+        if (!session.current()) return problem("stopped");
+        const current = tabPage(view,leaf);
+        if (current && current.guest !== guest || !guest.isConnected) return problem("disconnected");
         if (current?.guest === guest && !guest.isLoadingMainFrame?.() && (started || current.url !== page.url || action === "navigate")) {
           if (new URL(current.url).origin !== new URL(url).origin || !entryUrl(current.url,true)) return problem("restricted");
           select(leaf,current);

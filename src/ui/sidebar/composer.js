@@ -271,7 +271,7 @@ const sidebarComposerMethods = {
       const hint = paused
         ? enabled ? tr("Paused in chat only · Click to turn off", "纯聊天已暂停，点击可关闭自动附带")
           : tr("Chat only allows manual quotes", "纯聊天仅支持手动引用")
-        : current ? tr("Send the path and first 6,000 characters · {0}", "发送路径和前 6,000 字 · {0}", current.name)
+        : current ? tr("Send path and up to 48,000 characters · {0}", "发送路径和最多 48,000 字 · {0}", current.name)
           : tr("No note open", "当前无打开的笔记");
 
       const automatic = this.createPopItem(list, {
