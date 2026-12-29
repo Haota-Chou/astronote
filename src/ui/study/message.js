@@ -23,7 +23,7 @@ function selectedPart(body) {
   return sel.toString().trim();
 }
 
-function messageOptions(view,parent,body,conv,msg,index) {
+function messageOptions(view,parent,body,conv,msg,index,clean) {
   if(!view.plugin.journal || msg._pendingDispatch)return;
   const user=msg.role==="user";
   const label=user?tr("Branch from here","从此处分支"):tr("More actions","更多操作");
@@ -33,7 +33,8 @@ function messageOptions(view,parent,body,conv,msg,index) {
   btn.addEventListener("pointerdown",()=>{part=selectedPart(body);});
   btn.addEventListener("click",e=>{
     if(!e.isTrusted || !btn.isConnected || view.getCurrentConversation()!==conv || conv.messages[index]!==msg)return;
-    const options={index,excerpt:part || selectedPart(body) || msg.content || ""};
+    const selection=part || selectedPart(body);
+    const options={index,excerpt:selection || clean || msg.content || "",partial:!!selection,message:msg,original:msg.content};
     part="";
     openPanel(view,user?"branch":"message",options);
   });

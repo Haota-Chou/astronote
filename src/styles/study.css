@@ -184,3 +184,8 @@
 
 .mais-study-panel .mais-study-actions { flex-wrap: wrap; }
 .mais-study-body .mais-study-build { padding-block: 5px; }
+.mais-study-hits { max-height: 132px; overflow-y: auto; }
+.mais-study-hits:empty { display: none; }
+.mais-study-hits .mais-study-btn { text-align: start; height: auto; }
+.mais-study-hits .mais-study-btn > span:last-child { overflow-wrap: anywhere; white-space: normal; }
+.mais-study-panel [data-section="clip"] select { margin-block: 5px; text-overflow: ellipsis; }

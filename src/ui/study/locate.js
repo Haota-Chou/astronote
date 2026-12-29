@@ -53,6 +53,7 @@ function inspectDocument(ui,{row,ref={}}) {
   const current=()=>!signal.aborted && msg.isConnected && ui.current() && permitted(view,s,path);
   const fail=()=>{if(!signal.aborted && msg.isConnected)msg.textContent=tr("Source unavailable","来源不可用");};
   async function load() {
+    if(!current())return fail();
     const {file}=await target({app:view.app,root:s.root,allowed:current},path);
     if(!file?.stat?.size || file.stat.size>documentLimit || !current())return fail();
     const modified=file.stat.mtime;

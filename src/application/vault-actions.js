@@ -75,6 +75,7 @@ function vaultActions(view,hooks,session,openLocal) {
       rename:tr("Rename file","重命名文件"), repair_links:tr("Repair links","修复双链"), preview:tr("Preview edits","预览修改"),
       batch:tr("Apply edits","批量修改"), history:tr("Change history","修改历史"), diff:tr("Compare revisions","对比修改"),
       rollback:tr("Roll back changes","回滚修改"),
+      related:tr("Related materials","关联资料"),
       quality:tr("Check note","检查笔记"),
       schedule:tr("Review study schedule","核对复习日程"),
       coverage:tr("Source coverage","资料覆盖"), impact:tr("Affected sections","受影响章节"),cite:tr("Record attribution","记录出处"),

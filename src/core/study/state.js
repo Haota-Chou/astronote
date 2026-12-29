@@ -82,9 +82,24 @@ function underneath(path,folder) {
   return !folder || norm(path) === norm(folder) || norm(path).startsWith(norm(folder)+"/");
 }
 
-function canRefer(state,project,path,configDir) {
-  return plainVaultPath(path,configDir) && underneath(path,project.folder) && !state.excluded.some(x=>underneath(path,x))
+// A local scan may recognize protected material behind an ordinary filename.
+// Suppress that path from subsequent suggestions, pins, inventories and derived
+// context. Keep it off disk. Only a successful local rescan can clear the mark.
+const withheld=new WeakMap();
+const caseKey=path=>String(path || "").replaceAll("\\","/").normalize("NFKC").toLowerCase();
+function protectPath(state,path,protect=true) {
+  if(!state || !path)return;
+  if(!withheld.has(state))withheld.set(state,new Set());
+  const set=withheld.get(state);
+  if(protect)set.add(caseKey(path));
+  else set.delete(caseKey(path));
+}
+function protectedPath(state,path) {
+  return withheld.get(state)?.has(caseKey(path)) || false;
+}
+function canRefer(state,project,path,configDir,rescan=false) {
+  return (rescan || !protectedPath(state,path)) && plainVaultPath(path,configDir) && underneath(path,project.folder) && !state.excluded.some(x=>underneath(path,x))
     && canKeep(state,path);
 }
 
-module.exports = { keyFor, uid, clean, safeText, normalized, canKeep, fieldKey, emptyState, validState, workspaceKey, conversationKey, newProject, scopeOf, addProject, underneath, canRefer };
+module.exports = { protectPath, protectedPath, keyFor, uid, clean, safeText, normalized, canKeep, fieldKey, emptyState, validState, workspaceKey, conversationKey, newProject, scopeOf, addProject, underneath, canRefer };

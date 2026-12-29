@@ -15,6 +15,8 @@ const { browserTicket } = require("../../application/web-link.js");
 const { button, heading, line, hint, toggle, notice, remove } = require("./widgets.js");
 const { showDiagnostics, showFeedback, showUpdate } = require("./diagnostics.js");
 const { showTask, editTask, branchForm } = require("./tasks.js");
+const { replyActions, clipForm, replySources } = require("./clips.js");
+const { related } = require("./related.js");
 const { reviewList, showReport } = require("./reviews.js");
 const { showCatalog, detail, addClaim, folders } = require("./catalog.js");
 const { inspectDocument } = require("./locate.js");
@@ -146,8 +148,9 @@ function openPanel(view,start="context",arg) {
       }
       const back=()=>{
         if(section==="addClaim" || section==="document" && entry?.row?.id)return show("source",entry.row || entry);
+        if(section==="clip" || section==="replySources")return show("message",entry.entry);
         if(section==="report")return show("reviews");
-        if(section==="reviews")return show("sources");
+        if(section==="reviews" || section==="related")return show("sources");
         if(section==="disableRecovery")return show("privacy");
         if(section==="feedback" || section==="update")return show("runtime");
         if(["editTask","branch","message"].includes(section))return show("tasks");
@@ -170,6 +173,7 @@ function openPanel(view,start="context",arg) {
           show("privacy");
         });
       }
+      else if(section==="related")related(ui,entry);
       else if(section==="reviews")reviewList(ui,entry);
       else if(section==="report")showReport(ui,entry);
       else if(section==="sources")showCatalog(ui,entry);
@@ -183,7 +187,10 @@ function openPanel(view,start="context",arg) {
       else if(section==="tasks")showTask(ui);
       else if(section==="editTask")editTask(ui,entry);
       else if(section==="branch")branchForm(ui,entry);
+      else if(section==="clip")clipForm(ui,entry);
+      else if(section==="replySources")replySources(ui,entry);
       else if(section==="message") {
+        replyActions(ui,entry);
         button(body,tr("Branch from here","从此处分支"),"git-branch",()=>show("branch",entry),"is-wide");
         if(s.chat.parent)button(body,tr("Merge into main task","合回主任务"),"git-merge",()=>show("branch",{...entry,merge:true}),"is-wide");
         button(body,tr("Add memory","添加记忆"),"bookmark",()=>show("memory",{source:"proposal",text:entry.excerpt.slice(0,1000)}),"is-wide");

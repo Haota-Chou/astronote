@@ -7,10 +7,10 @@ const { inspect } = require("../../infrastructure/storage/vault-files.js");
 const { getCurrentLanguage } = require("../../i18n/index.js");
 const { permitted } = require("./catalog.js");
 
-function projectAllows(view,s,omissions,path) {
+function projectAllows(view,s,omissions,path,rescan=false) {
   return s.ws.projects[s.id]===s.project && s.j.data.workspaces[s.wsId]===s.ws &&
     s.ws.chats[s.chatId]===s.chat && s.chat.project===s.id &&
-    permitted(view,s,path) && !omissions.includes(s.project.sources[keyFor("vault",path)]?.id) &&
+    permitted(view,s,path,rescan) && !omissions.includes(s.project.sources[keyFor("vault",path)]?.id) &&
     !omissions.some(x=>x && underneath(path,x));
 }
 

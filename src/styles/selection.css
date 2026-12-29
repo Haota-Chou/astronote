@@ -52,6 +52,8 @@
   color: var(--text-muted);
   flex: none;
 }
+.mais-sel-bar button.mais-sel-more { padding-inline: 6px; color: var(--text-muted); }
+.mais-sel-bar .mais-sel-more svg,
 .mais-sel-bar-icon svg,
 .mais-sel-ask-box button svg {
   width: 14px;

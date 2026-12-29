@@ -2,7 +2,7 @@
 
 const { watchResults } = require("../../core/tool-progress.js");
 const { originOf } = require("../../core/study/trace.js");
-const { clean, safeText, canKeep, keyFor } = require("../../core/study/state.js");
+const { protectPath, clean, safeText, canKeep, keyFor } = require("../../core/study/state.js");
 const { rememberVisit } = require("../../core/study/context.js");
 const { sourceFor, recordRead, recordMedia, markChanged } = require("../../core/study/coverage.js");
 const { saveOutput } = require("../../core/study/citations.js");
@@ -41,6 +41,9 @@ function installTracker(view,run,files,activeNote) {
   const safe=value=>safeText(value,260) && canKeep(j.data,value);
   function local(path,r,action,options={}) {
     if(!usable(path))return;
+    if(r.code==="protected" || r.redacted || r.text && !canKeep(j.data,r.text)) {
+      protectPath(j.data,path);return;
+    }
     const row=fileSource(view,s,path,!!r.error && reason(r)!=="protected");
     if(!row)return;
     const heading=safe(r.heading)?r.heading:"";
@@ -103,7 +106,7 @@ function installTracker(view,run,files,activeNote) {
         local(r.path || (r.error && args?.path),r,action,{excerpt:!!args?.heading});
       } else if(action==="open" && r.status==="opened")local(r.path,r,action,{opened:true});
       else if(["selection","cursor","state"].includes(action) && r.path)local(r.path,r,action,{excerpt:true});
-      else if(["tabs","search","list","attachments","list_files","search_files","fulltext"].includes(action)) {
+      else if(["tabs","search","list","attachments","list_files","search_files","fulltext","related"].includes(action)) {
         for(const item of r.entries || r.files || r.results || r.matches || []) {
           if(item.type==="folder")continue;
           const path=typeof item==="string"?item:item.path;

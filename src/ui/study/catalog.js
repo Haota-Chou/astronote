@@ -152,6 +152,7 @@ function showCatalog(ui,{tab="files",page=0}={}) {
   line(metrics,f.pagesRead+" / "+(f.pages ?? "?"),tr("Pages","页数"));
   hint(body,tr("Extracted text only. Unknown totals use “?”.","仅统计已取回的正文。总量未知用“?”表示。"));
   const groups=Object.entries(f.groups).filter(([k])=>!!names[k]).map(([k,v])=>names[k]+" "+v.complete+"/"+v.observed);
+  button(body,tr("Related materials","关联资料"),"network",()=>show("related"),"is-wide");
   reviewButton(ui);
   if(groups.length)hint(body,groups.join(" · "));
   const nav=body.createDiv({cls:"mais-study-actions mais-study-filters"});

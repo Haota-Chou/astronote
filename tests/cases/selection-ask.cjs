@@ -32,7 +32,7 @@ function openQuestion(t) {
   const send=nodes.find(n=>n.className==="mais-sel-ask-send");
   const key=(key,extra={})=>{
     const result={prevented:false,stopped:false};
-    box.events.keydown({key,target:input,...extra,preventDefault(){result.prevented=true;},stopPropagation(){result.stopped=true;}});
+    box.events.keydown({key,target:input,isTrusted:true,...extra,preventDefault(){result.prevented=true;},stopPropagation(){result.stopped=true;}});
     return result;
   };
   return {p,box,input,send,key,sent,editor,focused:()=>focused};
@@ -52,7 +52,7 @@ test("inline prompts leave Enter and Escape to the IME, ignore repeats and preve
   assert.equal(sent.length,0);
   assert.ok(send.attrs["aria-label"]&&input.attrs["aria-label"]);
   assert.deepEqual(key("Enter"),{prevented:true,stopped:true});
-  await send.events.click();
+  await send.events.click({isTrusted:true});
   assert.equal(sent.length,1);
   assert.equal(sent[0].prompt,"What does this mean?");
   assert.equal(sent[0].sourcePath,"Reading.md");
@@ -65,7 +65,7 @@ test("canceling returns focus to the original editor only while still mounted",a
   key("Escape");
   assert.equal(p.selAskBoxEl,null);
   assert.equal(focused(),1);
-  await send.events.click();
+  await send.events.click({isTrusted:true});
   assert.equal(sent.length,0);
   editor.isConnected=false;
   p.showInlineAskBox({text:"new selection"});
@@ -85,4 +85,13 @@ test("selection UI uses the final size of the visible pane before entrance trans
   assert.equal(el.style.top,"121px");
   p.positionFloatingNode(el,{left:740,right:750,top:80,bottom:105});
   assert.equal(el.style.top,"115px");
+});
+
+test("synthetic selection events cannot send, a trusted button still submits once",async t=>{
+  const {p,box,key,send,sent}=openQuestion(t);
+  await send.events.click({isTrusted:false});
+  key("Enter",{isTrusted:false});
+  assert.equal(p.selAskBoxEl,box);assert.equal(sent.length,0);
+  await send.events.click({isTrusted:true});
+  assert.equal(sent.length,1);assert.equal(p.selAskBoxEl,null);
 });

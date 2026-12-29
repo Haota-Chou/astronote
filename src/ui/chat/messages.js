@@ -315,7 +315,7 @@ const chatMessagesMethods = {
           button => new ResearchNoteModal(this.plugin, conv, idx).open(button), "mais-action-btn", true);
       }
 
-      messageOptions(this,actBar,bodyEl,conv,msg,idx);
+      messageOptions(this,actBar,bodyEl,conv,msg,idx,cleanText);
       if (msg.telemetry) {
         const tm = msg.telemetry;
         const metricParts = [];

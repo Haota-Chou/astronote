@@ -51,7 +51,8 @@ class WriteApprovalModal extends Modal {
       allowBtn.setText(tr("Undo", "撤销"));
     }
     denyBtn.focus();
-    allowBtn.addEventListener("click", () => {
+    allowBtn.addEventListener("click", event => {
+      if (!event.isTrusted || this.resolved || !allowBtn.isConnected || !allowBtn.getClientRects().length || allowBtn.disabled) return;
       this.resolved = true;
       this.close();
       this.opts.onResolve(true);

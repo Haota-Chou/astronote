@@ -38,7 +38,7 @@ function internalLink({ fileManager, metadataCache }, file, from, subpath) {
 
 // Use the file that was actually resolved when the menu opened. A menu may
 // outlive an edit, deletion, vault rename or a completely new reply.
-function documentMenu(view, event, link, target, resolve, sourcePath) {
+function documentMenu(view, event, link, target, resolve, sourcePath,preview) {
   if (!Menu || !target) return;
   const selection = link.ownerDocument?.getSelection?.();
   if (selection && !selection.isCollapsed && selection.containsNode(link, true)) return;
@@ -54,11 +54,14 @@ function documentMenu(view, event, link, target, resolve, sourcePath) {
     } catch (_) { unavailable(); }
   }));
   const open = leaf => openReplyDocument(view, leaf, file, eState);
-  action(tr("Open in new tab", "在新标签页打开"), "file-plus", () => open(workspace.getLeaf("tab")));
-  action(tr("Open to the right", "在右侧打开"), "columns-2", () => {
-    const leaf = workspace.getMostRecentLeaf?.(workspace.rootSplit);
-    return open(leaf ? workspace.createLeafBySplit(leaf, "vertical") : workspace.getLeaf("split", "vertical"));
-  });
+  if(target.panelPage)action(tr("Open preview","打开预览"),"file-search",()=>preview(target));
+  else {
+    action(tr("Open in new tab", "在新标签页打开"), "file-plus", () => open(workspace.getLeaf("tab")));
+    action(tr("Open to the right", "在右侧打开"), "columns-2", () => {
+      const leaf = workspace.getMostRecentLeaf?.(workspace.rootSplit);
+      return open(leaf ? workspace.createLeafBySplit(leaf, "vertical") : workspace.getLeaf("split", "vertical"));
+    });
+  }
   if (fileManager?.generateMarkdownLink) {
     menu.addSeparator();
     const lineTarget = () => Number.isSafeInteger(eState.line)
@@ -86,4 +89,4 @@ function documentMenu(view, event, link, target, resolve, sourcePath) {
   menu.showAtMouseEvent(event);
 }
 
-module.exports = { documentMenu };
+module.exports = { documentMenu, internalLink };

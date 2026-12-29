@@ -1,5 +1,6 @@
 "use strict";
 
+const { discover } = require("./discover.js");
 const { scheduleNote } = require("./notes.js");
 const { matchOutline } = require("./impact.js");
 const { catalog, permitted } = require("./catalog.js");
@@ -20,6 +21,7 @@ function studyAction(view,run,arg,access) {
       t.scope.ws.chats[t.scope.chatId]!==t.scope.chat)return {error:"Project context is off for this turn."};
   const s=t.scope, offset=arg.offset || 0;
   const excluded=[...t.ignored,...(run.browser?.localOnly ? ["web"]:[])];
+  if(arg.action==="related")return discover(view,run,arg,access.env);
   if(arg.action==="quality")return run.quality?run.quality(arg,access.env):{error:"Review unavailable."};
   if(arg.action==="schedule")return scheduleNote(view,s,excluded,arg,access);
   const folder=arg.action==="coverage"?arg.path || s.project.folder || "":"";

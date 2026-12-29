@@ -1,6 +1,7 @@
 "use strict";
 
 const path = require("path");
+const { openPanel } = require("../study/panel.js");
 const { vaultLink } = require("../../core/vault-links.js");
 const { Keymap, Notice } = require("obsidian");
 const { openReplyDocument } = require("./open-document.js");
@@ -11,7 +12,8 @@ const { allowedNote } = require("../../core/note-mentions.js");
 const { protectedFolder } = require("../../core/paths.js");
 const { tr } = require("../../i18n/index.js");
 
-const documentExtension = /^(md|pdf|canvas|png|jpe?g|gif|webp|bmp|avif)$/i;
+const documentExtension = /^(md|pdf|canvas|png|jpe?g|gif|webp|bmp|avif|docx?|pptx?|xlsx?|csv|tsv|od[pts]|txt)$/i;
+const inPanel=/^(docx?|pptx?|xlsx?|csv|tsv|od[pts]|txt)$/i;
 
 // Prefer an explicit citation. Otherwise only the automatic note actually
 // sent in this turn can set the base. A file mentioned by the model or found
@@ -79,6 +81,11 @@ function documentTarget(app, raw, sourcePath, internal) {
   if (!file || file.children || blocked(file.path) || vault.getAbstractFileByPath(file.path) !== file ||
       !documentExtension.test(file.extension)) return null;
   if (subpath === "#") subpath = "";
+  if(inPanel.test(file.extension)) {
+    const n=/^#(?:page|slide|sheet)=([1-9]\d{0,5})$/i.exec(subpath);
+    if(subpath && (!n || +n[1]>100000))return null;
+    return {file,eState:{subpath},panelPage:n?+n[1]:1};
+  }
   if (file.extension.toLowerCase() === "pdf" && subpath) {
     const page = subpath.match(/^#page=([1-9]\d*)(?:&.*)?$/);
     if (!page || !Number.isSafeInteger(Number(page[1]))) return null;
@@ -109,6 +116,7 @@ function replyDocument(app, link, sourcePath) {
 
 function bindReplyLinks(view, body, sourcePath) {
   const { app } = view;
+  const preview=target=>openPanel(view,"document",{row:{path:target.file.path},ref:{page:target.panelPage}});
   // Let the core Page preview plugin apply its own modifier and enablement settings.
   body.addEventListener("mouseover", event => {
     const link = event.target.closest?.("a[href], a.internal-link[data-href]");
@@ -121,7 +129,7 @@ function bindReplyLinks(view, body, sourcePath) {
     if (event.defaultPrevented) return;
     const link = event.target.closest?.("a[href]");
     const resolve = replyDocument(app, link, sourcePath);
-    if (resolve) documentMenu(view, event, link, resolve(), resolve, sourcePath);
+    if (resolve) documentMenu(view, event, link, resolve(), resolve, sourcePath,preview);
   }, true);
   const follow = async event => {
     if (event.defaultPrevented || (event.type === "auxclick" ? event.button !== 1 : event.button !== 0)) return;
@@ -133,6 +141,7 @@ function bindReplyLinks(view, body, sourcePath) {
     try {
       const target = resolve();
       if (!target) return unavailable();
+      if(target.panelPage)return event.isTrusted ? preview(target) : undefined;
       const mode = event.button === 1 ? "tab" : Keymap.isModEvent(event);
       await openReplyDocument(view, app.workspace.getLeaf(mode), target.file, target.eState);
     } catch (_) { unavailable(); }

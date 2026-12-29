@@ -1,15 +1,15 @@
 "use strict";
 
-const { canRefer, canKeep, keyFor, underneath, workspaceKey } = require("../../core/study/state.js");
+const { canRefer, protectPath, protectedPath, canKeep, keyFor, underneath, workspaceKey } = require("../../core/study/state.js");
 const { extension } = require("../../core/vault-operations.js");
 const { sourceFor, markChanged, totals } = require("../../core/study/coverage.js");
 const { impacts, coverageGaps } = require("../../core/study/citations.js");
 
 const stampOf = f=>f && !f.children && Number.isFinite(f.stat?.mtime) ? [f.stat.mtime,f.stat.size].join("/") : "";
 const eligible = path=>/\.(?:md|txt|pdf|docx?|xlsx?|pptx?|csv|tsv|od[pts]|mp[34]|webm|m4a|wav|png|jpe?g|gif|webp)$/i.test(path);
-function permitted(view,s,path) {
+function permitted(view,s,path,rescan=false) {
   return !!s?.j.data.enabled && !s.chat.muted && view.plugin.settings.permissionMode!=="chat-only" &&
-    workspaceKey(view.getVaultBasePath())===s.wsId && canRefer(s.j.data,s.project,path,view.app.vault.configDir);
+    workspaceKey(view.getVaultBasePath())===s.wsId && canRefer(s.j.data,s.project,path,view.app.vault.configDir,rescan);
 }
 
 function fileSource(view,s,path,missing=false) {
@@ -76,6 +76,7 @@ function refreshFiles(plugin) {
     const j=plugin.journal;
     const w=j?.data.workspaces[workspaceKey(root)];
     if(!j?.data.enabled || !w || !file?.path)return;
+    if(oldPath && protectedPath(j.data,oldPath))protectPath(j.data,file.path);
     let dirty=false;
     for (const [id,p] of Object.entries(w.projects)) {
       const name=oldPath || file.path;

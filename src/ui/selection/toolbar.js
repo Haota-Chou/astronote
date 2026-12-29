@@ -1,5 +1,6 @@
 "use strict";
 
+const { selectionActions } = require("./actions.js");
 const { dismissSurface, moveSurface, selectionPath, stopMotion } = require("../shared/motion.js");
 const { ASTRAL_ICON } = require("../../constants.js");
 const { setIcon } = require("obsidian");
@@ -95,6 +96,7 @@ const selectionToolbarMethods = {
     });
 
     bar.append(askBtn, sep, quoteBtn);
+    selectionActions(this,bar,ctx,returnTo);
     activeDocument.body.appendChild(bar);
     this.selBarEl = bar;
     this.positionFloatingNode(bar, ctx.rect);
@@ -103,7 +105,7 @@ const selectionToolbarMethods = {
     this.scheduleSelectionReposition();
   },
 
-  showInlineAskBox(ctx, returnTo = activeDocument.activeElement) {
+  showInlineAskBox(ctx, returnTo = activeDocument.activeElement, preset="") {
     this.hideSelectionUi({ immediate: true });
     this.trackSelectionPane(ctx);
 
@@ -129,6 +131,7 @@ const selectionToolbarMethods = {
 
     const input = activeDocument.createElement("input");
     input.type = "text";
+    if(preset)input.value=preset;
     input.className = "mais-sel-ask-input";
     input.placeholder = tr("Ask about this selection…", "针对选文提问…");
 
@@ -167,7 +170,7 @@ const selectionToolbarMethods = {
       }
     };
 
-    sendBtn.addEventListener("click", submit);
+    sendBtn.addEventListener("click", e=>{if(e?.isTrusted)return submit();});
     box.addEventListener("keydown", (ev) => {
       if (ev.isComposing || ev.keyCode === 229) {
         ev.stopPropagation();
@@ -176,7 +179,7 @@ const selectionToolbarMethods = {
       if (ev.key === "Enter" && ev.target === input) {
         ev.preventDefault();
         ev.stopPropagation();
-        if (!ev.repeat) void submit();
+        if (ev.isTrusted && !ev.repeat) void submit();
       } else if (ev.key === "Escape") {
         ev.preventDefault();
         ev.stopPropagation();
