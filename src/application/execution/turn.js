@@ -5,7 +5,7 @@ const { AGY_ERROR, NEW_CHAT, tr } = require("../../i18n/index.js");
 const { usesCli } = require("../../core/permissions.js");
 const { buildTurnTelemetry, estimateTokensFromText } = require("../../core/telemetry.js");
 const fs = require("fs");
-const { parseQuestionBlocksFromText } = require("../../core/questions.js");
+const { parseQuestionBlocksFromText, repeatedDecision } = require("../../core/questions.js");
 const { extractLatestCodexTurnQuestion, findCodexRolloutPathBySessionId } = require("../../providers/codex/history.js");
 const { extractLatestAgyPendingQuestion, findAgyTranscriptPathBySessionId } = require("../../providers/antigravity/history.js");
 const path = require("path");
@@ -13,6 +13,7 @@ const { attachmentSource, recordSource, uniqueSources } = require("../../core/so
 const { webTraceFields } = require("../../core/web-browse.js");
 const { prepareBrowser } = require("../web-browse.js");
 const { releaseRun } = require("./lifecycle.js");
+const { checkpointFor, trackTask, verifyContinuation } = require("./tasks.js");
 const { dispatchTurn } = require("./dispatch.js");
 const { createQuestionPresenter } = require("./present-question.js");
 const { releaseDraftNotice, reportSaveFailure } = require("../../infrastructure/storage/settings.js");
@@ -24,6 +25,8 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const convList = view.plugin.settings.conversationsByVendor[vendorId] || [];
   const conv = convList.find((c) => c.id === payload.convId);
   if (!conv) return;
+  const previous = conv.messages.at(-1);
+  if (payload.checkpoint && (view.isConvBusy(conv.id) || checkpointFor(conv) !== payload.checkpoint)) return;
   const context = payload.context || view.captureTurnContext(vendorId, payload.attachments, payload.webTicket);
   // Preserve identity across retries, including drafts without an initial queue id.
   const draftToken = payload.draftToken || Symbol("draft");
@@ -142,9 +145,12 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     runToken,
     question,
     markDispatched() {
+      if (runCtx.runToken === -1) return;
       if (question._pendingDispatch) releaseDraftNotice(view.plugin, draftToken);
       delete question._pendingDispatch;
+      if (previous?._taskCheckpoint) delete previous._taskCheckpoint;
       runCtx.restoreDraft = null;
+      view.refreshTaskTray?.();
     },
     // Only an unsent question can roll back. Never rewind later edits to the conversation.
     restoreDraft(correctStorage = false, draftOnly = false) {
@@ -157,7 +163,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       if (payload.answerTo) {
         payload.answerTo.questionAnswered = false;
         delete payload.answerTo.questionAnswerSummary;
-      } else {
+      } else if (!payload.checkpoint) {
         view.getQueueForConv(conv.id).unshift(queueItem());
       }
       if (view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
@@ -197,13 +203,14 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   };
 
   view.activeRunsByConv.set(conv.id, runCtx);
+  const task = trackTask(view, runCtx, turnStartMs);
   const isRunCurrent = () =>
     Boolean(view.activeRunsByConv.get(conv.id) === runCtx && runCtx.runToken === runToken);
 
 
   let saveFailed = false;
   async function persist(beforeSend = false) {
-    const draftOnly = beforeSend && !payload.answerTo && !payload.hasInterruption;
+    const draftOnly = beforeSend && !payload.answerTo && !payload.checkpoint && !payload.hasInterruption;
     try {
       await view.plugin.saveSettings({ draft: draftOnly });
       return true;
@@ -212,7 +219,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       saveFailed = true;
       if (beforeSend) runCtx.restoreDraft?.(true, draftOnly);
       if (isRunCurrent() && view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
-      reportSaveFailure(view.plugin, beforeSend && !payload.answerTo ? draftToken : null);
+      reportSaveFailure(view.plugin, beforeSend && !payload.answerTo && !payload.checkpoint ? draftToken : null);
       return false;
     }
   }
@@ -223,7 +230,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     if (!isRunCurrent() || !runCtx.child || liveQuestionState.spec || !conv.sessionId) return;
     try {
       if (vendorId === "codex") {
-        const polledSpec = extractLatestCodexTurnQuestion(conv.sessionId);
+        const polledSpec = extractLatestCodexTurnQuestion(conv.sessionId, turnStartMs);
         if (polledSpec) {
           presentLiveQuestion(polledSpec, { fromDiskPoll: true, haltCliForUserChoice: true });
         }
@@ -274,10 +281,9 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     streamRenderTimer = null;
     if (!isRunCurrent()) return;
     if (!latestStreamText) return;
-    const { cleanText, questionSpec: streamQuestionSpec } = parseQuestionBlocksFromText(latestStreamText);
-    if (streamQuestionSpec) {
-      presentLiveQuestion(streamQuestionSpec);
-    }
+    // A streaming fence can still be followed by example text. Native tool
+    // requests are handled immediately, text decisions only when complete.
+    const { cleanText } = parseQuestionBlocksFromText(latestStreamText);
     if (!cleanText) {
       liveStreamEl.classList.add("is-hidden");
       return;
@@ -321,6 +327,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       );
     }
     liveController.tick(now);
+    task.tick(now);
 
     pollTickCount++;
     ensureDiskQuestionWatcher();
@@ -376,7 +383,13 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     }
     await view.prepareTurn(vendorId, context, runCtx, effectivePrompt);
     if (!isRunCurrent()) return;
+    if (payload.checkpoint) {
+      // A whole-turn CLI approval may have narrowed since the checkpoint.
+      // Never reuse its prior grant, even after the new approval succeeds.
+      verifyContinuation(view, runCtx, previous, payload.checkpoint);
+    }
     const activeCtx = view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" ? note : "";
+    task.includedNote = !!activeCtx;
     runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
     if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath, attachedNote: true });
     if (payload.webTicket) {
@@ -391,6 +404,8 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     if (!isRunCurrent()) return;
 
     runCtx.markDispatched();
+    task.finished = true;
+    delete question._taskCheckpoint;
     const turnEndMs = Date.now();
     if (!reply.telemetry) {
       const outTok = estimateTokensFromText(reply.content || "");
@@ -414,13 +429,14 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     } else if (!latestStreamText) {
       shouldAnimateFinal = true;
     }
-    finalQuestionSpec =
-      reply.questionSpec || liveQuestionState.spec || parseQuestionBlocksFromText(reply.content || "").questionSpec || null;
+    const parsed = parseQuestionBlocksFromText(reply.content);
+    finalQuestionSpec = reply.questionSpec || liveQuestionState.spec ||
+      (repeatedDecision(parsed.questionSpec, runCtx) ? null : parsed.questionSpec);
     conv.telemetry = reply.telemetry;
     conv.updatedAt = turnEndMs;
     conv.messages.push({
       role: "assistant",
-      content: reply.content || (finalQuestionSpec ? tr("Choose an option below.", "请在下方选项卡片中确认：") : tr("(No text output)", "(无文本输出)")),
+      content: parsed.cleanText || (finalQuestionSpec ? tr("Choose an option below.", "请在下方选项卡片中确认：") : tr("(No text output)", "(无文本输出)")),
       reasoning: reply.reasoning || "",
       sources: uniqueSources(runCtx.sources || []),
       ...webTraceFields(runCtx.browser, reply.toolTrace, tr("Page unavailable", "网页不可用")),
@@ -437,7 +453,9 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   } catch (err) {
     if (!isRunCurrent()) return;
     // Preflight failures (including a declined CLI prompt) never reached a provider.
-    const retryCard = Boolean(payload.answerTo && runCtx.restoreDraft);
+    task.finished = true;
+    delete question._taskCheckpoint;
+    const retryCard = Boolean((payload.answerTo || payload.checkpoint) && runCtx.restoreDraft);
     runCtx.restoreDraft?.();
     const msg = err && err.message ? err.message : String(err);
     if (retryCard) {
@@ -456,7 +474,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     if (isRunCurrent() && releaseRun(view, conv.id, runCtx, "complete")) {
       const pendingQueue = view.getQueueForConv(conv.id);
       const awaitingQuestion = Boolean(finalQuestionSpec && !liveQuestionState.answered);
-      if (awaitingQuestion || saveFailed || view.queuePausedByConv.get(conv.id)) {
+      if (awaitingQuestion || saveFailed || task.saveFailed || view.queuePausedByConv.get(conv.id)) {
         if (pendingQueue.length > 0) {
           if (!view.queuePausedByConv) view.queuePausedByConv = new Map();
           view.queuePausedByConv.set(conv.id, true);

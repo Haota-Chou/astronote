@@ -13,6 +13,7 @@ function releaseRun(view, id, run, reason) {
   view.activeRunsByConv.delete(id);
   if (reason !== "complete") run.runToken = -1;
   if (reason === "cancel") run.userAborted = true;
+  dispose(() => run.task?.release(reason));
   if (run.restoreDraft && (reason === "cancel" || reason === "interrupt")) {
     run.restoreDraft(true);
   }

@@ -13,7 +13,7 @@ const {
   inferLiveStepKind,
 } = require("../../core/tools/format.js");
 const { extractQuestionFromToolCall, normalizeQuestionSpec, parseQuestionBlocksFromText } = require("../../core/questions.js");
-const { maybeAppendCliQuestionProtocol } = require("../../core/sessions/protocol.js");
+const { cliSessionPrompt } = require("../../core/sessions/protocol.js");
 const fs = require("fs");
 const {
   extractLatestCodexTurnQuestion,
@@ -24,6 +24,7 @@ const { buildTurnTelemetry } = require("../../core/telemetry.js");
 
 async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, onStreamDelta, turnStartMs = Date.now(), liveHooks = null) {
   const { cfg, workspacePath, profile, permissionMode } = liveHooks.runCtx.context;
+  const protocol = cliSessionPrompt(promptText, conv, liveHooks.runCtx);
   const bin = resolveCodexBinary(cfg.cliPath);
   const tmpOut = path.join(os.tmpdir(), `obsidian-codex-${Date.now()}-${liveHooks.runCtx.runToken}-${Math.random().toString(36).slice(2)}.txt`);
 
@@ -252,7 +253,7 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
     bin,
     args,
     workspacePath,
-    maybeAppendCliQuestionProtocol(promptText),
+    protocol.text,
     handleLine,
     undefined,
     liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null
@@ -269,7 +270,7 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
 
   if (liveHooks?.isCurrent && !liveHooks.isCurrent()) return;
   if (!capturedQuestion && !parseQuestionBlocksFromText(finalText).questionSpec && conv.sessionId) {
-    capturedQuestion = extractLatestCodexTurnQuestion(conv.sessionId);
+    capturedQuestion = extractLatestCodexTurnQuestion(conv.sessionId, turnStartMs);
   }
 
   let telemetry = null;
@@ -312,6 +313,7 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
   }
   if (!finalText && !capturedQuestion) finalText = tr("(Codex returned no text)", "(Codex 未返回文本)");
 
+  if (res.code === 0) protocol.accepted();
   return {
     content: finalText,
     reasoning: reasoningParts.join("\n\n").trim(),

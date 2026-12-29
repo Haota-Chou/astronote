@@ -1,7 +1,7 @@
 "use strict";
 
 const { resolveAgyBinary } = require("../../infrastructure/cli/launch.js");
-const { maybeAppendCliQuestionProtocol } = require("../../core/sessions/protocol.js");
+const { cliSessionPrompt } = require("../../core/sessions/protocol.js");
 const { AGY_ERROR, tr } = require("../../i18n/index.js");
 const { buildAgyArgs } = require("../arguments.js");
 const { extractQuestionFromToolCall, normalizeQuestionSpec } = require("../../core/questions.js");
@@ -11,9 +11,10 @@ const { buildTurnTelemetry } = require("../../core/telemetry.js");
 
 async function runAgyTurn(view, conv, promptText, imagePaths, setLiveStatus, onStreamDelta, turnStartMs = Date.now(), liveHooks = null) {
   const { cfg, workspacePath, profile, permissionMode } = liveHooks.runCtx.context;
+  const protocol = cliSessionPrompt(promptText, conv, liveHooks.runCtx);
   const bin = resolveAgyBinary(cfg.cliPath);
 
-  let finalPrompt = maybeAppendCliQuestionProtocol(promptText);
+  let finalPrompt = protocol.text;
   if (Array.isArray(imagePaths) && imagePaths.length > 0) {
     const imgList = imagePaths.map((p, idx) => tr("- Image {0}: {1}", "- 图片 {0}: {1}", idx + 1, p)).join("\n");
     finalPrompt += tr("\n\n[Local paths of attached images. Inspect as needed.]\n{0}", "\n\n[附件本地图片路径，请按需查看分析]\n{0}", imgList);
@@ -249,6 +250,7 @@ async function runAgyTurn(view, conv, promptText, imagePaths, setLiveStatus, onS
     };
   }
 
+  if (res.code === 0) protocol.accepted();
   return {
     content,
     reasoning: reasoningParts.join("").trim(),

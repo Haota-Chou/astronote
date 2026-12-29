@@ -236,6 +236,7 @@ const sidebarShellMethods = {
     });
 
     mountSaveStatus(this, dock);
+    this.taskTrayEl = dock.createDiv({ cls: "mais-task-tray is-hidden" });
     this.queueTrayEl = dock.createDiv({ cls: "mais-queue-tray is-hidden" });
 
     this.composerCardEl = dock.createDiv({ cls: "mais-composer-card" });

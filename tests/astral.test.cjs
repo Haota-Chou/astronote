@@ -4,6 +4,8 @@
 require("./cases/turns.cjs");
 require("./cases/lifecycle.cjs");
 require("./cases/dispatch-races.cjs");
+require("./cases/task-protocol.cjs");
+require("./cases/task-control.cjs");
 require("./cases/session-guards.cjs");
 require("./cases/storage-failure.cjs");
 require("./cases/verified-save.cjs");

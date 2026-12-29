@@ -4,7 +4,8 @@ const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { requestHistory } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
-const { workspaceHint, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
+const { decisionRequest } = require("../../core/questions.js");
+const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
 const { toolImages } = require("../../core/tool-images.js");
 const { listedChoices } = require("../../core/web-request.js");
 const { MAX_TOOL_ROUNDS } = require("../../constants.js");
@@ -18,7 +19,7 @@ const {
 } = require("../../core/tools/format.js");
 
 async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatus, turnStartMs = Date.now(), liveHooks = null) {
-  const { cfg, workspacePath, profile, permissionMode: permMode } = liveHooks.runCtx.context;
+  const { cfg, profile, permissionMode: permMode } = liveHooks.runCtx.context;
   const apiKey = getVendorKey(view.app, cfg);
   if (!apiKey) {
     throw new Error(tr("Set the Claude API key in Astronote settings.", "尚未配置 Claude 的 API Key，请点右上角齿轮设置填写。"));
@@ -27,17 +28,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
   const baseUrl = (cfg.baseUrl || "https://api.anthropic.com/v1").replace(/\/+$/, "");
   const model = profile.modelId;
 
-  const systemText = () => [
-    tr("You are a research and engineering assistant working in the user's local workspace.", "你是工作在用户本地工作空间中的研究与工程助手。"),
-    workspaceHint(permMode,workspacePath,liveHooks.runCtx.browser),
-    tr("File access mode: {0}", "当前文件权限模式：{0}", permMode),
-    tr("Use ask_user_question to present interactive choices when a decision or confirmation is needed.", "当存在方案分支或需要向用户确认选项时，可调用 ask_user_question 工具生成交互式选项卡片。"),
-    tr("Keep answers clear, accurate and concise. Preserve existing valid content when editing files.", "回答保持清晰、准确、简洁；修改文件时保留既有有效内容。"),
-    liveHooks.runCtx.browser?.rules,
-    activeCtx ? activeCtx : ""
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const systemText = round => apiInstructions(liveHooks.runCtx.context, liveHooks.runCtx.browser, activeCtx, round);
 
   const historySlice = requestHistory(conv.messages, liveHooks.runCtx.question);
   const apiMessages = historySlice.map((m, idx) => {
@@ -85,6 +76,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
   for (let round = 0; ; ) {
     const allowedTools = roundTools(anthropicTools, round, runCtx?.browser);
     if (!allowedTools) break;
+    if (runCtx?.task?.gate) await runCtx.task.wait();
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
     if (runCtx?.browser && (!runCtx.browser.auto || runCtx.browser.engaged) && !runCtx.browser.current()) {
       throw new Error(runCtx.browser.stopped?.() || tr("Web access ended. Check the active tab, reconnect and resend.", "网页连接已断开。请确认当前标签，重新连接后发送。"));
@@ -102,7 +94,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     const body = {
       model,
       max_tokens: 16384,
-      system: systemText(),
+      system: systemText(round),
       messages: apiMessages,
       thinking: { type: "adaptive" }
     };
@@ -130,6 +122,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     liveHooks.runCtx.markDispatched?.();
     const res = await request;
 
+    if (runCtx?.task?.gate) await runCtx.task.wait();
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
 
     if (res.status < 200 || res.status >= 300) {
@@ -200,6 +193,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     const toolResults = [];
 
     for (const tu of toolUses) {
+      if (runCtx?.task?.gate) await runCtx.task.wait();
       if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
       const stepId = `claude-tool-${round}-${tu.id || trace.length}`;
       if (round >= MAX_TOOL_ROUNDS && !allowedTools.some(t => (t.function?.name || t.name) === tu.name)) {
@@ -207,6 +201,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       }
       if (tu.name === "read_attachment" || tu.name === "obsidian_browser" || tu.name === "obsidian_computer" || tu.name === "obsidian_vault") {
         const {image,...result} = await callActionTool(runCtx?.browser,tu.name,tu.input || {});
+        runCtx?.task?.recordTool(tu.name,result);
         const text = JSON.stringify(result);
         const content = image ? [{type:"text",text},{type:"image",source:{type:"base64",media_type:image.mimeType,data:image.data}}] : text;
         const message = {type:"tool_result",tool_use_id:tu.id,content};
@@ -215,17 +210,22 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
         continue;
       }
       if (tu.name === "ask_user_question") {
+        const { spec, result } = decisionRequest(tu.input || {}, runCtx);
+        if (!spec) {
+          toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify(result) });
+          continue;
+        }
         if (liveHooks) {
           liveHooks.startStep({
             id: stepId,
             kind: "question",
             title: tr("Ask user", "向用户确认"),
-            detail: (tu.input && tu.input.question) || tr("Choose an option", "选项确认")
+            detail: spec.question
           });
         }
-        const answer = await view.promptUserQuestionCard(tu.input || {}, setLiveStatus, runCtx);
+        const answer = await view.promptUserQuestionCard(spec, setLiveStatus, runCtx);
         if (liveHooks) liveHooks.finishStep(stepId, { status: "done" });
-        trace.push(tr("Ask user: {0}", "向用户询问：{0}", (tu.input && tu.input.question) || tr("Choose an option", "选项确认")));
+        trace.push(tr("Ask user: {0}", "向用户询问：{0}", spec.question));
         toolResults.push({
           type: "tool_result",
           tool_use_id: tu.id,
@@ -244,6 +244,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
           });
         }
         const result = await view.executeWorkspaceTool(tu.name, tu.input || {}, runCtx);
+        runCtx?.task?.recordTool(tu.name,result);
         if (liveHooks) {
           liveHooks.finishStep(stepId, {
             status: result && result.error ? "error" : "done",

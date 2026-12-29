@@ -2,11 +2,12 @@
 
 const { CLAUDE_SESSION_ID, claudeText, isClaudeTranscript } = require("./history.js");
 const { tr } = require("../../i18n/index.js");
-const { maybeAppendCliQuestionProtocol } = require("../../core/sessions/protocol.js");
+const { cliSessionPrompt } = require("../../core/sessions/protocol.js");
 const { formatToolResultPreview } = require("../../core/tools/format.js");
 
 async function runClaudeTurn(view, conv, promptText, setLiveStatus, onStreamDelta, liveHooks) {
   const { cfg, workspacePath, permissionMode } = liveHooks.runCtx.context;
+  const protocol = cliSessionPrompt(promptText, conv, liveHooks.runCtx);
   const bin = (cfg.cliPath || "claude").trim();
   const args = ["--print", "--output-format", "stream-json", "--verbose"];
   if (permissionMode === "read-only") args.push("--permission-mode", "plan");
@@ -25,9 +26,14 @@ async function runClaudeTurn(view, conv, promptText, setLiveStatus, onStreamDelt
   });
   let result, partial = "";
   const onLine = line => {
+    if (liveHooks.isCurrent && !liveHooks.isCurrent()) return;
     let event;
     try { event = JSON.parse(line); } catch (_) { return; }
     if (!event || event.parent_tool_use_id || (sid && event.session_id && event.session_id !== sid)) return;
+    if (event.type === "system" && event.subtype === "init" && !conv.sessionId && CLAUDE_SESSION_ID.test(event.session_id)) {
+      conv.sessionId = event.session_id;
+      conv.sourceCwd = workspacePath;
+    }
     if (event.type === "result") result = event;
     if (event.type !== "assistant") return;
     const text = claudeText(event);
@@ -37,7 +43,7 @@ async function runClaudeTurn(view, conv, promptText, setLiveStatus, onStreamDelt
     if (setLiveStatus) setLiveStatus(tr("{0} CLI is responding…", "{0} CLI 正在输出…", bin));
   };
   try {
-    const res = await view.spawnCliCommand(bin, args, workspacePath, maybeAppendCliQuestionProtocol(promptText),
+    const res = await view.spawnCliCommand(bin, args, workspacePath, protocol.text,
       onLine, line => liveHooks.updateStep("claude-cli", { outputPreview: formatToolResultPreview(line) }), liveHooks.runCtx);
     if (res.code !== 0 || result?.is_error) {
       if (res.stderr.includes("not recognized") || res.stderr.includes("无法将")) {
@@ -46,7 +52,7 @@ async function runClaudeTurn(view, conv, promptText, setLiveStatus, onStreamDelt
       const reason = result?.result || result?.errors?.join?.("\n") || res.stderr.trim();
       throw new Error(reason || tr("Process exited with code {0}", "进程退出码 {0}", res.code));
     }
-    if (!result || !CLAUDE_SESSION_ID.test(result.session_id) || (sid && result.session_id !== sid)) {
+    if (!result || !CLAUDE_SESSION_ID.test(result.session_id) || (conv.sessionId && result.session_id !== conv.sessionId)) {
       throw new Error(tr("Source unavailable", "来源不可用"));
     }
     const content = String(result.result || partial).trim();
@@ -54,6 +60,7 @@ async function runClaudeTurn(view, conv, promptText, setLiveStatus, onStreamDelt
     if (!liveHooks.runCtx.userAborted && liveHooks.runCtx.runToken !== -1) {
       conv.sessionId = result.session_id;
       conv.sourceCwd = workspacePath;
+      protocol.accepted();
     }
     liveHooks.finishStep("claude-cli", { status: "done" });
     return { content, reasoning: "", toolTrace: [] };

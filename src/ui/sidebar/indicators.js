@@ -124,14 +124,22 @@ const sidebarIndicatorsMethods = {
   },
 
   syncHeaderSyncIndicators() {
+    this.refreshTaskTray?.();
     const vendorId = this.plugin.settings.activeVendor;
     const conv = this.getCurrentConversation();
     const curBusy = conv ? this.isConvBusy(conv.id) : false;
+    const task = curBusy && this.getRunForConv?.(conv.id)?.task;
     const totalRunning = this.getRunningConvCount();
     const diskTarget = this.resolveConversationDiskTarget(vendorId, conv);
     const hasSyncTarget = Boolean(diskTarget && conv && conv.sessionId);
     const isExtWriting = Boolean(this.externalLiveState && this.externalLiveState.active && !curBusy);
     const activeQueueCount = conv ? this.getQueueForConv(conv.id).length : 0;
+    if (curBusy && this.inputEl && task) {
+      const placeholder = task.gate
+        ? tr("Paused · Enter to queue…", "任务暂停中，按 Enter 加入队列…")
+        : tr("Running · Enter to queue, Ctrl+Enter to interrupt…", "任务执行中：Enter 加入队列 · Ctrl+Enter 立即插入执行…");
+      if (this.inputEl.placeholder !== placeholder) this.inputEl.setAttr("placeholder", placeholder);
+    }
 
     if (this.syncPillEl) {
       this.syncPillEl.classList.toggle("is-hidden", !hasSyncTarget);
@@ -148,11 +156,13 @@ const sidebarIndicatorsMethods = {
 
     if (this.teleSyncChipEl) {
       this.teleSyncChipEl.classList.toggle("is-hidden", !hasSyncTarget && !curBusy && totalRunning === 0);
-      this.teleSyncChipEl.classList.toggle("is-writing", curBusy || isExtWriting || totalRunning > 0);
+      this.teleSyncChipEl.classList.toggle("is-writing", !task?.paused && (curBusy || isExtWriting || totalRunning > 0));
       if (this.teleSyncTextEl) {
         if (curBusy && activeQueueCount) this.teleSyncChipEl.setAttribute("data-queued", String(activeQueueCount));
         else this.teleSyncChipEl.removeAttribute("data-queued");
-        if (curBusy) {
+        if (task?.gate) {
+          this.teleSyncTextEl.setText(task.paused ? tr("Paused", "已暂停") : tr("Pausing…", "等待暂停…"));
+        } else if (curBusy) {
           this.teleSyncTextEl.setText(activeQueueCount > 0 ? tr("Generating · Queued: {0}", "生成中 · 队列 {0}", activeQueueCount) : tr("Generating", "生成中"));
         } else if (totalRunning > 0) {
           this.teleSyncTextEl.setText(tr("Background: {0}", "后台并行 {0}", totalRunning));

@@ -2,8 +2,9 @@
 
 
 function normalizeSingleQuestionItem(item) {
-  if (!item || typeof item !== "object") return null;
-  const q = String(item.question || item.title || item.prompt || "").trim();
+  if (!item || typeof item !== "object" || item.blocking === false) return null;
+  const field = value => typeof value === "string" ? value.trim() : "";
+  const q = field(item.question || item.title || item.prompt);
   const rawOpts = Array.isArray(item.options) ? item.options : [];
   const options = rawOpts
     .map((o) => {
@@ -12,8 +13,8 @@ function normalizeSingleQuestionItem(item) {
       if (typeof o === "string") {
         lbl = o.trim();
       } else if (o && typeof o === "object") {
-        lbl = String(o.label || o.title || o.text || "").trim();
-        desc = o.description ? String(o.description).trim() : "";
+        lbl = field(o.label || o.title || o.text);
+        desc = field(o.description);
       }
       if (!lbl) return "";
       let recommended = Boolean(o && typeof o === "object" && o.recommended);
@@ -21,11 +22,12 @@ function normalizeSingleQuestionItem(item) {
       if (recPrefix) {
         recommended = true;
         lbl = lbl.slice(recPrefix[0].length).trim();
+        if (!lbl) return "";
       }
       return { label: lbl, ...(desc ? { description: desc } : {}), ...(recommended ? { recommended: true } : {}) };
     })
     .filter(Boolean);
-  if (!q || options.length === 0) return null;
+  if (!q || !options.length || new Set(options.map(o => o.label)).size !== options.length) return null;
   return {
     question: q,
     options,
@@ -34,7 +36,7 @@ function normalizeSingleQuestionItem(item) {
 }
 
 function normalizeQuestionSpec(raw) {
-  if (!raw || typeof raw !== "object") return null;
+  if (!raw || typeof raw !== "object" || raw.blocking === false) return null;
   let items = [];
   if (typeof raw.questions === "string") {
     try {
@@ -59,17 +61,49 @@ function normalizeQuestionSpec(raw) {
 
 function parseQuestionBlocksFromText(text) {
   const raw = String(text || "");
-  const re = /```(?:mais-question|question)\s*\r?\n([\s\S]*?)```/i;
-  const m = raw.match(re);
-  if (!m) return { cleanText: raw, questionSpec: null };
+  // A quoted example or an intermediate progress message is not a decision.
+  // Keep the legacy fence name for existing native transcripts.
+  const unchanged = { cleanText: raw, questionSpec: null };
+  const tail = raw.trimEnd();
+  if (!tail.endsWith("```")) return unchanged;
+  const start = tail.lastIndexOf("```", tail.length - 6);
+  if (start < 0 || !/(?:^|\n)[ \t]{0,3}$/.test(tail.slice(0, start))) return unchanged;
+  const m = tail.slice(start, -3).match(/^```(?:mais-question|question)[ \t]*\r?\n([\s\S]*)$/i);
+  if (!m) return unchanged;
   try {
-    const parsed = normalizeQuestionSpec(JSON.parse(m[1].trim()));
-    if (parsed) {
-      const cleanText = raw.replace(m[0], "").trim();
-      return { cleanText, questionSpec: parsed };
-    }
+    const data = JSON.parse(m[1].trim());
+    const questionSpec = normalizeQuestionSpec(data);
+    if (questionSpec || data?.blocking === false) return { cleanText: tail.slice(0, start).trim(), questionSpec };
   } catch (_) { /* Preserve the original message when the block is malformed. */ }
-  return { cleanText: raw, questionSpec: null };
+  return unchanged;
+}
+
+function decisionKey(spec) {
+  return JSON.stringify((spec.questions || [spec]).map(q =>
+    [q.question, q.multi_select, q.options.map(o => o.label).sort()]));
+}
+
+function repeatedDecision(spec, run) {
+  return !!(spec && run.askedDecisions?.has(decisionKey(spec)));
+}
+
+// A provider can suggest its own implementation choice. Never select an
+// option for the user, invent consent, or convert a card into host approval.
+function decisionRequest(raw, run) {
+  const spec = normalizeQuestionSpec(raw);
+  const choices = spec?.questions || [spec];
+  if (!spec || choices.some(q => q.options.length < 2 || q.options.length > 6)) return { result: {
+    skipped: true, approved: false,
+    message: "No decision recorded. Handle routine details yourself. Ask only for a blocking decision with distinct options."
+  } };
+  const prior = run.askedDecisions ||= new Set();
+  const key = decisionKey(spec);
+  if (prior.has(key)) return { result: {
+    skipped: true, approved: false,
+    message: "This question was already asked this turn. No new authorization."
+  } };
+  prior.add(key);
+  return { spec };
 }
 
 function extractQuestionFromToolCall(name, rawArgs) {
@@ -89,4 +123,4 @@ function extractQuestionFromToolCall(name, rawArgs) {
   return normalizeQuestionSpec(argObj);
 }
 
-module.exports = { extractQuestionFromToolCall, normalizeQuestionSpec, parseQuestionBlocksFromText };
+module.exports = { decisionRequest, extractQuestionFromToolCall, normalizeQuestionSpec, parseQuestionBlocksFromText, repeatedDecision };

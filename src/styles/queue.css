@@ -1,3 +1,122 @@
+/* Current and background work share the existing sidebar dock. */
+.mais-root .mais-messages > .mais-question-card,
+.mais-root .mais-messages > .mais-live-exec {
+  flex-shrink: 0;
+}
+
+.mais-root .mais-live-exec.is-paused .mais-live-dot,
+.mais-root .mais-live-exec.is-paused .mais-live-step-spinner {
+  animation-play-state: paused;
+}
+
+.mais-root .mais-live-exec.is-paused .mais-live-dot {
+  background-color: var(--mais-warn);
+}
+
+.mais-root .mais-task-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-height: 108px;
+  overflow-y: auto;
+  font-size: 11.5px;
+}
+
+.mais-root .mais-task-tray.is-hidden {
+  display: none;
+}
+
+.mais-root .mais-task-row {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  gap: 4px;
+  padding: 3px 4px 3px 8px;
+  border-radius: 9px;
+  background: var(--mais-glass-bg-subtle);
+}
+
+.mais-root .mais-task-info {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.mais-root .mais-task-row span:not(.mais-tool-icon) {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.mais-root .mais-task-status {
+  font-weight: 600;
+  color: var(--mais-text);
+}
+
+.mais-root .mais-task-progress {
+  color: var(--mais-text-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+
+.mais-root button.mais-task-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  max-width: 34%;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  color: var(--mais-text);
+  font-family: var(--mais-font-ui);
+  font-size: inherit;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  background: transparent;
+}
+
+.mais-root .mais-task-action .mais-tool-icon {
+  display: flex;
+  flex: none;
+}
+
+.mais-root .mais-task-action svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mais-root button.mais-task-open {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  max-width: 65%;
+  min-width: 35%;
+  padding-inline-start: 0;
+}
+
+.mais-root button.mais-task-resume,
+.mais-root button.mais-task-continue {
+  max-width: 55%;
+  color: var(--mais-tint);
+  background: var(--mais-tint-bg);
+}
+
+.mais-root button.mais-task-action:hover {
+  background: var(--mais-glass-hover);
+}
+
+.mais-root button.mais-task-action:focus-visible {
+  outline: 2px solid var(--mais-tint);
+  outline-offset: -2px;
+}
+
 /* Message Queue Tray above Composer */
 .mais-queue-tray {
   display: flex;

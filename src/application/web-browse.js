@@ -297,7 +297,7 @@ async function prepareBrowser(view, ticket, prompt, hooks) {
       }
       session.packet = "\n\n[Obsidian Web viewer | Astronote | user-authorized]\n" +
         (session.localOnly ? "Use astronote_web.obsidian_vault. " : "Use astronote_web.obsidian_browser. ") + session.rules +
-        "\n" + evidence + "[End Obsidian Web viewer]\n";
+        (session.firstRules ? "\n" + session.firstRules : "") + "\n" + evidence + "[End Obsidian Web viewer]\n";
     } else if (evidence) {
       session.packet = usesCli(runCtx.vendorId, runCtx.context.cfg)
         ? "\n\n[Obsidian Web viewer | Astronote | user-authorized]\n" + evidence + "[End Obsidian Web viewer]\n"

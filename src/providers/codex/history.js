@@ -369,7 +369,7 @@ function findCodexRolloutPathBySessionId(sessionId) {
   return found;
 }
 
-function extractLatestCodexTurnQuestion(sessionId) {
+function extractLatestCodexTurnQuestion(sessionId, since = 0) {
   const filePath = findCodexRolloutPathBySessionId(sessionId);
   if (!filePath || !fs.existsSync(filePath)) return null;
   let raw = "";
@@ -411,6 +411,9 @@ function extractLatestCodexTurnQuestion(sessionId) {
     }
   }
 
+  // A resumed CLI can expose the previous turn while its new request is
+  // still flushing. Only current, time-stamped requests may stop a live run.
+  if (since && !(Date.parse(parsedEvents[lastUserIdx]?.timestamp) >= since)) return null;
   let latestSpec = null;
   for (let i = Math.max(0, lastUserIdx + 1); i < parsedEvents.length; i++) {
     const obj = parsedEvents[i];

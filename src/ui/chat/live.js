@@ -46,6 +46,7 @@ const chatLiveMethods = {
     let thinkFlushTimer = null;
     let lastStatusText = tr("Thinking…", "正在思考并处理…");
     let stepSeq = 0;
+    let pausedAt = 0;
 
     const syncMeta = (nowMs = Date.now()) => {
       const totalSec = Math.max(0, (nowMs - turnStartMs) / 1000).toFixed(1);
@@ -189,6 +190,22 @@ const chatLiveMethods = {
 
     return {
       el: panelEl,
+      progress() {
+        const completed = stepOrder.filter(step => step.status === "done");
+        return { completed: completed.length, last: completed.at(-1)?.kind };
+      },
+      setPaused(paused) {
+        if (paused === Boolean(pausedAt)) return;
+        if (paused) pausedAt = Date.now();
+        else {
+          const delay = Date.now() - pausedAt;
+          turnStartMs += delay;
+          for (const step of stepOrder) if (step.status === "running") step.startedAt += delay;
+          pausedAt = 0;
+        }
+        panelEl.classList.toggle("is-paused", paused);
+        statusEl.setText(paused ? tr("Paused", "已暂停") : lastStatusText);
+      },
       setStatus(text) {
         const clean = String(text || "").trim();
         if (!clean || clean === lastStatusText) return;
@@ -217,6 +234,7 @@ const chatLiveMethods = {
         }
       },
       tick(nowMs = Date.now()) {
+        if (pausedAt) return;
         for (const step of stepOrder) {
           if (step.status === "running" && step.timeEl) {
             const sec = Math.max(0, (nowMs - step.startedAt) / 1000).toFixed(1);

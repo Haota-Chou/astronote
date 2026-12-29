@@ -5,7 +5,8 @@ const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { requestHistory } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
-const { workspaceHint, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
+const { decisionRequest } = require("../../core/questions.js");
+const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
 const { toolImages } = require("../../core/tool-images.js");
 const { listedChoices } = require("../../core/web-request.js");
 const { MAX_TOOL_ROUNDS } = require("../../constants.js");
@@ -20,7 +21,7 @@ const {
 
 async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachments, setLiveStatus, turnStartMs = Date.now(), liveHooks = null) {
   const vendorMeta = getVendorMeta(vendorId);
-  const { cfg, workspacePath, profile, permissionMode: permMode } = liveHooks.runCtx.context;
+  const { cfg, profile, permissionMode: permMode } = liveHooks.runCtx.context;
   const apiKey = getVendorKey(view.app, cfg);
   if (!apiKey && !vendorMeta.noKeyRequired) {
     throw new Error(tr("Set the {0} API key in Astronote settings.", "尚未配置 {0} 的 API Key，请点右上角齿轮设置填写。", vendorMeta.label));
@@ -32,20 +33,10 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       ? profile.modelSpec.fastModelId
       : profile.modelId;
 
-  const systemText = () => [
-    tr("You are a research and engineering assistant working in the user's local workspace.", "你是工作在用户本地工作空间中的研究与工程助手。"),
-    workspaceHint(permMode,workspacePath,liveHooks.runCtx.browser),
-    tr("File access mode: {0}", "当前文件权限模式：{0}", permMode),
-    tr("Use ask_user_question to present interactive choices when the user needs to decide.", "当存在方案分支或需要用户明确选择时，可调用 ask_user_question 工具生成交互式选项卡片。"),
-    tr("Keep answers clear, accurate and concise. Preserve existing valid content when editing files.", "回答保持清晰、准确、简洁；修改文件时保留既有有效内容。"),
-    liveHooks.runCtx.browser?.rules,
-    activeCtx ? activeCtx : ""
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const systemText = round => apiInstructions(liveHooks.runCtx.context, liveHooks.runCtx.browser, activeCtx, round);
 
   const historySlice = requestHistory(conv.messages, liveHooks.runCtx.question);
-  const apiMessages = [{ role: "system", content: systemText() }];
+  const apiMessages = [{ role: "system", content: "" }];
   historySlice.forEach((m, idx) => {
     const isLastUser = idx === historySlice.length - 1 && m.role === "user";
     if (!isLastUser) {
@@ -84,6 +75,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
   for (let round = 0; ; ) {
     const allowedTools = roundTools(tools, round, runCtx?.browser);
     if (!allowedTools) break;
+    if (runCtx?.task?.gate) await runCtx.task.wait();
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
     if (runCtx?.browser && (!runCtx.browser.auto || runCtx.browser.engaged) && !runCtx.browser.current()) {
       throw new Error(runCtx.browser.stopped?.() || tr("Web access ended. Check the active tab, reconnect and resend.", "网页连接已断开。请确认当前标签，重新连接后发送。"));
@@ -98,6 +90,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
         detail: round > 0 ? tr("Tool round {0}", "第 {0} 轮工具推理", round + 1) : tr("Analyze instructions", "分析指令")
       });
     }
+    apiMessages[0].content = systemText(round);
     const body = {
       model,
       messages: apiMessages
@@ -196,6 +189,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     liveHooks.runCtx.markDispatched?.();
     const res = await request;
 
+    if (runCtx?.task?.gate) await runCtx.task.wait();
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
 
     if (res.status < 200 || res.status >= 300) {
@@ -206,7 +200,6 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       } catch (_) { /* Fall back to the HTTP response text. */ }
       if (images.recover(apiMessages,res.status,errDetail)) {
         liveHooks.finishStep(roundStepId,{status:"done",outputPreview:tr("Continuing with text only","当前模型不支持图片，继续使用文字")});
-        apiMessages[0].content = systemText();
         tools = getAgentToolsForPermissionMode(permMode,runCtx.browser);
         textRound = round;
         continue;
@@ -273,6 +266,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
 
     const screenshots = [];
     for (const tc of toolCalls) {
+      if (runCtx?.task?.gate) await runCtx.task.wait();
       if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
       const fnName = tc.function && tc.function.name ? tc.function.name : "";
       let fnArgs = {};
@@ -285,6 +279,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       }
       if (fnName === "read_attachment" || fnName === "obsidian_browser" || fnName === "obsidian_computer" || fnName === "obsidian_vault") {
         const {image,...result} = await callActionTool(runCtx?.browser,fnName,fnArgs);
+        runCtx?.task?.recordTool(fnName,result);
         if (image) screenshots.push({type:"image_url",image_url:{url:"data:" + image.mimeType + ";base64," + image.data}});
         const message = { role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) };
         if (image) images.record(message,result);
@@ -292,17 +287,22 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
         continue;
       }
       if (fnName === "ask_user_question") {
+        const { spec, result } = decisionRequest(fnArgs, runCtx);
+        if (!spec) {
+          apiMessages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) });
+          continue;
+        }
         if (liveHooks) {
           liveHooks.startStep({
             id: stepId,
             kind: "question",
             title: tr("Ask user", "向用户确认"),
-            detail: fnArgs.question || tr("Choose an option", "选项确认")
+            detail: spec.question
           });
         }
-        const answer = await view.promptUserQuestionCard(fnArgs, setLiveStatus, runCtx);
+        const answer = await view.promptUserQuestionCard(spec, setLiveStatus, runCtx);
         if (liveHooks) liveHooks.finishStep(stepId, { status: "done" });
-        trace.push(tr("Ask user: {0}", "向用户询问：{0}", fnArgs.question || tr("Choose an option", "选项确认")));
+        trace.push(tr("Ask user: {0}", "向用户询问：{0}", spec.question));
         apiMessages.push({
           role: "tool",
           tool_call_id: tc.id,
@@ -321,6 +321,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
           });
         }
         const result = await view.executeWorkspaceTool(fnName, fnArgs, runCtx);
+        runCtx?.task?.recordTool(fnName,result);
         deniedWriteOnly = round === 0 && fnName === "write_file" && Boolean(result.error) &&
           apiMessages.at(-1)?.tool_calls?.length === 1;
         if (liveHooks) {

@@ -6,12 +6,32 @@ const CLI_QUESTION_PROTOCOL_TAG = "[Obsidian 侧栏交互协议：";
 
 const CLI_QUESTION_PROTOCOL_TAG_EN = "[Obsidian sidebar protocol: ";
 
-function maybeAppendCliQuestionProtocol(promptText) {
+// A native session retains its prompt. A new import, provider, permission
+// context, model or language always gets a fresh copy. Never serialize this
+// cache or infer delivery merely because a user has a session ID.
+const delivered = new WeakMap();
+
+function maybeAppendCliQuestionProtocol(promptText, bound = false) {
   const txt = String(promptText || "");
-  if (!txt.trim() || txt.includes(CLI_QUESTION_PROTOCOL_TAG) || txt.includes(CLI_QUESTION_PROTOCOL_TAG_EN)) {
-    return txt;
-  }
-  return tr("{0}\n\n{1}This CLI is non-interactive. Native ask_question and request_user_input return an empty response immediately. When a decision or confirmation is needed, never assume a default and edit files. Briefly explain the choice, output a ```mais-question JSON block (one question {\"question\":\"...\",\"options\":[\"...\"],\"multi_select\":false} or multiple {\"questions\":[...]}), then end this turn and wait for the user's selection.]", "{0}\n\n{1}当前为非交互 CLI 通道，原生 ask_question / request_user_input 会立即返回空白而非等待用户。存在方案选型或需确认时，严禁假设默认推荐项自行修改文件——请简述分析后输出 ```mais-question JSON 块（单题 {\"question\":\"...\",\"options\":[\"...\"],\"multi_select\":false} 或多题 {\"questions\":[...]}）并立即结束本轮回复，等待用户点选后再续跑。]", txt, getCurrentLanguage() === "zh" ? CLI_QUESTION_PROTOCOL_TAG : CLI_QUESTION_PROTOCOL_TAG_EN);
+  if (!txt.trim() || !bound && (txt.includes(CLI_QUESTION_PROTOCOL_TAG) || txt.includes(CLI_QUESTION_PROTOCOL_TAG_EN))) return txt;
+  const tag = getCurrentLanguage() === "zh" ? CLI_QUESTION_PROTOCOL_TAG : CLI_QUESTION_PROTOCOL_TAG_EN;
+  const policy = tr("Noninteractive CLI. Choose tools by goal, capability and risk. Handle routine details yourself. Only stop for essential missing input, a consequential user choice or unclear authorization. Empty replies give no consent. Keep host approvals. Only when blocked, end with a fenced JSON block", "非交互 CLI。按目标、能力和风险选工具，常规实现自行处理。仅缺少关键信息、需用户权衡或授权不明时才提问。空回复不算同意，保留宿主审批。提问时以 JSON 代码块结束本轮");
+  return txt + "\n\n" + tag + policy + ':\n```mais-question\n{"question":"…","options":["A","B"]}\n```\n]';
+}
+
+function cliSessionPrompt(promptText, conv, run) {
+  const { cfg, profile, workspacePath, permissionMode } = run.context;
+  const scope = JSON.stringify([run.vendorId, cfg.cliPath, profile?.effectiveModelId || profile?.modelId, workspacePath, permissionMode, getCurrentLanguage()]);
+  const prior = delivered.get(conv);
+  const requested = conv.sessionId;
+  const known = requested && prior?.session === requested && prior.scope === scope;
+  return {
+    text: known ? promptText : maybeAppendCliQuestionProtocol(promptText, true),
+    accepted() {
+      if (!conv.sessionId || requested && requested !== conv.sessionId || run.userAborted || run.runToken === -1) return;
+      delivered.set(conv, { session: conv.sessionId, scope });
+    }
+  };
 }
 
 function stripCliInjectedFooter(text) {
@@ -48,6 +68,7 @@ function cleanSessionTitle(raw) {
 
 module.exports = {
   cleanSessionTitle,
+  cliSessionPrompt,
   isSystemInjectedText,
   maybeAppendCliQuestionProtocol,
   stripCliInjectedFooter,
