@@ -105,7 +105,7 @@ async function readDocument(kind,data,args,current,signal) {
     // In Word the rendered page boundary also determines where to find text.
     // For other formats a visual request alone needs the native converter.
     const native = kind==="docx" && args.cursor!=="preview" || args.visual && (kind==="pptx" || kind==="xlsx" && !args.query && !args.offset);
-    const rendered = native && await renderedOffice(kind,bytes,source,valid,abort,signal);
+    const rendered = native ? await renderedOffice(kind,bytes,source,valid,abort,signal) : null;
     try {
       const active = rendered || source;
       const result = await documentPage(active,args,valid);
