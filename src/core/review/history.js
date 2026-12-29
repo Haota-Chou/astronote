@@ -1,6 +1,5 @@
 "use strict";
 
-
 function rememberEdit(plugin, change) {
   const edits = plugin.recentEdits || (plugin.recentEdits = []);
   edits.push(change);
@@ -8,4 +7,13 @@ function rememberEdit(plugin, change) {
   plugin.updateUndo?.();
 }
 
-module.exports = { rememberEdit };
+function forgetEdit(plugin, change) {
+  const edits = plugin.recentEdits;
+  const index = edits?.indexOf(change);
+  if (index >= 0) {
+    edits.splice(index, 1);
+    plugin.updateUndo?.();
+  }
+}
+
+module.exports = { forgetEdit, rememberEdit };

@@ -3,6 +3,7 @@
 const path = require("path");
 const { tr } = require("../i18n/index.js");
 const { assetKinds, extension, plainVaultPath, safeSource } = require("../core/vault-operations.js");
+const { forgetEdit, rememberEdit } = require("../core/review/history.js");
 const { linkEdits, patchLinks, wikiTarget } = require("../core/review/link-repair.js");
 const { approvalText, assertAllowed, assertTarget, assetLimit, batchLimit, effective, failure,
   highRisk, previewRows, resultError, validateRows } = require("../core/review/vault.js");
@@ -156,9 +157,20 @@ function vaultEdits(view,session,runCtx,current,writable,mode) {
     assertAllowed(env.allowed);
     const result = await commitVault(env,plan);
     if (result.error) return result;
-    if (undoOf && plugin.recentEdits) {
-      plugin.recentEdits = plugin.recentEdits.filter(e=>e.transaction !== undoOf);
-      plugin.updateUndo?.();
+    if (undoOf) {
+      const edit = plugin.recentEdits?.find(item=>item.transaction === undoOf);
+      if (edit) forgetEdit(plugin,edit);
+    } else if (result.transaction) {
+      // Keep only live identities in the sidebar stack. The complete inverse
+      // belongs to the journal, including binary data and link repairs.
+      const files = new Map();
+      for (const row of rows) {
+        const name = row.to || row.path;
+        if (row.after !== null) files.set(name,app.vault.getAbstractFileByPath(name));
+      }
+      const target = rows.length === 1 ? rows[0].to || rows[0].path :
+        tr("{0} files in this vault","当前库的 {0} 个文件",rows.length);
+      rememberEdit(plugin,{root,target,transaction:result.transaction,files,before:"",after:""});
     }
     const status = {trash:"trashed",move:"moved",rename:"renamed",attach:"updated",repair_links:"repaired"}[a.action];
     return {...result,...(plan.links !== undefined ? {links:plan.links} : {}),

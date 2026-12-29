@@ -49,7 +49,7 @@ function fixture(t) {
     return f;
   }
   const vault = {
-    configDir:".settings",getAbstractFileByPath:find,getMarkdownFiles:()=>[],
+    adapter:{getBasePath:()=>root},configDir:".settings",getAbstractFileByPath:find,getMarkdownFiles:()=>[],
     read:f=>fs.promises.readFile(abs(f.path),"utf8"),readBinary:f=>fs.promises.readFile(abs(f.path)),
     createFolder:name=>fs.promises.mkdir(abs(name)),
     async process(file,fn) { const next=fn(await vault.read(file)); await fs.promises.writeFile(abs(file.path),next); },
@@ -65,7 +65,7 @@ function fixture(t) {
     }
   };
   const app = {vault,workspace:{getLeavesOfType:()=>[]},metadataCache:{}};
-  const plugin = {settings:{permissionMode:"workspace-write"}};
+  const plugin = {app,settings:{permissionMode:"workspace-write"}};
   const view = {app,plugin,getVaultBasePath:()=>root,getActiveWorkspacePath:()=>root};
   const approvals = [];
   function turn(mode="workspace-write",approve=true) {
@@ -80,7 +80,12 @@ function fixture(t) {
   }
   const base = path.join(home,process.platform === "win32" ? "Astronote" : ".astronote","history-v1");
   const records = () => path.join(base,fs.readdirSync(base)[0]);
-  return {turn,view,abs,base,records,disk,app,approvals,box};
+  const ui = name => load(path.resolve(__dirname,"../../src/ui/"+name+".js"));
+  const undo = () => ui("review/undo").undoAstralEdit(plugin);
+  const dialog = handler => {
+    ui("modal/approval").WriteApprovalModal.prototype.open = function() { handler(this.opts); };
+  };
+  return {turn,view,abs,base,records,disk,app,approvals,box,undo,dialog};
 }
 
 test("asset publication is exclusive, keeps source metadata clean and can be undone and restored after reload",async t=>{
@@ -245,4 +250,72 @@ test("preview continuation is single-use, workspace-ask confirms once for the ex
   assert.equal((await call("history",{path:"Other.md"})).count,0);
   const filtered=await call("diff",{path:changes[0].path,transaction:wrote.transaction});
   assert.equal(filtered.count,1);assert.equal(filtered.items[0].path,changes[0].path);
+});
+
+test("sidebar undo tracks whole groups, retains the prior edit on cancellation, drift and lost permissions",async t=>{
+  const {turn,view,abs,undo,dialog}=fixture(t);
+  const {call}=turn();
+  const first=await call("create",{path:"Earlier.md",text:"first"});
+  const changes=[{action:"append",path:"Earlier.md",text:"!"},{action:"create",path:"Group.md",text:"second"}];
+  const batch=await call("batch",{changes});
+  const stack=view.plugin.recentEdits;
+  assert.equal(stack.length,2);
+  assert.equal(stack.at(-1).transaction,batch.transaction);
+  let captured;
+  const entered=Promise.withResolvers();
+  dialog(opts=>{assert.ok(!captured);captured=opts;entered.resolve();});
+  const one=undo();
+  await entered.promise;
+  await undo();
+  assert.equal(captured.undo,true);
+  assert.match(captured.overview,/Earlier\.md/);
+  assert.match(captured.overview,/Group\.md/);
+  captured.onResolve(false);
+  await one;
+  assert.equal(stack.length,2);
+  dialog(opts=>{view.plugin.settings.permissionMode="read-only";opts.onResolve(true);});
+  await assert.rejects(undo());
+  view.plugin.settings.permissionMode="workspace-write";
+  assert.equal(fs.readFileSync(abs("Earlier.md"),"utf8"),"first!");
+  dialog(opts=>{fs.writeFileSync(abs("Earlier.md"),"manual");opts.onResolve(true);});
+  await assert.rejects(undo());
+  assert.equal(stack.length,2);
+  assert.equal(fs.readFileSync(abs("Earlier.md"),"utf8"),"manual");
+  assert.equal(fs.readFileSync(abs("Group.md"),"utf8"),"second");
+  fs.writeFileSync(abs("Earlier.md"),"first!");
+  dialog(opts=>opts.onResolve(true));
+  await undo();
+  assert.equal(stack.length,1);
+  assert.equal(stack[0].transaction,first.transaction);
+  assert.equal(fs.readFileSync(abs("Earlier.md"),"utf8"),"first");
+  assert.ok(!fs.existsSync(abs("Group.md")));
+  assert.equal((await call("rollback",{transaction:batch.transaction})).code,"conflict");
+  dialog(opts=>{
+    assert.equal(opts.remove,true);
+    assert.equal(opts.before,"first");
+    assert.equal(opts.contentPreview,"");
+    opts.onResolve(true);
+  });
+  await undo();
+  assert.equal(stack.length,0);
+  assert.ok(!fs.existsSync(abs("Earlier.md")));
+  assert.equal((await call("history",{})).transactions.filter(x=>x.status==="rolled_back").length,2);
+});
+
+test("tool rollback removes its exact undo record and the native asset undo cannot repeat it",async t=>{
+  const {turn,view,abs,undo,dialog}=fixture(t);
+  const {call,api}=turn();
+  const first=await call("create",{path:"First.md",text:"earlier"});
+  const saved=await api.saveAsset(asset);
+  const stack=view.plugin.recentEdits;
+  assert.equal(stack.length,2);
+  assert.equal((await call("rollback",{transaction:first.transaction})).status,"rolled_back");
+  assert.equal(stack,view.plugin.recentEdits);
+  assert.equal(stack.length,1);
+  assert.equal(stack[0].transaction,saved.transaction);
+  dialog(opts=>{assert.match(opts.overview,/观测\.png/);opts.onResolve(true);});
+  await undo();
+  assert.equal(stack.length,0);
+  assert.ok(!fs.existsSync(abs(asset.path)));
+  assert.equal((await call("rollback",{transaction:saved.transaction})).code,"conflict");
 });

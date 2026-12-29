@@ -26,10 +26,10 @@ class WriteApprovalModal extends Modal {
     });
     contentEl.createDiv({
       cls: "mais-modal-path",
-      text: this.opts.cli ? tr("Local CLI: {0}", "本机 CLI：{0}", this.opts.relPath) : tr("Target file: {0}", "目标文件：{0}", this.opts.relPath)
+      text: this.opts.overview ? this.opts.relPath : this.opts.cli ? tr("Local CLI: {0}", "本机 CLI：{0}", this.opts.relPath) : tr("Target file: {0}", "目标文件：{0}", this.opts.relPath)
     });
-    if (this.opts.cli) {
-      contentEl.createEl("pre", { cls: "mais-modal-preview" }).setText(this.opts.contentPreview);
+    if (this.opts.cli || this.opts.overview) {
+      contentEl.createEl("pre", { cls: "mais-modal-preview" }).setText(this.opts.overview || this.opts.contentPreview);
     } else {
       if (this.opts.remove) contentEl.createDiv({ cls: "mais-modal-hint", text: tr("Move the unchanged file to trash.", "将未改变的文件移入回收站。") });
       mountDiff(contentEl.createDiv(), this.opts.before || "", this.opts.contentPreview);
