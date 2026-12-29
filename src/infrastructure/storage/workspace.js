@@ -6,7 +6,7 @@ const { openMarkdown } = require("../editor.js");
 const fs = require("fs");
 const { createExternal, replaceExternal } = require("./external.js");
 const path = require("path");
-const { highRisk } = require("../../core/review/vault.js");
+const { highRisk, validateRows } = require("../../core/review/vault.js");
 const { inspect } = require("./vault-files.js");
 const { commitVault } = require("./vault-transaction.js");
 const { rememberEdit } = require("../../core/review/history.js");
@@ -81,6 +81,7 @@ async function writeWorkspaceChange(view, check, content, runCtx, mode, stillAll
   if (!allowed()) return stopped();
   if (expected && (expected.file !== snapshot.file || snapshot.before !== expected.before)) throw changedFileError();
   if (!snapshot.created && content === snapshot.before) return { status: "unchanged", path: target };
+  if (enhanced) validateRows([{...row,after:content}],app.vault.configDir);
   if (mode !== "workspace-ask" && session && !snapshot.created && highRisk({before:snapshot.before,after:content})) {
     const ok = await session.confirm({
       title:tr("Replace most of this file?","覆盖文件中的大部分内容？"),target,

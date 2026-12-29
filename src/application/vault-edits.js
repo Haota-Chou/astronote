@@ -5,7 +5,7 @@ const { tr } = require("../i18n/index.js");
 const { assetKinds, extension, plainVaultPath, safeSource } = require("../core/vault-operations.js");
 const { forgetEdit, rememberEdit } = require("../core/review/history.js");
 const { linkEdits, patchLinks, wikiTarget } = require("../core/review/link-repair.js");
-const { approvalText, assertAllowed, assertTarget, assetLimit, batchLimit, effective, failure,
+const { approvalText, assertAllowed, assertTarget, assetLimit, batchLimit, characterLimit, effective, failure,
   highRisk, previewRows, resultError, validateRows } = require("../core/review/vault.js");
 const { binary, inspect, target, vaultPath } = require("../infrastructure/storage/vault-files.js");
 const { listHistory, loadHistory } = require("../infrastructure/storage/vault-journal.js");
@@ -27,11 +27,15 @@ function editText(before,change) {
 async function prepareChanges(env,changes) {
   const {app,allowed} = env;
   const records = new Map(), moves = new Map(), repairs = new Map(), references = new Map();
-  let links = 0, scan = 0;
-  const get = async name => {
+  let links = 0, scan = 0, characters = 0, bytes = 0;
+  const get = async (name,keepBytes = false) => {
     if (!records.has(name)) {
       if (records.size >= batchLimit) throw failure("limit","Too many affected files. Split the operation first.");
-      const item = await inspect(env,name);
+      const item = await inspect(env,name,undefined,keepBytes);
+      if (typeof item.before === "string") characters += item.before.length;
+      else bytes += item.before?.size || 0;
+      if (bytes > assetLimit || characters > characterLimit)
+        throw failure("limit","Split this transaction into smaller groups of files.");
       records.set(name,{...item,after:item.before,edits:[]});
     }
     return records.get(name);
@@ -55,7 +59,7 @@ async function prepareChanges(env,changes) {
       repairs.set(name,to);
       continue;
     }
-    const row = await get(name);
+    const row = await get(name,action === "trash");
     if (action === "create") {
       assertTarget(md(name) && !row.file && row.after === null);
       row.after = change.text;

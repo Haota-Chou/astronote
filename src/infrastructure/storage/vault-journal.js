@@ -53,8 +53,10 @@ async function metadata(dir,id,configDir) {
     m.time === Number(id.slice(0,13)) && (!m.undoOf || transactionId(m.undoOf)) &&
     Array.isArray(m.items) && m.items.length > 0 && m.items.length <= batchLimit &&
     /^[a-f0-9]{64}$/.test(m.hash) && Number.isSafeInteger(m.size) && m.size >= 0 &&
-    m.items.every(i => plainVaultPath(i.path,configDir) && (!i.to || plainVaultPath(i.to,configDir)) &&
-      ["move","create","trash","edit"].includes(i.action) && Number.isSafeInteger(i.before) && Number.isSafeInteger(i.after)));
+    m.items.every(i => i && Object.keys(i).every(key=>["action","path","to","before","after","unit"].includes(key)) &&
+      plainVaultPath(i.path,configDir) && (i.action === "move" ? plainVaultPath(i.to,configDir) : i.to === undefined) &&
+      ["move","create","trash","edit"].includes(i.action) && ["bytes","characters"].includes(i.unit) &&
+      Number.isSafeInteger(i.before) && i.before >= 0 && Number.isSafeInteger(i.after) && i.after >= 0));
   return {dest,m};
 }
 
@@ -103,22 +105,36 @@ async function startHistory(root,configDir,rows,{source,undoOf} = {}) {
   const dir = await directory(root,true);
   const time = Date.now(), id = time+"-"+crypto.randomBytes(8).toString("hex");
   const dest = path.join(dir,id);
-  await io.mkdir(dest,{mode:0o700});
   const data = JSON.stringify(rows.map(({path,to,before,after}) => ({path,to,before,after})));
   const meta = {version:1,id,time,status:"pending",hash:digest(data),items:rows.map(summary),
     source:safeSource(source),size:Buffer.byteLength(data),...(undoOf ? {undoOf} : {})};
-  const saved = new Set();
-  for (const {before,after,bytes} of rows) {
-    if (!isBinary(before) || after !== null || saved.has(before.hash)) continue;
-    assertTarget(bytes && digest(bytes) === before.hash);
-    await io.writeFile(path.join(dest,before.hash+".bin"),bytes,options);
-    meta.size += bytes.length;
-    saved.add(before.hash);
+  await io.mkdir(dest,{mode:0o700});
+  try {
+    const saved = new Set();
+    for (const {before,after,bytes} of rows) {
+      if (!isBinary(before) || after !== null || saved.has(before.hash)) continue;
+      assertTarget(bytes && digest(bytes) === before.hash);
+      await io.writeFile(path.join(dest,before.hash+".bin"),bytes,options);
+      meta.size += bytes.length;
+      saved.add(before.hash);
+    }
+    await io.writeFile(path.join(dest,"data.json"),data,options);
+    await setStatus(dest,meta,"pending");
+    await loadHistory(root,configDir,id,true);
+    return {id,source:meta.source,finish:status=>setStatus(dest,meta,status)};
+  } catch (error) {
+    // Preparation is the only stage at which there can be no published edit.
+    await discardHistory(dest);
+    throw error;
   }
-  await io.writeFile(path.join(dest,"data.json"),data,options);
-  await setStatus(dest,meta,"pending");
-  await loadHistory(root,configDir,id,true);
-  return {id,source:meta.source,finish:status=>setStatus(dest,meta,status)};
+}
+
+async function discardHistory(dest) {
+  await folder(dest,false);
+  const files = await io.readdir(dest,{withFileTypes:true});
+  if (files.some(f => !f.isFile() || !/^(?:meta\.json|meta-[a-f0-9]{16}\.tmp|data\.json|[a-f0-9]{64}\.bin)$/.test(f.name))) return;
+  for (const f of files) await io.unlink(path.join(dest,f.name));
+  await io.rmdir(dest);
 }
 
 async function pruneHistory(root,configDir,keep) {
@@ -131,10 +147,7 @@ async function pruneHistory(root,configDir,keep) {
     if (item.id === keep || count <= 50 && size <= 128*1024*1024) continue;
     const {dest,m} = await metadata(dir,item.id,configDir);
     if (m.status !== item.status) continue;
-    const files = await io.readdir(dest,{withFileTypes:true});
-    if (files.some(f => !f.isFile() || !/^(?:meta\.json|data\.json|[a-f0-9]{64}\.bin)$/.test(f.name))) continue;
-    for (const f of files) await io.unlink(path.join(dest,f.name));
-    await io.rmdir(dest);
+    await discardHistory(dest);
   }
 }
 

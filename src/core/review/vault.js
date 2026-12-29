@@ -7,6 +7,7 @@ const { tr } = require("../../i18n/index.js");
 const assetLimit = 96 * 1024 * 1024;
 const noteLimit = 4000000;
 const batchLimit = 96;
+const characterLimit = 16000000;
 
 function failure(code,message) {
   const error = new Error(message);
@@ -49,11 +50,14 @@ function validateRows(rows,configDir) {
     for (const value of [before,after]) {
       if (value === null) continue;
       if (isBinary(value)) {
-        assertTarget(extension(path) !== "md" && /^[0-9a-f]{64}$/.test(value.hash) &&
+        assertTarget(extension(path) !== "md" && typeof value.hash === "string" && /^[0-9a-f]{64}$/.test(value.hash) &&
           Number.isSafeInteger(value.size) && value.size >= 0 && value.size <= assetLimit);
       } else {
         assertTarget(typeof value === "string" && ["md","txt","json","csv"].includes(extension(path)) &&
-          value.length <= noteLimit && !invalidNote(value));
+          !invalidNote(value) && !/[\ud800-\udfff]/u.test(value));
+        // The next read and any recovery use the byte size on disk.
+        if (value.length > noteLimit || value.length > noteLimit / 3 && new TextEncoder().encode(value).length > noteLimit)
+          throw failure("limit","A note exceeds the transaction size limit in UTF-8.");
         if (privateText(value)) throw failure("protected","Sensitive material detected. Do not preview or modify this file.");
         characters += value.length;
       }
@@ -63,7 +67,7 @@ function validateRows(rows,configDir) {
       size += (before || after).size;
     }
   }
-  if (characters > 16000000 || size > assetLimit)
+  if (characters > characterLimit || size > assetLimit)
     throw failure("limit","Split this transaction into smaller groups of files.");
 }
 
@@ -147,6 +151,6 @@ function approvalText(rows) {
 }
 
 module.exports = {
-  approvalText, assertAllowed, assertTarget, assetLimit, batchLimit, effective, failure, highRisk, isBinary,
+  approvalText, assertAllowed, assertTarget, assetLimit, batchLimit, characterLimit, effective, failure, highRisk, isBinary,
   noteLimit, previewRows, resultError, reverse, same, summary, validateRows
 };

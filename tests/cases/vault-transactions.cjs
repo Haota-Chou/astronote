@@ -150,6 +150,7 @@ test("a manual disk creation in the publication window wins over incoming asset 
   };
   const result=await turn().api.saveAsset(asset);
   assert.ok(result.error);
+  assert.equal(result.code,"conflict");
   assert.equal(writes,1);
   assert.equal(fs.readFileSync(abs(asset.path),"utf8"),"mine");
   assert.deepEqual(fs.readdirSync(path.dirname(abs(asset.path))),["观测.png"]);
@@ -165,6 +166,7 @@ test("snapshot failure precedes every publication and corrupt history cannot aut
   const arg={path:"new.md",text:"private-local-only"};
   assert.equal((await call("create",arg)).code,"snapshot");
   assert.ok(!fs.existsSync(abs("new.md")));
+  assert.deepEqual(fs.readdirSync(records()),[]);
   delete disk.writeFile;
   const made=await call("create",arg);
   assert.equal(made.status,"created");
@@ -318,4 +320,59 @@ test("tool rollback removes its exact undo record and the native asset undo cann
   assert.equal(stack.length,0);
   assert.ok(!fs.existsSync(abs(asset.path)));
   assert.equal((await call("rollback",{transaction:saved.transaction})).code,"conflict");
+});
+
+test("failed journal preparation leaves neither attachment snapshots nor misleading recovery records",async t=>{
+  const {turn,abs,disk,records,view}=fixture(t);
+  const {call}=turn();
+  fs.writeFileSync(abs("Archive.png"),png);
+  let staged=false;
+  disk.rename=async(from,to)=>{
+    if(path.basename(to)==="meta.json") {
+      staged=fs.readdirSync(path.dirname(from)).some(f=>f.endsWith(".bin"));
+      throw Object.assign(new Error("disk full"),{code:"ENOSPC"});
+    }
+    return fs.promises.rename(from,to);
+  };
+  const result=await call("trash",{path:"Archive.png"});
+  assert.equal(result.code,"snapshot");
+  assert.ok(staged);
+  assert.deepEqual(fs.readdirSync(records()),[]);
+  assert.deepEqual(fs.readFileSync(abs("Archive.png")),png);
+  assert.equal((await call("history",{})).count,0);
+  assert.ok(!view.plugin.recentEdits?.length);
+});
+
+test("corrupt or consumed rollback records cannot be replayed after a pending confirmation",async t=>{
+  const {turn,abs,records,view}=fixture(t);
+  const made=await turn().call("create",{path:"Once.md",text:"one"});
+  const dir=path.join(records(),made.transaction);
+  const file=path.join(dir,"meta.json");
+  const prior=JSON.parse(fs.readFileSync(file,"utf8"));
+  const {call}=turn("workspace-write",()=>{
+    fs.writeFileSync(file,JSON.stringify({...prior,status:"rolled_back"}));
+    return true;
+  });
+  assert.equal((await call("rollback",{transaction:made.transaction})).code,"conflict");
+  assert.equal(view.plugin.recentEdits.length,1);
+  assert.equal(fs.readFileSync(abs("Once.md"),"utf8"),"one");
+  prior.items[0].extra="unexpected-local-content";
+  fs.writeFileSync(file,JSON.stringify(prior));
+  const list=await call("history",{});
+  assert.doesNotMatch(JSON.stringify(list),/unexpected-local-content/);
+  assert.equal(list.count,0);
+});
+
+test("text validation runs before approval and uses the actual UTF-8 snapshot size",async t=>{
+  const {turn,abs,approvals,view}=fixture(t);
+  const {call}=turn("workspace-ask");
+  const path="Limit.md",old="汉".repeat(1333332);
+  fs.writeFileSync(abs(path),old);
+  const result=await call("append",{path,text:"新增"});
+  assert.equal(result.code,"limit");
+  assert.equal(fs.readFileSync(abs(path),"utf8"),old);
+  assert.equal((await call("create",{path:"Secret.md",text:"password: do-not-display"})).code,"protected");
+  assert.equal(approvals.length,0);
+  assert.ok(!view.plugin.recentEdits?.length);
+  assert.ok(!fs.existsSync(abs("Secret.md")));
 });

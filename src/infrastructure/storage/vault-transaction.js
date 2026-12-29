@@ -19,7 +19,7 @@ async function inverse(env,row,recovery,progress) {
       return null;
     }
   }
-  const now = await inspect(env,undo.path,isBinary(row.after));
+  const now = await inspect(env,undo.path,isBinary(row.after),undo.after === null);
   if (recovery && !row.to && same(now.before,row.before)) return null;
   if (progress && now.file) assertTarget(now.file === progress.file);
   if (row.to && recovery && same(now.before,row.before)) undo.before = row.before;
@@ -27,20 +27,26 @@ async function inverse(env,row,recovery,progress) {
   return {...now,...undo,...(row.bytes ? {bytes:row.bytes} : {})};
 }
 
-async function rollbackPlan(env,id) {
+async function rollbackSource(env,id,blobs) {
   assertAllowed(env.allowed);
   const dir = env.app.vault.configDir;
-  const {meta,rows} = await loadHistory(env.root,dir,id,true);
+  const {meta,rows} = await loadHistory(env.root,dir,id,blobs);
   const recovery = ["pending","incomplete"].includes(meta.status);
   assertTarget(recovery || meta.status === "committed");
-  assertTarget(!(await listHistory(env.root,dir)).some(m=>m.undoOf === id && m.status === "committed"));
+  assertTarget(!(await listHistory(env.root,dir)).some(m=>m.undoOf === id && ["committed","rolled_back"].includes(m.status)));
+  assertAllowed(env.allowed);
+  return {rows,meta,recovery};
+}
+
+async function rollbackPlan(env,id) {
+  const {rows,meta,recovery} = await rollbackSource(env,id,true);
   const changes = [];
   for (const row of rows.reverse()) {
     const undo = await inverse(env,row,recovery);
     if (undo) changes.push(undo);
   }
   assertAllowed(env.allowed);
-  return {rows:changes,undoOf:id,recovery};
+  return {rows:changes,undoOf:id,recovery,originHash:meta.hash,originStatus:meta.status};
 }
 
 async function compensate(env,attempts) {
@@ -66,6 +72,12 @@ async function commitVault(env,plan) {
   let journal;
   try {
     assertAllowed(allowed);
+    if (undoOf) {
+      // A pending modal grants no lock on disk. The original record must
+      // still be eligible and unchanged when the user confirms.
+      const {meta} = await rollbackSource(env,undoOf,false);
+      assertTarget(meta.hash === plan.originHash && meta.status === plan.originStatus);
+    }
     if (!rows.length) {
       if (plan.recovery && undoOf) await restored(root,dir,undoOf);
       return {status:"unchanged",items:[]};

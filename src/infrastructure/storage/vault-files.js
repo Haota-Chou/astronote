@@ -43,7 +43,7 @@ async function target(env,raw,folder = false) {
   return {check,file,stat};
 }
 
-async function inspect(env,name,binaryMode = extension(name) !== "md") {
+async function inspect(env,name,binaryMode = extension(name) !== "md",keepBytes = false) {
   const {app,allowed} = env, {vault} = app;
   const {check,file,stat} = await target(env,name);
   if (!file) return {path:check.relPath,file:null,before:null};
@@ -53,7 +53,7 @@ async function inspect(env,name,binaryMode = extension(name) !== "md") {
   assertAllowed(allowed);
   assertTarget(file.path === check.relPath && vault.getAbstractFileByPath(check.relPath) === file);
   const identity = stat.dev+"-"+stat.ino;
-  if (binaryMode) return {path:file.path,file,identity,before:binary(data),bytes:data};
+  if (binaryMode) return {path:file.path,file,identity,before:binary(data),...(keepBytes ? {bytes:data} : {})};
   const editor = openMarkdown(app,file)?.editor;
   const before = editor ? editor.getValue() : data;
   for (const leaf of app.workspace.getLeavesOfType?.("markdown") || []) {
@@ -111,7 +111,12 @@ async function createFile(env,row,progress) {
   if (isBinary(row.after)) assertTarget(row.bytes && same(binary(row.bytes),row.after));
   // Vault.create/createBinary may overwrite a file not yet in the host index.
   // Publish atomically without replacement and wait for the normal vault watcher.
-  await createExternal(check.absPath,isBinary(row.after) ? row.bytes : row.after,env.allowed,() => {progress.created = true;});
+  try {
+    await createExternal(check.absPath,isBinary(row.after) ? row.bytes : row.after,env.allowed,() => {progress.created = true;});
+  } catch (error) {
+    if (error.code === "EEXIST" && !progress.created) throw failure("conflict","Another file took this name. No file was replaced.");
+    throw error;
+  }
   for (let i=0; i<120 && !vault.getAbstractFileByPath(row.path); i++)
     await new Promise(resolve=>setTimeout(resolve,20));
   const item = vault.getAbstractFileByPath(row.path);
@@ -167,13 +172,13 @@ async function applyRow(env,row,progress) {
         (!snapshot.editor || snapshot.editor.getValue() === row.before));
       progress.moving = true;
       try { await vault.rename(snapshot.file,row.to); }
-    catch (e) {
-      if (snapshot.file.path === row.path && vault.getAbstractFileByPath(row.path) === snapshot.file) {
-        progress.moving = false;
-        if (await missing(dest.check.absPath)) throw failure("conflict","A file already exists at the destination.");
+      catch (e) {
+        if (snapshot.file.path === row.path && vault.getAbstractFileByPath(row.path) === snapshot.file) {
+          progress.moving = false;
+          if (await missing(dest.check.absPath)) throw failure("conflict","A file already exists at the destination.");
+        }
+        throw e;
       }
-      throw e;
-    }
       assertTarget(snapshot.file.path === row.to);
       snapshot = await inspect(env,row.to,isBinary(row.before));
       assertTarget(snapshot.file === progress.file && same(snapshot.before,row.before));
