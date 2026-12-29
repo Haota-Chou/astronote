@@ -36,7 +36,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
 
   const systemText = round => apiInstructions(liveHooks.runCtx.context, liveHooks.runCtx.browser, activeCtx, round);
 
-  const historySlice = requestHistory(conv.messages, liveHooks.runCtx.question);
+  const historySlice = requestHistory(conv.messages, liveHooks.runCtx.question,liveHooks.runCtx.study);
   const apiMessages = [{ role: "system", content: "" }];
   historySlice.forEach((m, idx) => {
     const isLastUser = idx === historySlice.length - 1 && m.role === "user";

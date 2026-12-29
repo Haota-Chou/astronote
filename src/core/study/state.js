@@ -26,6 +26,7 @@ function validState(s) {
   const obj = v => !!v && typeof v === "object" && !Array.isArray(v);
   const list = a => Array.isArray(a) && a.every(obj);
   const strings = a => Array.isArray(a) && a.every(x=>typeof x==="string");
+  const records = o=>obj(o) && Object.values(o).every(obj);
   const has = (w,id) => typeof id==="string" && Object.hasOwn(w.projects,id);
   return obj(s) && s.schema === 1 && ["enabled","recovery","sharing","check"].every(k=>typeof s[k]==="boolean") &&
     list(s.vault) && strings(s.excluded) && strings(s.never) &&
@@ -33,9 +34,14 @@ function validState(s) {
       obj(w) && obj(w.projects) && obj(w.chats) && has(w,w.active) &&
       Object.entries(w.projects).every(([k,p])=>!Object.hasOwn(Object.prototype,k) && obj(p) &&
         typeof p.title==="string" && typeof p.folder==="string" && list(p.memory) && strings(p.pins) &&
-        obj(p.sources) && obj(p.outputs) && list(p.dependencies) && list(p.checklist)) &&
+        records(p.sources) && Object.values(p.sources).every(r=>typeof r.id==="string" && typeof r.name==="string" &&
+          records(r.pages) && Object.values(r.pages).every(page=>Array.isArray(page.ranges) &&
+            page.ranges.every(a=>Array.isArray(a) && a.length===2 && a.every(Number.isFinite)))) &&
+        records(p.outputs) && list(p.dependencies) && list(p.checklist)) &&
       Object.entries(w.chats).every(([key,c])=>key.startsWith('["conversation",') && obj(c) && has(w,c.project) &&
-        typeof c.muted==="boolean" && list(c.memory) && list(c.tasks) && c.tasks.every(t=>list(t.memory)) &&
+        typeof c.muted==="boolean" && list(c.memory) && list(c.tasks) && c.tasks.every(t=>list(t.memory) &&
+          ["aliases","constraints","pending","decisions","notes","attachments","files","outputs","corrections","discussions"].every(k=>!t[k] || strings(t[k])) &&
+          (!t.events || list(t.events)) && (!t.dates || list(t.dates))) &&
         list(c.recent) && list(c.branches)));
 }
 

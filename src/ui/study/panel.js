@@ -8,9 +8,11 @@ const { facts } = require("../../core/study/memory.js");
 const { workspaceKey } = require("../../core/study/state.js");
 const { pinInput, makePacket, intentFor, localClock } = require("../../core/study/context.js");
 const { currentScope } = require("../../application/study/journal.js");
+const { supplement } = require("../../application/study/continuity.js");
 const { focusOf, allowedFile, omissions, mayAutoAttach } = require("../../application/study/focus.js");
 const { browserTicket } = require("../../application/web-link.js");
 const { button, heading, line, hint, toggle, notice, remove } = require("./widgets.js");
+const { showTask, editTask, branchForm } = require("./tasks.js");
 const { showCatalog, detail, addClaim, folders } = require("./catalog.js");
 const { inspectDocument } = require("./locate.js");
 const { projectPicker, showMemory, privacy, scopeNames } = require("./preferences.js");
@@ -24,7 +26,7 @@ function preview(view,s) {
   const focus=focusOf(view,s,{vault,mode:permission,online,selection:intent.wantsSelection});
   const snapshot={focus,skip:hidden.has("*"),ignored:[...hidden],ignoreWeb:hidden.has("web")};
   const plan=makePacket(s,snapshot,prompt,{vault,online,configDir:view.app.vault.configDir,
-    privateOnly:permission==="chat-only",exists:path=>allowedFile(view,s,path),attachments:files.length});
+    summary:supplement(view,s,prompt,snapshot,vault),privateOnly:permission==="chat-only",exists:path=>allowedFile(view,s,path),attachments:files.length});
   const file = !ticket?.separate && permission!=="chat-only" && view.plugin.settings.includeActiveNote && !foregroundWebView(view)
     ? view.app.workspace.getActiveFile() : null;
   const auto = referenceFile(view.app.vault,file) && !sectionAttached(files,file.path) &&
@@ -77,6 +79,7 @@ function overview(ui) {
   }
   for (const r of data?.recent || [])if(r.path!==focus?.path && !project.pins.includes(r.path))
     remove(line(body,r.path,tr("Recent","最近"),"history"),()=>exclude(r.path));
+  if(data?.task)remove(line(body,data.task.originalGoal || tr("This task","当前任务"),tr("Task summary","任务摘要"),"list-checks"),()=>exclude("task"));
   const mem=heading(body,tr("Memory","记忆"));
   button(mem,tr("Add memory","添加记忆"),"plus",()=>show("memory",{}),"",true);
   button(mem,tr("Edit memory","修改记忆"),"settings-2",()=>show("memory"),"",true);
@@ -131,7 +134,7 @@ function openPanel(view,start="context",arg) {
       parent.dataset.section=section;
       header.empty();body.empty();body.scrollTop=0;
       tabs.empty();
-      const pages=[["context",tr("Context","上下文"),"layers"],["sources",tr("Sources","资料"),"library"]];
+      const pages=[["context",tr("Context","上下文"),"layers"],["sources",tr("Sources","资料"),"library"],["tasks",tr("Tasks","任务"),"list-checks"]];
       const home=pages.some(([key])=>key===section);
       tabs.hidden=!home;
       if(home)for(const [key,label,icon] of pages) {
@@ -140,6 +143,7 @@ function openPanel(view,start="context",arg) {
       }
       const back=()=>{
         if(section==="addClaim" || section==="document" && entry?.row?.id)return show("source",entry.row || entry);
+        if(["editTask","branch","message"].includes(section))return show("tasks");
         show(["source","folders","document"].includes(section)?"sources":"context");
       };
       if(!home)button(header,tr("Back","返回"),"arrow-left",back,"",true);
@@ -155,6 +159,14 @@ function openPanel(view,start="context",arg) {
       else if(section==="source")detail(ui,entry);
       else if(section==="addClaim")addClaim(ui,entry);
       else if(section==="document")inspectDocument(ui,entry);
+      else if(section==="tasks")showTask(ui);
+      else if(section==="editTask")editTask(ui,entry);
+      else if(section==="branch")branchForm(ui,entry);
+      else if(section==="message") {
+        button(body,tr("Branch from here","从此处分支"),"git-branch",()=>show("branch",entry),"is-wide");
+        if(s.chat.parent)button(body,tr("Merge into main task","合回主任务"),"git-merge",()=>show("branch",{...entry,merge:true}),"is-wide");
+        button(body,tr("Add memory","添加记忆"),"bookmark",()=>show("memory",{source:"proposal",text:entry.excerpt.slice(0,1000)}),"is-wide");
+      }
       else overview(ui);
       reposition();
     };

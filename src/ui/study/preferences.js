@@ -4,6 +4,7 @@ const { tr } = require("../../i18n/index.js");
 const { updateForFact } = require("../../application/study/impact.js");
 const { facts, putFact, removeFact, prevent, expiry, precedence } = require("../../core/study/memory.js");
 const { addProject, uid } = require("../../core/study/state.js");
+const { purgeExcluded } = require("../../core/study/privacy.js");
 const { plainVaultPath } = require("../../core/vault-operations.js");
 const { button, heading, line, hint, field, select, toggle, stamp, notice, ok, remove } = require("./widgets.js");
 
@@ -79,7 +80,7 @@ function privacy(ui) {
       if(isPath ? !plainVaultPath(word,ui.view.app.vault.configDir) : !prevent(j,s,word)) {
         value.focus();return;
       }
-      if(isPath && !j.data.excluded.includes(word)) j.data.excluded.push(word);
+      if(isPath && !j.data.excluded.includes(word)) {j.data.excluded.push(word);purgeExcluded(j.data);}
       save();show("privacy");
     },"is-wide");
     action.dataset.kind=kind;

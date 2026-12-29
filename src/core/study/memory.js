@@ -1,5 +1,6 @@
 "use strict";
 
+const { purgeExcluded } = require("./privacy.js");
 const { uid, clean, safeText, fieldKey, canKeep } = require("./state.js");
 
 const precedence = ["global","vault","project","chat","task"];
@@ -72,15 +73,7 @@ function prevent(j,s,word) {
   if (!j.data.never.includes(word)) j.data.never.push(word);
   // Scope-wide opt-out removes local preferences; shared preferences remain
   // independently controlled in other vaults and are suppressed in this one.
-  const scrub = rows => rows?.filter(r=>!forbidden(j.data,r)) || [];
-  j.data.vault = scrub(j.data.vault);
-  for (const w of Object.values(j.data.workspaces)) {
-    for (const p of Object.values(w.projects)) p.memory = scrub(p.memory);
-    for (const c of Object.values(w.chats)) {
-      c.memory = scrub(c.memory);
-      for (const task of c.tasks) task.memory = scrub(task.memory);
-    }
-  }
+  purgeExcluded(j.data);
   return true;
 }
 

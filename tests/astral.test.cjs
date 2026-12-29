@@ -65,3 +65,4 @@ require("./cases/viewer-privacy.cjs");
 require("./cases/access-policy.cjs");
 require("./cases/study-context.cjs");
 require("./cases/study-coverage.cjs");
+require("./cases/study-tasks.cjs");

@@ -1,6 +1,8 @@
 "use strict";
 
 const { currentPage, mainLeaf } = require("../../infrastructure/web-viewer.js");
+const { activeTask } = require("../../core/study/tasks.js");
+const { supplement } = require("./continuity.js");
 const { currentScope } = require("./journal.js");
 const { privateText } = require("../../core/private-text.js");
 const { canRefer, clean, canKeep, workspaceKey } = require("../../core/study/state.js");
@@ -83,6 +85,7 @@ function captureFocus(view,context,vendor,prompt,ticket,conv) {
     vault:context.useObsidianVault,mode:context.permissionMode,online,selection:request.wantsSelection
   });
   bound.set(context,{chatId:s.chatId,id:s.id,focus,online,skip:hidden.includes("*"),ignored:hidden,ignoreWeb:hidden.includes("web"),
+    taskId:s.chat.active || "",taskEdited:activeTask(s)?.edited || 0,
     pins:s.project.pins.slice(),recent:s.chat.recent.map(r=>({...r})),
     facts:pickFacts(s,prompt).map(({id,updated})=>({id,updated}))});
 }
@@ -99,11 +102,13 @@ function contextFor(view,run,prompt,original) {
   const snapshot = bound.get(original || context);
   if (!s || !s.j.data.enabled || !snapshot || s.chatId!==snapshot.chatId || snapshot.id!==s.id || s.chat.muted) return;
   const result = makePacket(s,snapshot,prompt,{
+    summary:supplement(view,s,prompt,snapshot,context.useObsidianVault),
     vault:context.useObsidianVault,configDir:view.app.vault.configDir,privateOnly:context.permissionMode==="chat-only",
     online:snapshot.online && run.browser?.current?.() && !run.browser.localOnly,
     exists:p=>allowedFile(view,s,p),attachments:run.question?.attachments?.length
   });
-  run.study = {scope:s,ignored:snapshot.ignored,omitted:!collectEvidence(view,run,prompt,original),packet:result?.packet,ids:result?.ids || [],text:result?.text || ""};
+  run.study = {scope:s,taskId:snapshot.taskId,fold:s.chat.fold,skipHistory:snapshot.skip || intentFor(prompt).suppress,
+    ignored:snapshot.ignored,omitted:!collectEvidence(view,run,prompt,original),packet:result?.packet,ids:result?.ids || [],text:result?.text || ""};
 }
 
 function recordContext(run) {

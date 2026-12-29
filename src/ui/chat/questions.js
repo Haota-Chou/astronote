@@ -271,6 +271,7 @@ const chatQuestionsMethods = {
           if (this._activeQuestionCardEl === cardEl) this._activeQuestionCardEl = null;
         }
         if (setLiveStatus) setLiveStatus(tr("Continuing with your selection…", "正在根据你的选择继续处理…"));
+        try {runCtx?.onStudyDecision?.(spec,result);}catch (_) { /* Delivery of the actual decision takes priority. */ }
         resolve(result);
       });
       cardEl.classList.add("is-live-question");

@@ -172,7 +172,7 @@ async function selectConversation(view, rawVal, snapshot = null, find = null) {
   }
 }
 
-async function createNewConversation(view) {
+async function createNewConversation(view,options={}) {
   if (!view._composerOwner) switchComposer(view);
   view.stopLiveSessionSync();
   view.externalLiveState = null;
@@ -188,6 +188,7 @@ async function createNewConversation(view) {
     sourceCwd: "",
     messages: []
   };
+  if(typeof options?.init==="function" && !options.init(conv))return;
   list.unshift(conv);
   view.plugin.settings.activeConversationByVendor[vendorId] = conv.id;
   switchComposer(view);

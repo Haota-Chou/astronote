@@ -137,3 +137,19 @@
 
 .mais-study-head strong { min-width: 0; overflow-wrap: anywhere; }
 .mais-study-head > .mais-study-btn { flex: none; }
+
+.mais-msg-user { position: relative; }
+.mais-root .mais-study-more svg, .mais-root .mais-branch-banner svg { width: 14px; height: 14px; }
+.mais-root .mais-msg-user > .mais-study-more {
+  position: absolute; inset-inline-end: calc(100% + 2px); inset-block-start: 4px;
+  min-height: 24px; width: 24px; justify-content: center; padding: 2px;
+  opacity: 0; transition: opacity 110ms ease;
+}
+.mais-root .mais-msg-user:hover > .mais-study-more,
+.mais-root .mais-msg-user > .mais-study-more:focus-visible { opacity: 1; }
+.mais-root .mais-branch-banner {
+  display: flex; align-items: center; gap: 6px; max-width: 100%; height: auto;
+  padding: 7px 9px; border-radius: 7px; white-space: normal; overflow-wrap: anywhere;
+  background: var(--background-secondary); color: var(--text-muted);
+  font-size: var(--font-ui-smaller); line-height: 1.45; box-shadow: none;
+}

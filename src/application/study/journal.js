@@ -76,7 +76,14 @@ function createJournal(app,open=localStore) {
   }
   function forget(vendor,conv) {
     const id = conversationKey(vendor,conv);
-    for (const ws of Object.values(data.workspaces)) delete ws.chats[id];
+    for (const ws of Object.values(data.workspaces)) {
+      delete ws.chats[id];
+      for(const [key,chat] of Object.entries(ws.chats)) {
+        if(!key.startsWith(JSON.stringify(["conversation",vendor]).slice(0,-1)+","))continue;
+        if(chat.parent?.id===conv.id)delete chat.parent;
+        chat.branches=chat.branches.filter(link=>link.id!==conv.id);
+      }
+    }
     return save(true);
   }
   return {data,store,sharing,save,flush,changed,forget,disabled:new Set(),get shared(){return shared;},

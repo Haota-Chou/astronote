@@ -31,7 +31,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
 
   const systemText = round => apiInstructions(liveHooks.runCtx.context, liveHooks.runCtx.browser, activeCtx, round);
 
-  const historySlice = requestHistory(conv.messages, liveHooks.runCtx.question);
+  const historySlice = requestHistory(conv.messages, liveHooks.runCtx.question,liveHooks.runCtx.study);
   const apiMessages = historySlice.map((m, idx) => {
     const isLastUser = idx === historySlice.length - 1 && m.role === "user";
     if (!isLastUser) {

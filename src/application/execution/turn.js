@@ -145,6 +145,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     conv,
     runToken,
     question,
+    decisionAnswer:payload.answerTo ? {question:payload.answerTo.questionSpec?.question,answer:payload.answerTo.questionAnswerSummary}:undefined,
     markDispatched() {
       if (runCtx.runToken === -1) return;
       if (question._pendingDispatch) {
@@ -444,6 +445,8 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     const parsed = parseQuestionBlocksFromText(reply.content);
     finalQuestionSpec = reply.questionSpec || liveQuestionState.spec ||
       (repeatedDecision(parsed.questionSpec, runCtx) ? null : parsed.questionSpec);
+    runCtx.studyStatus=reply.isErrorReply ? "failed" : finalQuestionSpec && !liveQuestionState.answered ? "awaiting":"answered";
+    if(runCtx.studyStatus==="awaiting")runCtx.pendingTopic=finalQuestionSpec.question;
     conv.telemetry = reply.telemetry;
     conv.updatedAt = turnEndMs;
     conv.messages.push({
@@ -467,6 +470,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     // Preflight failures (including a declined CLI prompt) never reached a provider.
     task.finished = true;
     delete question._taskCheckpoint;
+    runCtx.studyStatus="failed";
     const retryCard = Boolean((payload.answerTo || payload.checkpoint) && runCtx.restoreDraft);
     runCtx.restoreDraft?.();
     const msg = err && err.message ? err.message : String(err);

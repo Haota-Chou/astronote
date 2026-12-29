@@ -8,6 +8,7 @@ const { Component, MarkdownRenderer, setIcon } = require("obsidian");
 const { getVendorMeta } = require("../../core/models/vendors.js");
 const path = require("path");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
+const { branchBanner, messageOptions } = require("../study/message.js");
 const { trackMessage } = require("./anchors.js");
 const { planTranscript, markMatch } = require("./position.js");
 const { ASTRAL_ICON } = require("../../constants.js");
@@ -111,6 +112,7 @@ const chatMessagesMethods = {
       if (conv.sessionId) subParts.push(`Session ${conv.sessionId.slice(0, 8)}`);
       empty.createDiv({ cls: "mais-empty-sub", text: subParts.join(" · ") });
 
+      branchBanner(this,empty);
       const needsApiKey =
         !vendorMeta.noKeyRequired &&
         (vendorMeta.modeType === "api" || (vendorMeta.modeType === "hybrid" && cfg.mode !== "cli")) &&
@@ -195,7 +197,9 @@ const chatMessagesMethods = {
         explicitAttachments = msg.attachments;
         this.renderUserAttachments(uWrap, msg.attachments);
         if (msg.content) {
-          pending.push(renderPlainChatText(uWrap.createDiv({ cls: "mais-msg-user-text" }), msg.content));
+          const userText=uWrap.createDiv({ cls: "mais-msg-user-text" });
+          pending.push(renderPlainChatText(userText,msg.content));
+          messageOptions(this,uWrap,userText,conv,msg,idx);
         }
         continue;
       }
@@ -262,10 +266,10 @@ const chatMessagesMethods = {
             return;
           }
           // Reserve the answer synchronously. One save covers both the card and its reply.
-          const replyContext = this.captureTurnContext(vendorId);
           const followUp = isMultiQ
             ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", questionSpec.questions.length, answerText)
             : tr("For “{0}”, my choice is {1}", "针对「{0}」，我的选择是：{1}", questionSpec.question, answerText);
+          const replyContext = this.captureTurnContext(vendorId,[],undefined,followUp,conv);
           await this.executeTurnPayload({ convId: conv.id, vendorId, rawPrompt: followUp, context: replyContext, answerTo: msg });
           if (msg.questionAnswered) this._questionDrafts?.delete(msg);
         }, msg);
@@ -311,6 +315,7 @@ const chatMessagesMethods = {
           button => new ResearchNoteModal(this.plugin, conv, idx).open(button), "mais-action-btn", true);
       }
 
+      messageOptions(this,actBar,bodyEl,conv,msg,idx);
       if (msg.telemetry) {
         const tm = msg.telemetry;
         const metricParts = [];

@@ -89,6 +89,7 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
 
       // Mid-turn selection while CLI/run is still active: stop remaining turn & auto-resume same sessionId
       if (isRunCurrent()) {
+        try {runCtx.onStudyDecision?.(spec,ans);}catch (_) { /* The user can still continue. */ }
         const snap = liveController.getSnapshot();
         if (!releaseRun(view, conv.id, runCtx, "question")) return;
         const cleanPartial = parseQuestionBlocksFromText(runCtx.getStreamText()).cleanText.trim();
