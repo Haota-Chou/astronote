@@ -19,9 +19,26 @@ function maybeAppendCliQuestionProtocol(promptText, bound = false) {
   return txt + "\n\n" + tag + policy + ':\n```mais-question\n{"question":"…","options":["A","B"]}\n```\n]';
 }
 
-function cliSessionPrompt(promptText, conv, run) {
+function conversationScope(run) {
   const { cfg, profile, workspacePath, permissionMode } = run.context;
-  const scope = JSON.stringify([run.vendorId, cfg.cliPath, profile?.effectiveModelId || profile?.modelId, workspacePath, permissionMode, getCurrentLanguage()]);
+  return JSON.stringify([run.vendorId, cfg.cliPath, profile?.effectiveModelId || profile?.modelId, workspacePath, permissionMode, getCurrentLanguage()]);
+}
+
+function toolScope(browser) {
+  if (!browser) return "";
+  return JSON.stringify([!!browser.auto,!!browser.enhanced,!!browser.localOnly,!!browser.visual,
+    !!browser.windowTool,!!browser.vaultTool,browser.fragment || ""]);
+}
+
+function needsToolGuide(run) {
+  if (!run.conv?.sessionId || run.vendorId !== "codex") return true;
+  const prior = delivered.get(run.conv);
+  return prior?.session !== run.conv.sessionId || prior.scope !== conversationScope(run) ||
+    prior.tools !== toolScope(run.browser);
+}
+
+function cliSessionPrompt(promptText, conv, run) {
+  const scope = conversationScope(run), tools = toolScope(run.browser);
   const prior = delivered.get(conv);
   const requested = conv.sessionId;
   const known = requested && prior?.session === requested && prior.scope === scope;
@@ -29,7 +46,7 @@ function cliSessionPrompt(promptText, conv, run) {
     text: known ? promptText : maybeAppendCliQuestionProtocol(promptText, true),
     accepted() {
       if (!conv.sessionId || requested && requested !== conv.sessionId || run.userAborted || run.runToken === -1) return;
-      delivered.set(conv, { session: conv.sessionId, scope });
+      delivered.set(conv, { session: conv.sessionId, scope, tools });
     }
   };
 }
@@ -68,7 +85,7 @@ function cleanSessionTitle(raw) {
 
 module.exports = {
   cleanSessionTitle,
-  cliSessionPrompt,
+  cliSessionPrompt, needsToolGuide,
   isSystemInjectedText,
   maybeAppendCliQuestionProtocol,
   stripCliInjectedFooter,
