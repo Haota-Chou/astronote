@@ -1069,7 +1069,10 @@ const dictionaryde = {
   "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "Separate Anfrage mit gewählten Anhängen. Der Verlauf bleibt sichtbar und wird danach fortgesetzt. CLI-Einstellungen gelten weiterhin.",
   "Escape the pipe in a table link alias": "Senkrechten Strich im Linkalias der Tabelle maskieren",
   "Date unclear. Review the course and date before rescheduling.": "Datum unklar. Bitte vor dem Umplanen Kurs und Datum prüfen.",
-  "Only key points from long messages are shown. Edit the summary to add anything missing.": "Lange Nachrichten werden in Stichpunkten zusammengefasst. Fehlendes lässt sich in der Zusammenfassung ergänzen."
+  "Only key points from long messages are shown. Edit the summary to add anything missing.": "Lange Nachrichten werden in Stichpunkten zusammengefasst. Fehlendes lässt sich in der Zusammenfassung ergänzen.",
+  "Previous versions": "Frühere Versionen",
+  "Previous version · text returned": "Zuvor abgerufene Textseiten",
+  "Model label · unverified": "Modellzuordnung ungeprüft"
 };
 
 module.exports = { dictionaryde };

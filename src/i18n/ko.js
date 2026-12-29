@@ -1069,7 +1069,10 @@ const dictionaryko = {
   "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "선택한 첨부 파일과 함께 별도로 전송합니다. 기록은 표시되며 다음에는 원래 대화로 돌아갑니다. CLI 설정은 계속 적용됩니다.",
   "Escape the pipe in a table link alias": "표 안의 링크 별칭에서 세로줄을 이스케이프하세요",
   "Date unclear. Review the course and date before rescheduling.": "날짜가 불분명합니다. 일정을 변경하기 전에 과목과 날짜를 확인하세요.",
-  "Only key points from long messages are shown. Edit the summary to add anything missing.": "긴 메시지는 핵심만 표시돼요. 빠진 내용은 요약을 편집해 추가하세요."
+  "Only key points from long messages are shown. Edit the summary to add anything missing.": "긴 메시지는 핵심만 표시돼요. 빠진 내용은 요약을 편집해 추가하세요.",
+  "Previous versions": "이전 버전 기록",
+  "Previous version · text returned": "이전 버전에서 가져온 본문 페이지",
+  "Model label · unverified": "모델 분류 미확인"
 };
 
 module.exports = { dictionaryko };

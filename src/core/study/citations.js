@@ -70,20 +70,29 @@ function locationObserved(row,ref) {
 function coverageGaps(project,rows) {
   const scope=new Map(rows.map(r=>[r.id,r]));
   const topics=project.checklist.filter(t=>!t.source || scope.has(t.source));
+  const current=t=>!t.source || !scope.get(t.source)?.stale && scope.get(t.source)?.generation===t.generation;
+  const byClaim=new Map();
+  for(const topic of topics) {
+    if(!current(topic))continue;
+    const facts=byClaim.get(topic.claim) || new Set();
+    if(topic.reviewed)facts.add(topic.part);
+    facts.add(topic.scope);
+    byClaim.set(topic.claim,facts);
+  }
   return topics.map(item=>{
-    const r=scope.get(item.source);
-    const verified=!!item.reviewed && (!item.source || !!r && r.generation===item.generation && !r.stale);
-    const reasons=[];
-    if(r?.stale || r && r.generation!==item.generation)reasons.push("outdated");
+    // Keep the old attribution available for review, without applying its
+    // exam scope or derivation to the evidence in a different revision.
+    if(!current(item))return {item,verified:false,reasons:["outdated"]};
+    const r=scope.get(item.source),verified=!!item.reviewed;
+    const reasons=[],facts=byClaim.get(item.claim);
     if(r && !locationObserved(r,item))reasons.push("evidence_missing");
     if(!verified)reasons.push("not_verified");
     if(item.part==="problem" && item.scope!=="excluded") {
-      for(const k of ["example","derivation"])if(!topics.some(t=>t.part===k && t.claim===item.claim && t.reviewed &&
-          (!t.source || scope.get(t.source)?.generation===t.generation)))reasons.push("missing_"+k);
+      for(const k of ["example","derivation"])if(!facts.has(k))reasons.push("missing_"+k);
     }
-    if(item.scope==="excluded" && item.origin!=="teacher")reasons.push("exclusion_unconfirmed");
-    if(topics.some(t=>t!==item && t.claim===item.claim && ["priority","required"].includes(t.scope) && item.scope==="excluded" ||
-      t!==item && t.claim===item.claim && ["priority","required"].includes(item.scope) && t.scope==="excluded"))reasons.push("conflict");
+    if(item.scope==="excluded" && (item.origin!=="teacher" || !verified))reasons.push("exclusion_unconfirmed");
+    if(item.scope==="excluded" && (facts.has("required") || facts.has("priority")) ||
+      ["priority","required"].includes(item.scope) && facts.has("excluded"))reasons.push("conflict");
     return {item,verified,reasons};
   });
 }

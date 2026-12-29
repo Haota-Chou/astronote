@@ -1069,7 +1069,10 @@ const dictionaryfr = {
   "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "Envoi séparé avec les pièces jointes choisies. L’historique reste visible et reprend au tour suivant. La CLI garde ses paramètres.",
   "Escape the pipe in a table link alias": "Échapper la barre verticale de l’alias dans le tableau",
   "Date unclear. Review the course and date before rescheduling.": "Date incertaine. Vérifiez le cours et la date avant de modifier le planning.",
-  "Only key points from long messages are shown. Edit the summary to add anything missing.": "Seuls les points clés des longs messages sont affichés. Modifiez le résumé pour ajouter les éléments manquants."
+  "Only key points from long messages are shown. Edit the summary to add anything missing.": "Seuls les points clés des longs messages sont affichés. Modifiez le résumé pour ajouter les éléments manquants.",
+  "Previous versions": "Anciennes versions",
+  "Previous version · text returned": "Pages de texte lues dans la version précédente",
+  "Model label · unverified": "Classement du modèle à vérifier"
 };
 
 module.exports = { dictionaryfr };

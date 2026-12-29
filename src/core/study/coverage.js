@@ -39,6 +39,10 @@ function pageDone(page) {
     page.ranges[0][1]===page.end && !!page.nonblank && !page.redacted && !page.uncertain;
 }
 function evidenceOf(row) {
+  // A revision can change the number of pages as well as their content.
+  // Do not attribute the previous page set or review status to the new file.
+  if(row.stale)return {status:"updated",stages:["updated"],read:"outdated",seen:[],full:[],images:[],
+    complete:false,pagesRead:0,pages:null};
   const full=[],seen=[],images=[];
   for(const [n,page] of Object.entries(row.pages)) {
     if (pageDone(page)) full.push(+n);
@@ -47,14 +51,13 @@ function evidenceOf(row) {
   }
   const partial=!!(seen.length || row.excerpt || row.sampled?.length || row.played?.length ||
     row.captions?.length || row.speech?.length);
-  const all = !row.stale && natural(row.count) && full.length===row.count && full.every(n=>n<=row.count);
+  const all = natural(row.count) && full.length===row.count && full.every(n=>n<=row.count);
   const read=all?"complete":partial?"partial":row.opened?"opened":"discovered";
   const stages=[read];
   for (const key of ["analyzed","incorporated","reviewed"]) if (row[key]) stages.push(key);
   if(row.failed)stages.push("failed");
-  if(row.stale)stages.push("updated");
-  return {status:stages.at(-1),stages,read:row.stale?"outdated":read,seen:compactPages(seen),full:compactPages(full),
-    images:compactPages(images),complete:all,pagesRead:row.stale?0:full.length,pages:row.count || null};
+  return {status:stages.at(-1),stages,read,seen:compactPages(seen),full:compactPages(full),
+    images:compactPages(images),complete:all,pagesRead:full.length,pages:row.count || null};
 }
 
 function sourceFor(project,meta) {
@@ -69,6 +72,10 @@ function sourceFor(project,meta) {
 }
 function markChanged(row,stamp="unknown") {
   if(row.stale && row.stamp===stamp)return;
+  if(!row.stale) {
+    const old=evidenceOf(row);
+    row.previous={at:Date.now(),full:old.full,total:old.pages,stages:old.stages};
+  }
   row.stale=true;
   row.generation++;
   row.changed=Date.now();
@@ -76,8 +83,6 @@ function markChanged(row,stamp="unknown") {
 }
 function beginRevision(row) {
   if(!row.stale)return;
-  const old=evidenceOf(row);
-  row.previous={at:row.changed,full:old.full,total:old.pages,stages:old.stages};
   row.pages={};
   for(const k of ["revision","count","opened","excerpt","analyzed","incorporated","reviewed","failed","stale","layout",
       "sampled","played","captions","speech","duration","partial","warning","sections","next"]) delete row[k];
@@ -152,10 +157,10 @@ function recordMedia(row,r) {
 
 // An observation can be valid while the model is unable to consume its pixels.
 function missingPages(row) {
-  if(!natural(row.count))return null;
+  if(row.stale || !natural(row.count))return null;
   const missing=[];
   let at=1;
-  for (const [start,end] of row.stale ? [] : evidenceOf(row).full) {
+  for (const [start,end] of evidenceOf(row).full) {
     if(at<start)missing.push([at,start-1]);
     at=end+1;
   }

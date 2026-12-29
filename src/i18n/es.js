@@ -1069,7 +1069,10 @@ const dictionaryes = {
   "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "Turno independiente con los adjuntos elegidos. El historial sigue visible y se retoma después. La CLI conserva sus ajustes.",
   "Escape the pipe in a table link alias": "Escapa la barra vertical del alias en la tabla",
   "Date unclear. Review the course and date before rescheduling.": "Fecha dudosa. Comprueba la asignatura y la fecha antes de cambiar el horario.",
-  "Only key points from long messages are shown. Edit the summary to add anything missing.": "Solo se muestran los puntos clave de los mensajes largos. Edita el resumen para añadir lo que falte."
+  "Only key points from long messages are shown. Edit the summary to add anything missing.": "Solo se muestran los puntos clave de los mensajes largos. Edita el resumen para añadir lo que falte.",
+  "Previous versions": "Versiones anteriores",
+  "Previous version · text returned": "Páginas de texto recuperadas de la versión anterior",
+  "Model label · unverified": "Clasificación del modelo sin verificar"
 };
 
 module.exports = { dictionaryes };

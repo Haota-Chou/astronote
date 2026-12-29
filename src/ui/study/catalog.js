@@ -30,17 +30,24 @@ function listClaims(ui,data,names,filter) {
   const {body,s,show,save}=ui;
   const subset=data.topics.filter(({item})=>!filter || item.source===filter.id);
   if(!subset.length)hint(body,tr("No claims recorded","暂无结论记录"));
+  let older;
+  if(subset.some(t=>t.reasons.includes("outdated"))) {
+    older=body.createEl("details",{cls:"mais-study-details"});
+    older.createEl("summary",{text:tr("Previous versions","旧版记录")});
+  }
   for (const {item,verified,reasons} of subset) {
+    const stale=reasons.includes("outdated");
     const row=data.known.get(item.source);
-    const block=body.createDiv({cls:"mais-study-evidence"});
+    const block=(stale?older:body).createDiv({cls:"mais-study-evidence"});
     const mark=line(block,item.claim,[names[item.origin],names[item.part],item.scope!=="unknown" && names[item.scope],
       verified && names.reviewed].filter(Boolean).join(" · "),verified?"check-check":"quote");
-    if(row)button(mark,tr("Open source","打开来源"),"arrow-up-right",()=>reveal(ui,row,item),"",true);
+    if(row)button(mark,tr("Open source","打开来源"),"arrow-up-right",()=>reveal(ui,row,stale?{}:item),"",true);
     if(!filter && row)button(block,[relativeName(row,data.folder),shortLocation(item)].filter(Boolean).join(" · "),"file-text",()=>show("source",row));
-    const issues=reasons.map(k=>names[k]).filter(Boolean);
+    const issues=reasons.map(k=>k==="not_verified" && item.by==="model" ?
+      tr("Model label · unverified","模型标注待核"):names[k]).filter(Boolean);
     if(issues.length)hint(block,issues.join(" · "),reasons.some(x=>x!=="not_verified"));
     const bar=block.createDiv({cls:"mais-study-actions"});
-    if(!reasons.includes("outdated"))button(bar,verified ? tr("Undo review","撤回复核"):tr("Mark reviewed","标为已复核"),verified?"undo":"check",()=>{
+    if(!stale)button(bar,verified ? tr("Undo review","撤回复核"):tr("Mark reviewed","标为已复核"),verified?"undo":"check",()=>{
       if(!ui.current())return;
       if(verified)delete item.reviewed;
       else item.reviewed=Date.now();
@@ -51,6 +58,7 @@ function listClaims(ui,data,names,filter) {
       save();show(filter?"source":"sources",filter || {tab:"claims"});
     });
   }
+  if(older)body.appendChild(older);
 }
 
 function addClaim(ui,row) {
@@ -92,15 +100,17 @@ function detail(ui,row) {
   if(row.path || row.url)button(top,tr("Open source","打开来源"),"arrow-up-right",()=>reveal(ui,row),"",true);
   hint(body,e.stages.map(k=>names[k]).join(" · "),row.stale || !!row.failed);
   if(row.url && row.url!==row.name)hint(body,row.url);
+  if(row.stale && row.previous?.full?.length)
+    line(body,ranges(row.previous.full),tr("Previous version · text returned","上一版已取回的正文页"));
   if(e.full.length)line(body,ranges(e.full),names.complete);
   if(e.images.length)line(body,ranges(e.images),tr("Rendered pages","已渲染页"));
   const missing=missingPages(row);
   if(missing?.length)line(body,ranges(missing),tr("Missing pages","未读完的页"),"circle-dashed");
-  if(row.sections?.length)line(body,row.sections.join(" · "),names.section);
-  if(row.warning || row.failed)hint(body,names[row.warning || row.failed] || names.failed,true);
+  if(!row.stale && row.sections?.length)line(body,row.sections.join(" · "),names.section);
+  if(!row.stale && row.warning || row.failed)hint(body,names[row.failed || row.warning] || names.failed,true);
   for(const [value,label] of [[times(row.played),tr("Playback","实际播放")],[times(row.captions),tr("Subtitles","字幕")],
     [times(row.speech),tr("Speech recognition","语音转写")],[row.sampled?.map(seconds).join(", "),tr("Sampled frames","采样帧")]])
-    if(value)line(body,value,label);
+    if(value && !row.stale)line(body,value,label);
   if(!row.stale) {
     for(const k of ["analyzed","reviewed"])toggle(body,names[k],!!row[k],yes=>{
       if(yes)row[k]=Date.now();

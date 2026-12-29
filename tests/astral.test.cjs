@@ -80,3 +80,4 @@ require("./cases/table-links.cjs");
 require("./cases/study-current-files.cjs");
 require("./cases/exam-dates.cjs");
 require("./cases/long-request.cjs");
+require("./cases/changed-evidence.cjs");
