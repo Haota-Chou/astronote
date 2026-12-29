@@ -1,6 +1,6 @@
 "use strict";
 
-const { protectPath, protectedPath, keyFor, underneath, safeText, canKeep } = require("../../core/study/state.js");
+const { protectPath, protectedPath, keyFor, underneath, safeText, canKeep, canRemember } = require("../../core/study/state.js");
 const { safeStatement } = require("../../core/study/tasks.js");
 const { normalize, topicMatch } = require("../../core/study/similarity.js");
 const { queryTerms, entry, analyze, scoreRows } = require("../../core/study/associate.js");
@@ -83,7 +83,7 @@ async function discover(view,run,arg,env) {
   const scope=searchScope(view,s,study,arg,env);
   if(!scope)return {error:"Choose a query and folder allowed by this project."};
   const {folder,visible,allowed,q,files,stamps,pins,recent,seen,revision}=scope;
-  const safe=v=>safeText(v,240) && canKeep(s.j.data,v);
+  const safe=v=>safeText(v,240) && canRemember(s.j.data,v);
   const offset=arg.offset || 0,within=arg.within || 0;
   const previous=study.discovery;
   if(arg.revision && (revision!==arg.revision || !previous || previous.revision!==revision ||

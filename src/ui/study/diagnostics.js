@@ -112,7 +112,7 @@ function showDiagnostics(ui,tests) {
     meter(ui,row);
     const tools=details(body,tr("Tools","工具")+" · "+row.calls+"   ·   "+tr("Failed","失败")+" "+row.failures);
     const set=new Set([...row.offered,...row.succeeded,...row.failed]);
-    const auth={obsidian_browser:row.auto,obsidian_vault:row.enhanced && row.mode!=="chat-only",obsidian_computer:row.window};
+    const auth={obsidian_browser:row.auto,obsidian_vault:(row.enhanced || row.window) && row.mode!=="chat-only",obsidian_computer:row.window && row.mode!=="chat-only"};
     for(const name of new Set([...set,...Object.keys(auth)])) {
       const last=row.events.findLast(r=>r.tool===name);
       const good=row.succeeded.includes(name);

@@ -1,6 +1,6 @@
 "use strict";
 
-const { uid, clean, canKeep, safeText, fieldKey, canRefer } = require("./state.js");
+const { uid, clean, canRemember, safeText, fieldKey, canRefer } = require("./state.js");
 const { primaryGoal, hasDate, updateDeadlines, applyCorrection } = require("./revisions.js");
 const { intentFor, localClock } = require("./context.js");
 
@@ -15,9 +15,7 @@ const complete=/^(?:本任务(?:完成|结束)|完成当前任务|结束当前�
 const privateInput=/(?:口令|账户|账号|验证码|密码|令牌|access token|password|otp|account number|verification code)|(?:[a-zA-Z]:[\\/]|\\\\|[^\s@]+@[^\s@]+\.\w{2,})|(?:\b\d[ -]?){11,}/i;
 const labels=["constraints","decisions","corrections","pending","notes","aliases","discussions"];
 function safeStatement(s,text,max=480) {
-  if(typeof text!=="string" || !canKeep(s.j.data,text) || !safeText(text,3200) || privateInput.test(text))return "";
-  const normalized=text.normalize("NFKC").toLowerCase().replaceAll("\\","/");
-  if(s.j.data.excluded.some(x=>normalized.includes(x.normalize("NFKC").toLowerCase().replaceAll("\\","/"))))return "";
+  if(typeof text!=="string" || !canRemember(s.j.data,text) || !safeText(text,3200) || privateInput.test(text))return "";
   return clean(text,max);
 }
 function activeTask(s) {

@@ -6,7 +6,7 @@ const { activeTask } = require("../../core/study/tasks.js");
 const { supplement } = require("./continuity.js");
 const { currentScope } = require("./journal.js");
 const { privateText } = require("../../core/private-text.js");
-const { canRefer, clean, canKeep, workspaceKey } = require("../../core/study/state.js");
+const { canRefer, clean, canRemember, workspaceKey } = require("../../core/study/state.js");
 const { makePacket, intentFor, rememberVisit, pickFacts } = require("../../core/study/context.js");
 const { publicLocation } = require("../../core/viewer.js");
 const { notePosition, boxOf } = require("../../infrastructure/window-view.js");
@@ -31,7 +31,7 @@ function focusOf(view,s,options) {
       if (!options.online) return null;
       const page = currentPage(view);
       const url = page && publicLocation(page.url);
-      return url ? {web:true,url} : null;
+      return url && canRemember(s.j.data,url) ? {web:true,url} : null;
     }
     const file = v?.file;
     if (!options.vault || !file || !allowedFile(view,s,file.path)) return null;
@@ -111,7 +111,7 @@ function recordContext(run) {
   const current = packet?.current;
   const all=pickFacts(s,"",Infinity);
   const last = {at:Date.now(),ids,used:ids.map(id=>({id,updated:all.find(f=>f.id===id)?.updated})),
-    attached:run.activeNotePath || "",attachments:(run.question?.attachments||[]).map(a=>clean(a.name || a.sourcePath || a.web?.host || "",180)).filter(t=>t && canKeep(s.j.data,t)), ...(current ? {current:{path:current.path,url:current.url,page:current.page,
+    attached:run.activeNotePath || "",attachments:(run.question?.attachments||[]).map(a=>clean(a.name || a.sourcePath || a.web?.host || "",180)).filter(t=>t && canRemember(s.j.data,t)), ...(current ? {current:{path:current.path,url:current.url,page:current.page,
     kind:current.kind,selection:!!current.selection}} : {}),pinned:packet?.pinned || [],recent:packet?.recent || []};
   s.chat.last = last;
   s.j.save();

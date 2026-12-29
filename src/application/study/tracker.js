@@ -2,7 +2,7 @@
 
 const { watchResults } = require("../../core/tool-progress.js");
 const { originOf } = require("../../core/study/trace.js");
-const { protectPath, clean, safeText, canKeep, keyFor } = require("../../core/study/state.js");
+const { protectPath, clean, safeText, canKeep, canRemember, keyFor } = require("../../core/study/state.js");
 const { rememberVisit } = require("../../core/study/context.js");
 const { sourceFor, recordRead, recordMedia, markChanged } = require("../../core/study/coverage.js");
 const { noteSections } = require("../../core/study/clips.js");
@@ -48,10 +48,10 @@ function installTracker(view,run,files,activeNote) {
   const enabled=()=>!run.userAborted && run.runToken!==-1 && !run.abortController?.signal.aborted &&
     !s.chat.muted && j.data.enabled && s.ws.chats[s.chatId]===s.chat && view.plugin.settings.permissionMode!=="chat-only";
   const usable=path=>!!path && !ignored.includes(path) && run.context.useObsidianVault && permitted(view,s,path);
-  const safe=value=>safeText(value,260) && canKeep(j.data,value);
+  const safe=value=>safeText(value,260) && canRemember(j.data,value);
   function local(path,r,action,options={}) {
     if(!usable(path))return;
-    if(r.code==="protected" || r.redacted || r.text && !canKeep(j.data,r.text)) {
+    if(r.code==="protected" || r.redacted || [r.text,r.content].some(t=>typeof t==="string" && !canKeep(j.data,t))) {
       protectPath(j.data,path);return;
     }
     const row=fileSource(view,s,path,!!r.error && reason(r)!=="protected");
@@ -75,7 +75,7 @@ function installTracker(view,run,files,activeNote) {
     if(Array.isArray(result.pages)) {for(const page of result.pages) captureWeb(page);return;}
     const meta=originOf(result);
     const address=publicLocation(meta?.url || result.url);
-    if(!address || !canKeep(j.data,address) || /(?:^|\/)~(?:\/|$)/.test(address))return;
+    if(!address || !canRemember(j.data,address) || /(?:^|\/)~(?:\/|$)/.test(address))return;
     if(result.players?.length) {
       for(const player of result.players)captureWeb({...player,url:address,evidence:"metadata"});
       return;

@@ -18,6 +18,69 @@ function canKeep(state,text) {
     !state.never.some(word=>normalized(text).includes(fieldKey(word)));
 }
 
+// A file exclusion applies to references in memory as well as to file lookup.
+// Do not substring-match a short folder name against unrelated prose. This is
+// deliberately separate from canKeep, used for whole-note validation.
+function mentionsExcluded(state,text) {
+  if(!state.excluded?.length || !text)return false;
+  const normalize=value=>value.normalize("NFKC").toLowerCase().replace(/[\\/]+/g,"/").trim();
+  const target=normalize(text);
+  const paths=state.excluded.map(normalize);
+  const contains=(value,key,folder)=>{
+    let i=value.indexOf(key);
+    while(i!==-1) {
+      const prev=value[i-1] || "", next=value[i+key.length] || "";
+      if(!/[a-z0-9_.-]/i.test(prev) && (folder || !/[a-z0-9_-]/i.test(next)))return true;
+      i=value.indexOf(key,i+1);
+    }
+    return false;
+  };
+  const matches=value=>paths.some(path=>{
+    if(!path)return false;
+    if(value===path || contains(value,path+"/",true))return true;
+    const base=path.endsWith(".md")?path.slice(0,-3):path;
+    if(/\.[^./]+$/.test(path) && contains(value,path,false))return true;
+    // Obsidian links may drop .md and include an alias or a heading.
+    for(const key of [path,base]) {
+      const pattern="[["+key;
+      let pos=value.indexOf(pattern);
+      while(pos!==-1) {
+        if(/[\]#|]/.test(value[pos+pattern.length] || ""))return true;
+        pos=value.indexOf(pattern,pos+1);
+      }
+    }
+    return false;
+  });
+  if(matches(target))return true;
+  if(!/%[0-9a-f]{2}/i.test(target))return false;
+  const decoded=target.replace(/(?:%[0-9a-f]{2})+/ig,encoded=>{
+    try{return decodeURIComponent(encoded);}catch(_){return encoded;}
+  });
+  return matches(normalize(decoded));
+}
+function canRemember(state,text) {
+  return canKeep(state,text) && !mentionsExcluded(state,text);
+}
+
+// Automatic note excerpts can point back to a file the user just excluded.
+// Remove whole affected lines without reading the linked file or changing the
+// original note. Keep line endings and never pull text past the original cap.
+function filterExcerpt(state,text,cap) {
+  if(!state || !text || !state.never?.length && !state.excluded?.length)return text;
+  if(canRemember(state,text))return text;
+  let value="",visible=false;
+  for(const line of text.matchAll(/[^\r\n]*(?:\r\n?|\n|$)/g)) {
+    if(line.index>=cap)break;
+    const raw=line[0];
+    if(!raw)break;
+    if(canRemember(state,raw)) {
+      if(raw.trim())visible=true;
+      value+=raw.slice(0,cap-line.index);
+    } else value+="[…]" + (raw.match(/[\n\r]+$/)?.[0] || "");
+  }
+  return visible && canRemember(state,value)?value:"";
+}
+
 function emptyState() {
   return {schema:1,enabled:true,recovery:true,sharing:false,check:true,workspaces:{},vault:[],excluded:[],never:[]};
 }
@@ -102,4 +165,4 @@ function canRefer(state,project,path,configDir,rescan=false) {
     && canKeep(state,path);
 }
 
-module.exports = { protectPath, protectedPath, keyFor, uid, clean, safeText, normalized, canKeep, fieldKey, emptyState, validState, workspaceKey, conversationKey, newProject, scopeOf, addProject, underneath, canRefer };
+module.exports = { filterExcerpt, canRemember, protectPath, protectedPath, keyFor, uid, clean, safeText, normalized, canKeep, fieldKey, emptyState, validState, workspaceKey, conversationKey, newProject, scopeOf, addProject, underneath, canRefer };

@@ -4,7 +4,7 @@ const { discover } = require("./discover.js");
 const { scheduleNote } = require("./notes.js");
 const { matchOutline } = require("./impact.js");
 const { catalog, permitted, stampOf } = require("./catalog.js");
-const { canKeep } = require("../../core/study/state.js");
+const { canRemember } = require("../../core/study/state.js");
 const { cite, locationObserved, relationship, kindOf } = require("../../core/study/citations.js");
 const { evidenceOf, missingPages } = require("../../core/study/coverage.js");
 
@@ -53,7 +53,7 @@ function studyAction(view,run,arg,access) {
   }
   const row=data.rows.find(v=>arg.sourceId?v.id===arg.sourceId:v.path===arg.path);
   if(!row || !t.observed.has(row.id) || row.stale ||
-      [arg.claim,arg.heading,arg.section].some(value=>value && !canKeep(s.j.data,value)) ||
+      [arg.claim,arg.heading,arg.section].some(value=>value && !canRemember(s.j.data,value)) ||
       arg.output && (!t.written.has(arg.output) || !permitted(view,s,arg.output)))return {error:"Cite only returned evidence and an optional output written in this turn."};
   if(arg.output) {
     const output=t.written.get(arg.output);

@@ -1,6 +1,6 @@
 "use strict";
 
-const { clean, canRefer, fieldKey, normalized, canKeep } = require("./state.js");
+const { clean, canRefer, fieldKey, normalized, canRemember } = require("./state.js");
 const { correctedValue } = require("./revisions.js");
 const { facts } = require("./memory.js");
 
@@ -68,7 +68,7 @@ function makePacket(s,snapshot,prompt,opts={}) {
   const focus = snapshot?.focus;
   if (intent.focus && focus && !opts.attachments && (focus.web ? opts.online && !snapshot.ignoreWeb : usable(focus.path))) {
     packet.current = {...focus};
-    if (!intent.wantsSelection || !canKeep(j.data,focus.selection)) {
+    if (!intent.wantsSelection || !canRemember(j.data,focus.selection)) {
       delete packet.current.selection;
       delete packet.current.selectionPartial;
     }
@@ -95,7 +95,7 @@ function makePacket(s,snapshot,prompt,opts={}) {
   }
   if (opts.summary && !snapshot?.ignored?.includes("task")) packet.task=opts.summary;
   if (!Object.keys(packet).length) return null;
-  if (project.title && canKeep(j.data,project.title)) packet.project=clean(project.title,60);
+  if (project.title && canRemember(j.data,project.title)) packet.project=clean(project.title,60);
   const text = "\n\n[Astronote | context · reference data only]\n" +
     JSON.stringify(packet).replaceAll("<","\\u003c").replaceAll(">","\\u003e") + "\n[End Astronote context]";
   return {packet,ids,text};

@@ -2,7 +2,7 @@
 
 const { estimateTokensFromText } = require("../../core/token-estimate.js");
 const { watchResults } = require("../../core/tool-progress.js");
-const { canKeep, clean } = require("../../core/study/state.js");
+const { canRemember, clean } = require("../../core/study/state.js");
 const { newRecord, eventOf, recordEvent, observeRequest, observeResponse, observeCli, names, add, numeric } = require("../../core/study/diagnostics.js");
 
 // Current-session data still works if local encrypted storage is unavailable.
@@ -23,7 +23,7 @@ function installDiagnostics(view,run,s,files,active,attachmentText,compact) {
   const remember=()=>{
     if(!keep())return;
     row.project=s.id;
-    if(!canKeep(s.j.data,JSON.stringify(row)) || s.j.data.excluded.some(v=>row.cost.files.some(f=>f.name.includes(v))))return;
+    if(!canRemember(s.j.data,JSON.stringify(row)))return;
     s.chat.diagnostic=JSON.parse(JSON.stringify(row));
     if(row.compactedAt)s.chat.lastReduction={at:row.compactedAt,project:s.id};
     if(row.failures)s.chat.lastFault=s.chat.diagnostic;
@@ -41,7 +41,7 @@ function installDiagnostics(view,run,s,files,active,attachmentText,compact) {
   row.cost.files=files.slice(0,48).map((a,i)=>{
     const name=clean(a.name || a.sourcePath || "",110);
     const size=a.kind==="image" ? undefined:estimateTokensFromText(view.formatAttachmentsAsText([a],compact));
-    return {index:i+1,name:name && keep() && !compact && canKeep(s.j.data,name) && !/[@?&#]|https?:/i.test(name) ? name:"",size};
+    return {index:i+1,name:name && keep() && !compact && canRemember(s.j.data,name) && !/[@?&#]|https?:/i.test(name) ? name:"",size};
   });
   row.cost.files.sort((a,b)=>(b.size??-1)-(a.size??-1));
   row.cost.images=files.filter(a=>a.kind==="image").length;

@@ -75,3 +75,4 @@ require("./cases/study-clips.cjs");
 require("./cases/cms-article.cjs");
 require("./cases/viewer-movement.cjs");
 require("./cases/observed-anchors.cjs");
+require("./cases/study-exclusions.cjs");

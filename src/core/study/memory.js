@@ -1,7 +1,7 @@
 "use strict";
 
 const { purgeExcluded } = require("./privacy.js");
-const { uid, clean, safeText, fieldKey, canKeep } = require("./state.js");
+const { uid, clean, safeText, fieldKey, canRemember } = require("./state.js");
 
 const precedence = ["global","vault","project","chat","task"];
 const origin = new Set(["user","correction","selection","proposal"]);
@@ -18,7 +18,7 @@ function lists(j,s) {
 }
 
 function forbidden(data,record) {
-  return !canKeep(data,record.key+" "+record.text);
+  return !canRemember(data,record.key+" "+record.text);
 }
 
 function putFact(j,s,input,replaceId) {

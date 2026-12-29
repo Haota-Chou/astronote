@@ -1,6 +1,6 @@
 "use strict";
 
-const { uid, canKeep, safeText, clean, keyFor } = require("./state.js");
+const { uid, canRemember, safeText, clean, keyFor } = require("./state.js");
 const { evidenceOf } = require("./coverage.js");
 
 const origins=["teacher","course","official","user","summary","extension","inference","calculation"];
@@ -131,7 +131,7 @@ function saveOutput(project,state,path,text,resolve,lookup,stamp) {
   const target=project.outputs[key] ||= {path,created:Date.now()};
   target.at=Date.now();target.stamp=stamp;
   if(typeof text!=="string")return target;
-  const references=noteReferences(text,path,resolve).filter(r=>canKeep(state,r.section) && canKeep(state,r.locator));
+  const references=noteReferences(text,path,resolve).filter(r=>canRemember(state,r.section) && canRemember(state,r.locator));
   project.dependencies=project.dependencies.filter(d=>d.output!==path || d.via!=="link" ||
     references.some(r=>r.section===d.section && r.locator===d.locator && lookup(r.path)?.id===d.source));
   for(const entry of references) {

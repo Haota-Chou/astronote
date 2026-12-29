@@ -10,6 +10,7 @@ const fs = require("fs");
 const { tr } = require("../../i18n/index.js");
 const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
 const { readNoteReference, referenceFile } = require("../../infrastructure/note-reference.js");
+const { filterExcerpt } = require("../../core/study/state.js");
 const { sourceLabel } = require("../../core/sources.js");
 
 function captureTurnContext(view, vendorId, attachments, webTicket, prompt, conv) {
@@ -62,9 +63,10 @@ async function getActiveNoteContext(view, file = view.app.workspace.getActiveFil
   if (file.extension && file.extension !== "md") return "";
   const notePath = file.path;
   try {
-    const content = await readNoteReference(view,file,allowed);
+    const source = await readNoteReference(view,file,allowed);
+    const content = filterExcerpt(view.plugin.journal?.data,source,6000);
     if (!content) return "";
-    const trimmed = content.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", content.slice(0, 6000).replace(/[\uD800-\uDBFF]$/, "")) : content;
+    const trimmed = source.length > 6000 || content.length > 6000 ? tr("{0}\n…(truncated)", "{0}\n...(已截断)", content.slice(0, 6000).replace(/[\uD800-\uDBFF]$/, "")) : content;
     return tr("\n\n[Attached note]\nPath: {0}\nContents:\n```markdown\n{1}\n```", "\n\n[随消息附带的笔记]\n路径: {0}\n内容:\n```markdown\n{1}\n```", notePath, trimmed);
   } catch (_) {
     return "";

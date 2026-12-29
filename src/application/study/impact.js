@@ -2,7 +2,7 @@
 
 const { permitted, listSources } = require("./catalog.js");
 const { terms, topicMatch } = require("../../core/study/similarity.js");
-const { clean, safeText, canKeep } = require("../../core/study/state.js");
+const { clean, safeText, canKeep, canRemember } = require("../../core/study/state.js");
 const { kindOf, relationship } = require("../../core/study/citations.js");
 
 function rememberTopics(study,row,r) {
@@ -31,7 +31,7 @@ function matchOutline(view,study,source) {
     if(!item || item.children)continue;
     const hs=view.app.metadataCache.getFileCache(item)?.headings || [];
     for (const h of hs) {
-      if(!safeText(h.heading,180) || !canKeep(data,h.heading) || !topicMatch(h.heading,words))continue;
+      if(!safeText(h.heading,180) || !canRemember(data,h.heading) || !topicMatch(h.heading,words))continue;
       const section=clean(h.heading,180);
       const exact=project.dependencies.find(d=>d.output===file.path && d.section===section && d.source===source.id && d.via!=="match");
       if(exact)continue;

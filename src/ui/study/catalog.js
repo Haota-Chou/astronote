@@ -1,7 +1,7 @@
 "use strict";
 
 const { tr } = require("../../i18n/index.js");
-const { canKeep } = require("../../core/study/state.js");
+const { canRemember } = require("../../core/study/state.js");
 const { cite, origins, scopeFlags, studyParts } = require("../../core/study/citations.js");
 const { evidenceOf, missingPages } = require("../../core/study/coverage.js");
 const { catalog, selectedFolder } = require("../../application/study/catalog.js");
@@ -72,7 +72,7 @@ function addClaim(ui,row) {
       else if(/^\d+$/.test(label))ref.page=Number(label);
       else ref.heading=label.replace(/^#/,"");
     }
-    if(canKeep(s.j.data,ref.claim) && (!ref.heading || canKeep(s.j.data,ref.heading)) && cite(s.project,row,ref,"user")) {
+    if(canRemember(s.j.data,ref.claim) && (!ref.heading || canRemember(s.j.data,ref.heading)) && cite(s.project,row,ref,"user")) {
       save();show("source",row);
     } else {note.textContent=tr("Check the claim and its location.","请核对结论和出处位置。");note.addClass("is-warning");}
   });

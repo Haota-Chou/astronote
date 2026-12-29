@@ -15,6 +15,7 @@ const { attachmentSource, recordSource, uniqueSources } = require("../../core/so
 const { webTraceFields } = require("../../core/web-browse.js");
 const { prepareBrowser } = require("../web-browse.js");
 const { releaseRun } = require("./lifecycle.js");
+const { filterExcerpt } = require("../../core/study/state.js");
 const { collectEvidence, contextFor, recordContext, mayAutoAttach } = require("../study/focus.js");
 const { checkpointFor, trackTask, verifyContinuation } = require("./tasks.js");
 const { dispatchTurn } = require("./dispatch.js");
@@ -407,18 +408,19 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       // Never reuse its prior grant, even after the new approval succeeds.
       verifyContinuation(view, runCtx, previous, payload.checkpoint);
     }
-    const activeCtx = !contextFree && view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" &&
-      (!context.notePath || mayAutoAttach(view,context.notePath,effectivePrompt,conv,context,vendorId)) ? note : "";
-    runCtx.activeNotePath = activeCtx ? context.notePath : "";
-    task.includedNote = !!activeCtx;
-    runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
-    if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath, attachedNote: true });
     runCtx.collectEvidence=collectEvidence(view,runCtx,effectivePrompt,context);
     if (payload.webTicket && !contextFree) {
       await prepareBrowser(view, payload.webTicket, effectivePrompt, liveHooks);
       if (!isRunCurrent()) return;
       if (runCtx.browser?.packet) estInputTok += estimateTokensFromText(runCtx.browser.packet);
     }
+    const activeCtx = !contextFree && view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" &&
+      (!context.notePath || mayAutoAttach(view,context.notePath,effectivePrompt,conv,context,vendorId)) ?
+      filterExcerpt(view.plugin.journal?.data,note,note?.length) : "";
+    runCtx.activeNotePath = activeCtx ? context.notePath : "";
+    task.includedNote = !!activeCtx;
+    runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
+    if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath, attachedNote: true });
     contextFor(view,runCtx,effectivePrompt,context);
     bindQuality(view,runCtx);
     if (runCtx.study?.text) estInputTok += estimateTokensFromText(runCtx.study.text);

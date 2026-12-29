@@ -1,12 +1,11 @@
 "use strict";
 
-const { canKeep, canRefer, normalized } = require("./state.js");
+const { canRemember, canRefer } = require("./state.js");
 
 // Apply a new opt-out retroactively to derived local metadata. The original
 // chat, user-authored notes and other vaults' shared preferences are untouched.
 function purgeExcluded(state) {
-  const keep=t=>typeof t==="string" && canKeep(state,t) &&
-    !state.excluded.some(path=>normalized(t).replaceAll("\\","/").includes(normalized(path).replaceAll("\\","/")));
+  const keep=t=>canRemember(state,t);
   const scrub=rows=>(rows || []).filter(r=>keep(r.key+" "+r.text));
   state.vault=scrub(state.vault);
   for(const w of Object.values(state.workspaces)) {
@@ -24,7 +23,7 @@ function purgeExcluded(state) {
       p.checklist=p.checklist.filter(e=>!blocked.has(e.source) && keep(e.claim) && (!e.heading || keep(e.heading)));
       for(const [key,row] of Object.entries(p.outputs)) {
         if(!eligible(row.path))delete p.outputs[key];
-        else if(row.quality && !keep(JSON.stringify(row.quality)))delete row.quality;
+        else for(const name of ["review","quality"])if(row[name] && !keep(JSON.stringify(row[name])))delete row[name];
       }
     }
     for(const c of Object.values(w.chats)) {

@@ -1,7 +1,7 @@
 "use strict";
 
 const { randomBytes } = require("crypto");
-const { canKeep, underneath } = require("../../core/study/state.js");
+const { canRemember, underneath } = require("../../core/study/state.js");
 const { documentLimit } = require("../../core/document.js");
 
 const nameOf=(ws,chat)=>"draft/"+JSON.stringify([ws,chat]);
@@ -10,10 +10,10 @@ const filesOf=r=>r?[r.edit,...r.held].filter(Boolean).flatMap(x=>x.files):[];
 const refsOf=r=>filesOf(r).map(a=>a.blob).filter(Boolean);
 
 function allowed(state,edit) {
-  if(!canKeep(state,edit.text))return false;
+  if(!canRemember(state,edit.text))return false;
   for(const a of edit.files) {
     const f=a.file;
-    if(!f || !canKeep(state,JSON.stringify(f)) || state.excluded.some(x=>[f.sourcePath,f.source?.path,f.name].some(p=>p && underneath(p,x))))return false;
+    if(!f || !canRemember(state,JSON.stringify(f)) || state.excluded.some(x=>[f.sourcePath,f.source?.path,f.name].some(p=>p && underneath(p,x))))return false;
   }
   return true;
 }

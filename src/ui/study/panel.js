@@ -13,7 +13,7 @@ const { supplement } = require("../../application/study/continuity.js");
 const { focusOf, allowedFile, omissions, mayAutoAttach } = require("../../application/study/focus.js");
 const { separateTurn } = require("../../application/study/omit.js");
 const { browserTicket } = require("../../application/web-link.js");
-const { button, heading, line, hint, toggle, notice, remove } = require("./widgets.js");
+const { button, heading, line, hint, toggle, stamp, notice, remove } = require("./widgets.js");
 const { showDiagnostics, showFeedback, showUpdate } = require("./diagnostics.js");
 const { showTask, editTask, branchForm } = require("./tasks.js");
 const { replyActions, clipForm, replySources } = require("./clips.js");
@@ -33,7 +33,7 @@ function preview(view,s) {
   const snapshot={focus,skip:separateTurn(s.conv,prompt),ignored:[...hidden],ignoreWeb:hidden.has("web")};
   const plan=makePacket(s,snapshot,prompt,{vault,online,configDir:view.app.vault.configDir,
     summary:supplement(view,s,prompt,snapshot,vault),privateOnly:permission==="chat-only",exists:path=>allowedFile(view,s,path),attachments:files.length});
-  const file = !ticket?.separate && permission!=="chat-only" && view.plugin.settings.includeActiveNote && !foregroundWebView(view)
+  const file = !snapshot.skip && !ticket?.separate && permission!=="chat-only" && view.plugin.settings.includeActiveNote && !foregroundWebView(view)
     ? view.app.workspace.getActiveFile() : null;
   const auto = referenceFile(view.app.vault,file) && !sectionAttached(files,file.path) &&
     mayAutoAttach(view,file.path,prompt) ? file.path : "";
@@ -100,14 +100,15 @@ function overview(ui) {
     hint(body,tr("Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.",
       "本轮独立发送，保留所选附件。聊天记录仍可查看，下轮回到原会话。CLI 仍遵循自身配置。"));
   } else if(plan || auto || s.conv.messages.length)button(body,tr("Skip context once","本轮不带上下文"),"eye-off",()=>exclude("*"));
-  if(chat.last) {
+  if(chat.last && j.data.enabled && !chat.muted && !s.conv.messages.at(-1)?._contextFree) {
     const n=chat.last.ids?.length || 0;
     const last=body.createEl("details",{cls:"mais-study-details"});
-    last.createEl("summary",{text:tr("Last message","上次发送")+" · "+tr("{0} memories","{0} 条记忆",n)});
+    last.createEl("summary",{text:tr("Last message","上次发送")+" · "+stamp(chat.last.at)});
     const actual=chat.last;
     for(const name of new Set([actual.current?.path,actual.current?.url,actual.attached,...(actual.pinned || []),
       ...(actual.recent || []).map(r=>r.path),...(actual.attachments || [])].filter(Boolean)))
       line(last,name,name===actual.attached?tr("Attached note","附带笔记"):name===actual.current?.path && actual.current.selection?tr("Selection","选区"):"");
+    if(n)hint(last,tr("{0} memories","{0} 条记忆",n));
     const known=facts(j,s);
     for(const ref of actual.used || []) {
       const item=known.find(row=>row.id===ref.id && row.updated===ref.updated);

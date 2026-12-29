@@ -1,6 +1,6 @@
 "use strict";
 
-const { canRefer, protectPath, protectedPath, canKeep, keyFor, underneath, workspaceKey } = require("../../core/study/state.js");
+const { canRefer, protectPath, protectedPath, canRemember, keyFor, underneath, workspaceKey } = require("../../core/study/state.js");
 const { extension } = require("../../core/vault-operations.js");
 const { sourceFor, markChanged, totals } = require("../../core/study/coverage.js");
 const { impacts, coverageGaps } = require("../../core/study/citations.js");
@@ -44,8 +44,8 @@ function listSources(view,s,omissions=[]) {
   return Object.values(s.project.sources).filter(row=>{
     if(!row || omissions.includes(row.id))return false;
     if(row.path)return !omissions.includes(row.path) && permitted(view,s,row.path);
-    if(!canKeep(data,row.name))return false;
-    if(row.url && (omissions.includes("web") || !canKeep(data,row.url)))return false;
+    if(!canRemember(data,row.name))return false;
+    if(row.url && (omissions.includes("web") || !canRemember(data,row.url)))return false;
     return true;
   });
 }
@@ -62,7 +62,7 @@ function catalog(view,s,folder="",omit=[]) {
   const rows=all.slice().sort((a,b)=>String(a.name).localeCompare(b.name,undefined,{numeric:true}));
   const files=totals(rows,!!inv);
   const deps=s.project.dependencies.filter(d=>known.has(d.source) && !omit.includes(d.output) && permitted(view,s,d.output));
-  const checklist=s.project.checklist.filter(v=>canKeep(s.j.data,v.claim) && (!v.source || known.has(v.source)));
+  const checklist=s.project.checklist.filter(v=>canRemember(s.j.data,v.claim) && (!v.source || known.has(v.source)));
   const selected={dependencies:deps,checklist};
   const downstream=impacts(selected,visible);
   const topics=coverageGaps(selected,rows);

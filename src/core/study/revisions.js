@@ -1,6 +1,6 @@
 "use strict";
 
-const { clean, fieldKey, canKeep, safeText } = require("./state.js");
+const { clean, fieldKey, canRemember, safeText } = require("./state.js");
 const { facts, putFact } = require("./memory.js");
 
 const fragments=text=>String(text||"").split(/[。！？!?；;\n，,]/).map(v=>v.trim()).filter(Boolean);
@@ -29,7 +29,7 @@ function applyCorrection(s,t,text) {
   if(!replace.test(text) || option.test(text))return;
   for(const fact of facts(s.j,s).filter(v=>!v.reason)) {
     const value=correctedValue(text,fact.key);
-    if(!value || value===fact.text || !canKeep(s.j.data,value))continue;
+    if(!value || value===fact.text || !canRemember(s.j.data,value))continue;
     putFact(s.j,s,{key:fact.key,text:value,scope:"task",source:"correction",confirmed:true},fact.scope==="task"?fact.id:undefined);
     for(const k of ["constraints","decisions"])if(t[k])t[k]=t[k].filter(v=>!(v.includes(fact.key)&&v.includes(fact.text)));
   }
