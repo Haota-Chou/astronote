@@ -1,8 +1,9 @@
 "use strict";
 
+const { protectionFor } = require("./windows-profile.js");
 const fs = require("fs");
 const path = require("path");
-const { createHash, randomBytes } = require("crypto");
+const { createHash, randomBytes, createCipheriv, createDecipheriv } = require("crypto");
 
 // Local to an OS user and Obsidian profile. No new plaintext in data.json,
 // the vault, Obsidian Sync, browser storage, or a temporary directory.
@@ -85,8 +86,44 @@ function recordStore(profile,scope,safe) {
       try { if (regular(tmp)) fs.unlinkSync(tmp); } catch (_) { /* An incomplete encrypted file is never loaded. */ }
     }
   }
+  // Never marshal a large file as a plaintext base64 string through Electron.
+  // A fresh key lives only inside its OS-encrypted parent draft. Bind each
+  // binary record to its scope, owning draft and random opaque file name.
+  const validateBlob=(parent,ref)=>{
+    if(!parent.startsWith("draft/") || !/^blob\/[a-f0-9]{48}$/.test(ref?.name) ||
+      !/^[a-f0-9]{64}$/.test(ref.key) || !Number.isSafeInteger(ref.size) || ref.size<=0 || ref.size>96*1024*1024)throw Error("bad_blob");
+    return Buffer.from(JSON.stringify([identity,digest(parent),ref.name,ref.size]));
+  };
+  function saveBlob(parent,value) {
+    const key=randomBytes(32),iv=randomBytes(12);
+    const ref={name:"blob/"+randomBytes(24).toString("hex"),key:key.toString("hex"),size:value.byteLength};
+    const cipher=createCipheriv("aes-256-gcm",key,iv);
+    cipher.setAAD(validateBlob(parent,ref));
+    const encrypted=cipher.update(value),last=cipher.final();
+    replace(ref.name,Buffer.concat([iv,cipher.getAuthTag(),encrypted,last]));
+    return ref;
+  }
+  function readBlob(parent,ref) {
+    const aad=validateBlob(parent,ref);
+    const file=resolve(ref.name);
+    if(regular(file)?.size!==ref.size+28)throw Error("bad_blob");
+    const bytes=fs.readFileSync(file);
+    const cipher=createDecipheriv("aes-256-gcm",Buffer.from(ref.key,"hex"),bytes.subarray(0,12));
+    cipher.setAAD(aad);
+    cipher.setAuthTag(bytes.subarray(12,28));
+    const result=cipher.update(bytes.subarray(28));
+    const last=cipher.final();
+    if(last.length || result.length!==ref.size)throw Error("bad_blob");
+    revisions.set(ref.name,digest(bytes));
+    return result;
+  }
+  function removeBlob(parent,ref) {
+    validateBlob(parent,ref);
+    if(!revisions.has(ref.name))readBlob(parent,ref);
+    replace(ref.name,null);
+  }
   return {
-    read,
+    saveBlob,readBlob,removeBlob,read,
     exists(name) { return !!regular(resolve(name)); },
     save(name,body) {
       const bytes = encode(name,body);
@@ -104,7 +141,7 @@ function localStore(app,shared = false) {
   if (!remote?.app?.getPath) throw new Error("host_unavailable");
   const profile = remote.app.getPath("userData");
   const scope = shared ? "profile-preferences" : JSON.stringify([app.appId,path.resolve(root)]);
-  return recordStore(profile,scope,remote.safeStorage);
+  return recordStore(profile,scope,protectionFor(app,remote.safeStorage));
 }
 
 // The user explicitly exports the reviewed Markdown. Never write a report to

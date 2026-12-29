@@ -6,6 +6,7 @@ const { features, installedCli } = require("../../infrastructure/cli/diagnostics
 const { resolveCodexBinary } = require("../../infrastructure/cli/launch.js");
 const { saveFeedback } = require("../../infrastructure/storage/local-records.js");
 const { latest } = require("../../application/study/diagnostics.js");
+const { updateStatus } = require("../../application/study/update.js");
 const { selfCheck } = require("../../application/study/preflight.js");
 const { activeTask } = require("../../core/study/tasks.js");
 const { feedbackMarkdown } = require("../../core/study/feedback.js");
@@ -83,6 +84,10 @@ function showDiagnostics(ui,tests) {
   });
   test.disabled=view.isConvBusy(s.conv.id);
   button(actions,tr("Feedback","反馈"),"message-square",()=>show("feedback"));
+  button(actions,tr("Update check","更新检查"),"package-check",async()=>{
+    const result=await updateStatus(view.plugin);
+    if(ui.current() && !ui.signal.aborted)show("update",result);
+  });
   hint(body,tr("Checks the active view locally. Nothing is sent to the model.","只在本机检查活动视图，不发送给模型。"));
   if(tests) {
     const results=details(body,tr("Local checks","本机自检结果"),true);
@@ -122,7 +127,7 @@ function showDiagnostics(ui,tests) {
     if(row.incomplete)hint(policy,tr("Partial record","记录不完整"),true);
   } else hint(body,tr("No turn recorded yet","还没有运行记录"));
   const permission=details(body,tr("Current permissions","当前权限"),!row);
-  line(permission,now.permissionMode,"Obsidian "+apiVersion+" · Astronote "+view.plugin.manifest.version);
+  line(permission,now.permissionMode,"Obsidian "+apiVersion+" · Astronote "+(view.plugin.buildInfo?.version || view.plugin.manifest.version));
   for(const key of ["autoBrowseWeb","enhancedActions","windowActions"])line(permission,key,flag(now[key]));
   if(row?.cliInfo)line(permission,"CLI · "+stamp(row.at),row.cliInfo.version || unknown);
   if(cli)line(permission,tr("CLI entry","CLI 入口"),codex?resolveCodexBinary(cfg.cliPath):cfg.cliPath || unknown);
@@ -143,7 +148,7 @@ function showFeedback(ui) {
   const row=latest(s);
   const fault=row?.failures?row:s.j.data.enabled && !s.chat.muted && s.chat.lastFault?.project===s.id?s.chat.lastFault:row;
   const os={win32:"Windows",darwin:"macOS",linux:"Linux"}[process.platform];
-  const md=feedbackMarkdown(fault,{plugin:view.plugin.manifest.version,host:apiVersion,os},getCurrentLanguage().startsWith("zh"));
+  const md=feedbackMarkdown(fault,{plugin:view.plugin.buildInfo?.version || view.plugin.manifest.version,host:apiVersion,os},getCurrentLanguage().startsWith("zh"));
   heading(body,tr("Local feedback draft","本地反馈草稿"));
   hint(body,tr("Review before exporting. Saved on this device as plain Markdown. Never submitted automatically.","请先审阅，导出为本机 Markdown 明文文件，不会自动提交。"));
   const text=field(body,"Markdown",md,"long");
@@ -160,4 +165,25 @@ function showFeedback(ui) {
   },"is-primary");
 }
 
-module.exports = { showDiagnostics, showFeedback };
+function showUpdate(ui,data) {
+  const {body}=ui,b=data.build;
+  const mark=flag=>flag===undefined?tr("Unknown","未知"):flag?tr("Verified","已验证"):tr("Check required","需检查");
+  heading(body,tr("Update check","更新检查"));
+  hint(body,data.ready?tr("Idle and saved. Back up before updating.","当前空闲且已保存，请先备份再更新。"):
+    tr("Keep this session open. Check active work, saved data and installed files.","请暂时保留本次会话，核对运行任务、保存状态和安装文件。"),!data.ready);
+  const box=body.createDiv({cls:"mais-study-pairs mais-study-build"});
+  line(box,tr("Loaded build","实际运行构建"),(b.version || "—")+" · "+(b.id || "—"));
+  line(box,tr("Installed version","磁盘版本"),b.disk || "—");
+  line(box,"manifest.json",mark(b.manifest));
+  line(box,"main.js",mark(b.main));
+  line(box,"styles.css",mark(b.styles));
+  line(box,"data.json",mark(data.settings));
+  line(box,tr("Local context","本机上下文"),mark(data.local));
+  line(box,tr("Drafts","草稿"),count(data.drafts)+" · "+mark(data.safe));
+  line(box,tr("Running","运行中"),count(data.running)+(data.loading?" · "+tr("Loading","加载中"):""));
+  line(box,tr("Queue","队列"),count(data.queued));
+  line(box,tr("Checkpoints","检查点"),count(data.checkpoints));
+  hint(body,tr("No installation or restart. Reopening never resumes a task automatically.","此检查不会安装或重启，重开不会自动恢复执行。"));
+}
+
+module.exports = { showDiagnostics, showFeedback, showUpdate };

@@ -5,6 +5,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
 const { Script } = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const src = path.join(root, "src");
@@ -114,7 +115,12 @@ function compile() {
   assert.deepEqual([...order].sort(), all.filter(f => f.endsWith(".css")).sort(), "Incorrect CSS inventory");
   const css = order.map(read).join("\n").replace(/\n/g, "\r\n");
   assert(css.trim().length > 0);
-  return { js, css };
+  const marker="__ASTRONOTE_EMBED_BUILD_1__";
+  assert.equal(js.split(marker).length,2,"Build metadata must have a single placeholder");
+  const hash=x=>createHash("sha256").update(x).digest("hex");
+  const artifact=js.replace(marker,[manifest.version,hash(js),hash(css)].join("|"));
+  new Script(artifact,{filename:"main.js"});
+  return {js:artifact,css};
 }
 
 if (require.main === module) {

@@ -1,12 +1,38 @@
 "use strict";
 
+const { currentDraft, dirtyDraft, recoverHeld } = require("../../application/sessions/recovery.js");
 const { setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
+
+function recoveredTray(view,state) {
+  const tray=view.recoveredTrayEl;
+  if(!tray)return;
+  const rows=state?.held || [];
+  if(tray._same===rows && tray._count===rows.length && tray._first===rows[0])return;
+  tray._same=rows;tray._count=rows.length;tray._first=rows[0];
+  tray.empty();tray.classList.toggle("is-hidden",!rows.length);
+  if(!rows.length)return;
+  const head=tray.createDiv({cls:"mais-queue-head"});
+  head.createSpan({cls:"mais-queue-title",text:tr("Unsent · {0}","未发送 · {0}",rows.length)});
+  const list=tray.createDiv({cls:"mais-queue-list"});
+  rows.forEach((draft,index)=>{
+    const label=draft.text || draft.attachments[0]?.name || tr("Attachment","附件");
+    const b=list.createEl("button",{cls:"mais-draft-edit",attr:{type:"button",title:tr("Return to editor","取回编辑")}});
+    setIcon(b.createSpan(),"pencil");
+    b.createSpan({text:label.slice(0,120)});
+    b.addEventListener("click",event=>{
+      if(event.isTrusted && currentDraft(view)===state && rows[index]===draft)recoverHeld(view,index);
+    });
+  });
+}
 
 const sidebarQueueMethods = {
   renderQueueTray() {
     if (!this.queueTrayEl) return;
     const conv = this.getCurrentConversation();
+    const draft=currentDraft(this,conv);
+    recoveredTray(this,draft);
+    dirtyDraft(this,conv);
     const convId = conv ? conv.id : "";
     const items = convId ? this.getQueueForConv(convId) : [];
     const convBusy = this.isConvBusy(convId);
@@ -52,7 +78,7 @@ const sidebarQueueMethods = {
       this.clearQueueForConv(convId);
     });
 
-    if (isPaused) {
+    if (isPaused && (!draft?.db || !draft.s.j.data.recovery || draft.issue)) {
       this.queueTrayEl.createDiv({
         cls: "mais-queue-title mais-queue-memory", attr: { role: "status" },
         text: tr("Queued drafts are only in memory. Keep this sidebar open.", "排队草稿仅保存在内存中，请保持侧栏打开。")

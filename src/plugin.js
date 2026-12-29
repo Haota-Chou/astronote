@@ -1,5 +1,8 @@
 "use strict";
 
+const { checkBuild } = require("./infrastructure/storage/build-info.js");
+const { prepareProfile } = require("./infrastructure/storage/windows-profile.js");
+const { flushAll } = require("./application/sessions/recovery.js");
 const { MarkdownView, Notice, Plugin: ObsidianPlugin, addIcon, removeIcon } = require("obsidian");
 const { ASTRAL_ICON, ASTRAL_SVG, VIEW_TYPE_MULTI_AI } = require("./constants.js");
 const { MultiAISidebarView } = require("./ui/sidebar.js");
@@ -24,8 +27,11 @@ const { selectionRegionMethods } = require("./ui/selection/region.js");
 
 class MultiAISidebarPlugin extends ObsidianPlugin {
   async onload() {
-    await this.loadSettings();
+    await prepareProfile(this.app);
     this.journal = createJournal(this.app);
+    await this.loadSettings();
+    this.buildInfo=checkBuild(this);
+    if(this.buildInfo.matches===false)new Notice(tr("Installed files differ from the loaded build. Check the update before continuing.","已安装文件与运行版本不一致，请先检查更新。"),12000);
     refreshFiles(this);
     this.selBarEl = null;
     this.selAskBoxEl = null;
@@ -147,6 +153,7 @@ class MultiAISidebarPlugin extends ObsidianPlugin {
 
   onunload() {
     this._unloading = true;
+    for(const view of this.recoveryViews || [])flushAll(view);
     this.journal?.flush();
     closeWindows(this.app);
     stopAllMotion();

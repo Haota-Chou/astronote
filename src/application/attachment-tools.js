@@ -10,8 +10,8 @@ const { signature } = require("../infrastructure/documents/text.js");
 const { imageInfo, imagePage, bitmap } = require("../infrastructure/documents/canvas.js");
 const { tr } = require("../i18n/index.js");
 
-// Attachment bytes are capabilities of live drafts only. A saved message,
-// copied object or model-provided name cannot reconstruct them.
+// Only a live selection or an authenticated local draft can bind bytes.
+// Chat history, copied objects and model-supplied paths do not convey access.
 const selected = new WeakMap();
 
 function classify(name,bytes,current) {
@@ -53,6 +53,19 @@ async function selectedFile(name,data,current) {
   const next=preview.next && {...preview.next,...(kind==="docx"?{cursor:"preview"}:{})};
   selected.set(file,{kind,bytes,pages,layout,encoding,next,imageOnly});
   return file;
+}
+
+function draftSelection(file) {
+  const item=selected.get(file);
+  if(!item)return null;
+  const {bytes,...meta}=item;
+  return {bytes,meta};
+}
+
+function rebindSelection(file,meta,bytes) {
+  if(file.kind!=="file" || typeof file.name!=="string" || !bytes?.byteLength || bytes.byteLength>documentLimit ||
+    privateText(file.name) || classify(file.name,bytes,()=>true)!==meta?.kind)throw Error("bad_draft_file");
+  selected.set(file,{...meta,bytes:new Uint8Array(bytes.buffer,bytes.byteOffset,bytes.byteLength)});
 }
 
 function attachmentText(file,maxLength=Infinity) {
@@ -144,4 +157,4 @@ async function bindAttachmentTools(files,hooks) {
   }
 }
 
-module.exports = { selectedFile, attachmentText, bindAttachmentTools };
+module.exports = { selectedFile, attachmentText, bindAttachmentTools, draftSelection, rebindSelection };

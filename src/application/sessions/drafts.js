@@ -1,5 +1,6 @@
 "use strict";
 
+const { dirtyDraft, flushDraft, mountDraft } = require("./recovery.js");
 const { Notice } = require("obsidian");
 const { resetWebAccess } = require("../web-link.js");
 const { tr } = require("../../i18n/index.js");
@@ -26,14 +27,17 @@ function switchComposer(view) {
   if (!input || view._closed) return;
   const next = view.getCurrentConversation();
   const previous = view._composerOwner;
-  if (!next || next === previous) return;
+  if (!next) return;
+  if (next===previous) {mountDraft(view,next);return;}
   resetWebAccess(view);
   view._webRead?.abort();
   view._webRead = null;
   if (!previous) {
     view._composerOwner = next;
+    mountDraft(view,next);
     return;
   }
+  flushDraft(view,previous);
   if (view._notePicker) view.closePopover({ immediate: true });
   if (hasComposerDraft(view, previous) || view._inputHistoryDraft) {
     slot(view, previous).snapshot = {
@@ -64,6 +68,7 @@ function switchComposer(view) {
       view._inputHistoryConvId = next.id;
     }
   }
+  mountDraft(view,next);
   view.renderContextRow();
   view.autoResizeTextarea();
   input.scrollTop = saved?.scroll || 0;
@@ -98,6 +103,7 @@ function startFileBatch(view) {
     },
     finish() {
       draft.loading--;
+      if(alive())dirtyDraft(view,owner);
       return alive() && view._composerOwner === owner;
     }
   };

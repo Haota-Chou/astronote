@@ -1,5 +1,6 @@
 "use strict";
 
+const { dirtyDraft } = require("../../application/sessions/recovery.js");
 const { feedbackIntent } = require("../../core/study/feedback.js");
 const { openPanel } = require("../study/panel.js");
 const { currentScope } = require("../../application/study/journal.js");
@@ -322,6 +323,7 @@ const sidebarComposerMethods = {
   },
 
   renderContextRow() {
+    dirtyDraft(this);
     if (!this.contextRowEl || !this.attachBtnEl) return;
     const enabled = this.plugin.settings.includeActiveNote && this.plugin.settings.permissionMode !== "chat-only";
     this.attachBtnEl.classList.toggle("is-active", enabled || this.pendingAttachments.length > 0);

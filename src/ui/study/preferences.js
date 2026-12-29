@@ -1,5 +1,6 @@
 "use strict";
 
+const { changeRecovery } = require("../../application/sessions/recovery.js");
 const { tr } = require("../../i18n/index.js");
 const { updateForFact } = require("../../application/study/impact.js");
 const { facts, putFact, removeFact, prevent, expiry, precedence } = require("../../core/study/memory.js");
@@ -64,6 +65,13 @@ function showMemory(ui,initial) {
 function privacy(ui) {
   const {s,body,show,save}=ui,{j}=s;
   heading(body,tr("Privacy and scope","隐私和范围"));
+  toggle(body,tr("Recover unsent drafts","恢复未发草稿"),j.data.recovery && !!j.store,on=>{
+    if(!ui.current())return;
+    if(!on)return show("disableRecovery");
+    if(!changeRecovery(ui.view.plugin,true))notice();
+    show("privacy");
+  });
+  hint(body,tr("Drafts and attachments are encrypted on this device. Queued drafts reopen for editing only.","草稿和附件仅在本机加密保存，排队内容恢复后只供编辑。"));
   toggle(body,tr("Use local context","启用本机上下文"),j.data.enabled,on=>{j.data.enabled=on;save();show("privacy");});
   toggle(body,tr("Allow shared preferences on this device","允许在本机各库共用全局偏好"),j.data.sharing,on=>{
     if (!j.sharing(on)) notice();
@@ -81,6 +89,7 @@ function privacy(ui) {
         value.focus();return;
       }
       if(isPath && !j.data.excluded.includes(word)) {j.data.excluded.push(word);purgeExcluded(j.data);}
+      if(j.data.recovery && !changeRecovery(ui.view.plugin,true,true))notice();
       save();show("privacy");
     },"is-wide");
     action.dataset.kind=kind;

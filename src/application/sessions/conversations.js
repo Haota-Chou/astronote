@@ -1,5 +1,6 @@
 "use strict";
 
+const { removeDrafts } = require("./recovery.js");
 const { switchComposer } = require("./drafts.js");
 const { releaseDraftNotice, saveViewState } = require("../../infrastructure/storage/settings.js");
 const { UNTITLED_SESSION, tr } = require("../../i18n/index.js");
@@ -91,6 +92,7 @@ function ensureDefaultConversation(view, vendorId) {
       sourceCwd: "",
       messages: []
     };
+    (view.plugin.unsavedSessions ||= new WeakSet()).add(conv);
     view.plugin.settings.conversationsByVendor[vendorId] = [conv];
     view.plugin.settings.activeConversationByVendor[vendorId] = conv.id;
   } else if (!activeId || !list.some((c) => c.id === activeId)) {
@@ -222,6 +224,7 @@ async function deleteConversationById(view, targetId) {
   switchComposer(view);
   if (removed) {
     view._composerDrafts?.delete(removed);
+    removeDrafts(view.plugin,vendorId,removed);
     view.plugin.journal?.forget(vendorId,removed);
   }
   await saveViewState(view.plugin);

@@ -936,7 +936,28 @@ const dictionaryja = {
   "Review before exporting. Saved on this device as plain Markdown. Never submitted automatically.": "書き出す前に確認してください。この端末に平文の Markdown で保存し、自動送信しません。",
   "Export Markdown": "Markdown を書き出す",
   "Show in folder": "フォルダーに表示",
-  "Runtime": "実行"
+  "Runtime": "実行",
+  "This draft contains protected or excluded content. It will stay in memory.": "保護対象または除外した内容を含むため、この下書きはメモリ内にのみ保持します。",
+  "Draft recovery is incomplete. Keep a copy before closing.": "下書きを完全に保存または復元できません。閉じる前にコピーを残してください。",
+  "Unsent · {0}": "未送信 · {0}",
+  "Return to editor": "入力欄に戻す",
+  "Recover unsent drafts": "未送信の下書きを復元",
+  "Remove encrypted draft copies for this vault? Keep this sidebar open to retain unsent work.": "この保管庫の暗号化済み下書きを削除しますか？未送信の内容を残すにはサイドバーを開いたままにしてください。",
+  "Turn off and clear copies": "オフにしてコピーを削除",
+  "Drafts and attachments are encrypted on this device. Queued drafts reopen for editing only.": "下書きと添付ファイルは端末内で暗号化します。待機していた下書きは編集用にのみ復元します。",
+  "Installed files differ from the loaded build. Check the update before continuing.": "インストール済みファイルが実行中のビルドと異なります。更新内容を確認してください。",
+  "Settings format not recognized. This file will not be overwritten.": "設定形式を認識できません。元のファイルは上書きしません。",
+  "Update check": "更新前の確認",
+  "Check required": "要確認",
+  "Idle and saved. Back up before updating.": "待機中で保存済みです。更新前にバックアップしてください。",
+  "Keep this session open. Check active work, saved data and installed files.": "このまま実行中の作業、保存状態、インストール済みファイルを確認してください。",
+  "Loaded build": "実行中のビルド",
+  "Installed version": "ディスク上の版",
+  "Local context": "ローカルコンテキスト",
+  "Drafts": "下書き",
+  "Queue": "キュー",
+  "Checkpoints": "再開点",
+  "No installation or restart. Reopening never resumes a task automatically.": "インストールや再起動は行いません。開き直しても自動実行しません。"
 };
 
 module.exports = { dictionaryja };

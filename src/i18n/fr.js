@@ -936,7 +936,28 @@ const dictionaryfr = {
   "Review before exporting. Saved on this device as plain Markdown. Never submitted automatically.": "Relisez avant d’exporter. Enregistrement local en Markdown en clair, sans envoi automatique.",
   "Export Markdown": "Exporter en Markdown",
   "Show in folder": "Afficher dans le dossier",
-  "Runtime": "État"
+  "Runtime": "État",
+  "This draft contains protected or excluded content. It will stay in memory.": "Ce brouillon contient du contenu protégé ou exclu. Il restera uniquement en mémoire.",
+  "Draft recovery is incomplete. Keep a copy before closing.": "Récupération incomplète. Conservez une copie avant de fermer.",
+  "Unsent · {0}": "Non envoyés · {0}",
+  "Return to editor": "Reprendre dans l’éditeur",
+  "Recover unsent drafts": "Restaurer les brouillons non envoyés",
+  "Remove encrypted draft copies for this vault? Keep this sidebar open to retain unsent work.": "Supprimer les copies chiffrées de ce coffre ? Gardez le panneau ouvert pour conserver les brouillons.",
+  "Turn off and clear copies": "Désactiver et effacer les copies",
+  "Drafts and attachments are encrypted on this device. Queued drafts reopen for editing only.": "Brouillons et pièces jointes sont chiffrés sur cet appareil. Les brouillons en attente sont restaurés pour édition uniquement.",
+  "Installed files differ from the loaded build. Check the update before continuing.": "Les fichiers diffèrent de la version chargée. Vérifiez la mise à jour.",
+  "Settings format not recognized. This file will not be overwritten.": "Format des réglages inconnu. Le fichier sera préservé.",
+  "Update check": "Vérifier la mise à jour",
+  "Check required": "À vérifier",
+  "Idle and saved. Back up before updating.": "Au repos, données enregistrées. Sauvegardez avant la mise à jour.",
+  "Keep this session open. Check active work, saved data and installed files.": "Gardez la session ouverte. Vérifiez les tâches, les données et les fichiers installés.",
+  "Loaded build": "Version chargée",
+  "Installed version": "Version installée",
+  "Local context": "Contexte local",
+  "Drafts": "Brouillons",
+  "Queue": "File d’attente",
+  "Checkpoints": "Points de reprise",
+  "No installation or restart. Reopening never resumes a task automatically.": "Aucune installation ni relance. La réouverture ne relance aucune tâche."
 };
 
 module.exports = { dictionaryfr };

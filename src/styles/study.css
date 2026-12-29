@@ -172,3 +172,15 @@
 .mais-study-pairs .mais-study-meta { margin: 0; font-variant-numeric: tabular-nums; }
 .mais-study-pairs .mais-study-item.is-verified .mais-study-mark,
 .mais-study-pairs .mais-study-item.is-verified .mais-study-meta { color: var(--text-success, var(--color-green)); }
+
+.mais-draft-recovered .mais-queue-list { max-height: 96px; overflow-y: auto; }
+.mais-draft-recovered .mais-draft-edit {
+  display: flex; gap: 6px; justify-content: flex-start; width: 100%; background: transparent;
+  color: var(--text-muted); box-shadow: none; font-size: var(--font-ui-smaller); cursor: pointer;
+}
+.mais-draft-edit > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mais-draft-edit > span:first-child svg { width: 13px; height: 13px; }
+.mais-draft-recovered .mais-draft-edit:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+
+.mais-study-panel .mais-study-actions { flex-wrap: wrap; }
+.mais-study-body .mais-study-build { padding-block: 5px; }

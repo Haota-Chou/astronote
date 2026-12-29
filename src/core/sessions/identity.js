@@ -15,7 +15,7 @@ function computeConversationFingerprint(messages) {
   return `${messages.length}|${tail.join("|")}`;
 }
 
-function deduplicateLocalConversations(list, exists) {
+function deduplicateLocalConversations(list, exists, retain) {
   if (!Array.isArray(list)) return [];
   const bySid = new Map();
   const res = [];
@@ -51,7 +51,7 @@ function deduplicateLocalConversations(list, exists) {
       continue;
     }
 
-    const isBlankPlaceholder = msgs.length === 0 && (!title || NEW_CHAT.test(title));
+    const isBlankPlaceholder = msgs.length === 0 && (!title || NEW_CHAT.test(title)) && !retain?.(item);
     if (isBlankPlaceholder) {
       if (keptEmptyIdx !== -1) continue;
       keptEmptyIdx = res.length;

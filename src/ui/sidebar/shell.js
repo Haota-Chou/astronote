@@ -1,5 +1,6 @@
 "use strict";
 
+const { dirtyDraft, flushAll } = require("../../application/sessions/recovery.js");
 const { attachPanel } = require("../study/panel.js");
 const { handlePageKey } = require("./web-context.js");
 const { bindMessageScroll } = require("../chat/scroll.js");
@@ -239,6 +240,7 @@ const sidebarShellMethods = {
 
     mountSaveStatus(this, dock);
     this.taskTrayEl = dock.createDiv({ cls: "mais-task-tray is-hidden" });
+    this.recoveredTrayEl = dock.createDiv({cls:"mais-queue-tray mais-draft-recovered is-hidden"});
     this.queueTrayEl = dock.createDiv({ cls: "mais-queue-tray is-hidden" });
 
     this.composerCardEl = dock.createDiv({ cls: "mais-composer-card" });
@@ -276,7 +278,11 @@ const sidebarShellMethods = {
         placeholder: tr("Ask a question or type @ to quote a note…", "输入问题，@ 引用笔记…")
       }
     });
+    const saveDrafts=()=>{if(!this._closed)flushAll(this);};
+    this.registerDomEvent?.(this.inputEl.ownerDocument.defaultView,"pagehide",saveDrafts);
+    this.inputEl.addEventListener("blur",saveDrafts);
     this.inputEl.addEventListener("input", (ev) => {
+      dirtyDraft(this);
       if (this._webChoice) this._webRead?.abort();
       if (this._webChoice || (this._starterDraft && !this.inputEl.value.trim())) {
         this._webChoice = null;

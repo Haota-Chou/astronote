@@ -1,5 +1,6 @@
 "use strict";
 
+const { changeRecovery } = require("../../application/sessions/recovery.js");
 const { tr } = require("../../i18n/index.js");
 const { referenceFile } = require("../../infrastructure/note-reference.js");
 const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
@@ -12,7 +13,7 @@ const { supplement } = require("../../application/study/continuity.js");
 const { focusOf, allowedFile, omissions, mayAutoAttach } = require("../../application/study/focus.js");
 const { browserTicket } = require("../../application/web-link.js");
 const { button, heading, line, hint, toggle, notice, remove } = require("./widgets.js");
-const { showDiagnostics, showFeedback } = require("./diagnostics.js");
+const { showDiagnostics, showFeedback, showUpdate } = require("./diagnostics.js");
 const { showTask, editTask, branchForm } = require("./tasks.js");
 const { showCatalog, detail, addClaim, folders } = require("./catalog.js");
 const { inspectDocument } = require("./locate.js");
@@ -144,7 +145,8 @@ function openPanel(view,start="context",arg) {
       }
       const back=()=>{
         if(section==="addClaim" || section==="document" && entry?.row?.id)return show("source",entry.row || entry);
-        if(section==="feedback")return show("runtime");
+        if(section==="disableRecovery")return show("privacy");
+        if(section==="feedback" || section==="update")return show("runtime");
         if(["editTask","branch","message"].includes(section))return show("tasks");
         show(["source","folders","document"].includes(section)?"sources":"context");
       };
@@ -156,6 +158,15 @@ function openPanel(view,start="context",arg) {
       if (section==="projects")projectPicker(ui);
       else if (section==="memory")showMemory(ui,entry);
       else if (section==="privacy")privacy(ui);
+      else if(section==="disableRecovery") {
+        heading(body,tr("Recover unsent drafts","恢复未发草稿"));
+        hint(body,tr("Remove encrypted draft copies for this vault? Keep this sidebar open to retain unsent work.","清除此库的本机加密草稿副本？仍在编辑的内容会保留到关闭侧栏。"),true);
+        button(body,tr("Turn off and clear copies","关闭并清除副本"),"trash-2",()=>{
+          if(!current())return;
+          if(!changeRecovery(view.plugin,false))notice();
+          show("privacy");
+        });
+      }
       else if(section==="sources")showCatalog(ui,entry);
       else if(section==="folders")folders(ui);
       else if(section==="source")detail(ui,entry);
@@ -163,6 +174,7 @@ function openPanel(view,start="context",arg) {
       else if(section==="document")inspectDocument(ui,entry);
       else if(section==="runtime")showDiagnostics(ui,entry);
       else if(section==="feedback")showFeedback(ui);
+      else if(section==="update")showUpdate(ui,entry);
       else if(section==="tasks")showTask(ui);
       else if(section==="editTask")editTask(ui,entry);
       else if(section==="branch")branchForm(ui,entry);

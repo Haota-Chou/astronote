@@ -936,7 +936,28 @@ const dictionaryes = {
   "Review before exporting. Saved on this device as plain Markdown. Never submitted automatically.": "Revisa antes de exportar. Se guarda en Markdown sin cifrar en este dispositivo. No se envía automáticamente.",
   "Export Markdown": "Exportar Markdown",
   "Show in folder": "Mostrar en carpeta",
-  "Runtime": "Estado"
+  "Runtime": "Estado",
+  "This draft contains protected or excluded content. It will stay in memory.": "El borrador contiene datos protegidos o excluidos. Solo se conservará en memoria.",
+  "Draft recovery is incomplete. Keep a copy before closing.": "Recuperación incompleta. Guarda una copia antes de cerrar.",
+  "Unsent · {0}": "Sin enviar · {0}",
+  "Return to editor": "Volver al editor",
+  "Recover unsent drafts": "Recuperar borradores pendientes",
+  "Remove encrypted draft copies for this vault? Keep this sidebar open to retain unsent work.": "¿Borrar las copias cifradas de esta bóveda? Mantén abierta la barra lateral para conservar lo no enviado.",
+  "Turn off and clear copies": "Desactivar y borrar copias",
+  "Drafts and attachments are encrypted on this device. Queued drafts reopen for editing only.": "Los borradores y adjuntos se cifran en el dispositivo. Los de la cola se recuperan solo para editar.",
+  "Installed files differ from the loaded build. Check the update before continuing.": "Los archivos no coinciden con la versión cargada. Revisa la actualización.",
+  "Settings format not recognized. This file will not be overwritten.": "Formato de ajustes desconocido. No se sobrescribirá el archivo.",
+  "Update check": "Revisar actualización",
+  "Check required": "Revisar",
+  "Idle and saved. Back up before updating.": "En reposo y guardado. Haz una copia antes de actualizar.",
+  "Keep this session open. Check active work, saved data and installed files.": "Mantén la sesión abierta. Revisa las tareas, los datos y los archivos instalados.",
+  "Loaded build": "Compilación cargada",
+  "Installed version": "Versión en disco",
+  "Local context": "Contexto local",
+  "Drafts": "Borradores",
+  "Queue": "Cola",
+  "Checkpoints": "Puntos de control",
+  "No installation or restart. Reopening never resumes a task automatically.": "No se instala ni reinicia nada. Reabrir no reanuda tareas automáticamente."
 };
 
 module.exports = { dictionaryes };

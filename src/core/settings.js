@@ -200,7 +200,7 @@ function isolateUnconfirmed(conv) {
   }
 }
 
-function mergeSettings(saved, exists) {
+function mergeSettings(saved, exists, retain) {
   const base = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
   if (!saved || typeof saved !== "object") return base;
   base.autoBrowseWeb = saved.autoBrowseWeb === true;
@@ -261,7 +261,7 @@ function mergeSettings(saved, exists) {
   if (saved.conversationsByVendor && typeof saved.conversationsByVendor === "object") {
     for (const k of Object.keys(base.conversationsByVendor)) {
       if (Array.isArray(saved.conversationsByVendor[k])) {
-        base.conversationsByVendor[k] = deduplicateLocalConversations(saved.conversationsByVendor[k], exists);
+        base.conversationsByVendor[k] = deduplicateLocalConversations(saved.conversationsByVendor[k], exists, item=>retain?.(k,item));
         for (const conv of base.conversationsByVendor[k]) isolateUnconfirmed(conv);
       }
     }

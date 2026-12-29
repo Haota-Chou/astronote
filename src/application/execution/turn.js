@@ -1,5 +1,6 @@
 "use strict";
 
+const { flushDraft } = require("../sessions/recovery.js");
 const { Notice } = require("obsidian");
 const { AGY_ERROR, NEW_CHAT, tr } = require("../../i18n/index.js");
 const { usesCli } = require("../../core/permissions.js");
@@ -149,6 +150,8 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     markDispatched() {
       if (runCtx.runToken === -1) return;
       if (question._pendingDispatch) {
+        delete runCtx.recoverable;
+        flushDraft(view,conv);
         releaseDraftNotice(view.plugin, draftToken);
         try {
           recordContext(runCtx);
@@ -163,6 +166,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     // Only an unsent question can roll back. Never rewind later edits to the conversation.
     restoreDraft(correctStorage = false, draftOnly = false) {
       runCtx.restoreDraft = null;
+      delete runCtx.recoverable;
       const index = conv.messages.indexOf(question);
       if (index >= 0) conv.messages.splice(index, 1);
       for (const [key, value] of Object.entries(original)) {
@@ -175,6 +179,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
         view.getQueueForConv(conv.id).unshift(queueItem());
       }
       if (view.getQueueForConv(conv.id).length) view.queuePausedByConv.set(conv.id, true);
+      flushDraft(view,conv);
       // Correct any in-flight save that already serialized the provisional question.
       if (correctStorage) {
         void view.plugin.saveSettings({ draft: draftOnly }).catch(() => {
@@ -210,7 +215,9 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     }
   };
 
+  if(!payload.answerTo && !payload.checkpoint)runCtx.recoverable=queueItem();
   view.activeRunsByConv.set(conv.id, runCtx);
+  flushDraft(view,conv);
   const task = trackTask(view, runCtx, turnStartMs);
   const isRunCurrent = () =>
     Boolean(view.activeRunsByConv.get(conv.id) === runCtx && runCtx.runToken === runToken);

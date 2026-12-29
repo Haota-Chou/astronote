@@ -936,7 +936,28 @@ const dictionaryde = {
   "Review before exporting. Saved on this device as plain Markdown. Never submitted automatically.": "Vor dem Export prüfen. Lokale Speicherung als Markdown im Klartext. Kein automatischer Versand.",
   "Export Markdown": "Markdown exportieren",
   "Show in folder": "Im Ordner anzeigen",
-  "Runtime": "Laufzeit"
+  "Runtime": "Laufzeit",
+  "This draft contains protected or excluded content. It will stay in memory.": "Dieser Entwurf enthält geschützte oder ausgeschlossene Inhalte und bleibt nur im Arbeitsspeicher.",
+  "Draft recovery is incomplete. Keep a copy before closing.": "Entwurf unvollständig gesichert oder wiederhergestellt. Vor dem Schließen eine Kopie anlegen.",
+  "Unsent · {0}": "Nicht gesendet · {0}",
+  "Return to editor": "Zurück zum Editor",
+  "Recover unsent drafts": "Nicht gesendete Entwürfe wiederherstellen",
+  "Remove encrypted draft copies for this vault? Keep this sidebar open to retain unsent work.": "Verschlüsselte Entwürfe dieses Tresors löschen? Für offene Entwürfe die Seitenleiste geöffnet lassen.",
+  "Turn off and clear copies": "Deaktivieren und Kopien löschen",
+  "Drafts and attachments are encrypted on this device. Queued drafts reopen for editing only.": "Entwürfe und Anhänge werden lokal verschlüsselt. Die Warteschlange wird nur zur Bearbeitung geöffnet.",
+  "Installed files differ from the loaded build. Check the update before continuing.": "Installierte Dateien weichen vom geladenen Build ab. Bitte Update prüfen.",
+  "Settings format not recognized. This file will not be overwritten.": "Unbekanntes Einstellungsformat. Die Datei wird nicht überschrieben.",
+  "Update check": "Update prüfen",
+  "Check required": "Prüfung nötig",
+  "Idle and saved. Back up before updating.": "Alles gespeichert, keine laufende Aufgabe. Vor dem Update sichern.",
+  "Keep this session open. Check active work, saved data and installed files.": "Sitzung offen lassen. Laufende Aufgaben, Speicherstand und Dateien prüfen.",
+  "Loaded build": "Geladener Build",
+  "Installed version": "Installierte Version",
+  "Local context": "Lokaler Kontext",
+  "Drafts": "Entwürfe",
+  "Queue": "Warteschlange",
+  "Checkpoints": "Prüfpunkte",
+  "No installation or restart. Reopening never resumes a task automatically.": "Keine Installation oder Neustart. Beim Öffnen startet keine Aufgabe automatisch."
 };
 
 module.exports = { dictionaryde };

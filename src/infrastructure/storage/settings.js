@@ -1,5 +1,7 @@
 "use strict";
 
+const { settingsCompatible } = require("./build-info.js");
+const { conversationKey } = require("../../core/study/state.js");
 const { mergeSettings: merge } = require("../../core/settings.js");
 const { deduplicateLocalConversations: deduplicate } = require("../../core/sessions/identity.js");
 const { setLanguage, tr } = require("../../i18n/index.js");
@@ -10,7 +12,20 @@ const mergeSettings = saved => merge(saved, fs.existsSync);
 const deduplicateLocalConversations = list => deduplicate(list, fs.existsSync);
 
 async function loadSettings(plugin) {
-  plugin.settings = mergeSettings(await plugin.loadData());
+  const saved=await plugin.loadData(),j=plugin.journal;
+  // Several unsent conversations can still have their default titles.
+  // Deduplicate disposable placeholders only, never their encrypted drafts.
+  const keep=new Set();
+  for(const w of Object.values(j?.data?.workspaces || {}))for(const [key,c] of Object.entries(w.chats)) {
+    if(c.draft || c.memory.length || c.tasks.length || c.parent || c.branches.length || c.project!=="default")keep.add(key);
+  }
+  plugin.incompatibleSettings=!settingsCompatible(saved);
+  if(plugin.incompatibleSettings){
+    setLanguage(saved?.language);
+    new Notice(tr("Settings format not recognized. This file will not be overwritten.","设置或会话格式不兼容，原文件不会被覆盖。"),12000);
+    throw Error("Incompatible Astronote settings");
+  }
+  plugin.settings = merge(saved,fs.existsSync,(vendor,c)=>!!j?.error || keep.has(conversationKey(vendor,c)));
   setLanguage(plugin.settings.language);
 }
 
@@ -71,6 +86,7 @@ async function writeSnapshot(plugin, draftOnly) {
   // readback in the same serial slot and compare against its own JSON payload.
   let saved;
   try {
+    if(plugin.incompatibleSettings)throw Error("Incompatible Astronote settings");
     const snapshot = JSON.stringify(plugin.settings);
     await plugin.saveData(JSON.parse(snapshot));
     saved = await plugin.loadData();

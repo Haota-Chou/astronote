@@ -1,5 +1,6 @@
 "use strict";
 
+const { flushAll } = require("../application/sessions/recovery.js");
 const { actionConfirmMethods } = require("./sidebar/action-confirm.js");
 const { checkPageOwner } = require("./sidebar/web-context.js");
 const { resetWebAccess } = require("../application/web-link.js");
@@ -234,6 +235,7 @@ class MultiAISidebarView extends ItemView {
   }
 
   async onClose() {
+    flushAll(this,true);
     this._closed = true;
     if (this.rootEl) closeWindows(this.app, this.rootEl);
     this._syncStarter = null;

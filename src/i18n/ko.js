@@ -936,7 +936,28 @@ const dictionaryko = {
   "Review before exporting. Saved on this device as plain Markdown. Never submitted automatically.": "내보내기 전에 검토하세요. 이 기기에 Markdown 평문으로 저장하며 자동 제출하지 않습니다.",
   "Export Markdown": "Markdown 내보내기",
   "Show in folder": "폴더에서 표시",
-  "Runtime": "실행"
+  "Runtime": "실행",
+  "This draft contains protected or excluded content. It will stay in memory.": "보호되거나 제외된 내용이 있어 이 초안은 메모리에만 보관됩니다.",
+  "Draft recovery is incomplete. Keep a copy before closing.": "초안 저장 또는 복구가 불완전합니다. 닫기 전에 복사본을 보관하세요.",
+  "Unsent · {0}": "미전송 · {0}",
+  "Return to editor": "편집기로 가져오기",
+  "Recover unsent drafts": "미전송 초안 복원",
+  "Remove encrypted draft copies for this vault? Keep this sidebar open to retain unsent work.": "이 보관함의 암호화된 초안 사본을 지울까요? 미전송 내용은 사이드바가 열린 동안만 유지됩니다.",
+  "Turn off and clear copies": "끄고 사본 삭제",
+  "Drafts and attachments are encrypted on this device. Queued drafts reopen for editing only.": "초안과 첨부 파일은 이 기기에 암호화됩니다. 대기 중이던 초안은 편집용으로만 복원됩니다.",
+  "Installed files differ from the loaded build. Check the update before continuing.": "설치 파일이 실행 중인 빌드와 다릅니다. 업데이트를 확인하세요.",
+  "Settings format not recognized. This file will not be overwritten.": "설정 형식을 인식하지 못했습니다. 파일을 덮어쓰지 않습니다.",
+  "Update check": "업데이트 검사",
+  "Check required": "확인 필요",
+  "Idle and saved. Back up before updating.": "대기 중이며 저장되었습니다. 업데이트 전에 백업하세요.",
+  "Keep this session open. Check active work, saved data and installed files.": "세션을 닫지 마세요. 작업, 저장 상태와 설치 파일을 확인하세요.",
+  "Loaded build": "실행 빌드",
+  "Installed version": "설치 버전",
+  "Local context": "로컬 컨텍스트",
+  "Drafts": "초안",
+  "Queue": "대기열",
+  "Checkpoints": "체크포인트",
+  "No installation or restart. Reopening never resumes a task automatically.": "설치하거나 재시작하지 않습니다. 다시 열어도 자동으로 실행되지 않습니다."
 };
 
 module.exports = { dictionaryko };
