@@ -73,7 +73,7 @@ function toolFlow(owner) {
 function markImageGroup(message) { imageGroups.add(message); }
 function reduceToolHistory(messages,limit=114000) {
   const parts = [], visual = [];
-  let total = 0;
+  let total = 0, reduced = false;
   for (const item of messages) {
     if (imageGroups.has(item)) { visual.push(item); continue; }
     const results = item.role === "tool" ? [item] : item.role === "user" && Array.isArray(item.content) ?
@@ -89,6 +89,7 @@ function reduceToolHistory(messages,limit=114000) {
   for (const part of visual.slice(0,-6)) {
     if (imageGroups.has(part)) part.content = "An older tool image was omitted from this request. Obtain it again only if essential.";
     else part.content = part.content.filter(b=>b.type!=="image").concat({type:"text",text:"Earlier image omitted for context."});
+    reduced=true;
     imageGroups.delete(part);
   }
   // Keep two complete recent results even if the endpoint's budget is small.
@@ -110,7 +111,9 @@ function reduceToolHistory(messages,limit=114000) {
     if (typeof part.content === "string") part.content = short;
     else part.content[0].text = short;
     total -= raw.length-short.length;
+    reduced=true;
   }
+  return reduced;
 }
 
 // An observed result extends a working task. Repeated failures and resource

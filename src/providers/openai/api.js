@@ -92,7 +92,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
         detail: round > 0 ? tr("Tool round {0}", "第 {0} 轮工具推理", round + 1) : tr("Analyze instructions", "分析指令")
       });
     }
-    if (round > 0) reduceToolHistory(apiMessages);
+    const reduced = round > 0 && reduceToolHistory(apiMessages);
     apiMessages[0].content = systemText(round);
     const body = {
       model,
@@ -182,6 +182,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       delete body.tools;
       delete body.tool_choice;
     }
+    runCtx?.inspectRequest?.(body,historySlice.length,reduced);
     const request = requestUrl({
       url: `${baseUrl}/chat/completions`,
       method: "POST",
@@ -196,6 +197,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
 
     if (res.status < 200 || res.status >= 300) {
+      runCtx?.inspectHttp?.(res.status);
       let errDetail = res.text || `HTTP ${res.status}`;
       try {
         const parsed = res.json || JSON.parse(res.text || "{}");
@@ -215,6 +217,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     if (liveHooks) liveHooks.finishStep(roundStepId, { status: "done" });
 
     const data = res.json || JSON.parse(res.text || "{}");
+    runCtx?.inspectResponse?.(data,false);
     const choice = data.choices && data.choices[0];
     if (!choice || !choice.message) {
       throw new Error(tr("The provider returned an empty response", "接口返回内容为空"));

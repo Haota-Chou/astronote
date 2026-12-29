@@ -1,6 +1,7 @@
 "use strict";
 
 const { browserTicket } = require("../web-link.js");
+const { feedbackIntent } = require("../../core/study/feedback.js");
 const { composerReady } = require("../sessions/drafts.js");
 
 const { releaseDraftNotice } = require("../../infrastructure/storage/settings.js");
@@ -224,6 +225,10 @@ async function interruptAndRunPayload(view, payload) {
 
 async function steerCurrentDraft(view) {
   if (!composerReady(view)) return false;
+  if (!view.pendingAttachments.length && feedbackIntent(view.inputEl?.value) && view.handleSend) {
+    await view.handleSend();
+    return true;
+  }
   const rawPrompt = (view.inputEl && view.inputEl.value ? view.inputEl.value : "").trim();
   const attachmentsToSend = view.pendingAttachments.slice();
   if (!rawPrompt && attachmentsToSend.length === 0) return false;

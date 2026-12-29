@@ -2,6 +2,8 @@
 
 const fs = require("fs");
 const { randomBytes } = require("crypto");
+const { installDiagnostics } = require("../study/diagnostics.js");
+const { currentScope } = require("../study/journal.js");
 const { connectTask } = require("../study/continuity.js");
 const { installTracker } = require("../study/tracker.js");
 const { runWithWeb } = require("./cli-web.js");
@@ -24,7 +26,12 @@ async function dispatchTurn(view, {
     return file;
   };
   const compact = context.cfg.mode === "cli" && ["kimi","antigravity"].includes(vendorId);
-  const extraAttachText = (liveHooks?.runCtx?.study?.text || "") + view.formatAttachmentsAsText(attachmentsToSend,compact) + (liveHooks?.runCtx?.browser?.packet || "");
+  const attachmentText=view.formatAttachmentsAsText(attachmentsToSend,compact);
+  const extraAttachText = (liveHooks?.runCtx?.study?.text || "") + attachmentText + (liveHooks?.runCtx?.browser?.packet || "");
+  try {
+    installDiagnostics(view,liveHooks?.runCtx,currentScope(view,{conv,vendor:vendorId,root:context.workspacePath}),
+      attachmentsToSend,activeCtx,attachmentText,compact);
+  } catch (_) { if(liveHooks?.runCtx)liveHooks.runCtx.observationIncomplete=true; }
   let reply = { content: "", reasoning: "", toolTrace: [] };
   const cli = invoke => runWithWeb(view, conv, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, onStreamDelta,
     liveHooks, invoke, liveHooks?.runCtx?.browser?.stopped,saveImage);

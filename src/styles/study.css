@@ -131,9 +131,6 @@
 .mais-study-panel .mais-study-image { display: block; width: 100%; height: auto; border-radius: 5px; }
 .mais-study-extract { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-ui-small); margin-top: 8px; }
 .mais-study-panel .mais-study-select { margin-block: 4px; }
-@container mais-study (width < 310px) {
-  .mais-study-tabs .mais-study-symbol { display: none; }
-}
 
 .mais-study-head strong { min-width: 0; overflow-wrap: anywhere; }
 .mais-study-head > .mais-study-btn { flex: none; }
@@ -153,3 +150,25 @@
   background: var(--background-secondary); color: var(--text-muted);
   font-size: var(--font-ui-smaller); line-height: 1.45; box-shadow: none;
 }
+
+.mais-study-body .mais-study-capacity { display: block; width: 100%; height: 5px; margin-block: 9px 3px; }
+.mais-study-body .mais-study-field .mais-study-report {
+  font-family: var(--font-text);
+  font-size: var(--font-ui-small);
+  line-height: 1.6;
+  width: 100%;
+  height: clamp(145px, 28vh, 272px);
+  resize: vertical;
+  overflow: auto;
+}
+.mais-study-saved { user-select: text; overflow-wrap: anywhere; }
+.mais-study-tabs .mais-study-btn > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container mais-study (width < 348px) {
+  .mais-study-tabs .mais-study-symbol { display: none; }
+}
+
+.mais-study-pairs .mais-study-words { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
+.mais-study-pairs .mais-study-item { padding: 3px 0; }
+.mais-study-pairs .mais-study-meta { margin: 0; font-variant-numeric: tabular-nums; }
+.mais-study-pairs .mais-study-item.is-verified .mais-study-mark,
+.mais-study-pairs .mais-study-item.is-verified .mais-study-meta { color: var(--text-success, var(--color-green)); }

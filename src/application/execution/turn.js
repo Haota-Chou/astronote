@@ -447,6 +447,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       (repeatedDecision(parsed.questionSpec, runCtx) ? null : parsed.questionSpec);
     runCtx.studyStatus=reply.isErrorReply ? "failed" : finalQuestionSpec && !liveQuestionState.answered ? "awaiting":"answered";
     if(runCtx.studyStatus==="awaiting")runCtx.pendingTopic=finalQuestionSpec.question;
+    runCtx.diagnosticUsage = reply.telemetry;
     conv.telemetry = reply.telemetry;
     conv.updatedAt = turnEndMs;
     conv.messages.push({

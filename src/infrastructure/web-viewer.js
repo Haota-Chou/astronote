@@ -111,6 +111,7 @@ function extractVisibleText(part) {
 }
 
 const script = viewerSource(extractVisibleText) + "()";
+const checkScript = viewerSource(extractVisibleText) + '("check")';
 
 async function guardedRead(view, page, signal, read, timeout = 3500) {
   if (!samePage(page, currentPage(view))) return { error: "changed" };
@@ -161,8 +162,8 @@ async function readWebFragment(view,page,signal,part) {
   return text ? {contentType:"selection_only",text,...(result.length > 6000 ? {truncated:true} : {})} : failure;
 }
 
-async function readCurrentPage(view, page, signal) {
-  const { result, error } = await guardedRead(view, page, signal, guest => isolated(guest,script));
+async function readCurrentPage(view, page, signal, check=false) {
+  const { result, error } = await guardedRead(view, page, signal, guest => isolated(guest,check ? checkScript:script));
   if (privateText(result?.text)) return {error:"protected"};
   if (error) return { error };
   const { host } = page;

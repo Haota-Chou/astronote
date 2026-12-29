@@ -33,6 +33,7 @@ function purgeExcluded(state) {
       c.memory=scrub(c.memory);
       c.recent=c.recent.filter(row=>eligible(row.path));
       if (c.inventory && !eligible(c.inventory))delete c.inventory;
+      for(const k of ["diagnostic","lastFault"])if(c[k] && !keep(JSON.stringify(c[k])))delete c[k];
       if (c.last && !keep(JSON.stringify(c.last)))delete c.last;
       for(const t of c.tasks) {
         t.memory=scrub(t.memory);

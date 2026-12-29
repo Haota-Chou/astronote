@@ -23,7 +23,11 @@ async function dispatch(browser, method, params) {
       serverInfo: { name: service, version: "1.0.0" }
     };
     case "ping": return {};
-    case "tools/list": return { tools: actionTools(browser) };
+    case "tools/list": {
+      const tools=actionTools(browser);
+      browser.observeTools?.(tools);
+      return {tools};
+    }
     case "resources/list": return { resources: [] };
     case "resources/templates/list": return { resourceTemplates: [] };
     case "prompts/list": return { prompts: [] };

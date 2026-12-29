@@ -15,6 +15,7 @@ function releaseRun(view, id, run, reason) {
   if (reason === "cancel") run.userAborted = true;
   dispose(() => run.task?.release(reason));
   dispose(() => run.finishStudy?.(reason));
+  dispose(() => run.finishDiagnostics?.(reason));
   if (run.restoreDraft && (reason === "cancel" || reason === "interrupt")) {
     dispose(() => run.restoreDraft(true));
   }

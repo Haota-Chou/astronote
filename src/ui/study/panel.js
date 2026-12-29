@@ -12,6 +12,7 @@ const { supplement } = require("../../application/study/continuity.js");
 const { focusOf, allowedFile, omissions, mayAutoAttach } = require("../../application/study/focus.js");
 const { browserTicket } = require("../../application/web-link.js");
 const { button, heading, line, hint, toggle, notice, remove } = require("./widgets.js");
+const { showDiagnostics, showFeedback } = require("./diagnostics.js");
 const { showTask, editTask, branchForm } = require("./tasks.js");
 const { showCatalog, detail, addClaim, folders } = require("./catalog.js");
 const { inspectDocument } = require("./locate.js");
@@ -134,7 +135,7 @@ function openPanel(view,start="context",arg) {
       parent.dataset.section=section;
       header.empty();body.empty();body.scrollTop=0;
       tabs.empty();
-      const pages=[["context",tr("Context","上下文"),"layers"],["sources",tr("Sources","资料"),"library"],["tasks",tr("Tasks","任务"),"list-checks"]];
+      const pages=[["context",tr("Context","上下文"),"layers"],["sources",tr("Sources","资料"),"library"],["tasks",tr("Tasks","任务"),"list-checks"],["runtime",tr("Runtime","运行"),"activity"]];
       const home=pages.some(([key])=>key===section);
       tabs.hidden=!home;
       if(home)for(const [key,label,icon] of pages) {
@@ -143,6 +144,7 @@ function openPanel(view,start="context",arg) {
       }
       const back=()=>{
         if(section==="addClaim" || section==="document" && entry?.row?.id)return show("source",entry.row || entry);
+        if(section==="feedback")return show("runtime");
         if(["editTask","branch","message"].includes(section))return show("tasks");
         show(["source","folders","document"].includes(section)?"sources":"context");
       };
@@ -159,6 +161,8 @@ function openPanel(view,start="context",arg) {
       else if(section==="source")detail(ui,entry);
       else if(section==="addClaim")addClaim(ui,entry);
       else if(section==="document")inspectDocument(ui,entry);
+      else if(section==="runtime")showDiagnostics(ui,entry);
+      else if(section==="feedback")showFeedback(ui);
       else if(section==="tasks")showTask(ui);
       else if(section==="editTask")editTask(ui,entry);
       else if(section==="branch")branchForm(ui,entry);

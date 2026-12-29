@@ -1,5 +1,8 @@
 "use strict";
 
+const { feedbackIntent } = require("../../core/study/feedback.js");
+const { openPanel } = require("../study/panel.js");
+const { currentScope } = require("../../application/study/journal.js");
 const { addPageMenuItem, offerPage, renderPageOffer } = require("./web-context.js");
 const { browserTicket, connectedTab } = require("../../application/web-link.js");
 const { readNoteReference, referenceFile } = require("../../infrastructure/note-reference.js");
@@ -505,6 +508,14 @@ const sidebarComposerMethods = {
 
   async handleSend({ skipWebOffer = false } = {}) {
     if (!composerReady(this)) return;
+    if (!this.pendingAttachments.length && feedbackIntent(this.inputEl?.value) && this.teleCtxGroupEl?.isConnected && currentScope(this)) {
+      openPanel(this,"feedback");
+      this.inputEl.value="";
+      this.resetInputHistoryNav();
+      this.autoResizeTextarea();
+      this.renderContextRow();
+      return;
+    }
     if (!skipWebOffer && offerPage(this)) return;
     this._webChoice = null;
     const conv = this.getCurrentConversation();

@@ -93,7 +93,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
         detail: round > 0 ? tr("Tool round {0}", "第 {0} 轮工具推理", round + 1) : tr("Analyze instructions", "分析指令")
       });
     }
-    if (round > 0) reduceToolHistory(apiMessages);
+    const reduced = round > 0 && reduceToolHistory(apiMessages);
     const body = {
       model,
       max_tokens: 16384,
@@ -111,6 +111,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     if (permMode !== "chat-only" && restrictPermission(permMode, view.plugin.settings.permissionMode) === "chat-only") {
       throw new Error(tr("Permissions changed. Run canceled.", "权限已更改，已取消运行。"));
     }
+    runCtx?.inspectRequest?.(body,historySlice.length,reduced);
     const request = requestUrl({
       url: `${baseUrl}/messages`,
       method: "POST",
@@ -129,6 +130,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
 
     if (res.status < 200 || res.status >= 300) {
+      runCtx?.inspectHttp?.(res.status);
       let errDetail = res.text || `HTTP ${res.status}`;
       try {
         const parsed = res.json || JSON.parse(res.text || "{}");
@@ -148,6 +150,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     if (liveHooks) liveHooks.finishStep(roundStepId, { status: "done" });
 
     const data = res.json || JSON.parse(res.text || "{}");
+    runCtx?.inspectResponse?.(data,true);
     const contentBlocks = Array.isArray(data.content) ? data.content : [];
     const textParts = [];
     const toolUses = [];

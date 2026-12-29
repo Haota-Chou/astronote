@@ -1,5 +1,6 @@
 "use strict";
 
+const { installedCli } = require("../../infrastructure/cli/diagnostics.js");
 const { resolveCodexBinary } = require("../../infrastructure/cli/launch.js");
 const path = require("path");
 const os = require("os");
@@ -41,7 +42,10 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
   });
 
   const transport = liveHooks.runCtx.browser?.transport;
-  if (transport) args.splice(1, 0, "-c", transport.config);
+  // Scope the bearer credential to the MCP client. Preserve the user's
+  // existing filters, including older shell_environment_policy settings.
+  if (transport) args.splice(1, 0, "-c", transport.config, "-c", 'shell_environment_policy.set.ASTRONOTE_WEB_TOKEN=""');
+  liveHooks.runCtx.inspectProtocol?.(protocol.text.slice(promptText.length),!!conv.sessionId,installedCli(cfg.cliPath));
 
   let finalText = "";
   let lastError = "";
@@ -67,6 +71,7 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
     } catch (_) {
       return;
     }
+    liveHooks.runCtx.inspectCli?.(ev);
     // The tab controller records each visited page with its actual title.
     // Never duplicate its tool arguments or raw results in workspace history.
     if (transport && ev.item?.type === "mcp_tool_call" && ev.item.server === "astronote_web" &&

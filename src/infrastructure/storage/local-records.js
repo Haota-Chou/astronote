@@ -107,4 +107,16 @@ function localStore(app,shared = false) {
   return recordStore(profile,scope,remote.safeStorage);
 }
 
-module.exports = { localStore, recordStore };
+// The user explicitly exports the reviewed Markdown. Never write a report to
+// the synchronized vault, replace a previous export or pick a user file.
+function saveFeedback(text) {
+  const profile=require("electron").remote.app.getPath("userData");
+  if(!path.isAbsolute(profile))throw new Error("host_unavailable");
+  const dir=directory(directory(profile,".astronote-private"),"reports");
+  const file=path.join(dir,"Astronote-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+randomBytes(4).toString("hex")+".md");
+  fs.writeFileSync(file,text,{flag:"wx",mode:0o600,flush:true});
+  if(!regular(file) || fs.readFileSync(file,"utf8")!==text)throw new Error("record_write_failed");
+  return file;
+}
+
+module.exports = { localStore, recordStore, saveFeedback };
