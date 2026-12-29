@@ -77,7 +77,7 @@ function interactivePage(view,session,prompt,report,navigate,open) {
     const title = tr("Click control","点击控件");
     if (!safe) {
       const ok = await session.confirm({title,target:page.host,detail:[arg.action,arg.key,check.label].filter(Boolean).join(" · "),
-        approve:tr("Allow once","允许一次"),danger:sensitive.test(check.label)});
+        approve:tr("Allow once","允许一次"),danger:sensitive.test(check.label)},page);
       if (!ok) return problem("denied");
     }
     clear();
@@ -156,8 +156,8 @@ function interactivePage(view,session,prompt,report,navigate,open) {
         title,target:targetOrigin === new URL(page.url).origin ? targetOrigin : page.host + " → " + targetOrigin,
         detail:detail.join("\n"),approve:tr("Allow once","允许一次"),
         danger:/删除|清空|撤销|退订|移除|delete|erase|remove|unsubscribe|destroy/i.test(label)
-      });
-      if (!ok) return {error:"Not approved. Do not retry or use another tool."};
+      },page);
+      if (!ok) return {code:"denied",error:"Not approved. Do not retry or use another tool."};
     }
     if (!valid() || await controlProbe(view,page,session.signal,"check",args) !== true || !valid()) return stale();
     if (once) { attempts.add(key); session.unsafeHistory.add(mainLeaf(view)); }

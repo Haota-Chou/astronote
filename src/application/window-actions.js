@@ -14,7 +14,7 @@ function windowActions(view,session,vault,move,report) {
   let observing, revision = 0;
   const observer = new MutationObserver(() => { revision++; });
   session.signal.addEventListener("abort",() => observer.disconnect(),{once:true});
-  const valid = () => session.current() && vault.current() && view.plugin.settings.windowActions === true;
+  const valid = () => session.current() && !session.tabs?.background() && vault.current() && view.plugin.settings.windowActions === true;
   const stale = () => problem("stale_element");
   const denied = () => problem("restricted");
   const owner = () => ownerWindow(view);

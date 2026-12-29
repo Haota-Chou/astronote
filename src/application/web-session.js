@@ -1,6 +1,7 @@
 "use strict";
 
 const { bookmarkLookup, webStartHint, autoArguments, autoTool, validAutoAction, webGuidance, webListHint } = require("../core/web-intent.js");
+const { pagePermissions, needsForeground } = require("../core/action-policy.js");
 const { actionGuidance, controlActions, enhancedBrowserTool, validEnhancedAction } = require("../core/action-tools.js");
 const { requestsPublicLookup, publicLookupHint, publicTitleRef, publicTitleHint } = require("../core/web-lookup.js");
 const { foregroundHint } = require("../core/web-request.js");
@@ -33,7 +34,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const budget = { calls:0, chars:0, sequence:0, trace:[], maxCalls:enhanced ? actionLimit : 16, maxChars:enhanced ? outputLimit : 48000 };
   let source = mainLeaf(view), active = currentPage(view), reader, link, busy = false;
   let file = source?.view?.file, counter = 0, operations = 0, blocked = false;
-  const results = new Map();
+  const results = new Map(), access = pagePermissions();
   let reason = "";
   const ended = () => problem(reason || (controller.signal.aborted || !hooks.isCurrent() ? "stopped" :
     !ticket.valid() ? "disabled" : "changed_tab"));
@@ -111,7 +112,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     },
     close(code) {
       if (controller.signal.aborted) return;
-      reason = typeof code === "string" ? code : "stopped";
+      reason = typeof code === "string" && code !== "complete" ? code : "stopped";
       const owner = view._webSession === session;
       if (owner) view._webSession = null;
       controller.abort();
@@ -122,15 +123,19 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       }
       if (owner && !view._closed && !view._webSession) view.renderContextRow();
     },
-    async confirm(spec) {
-      if (!enhanced || refused || !session.current() || !view.confirmAction) return false;
+    async confirm(spec,page = null,kind = "activate") {
+      if (!enhanced || !session.current() || !view.confirmAction) return false;
+      if (page ? access.blocked(page,{action:kind === "close" ? "close_tab" : "click"}) : refused) return false;
       hooks.setStatus?.(tr("Waiting for your choice", "等待你的选择"));
       let approved;
       session.confirming = true;
       try { approved = await view.confirmAction(spec,session.signal,session.current); }
       finally { session.confirming = false; }
       if (session.current()) hooks.setStatus?.(tr("Running","运行中"));
-      if (!approved) refused = true;
+      if (!approved) {
+        if (page) access.deny(page,kind);
+        else refused = true;
+      }
       return approved && session.current();
     },
     async call(input) {
@@ -145,6 +150,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       busy = true;
       try {
         if (session.tabs?.background() && !["status","tabs","wait","switch_tab","read","frame_read"].includes(arg.action)) return problem("changed_tab");
+        if (access.blocked(currentPage(view),arg) && arg.action !== "close_tab") return problem("denied");
         const result = await perform(arg);
         if (!session.current()) return ended();
         const page = currentPage(view);
@@ -180,6 +186,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     session.windowTool = screen.tool;
     session.callComputer = async input => {
       if (!session.current()) return ended();
+      if (session.tabs?.background()) return problem("changed_tab");
       if (!screen.valid(input)) return problem("restricted");
       if (busy) return {error:"Wait for the pending operation."};
       const routed = screen.webRoute(input);
@@ -188,6 +195,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       busy = session.engaged = true;
       try {
         const result = await screen.call(input);
+        if (session.tabs?.background()) return problem("changed_tab");
         if (!session.current()) return ended();
         screen.record(input,result);
         return result;
@@ -203,7 +211,12 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       if (!session.current()) return ended();
       if (busy) return {error:"Wait for the pending operation."};
       busy = session.engaged = true;
-      try { return await vault.call(input); } finally { busy = false; }
+      try {
+        const implicit = needsForeground(input);
+        if (implicit && session.tabs?.background()) return problem("changed_tab");
+        const result = await vault.call(input);
+        return implicit && session.tabs?.background() ? problem("changed_tab") : result;
+      } finally { busy = false; }
     };
   }
 
@@ -404,9 +417,10 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       return {status:"bound",...tabSummary(view,leaf,page)};
     }
     if (arg.action === "close_tab") {
+      if (access.blocked(page,arg)) return problem("denied");
       if (!tabs.mine.has(leaf) && !await session.confirm({
         title:tr("Close web tab","关闭网页标签"),target:page.host,
-        detail:tr("This tab may have unsaved input.","此标签页可能有未保存的输入。"),approve:tr("Close tab","关闭标签")}))
+        detail:tr("This tab may have unsaved input.","此标签页可能有未保存的输入。"),approve:tr("Close tab","关闭标签")},page,"close"))
         return problem("denied");
       if (!session.current() || !samePage(page,tabPage(view,leaf))) return problem("stale_element");
       session.closingTab = true;

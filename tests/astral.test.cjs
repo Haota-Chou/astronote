@@ -62,3 +62,4 @@ require("./cases/tool-progress.cjs");
 require("./cases/document-viewer.cjs");
 require("./cases/reference-privacy.cjs");
 require("./cases/viewer-privacy.cjs");
+require("./cases/access-policy.cjs");
