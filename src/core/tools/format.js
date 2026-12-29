@@ -21,6 +21,7 @@ function formatAgyToolLabel(toolName) {
 function formatWorkspaceToolLabel(name) {
   const map = {
     list_files: tr("List folder", "浏览目录"),
+    read_range: tr("Read file", "读取文件"),
     read_file: tr("Read file", "读取文件"),
     write_file: tr("Write file", "写入文件"),
     search_notes: tr("Search workspace", "检索工作空间"),

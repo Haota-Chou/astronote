@@ -41,7 +41,8 @@ function viewEntries(view,localOnly = false) {
 function scrollArea(entry) {
   const {body,leaf} = entry;
   if (leaf.view.getMode?.() === "preview") return body.querySelector(".markdown-preview-view") || body;
-  return body.querySelector(".cm-scroller,.pdf-viewer,.markdown-preview-view") || body;
+  if (entry.item?.type === "pdf") return body.querySelector(".pdf-viewer-container") || body.querySelector(".pdf-viewer") || body;
+  return body.querySelector(".cm-scroller,.markdown-preview-view") || body;
 }
 
 function notePosition(entry,includeSelection = false) {
@@ -52,7 +53,10 @@ function notePosition(entry,includeSelection = false) {
     const r = boxOf(el);
     return r && item.area && intersect(r,item.area);
   });
-  const page = first?.getAttribute("data-page-number");
+  // The trailing edge of the preceding PDF page can be under the toolbar.
+  // Only read the built-in numeric page control of a PDF view.
+  const pdf = item.type === "pdf" && body.querySelector(".pdf-toolbar input.pdf-page-input[type=number]");
+  const page = pdf && /^[1-9]\d{0,5}$/.test(pdf.value) ? pdf.value : first?.getAttribute("data-page-number");
   const out = {mode:v.getMode?.() || item.type,scroll:{x:number(area.scrollLeft),y:number(area.scrollTop),
     height:area.scrollHeight,visible:area.clientHeight,maxY:Math.max(0,area.scrollHeight-area.clientHeight)},
     ...(Number.isFinite(line) ? {firstVisibleLine:Math.max(1,Math.floor(line)+1)} : {}),

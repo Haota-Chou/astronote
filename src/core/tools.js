@@ -15,6 +15,7 @@ const WORKSPACE_TOOLS_DEF = [
       parameters: {
         type: "object",
         properties: {
+          offset: { type:"integer", minimum:0 },
           folder: { type: "string", get description() { return tr("Relative directory path. Use an empty string for the workspace root.", "工作空间内相对目录路径，空字符串表示根目录"); } }
         }
       }
@@ -35,6 +36,17 @@ const WORKSPACE_TOOLS_DEF = [
     }
   },
   {
+    type:"function",
+    function:{
+      name:"read_range",
+      description:"Read workspace text or a document page. Pass next or nextMatch from a previous read to continue.",
+      parameters:{type:"object",required:["path"],properties:{
+        path:{type:"string"},page:{type:"integer",minimum:1},offset:{type:"integer",minimum:0},
+        query:{type:"string"},revision:{type:"string"}
+      }}
+    }
+  },
+  {
     type: "function",
     function: {
       name: "search_files",
@@ -43,6 +55,7 @@ const WORKSPACE_TOOLS_DEF = [
         type: "object",
         properties: {
           query: { type: "string", get description() { return tr("Search term", "搜索关键词"); } },
+          offset: { type:"integer", minimum:0 },
           folder: { type: "string", get description() { return tr("Optional relative folder to narrow the search.", "限定搜索范围的相对目录（可选）。"); } }
         },
         required: ["query"]
