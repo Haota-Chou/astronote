@@ -66,6 +66,10 @@ function dateTag(clause,dates=[],today) {
   const prior=dates.find(d=>d.key===key);
   const normalized=dueDay(expression[0],prior?.value,today);
   const suffix=clause.slice(at+expression[0].length).replace(/(?:之前|以前)?[，。；]*$/,"");
+  if(/^\d/.test(suffix) && /\d$/.test(expression[0]) || /(?:或(?:者)?|还是|、|\bor\b)\s*/i.test(suffix) && dateExpr.test(suffix) ||
+    Array.from(suffix.matchAll(/(\d{1,3})[:：](\d{2,})/g)).some(v=>v[1].length>2 || v[2].length>2 || +v[1]>=24 || +v[2]>=60)) {
+    return {key,subject,kind,value:""};
+  }
   const book=examFormat(suffix) || examFormat(clause) || examFormat(prior?.value);
   const start=normalized+suffix+(book && !suffix.includes(book)?"，"+book:"");
   return {key,subject,kind,value:normalized ? clean([subject,kind,start].filter(Boolean).join(" "),160) : ""};

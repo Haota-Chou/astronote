@@ -1,6 +1,7 @@
 "use strict";
 
-const { uid, clean, canRemember, safeText, fieldKey, canRefer } = require("./state.js");
+const { uid, clean, fieldKey, canRefer } = require("./state.js");
+const { safeStatement, declaredText } = require("./declarations.js");
 const { transactionId } = require("../vault-operations.js");
 const { statements, previewDeadline, primaryGoal, hasDate, updateDeadlines, applyCorrection } = require("./revisions.js");
 const { intentFor, localClock } = require("./context.js");
@@ -13,12 +14,7 @@ const choice=/^(?:决定|确定|选(?:择)?[ A-F一二三四五六]|就按|我�
 const later=/尚未|未完成|还(?:没|要|需)|接下来|待(?:办|核对|复核|补|完成|做|继续)|之后(?:再)?|后续|[，,；;]再|下一步|tomorrow|remaining|pending|next step|still need|later\b/i;
 const restart=/^(?:切换到新任务|开始新任务|新任务[，,：:]|start a new task|new task:)/i;
 const complete=/^(?:本任务(?:完成|结束)|完成当前任务|结束当前任务|结束这个任务|finish (?:the |this )?task|mark task complete)[。.!！\s]*$/i;
-const privateInput=/(?:口令|账户|账号|验证码|密码|令牌|access token|password|otp|account number|verification code)|(?:[a-zA-Z]:[\\/]|\\\\|[^\s@]+@[^\s@]+\.\w{2,})|(?:\b\d[ -]?){11,}/i;
 const labels=["constraints","decisions","corrections","pending","notes","aliases","discussions"];
-function safeStatement(s,text,max=480) {
-  if(typeof text!=="string" || !canRemember(s.j.data,text) || !safeText(text,3200) || privateInput.test(text))return "";
-  return clean(text,max);
-}
 function activeTask(s) {
   return s?.chat.tasks.find(t=>t.id===s.chat.active && !t.closed);
 }
@@ -51,18 +47,20 @@ function decision(s,t,prompt,answer) {
 function beginTask(s,prompt,opts={}) {
   if(!s.j.data.enabled || s.chat.muted)return null;
   let task=activeTask(s);
-  const text=safeStatement(s,prompt,880);
+  const text=declaredText(s,prompt), lead=text.split("\n",1)[0];
   const intent=intentFor(prompt);
   if(complete.test(text)) {closeTask(s,task);return null;}
   if(restart.test(text))task=null;
   if(!task && (!text || !goal.test(text) && !opts.start && !restart.test(text)))return null;
-  if(!task)task=startTask(s,primaryGoal(text));
-  if(!task.goal && text && !intent.follow && !intent.resume)task.goal=primaryGoal(text);
-  const aside=!intent.resume && side.test(text) && task.turns>0;
+  const title=()=>primaryGoal(prompt?.length>880 ? text.split("\n").find(part=>goal.test(part)) || lead : text);
+  if(!task)task=startTask(s,title());
+  if(!task.goal && text && !intent.follow && !intent.resume)task.goal=title();
+  const aside=!intent.resume && side.test(prompt?.length>880?lead:text) && task.turns>0;
+  if(text && prompt.length>880)task.longRequest=true;
   task.updated=Date.now();task.turns=(task.turns || 0)+1;
   if(opts.answer)decision(s,task,opts.question,opts.answer);
   if(aside) {
-    note(task,"discussions",clean(text,160),6);
+    note(task,"discussions",clean(lead,160),6);
     task.asideAt=task.updated;
     return {task,aside:true};
   }
@@ -70,14 +68,17 @@ function beginTask(s,prompt,opts={}) {
   if(intent.resume)task.resumed=task.updated;
   if(text && !opts.answer) {
     const dates=updateDeadlines(task,text,opts.today || localClock().today);
-    const declared=statements(text).join(" ");
-    applyCorrection(s,task,declared);
-    if(dates.length || correction.test(declared) && !hasDate(declared,task)) {
-      for(const entry of dates.length?dates:[declared])note(task,"corrections",entry,12);
-      task.lastCorrection=task.updated;
-    }
-    const clauses=declared.split(/[。！？!?\n；;]/g).map(v=>v.trim()).filter(Boolean);
-    for(const clause of clauses) {
+    const clauses=statements(text);
+    applyCorrection(s,task,clauses.join("\n"));
+    for(const entry of dates)note(task,"corrections",entry,12);
+    if(dates.length)task.lastCorrection=task.updated;
+    for(const item of clauses) {
+      const clause=item.replace(/[。！？!?;；]+$/,"").trim();
+      if(!clause)continue;
+      if(correction.test(clause) && !hasDate(clause,task)) {
+        note(task,"corrections",clean(clause,480),12);
+        task.lastCorrection=task.updated;
+      }
       if(limits.test(clause) && !hasDate(clause,task) && (!correction.test(clause) || /保留|不要|不能|禁止|不改/.test(clause)))note(task,"constraints",clean(clause,260),18);
       if(choice.test(clause))decision(s,task,"",clause);
       if(later.test(clause))note(task,"pending",clean(clause,320),16);
@@ -152,7 +153,7 @@ function taskSummary(s,prompt,opts={}) {
       !manual && !alias && !s.chat.fold && !s.chat.parent && !t.resuming)return;
   if(intent.suppress || restart.test(prompt))return;
   if(!opts.force && !intent.resume && !intent.follow && side.test(prompt))return;
-  t=previewDeadline(t,safeStatement(s,prompt,880),opts.today || localClock().today);
+  t=previewDeadline(t,declaredText(s,prompt),opts.today || localClock().today);
   const used=(key,n)=>t[key]?.map(v=>safeStatement(s,v)).filter(Boolean).slice(0,n);
   const allow=path=>opts.vault && path && (!opts.exists || opts.exists(path)) && canRefer(s.j.data,s.project,path,opts.configDir) && !opts.ignored?.includes(path);
   const keep=result=>{
@@ -162,6 +163,7 @@ function taskSummary(s,prompt,opts={}) {
   };
   const payload={originalGoal:safeStatement(s,t.goal),status:t.status,
     ...(intent.resume || t.resuming?{resume:true}:{}),...(t.deadline?{deadline:safeStatement(s,t.deadline)}:{})};
+  if(t.longRequest)payload.partial=true;
   const revisions=used("corrections",4);
   if(revisions?.length)payload.userCorrectionsNewestFirst=revisions;
   // The user can remove an individual reminder. The underlying transcript

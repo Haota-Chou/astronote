@@ -68,6 +68,7 @@ function editTask(ui,newTask=false) {
     }
     const active=t||startTask(s,goalValue);
     if(active.deadline!==due){delete active.dates;delete active.ambiguousDate;}
+    delete active.longRequest;
     active.goal=goalValue;active.deadline=due;active.edited=Date.now();
     for(const [i,key] of keys.entries())active[key]=rows[i];
     if(save())show("tasks");
@@ -109,6 +110,7 @@ function showTask(ui) {
   if(t) {
     line(body,t.goal || dict.goal,[dict[t.status],stamp(t.updated || t.created)].filter(Boolean).join(" · "),"target");
     showDeadlines(body,t,dict.deadline);
+    if(t.longRequest)hint(body,tr("Only key points from long messages are shown. Edit the summary to add anything missing.","长消息只摘录要点。漏掉的要求可在编辑摘要中补充。"));
     if(t.awaiting)hint(body,t.awaiting,true);
     for(const key of ["pending","decisions","corrections","constraints","aliases","notes","discussions"]) {
       if(!t[key]?.length)continue;

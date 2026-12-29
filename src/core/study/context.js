@@ -1,6 +1,7 @@
 "use strict";
 
 const { clean, canRefer, fieldKey, normalized, canRemember } = require("./state.js");
+const { declaredText } = require("./declarations.js");
 const { correctedValue } = require("./revisions.js");
 const { facts } = require("./memory.js");
 
@@ -46,7 +47,8 @@ function rememberVisit(s,entry,configDir) {
 }
 
 function pickFacts(s,prompt,budget=3600) {
-  const selected=[], current=facts(s.j,s).filter(f=>!f.reason && !correctedValue(prompt,f.key)), query=normalized(prompt);
+  const declared=declaredText(s,prompt), query=normalized(prompt);
+  const selected=[], current=facts(s.j,s).filter(f=>!f.reason && !correctedValue(declared,f.key));
   const priority = r=> (query.includes(fieldKey(r.key)) ? 20 : 0) + (r.scope==="task" ? 4 : r.scope==="chat" ? 3 : r.scope==="project" ? 2 : 1);
   for (const r of current.sort((a,b)=>priority(b)-priority(a) || b.updated-a.updated)) {
     const item={key:r.key,value:r.text,scope:r.scope,origin:r.source}, n=JSON.stringify(item).length;

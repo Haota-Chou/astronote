@@ -1068,7 +1068,8 @@ const dictionaryja = {
   "Resume tools in this chat": "このチャットでのツール操作を再開",
   "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "この回は独立して送信します。選択した添付を含み、次回は元の会話に戻ります。履歴は引き続き表示され、CLI 設定も有効です。",
   "Escape the pipe in a table link alias": "表内のリンク別名の縦棒をエスケープしてください",
-  "Date unclear. Review the course and date before rescheduling.": "日付が不明です。予定の変更前に科目と日付を確認してください。"
+  "Date unclear. Review the course and date before rescheduling.": "日付が不明です。予定の変更前に科目と日付を確認してください。",
+  "Only key points from long messages are shown. Edit the summary to add anything missing.": "長いメッセージは要点のみ表示されます。不足があれば要約を編集してください。"
 };
 
 module.exports = { dictionaryja };
