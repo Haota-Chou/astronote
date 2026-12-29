@@ -67,10 +67,12 @@ const chatMessagesMethods = {
     const prevScrollTop = container.scrollTop;
     const prevScrollHeight = container.scrollHeight;
     const reading = this.messageScroll?.begin() ?? null;
+    const previous = this._readingPage?.conversation;
     const plan = planTranscript(this, conv, opts, reading);
     const restore = pos => {
       if (this.messageScroll) this.messageScroll.restore(pos);
       else container.scrollTop = pos ?? container.scrollHeight;
+      if (opts.latest || (previous && previous !== conv)) this.messageScroll?.arrive?.(opts.latest);
     };
 
     const renderSeq = (this._renderSeq = (this._renderSeq || 0) + 1);
@@ -344,13 +346,8 @@ const chatMessagesMethods = {
       // Anchor the pending action to the bottom even with sources and metrics.
       if (asking) wrap.appendChild(qCardEl);
       if (animateLastAssistant && idx === total - 1 && !isError && !convBusy) {
-        const deferred = [qCardEl, actBar].filter(Boolean);
-        revealLast = () => this.startProgressiveReveal(
-          wrap,
-          bodyEl,
-          visibleText,
-          deferred
-        );
+        const controls = [actBar, qCardEl].filter(Boolean);
+        revealLast = () => this.startProgressiveReveal(bodyEl, controls);
       }
     }
 
@@ -374,7 +371,6 @@ const chatMessagesMethods = {
         void this.renderMessages({ later: true, preserveScroll: true });
       });
     }
-    if (revealLast) revealLast();
     if (this.externalLiveState && this.externalLiveState.active && !convBusy) {
       this.renderExternalLiveRow();
     }
@@ -403,6 +399,7 @@ const chatMessagesMethods = {
 
     const target = markMatch(this, plan);
     restore(target ?? plan.position?.() ?? (preserveScroll ? reading : null));
+    revealLast?.();
   }
 };
 

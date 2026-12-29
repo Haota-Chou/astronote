@@ -261,8 +261,6 @@
   .mais-sync-dot,
   .mais-tele-sync-dot,
   .mais-ctx-ring-arc,
-  .mais-line-enter,
-  .mais-reveal-cursor,
   .mais-typing-dot {
     animation: none;
     transition: none;
@@ -276,7 +274,6 @@
 .mais-anim-paused .mais-live-step-spinner,
 .mais-anim-paused .mais-sync-dot,
 .mais-anim-paused .mais-tele-sync-dot,
-.mais-anim-paused .mais-reveal-cursor,
 .mais-anim-paused .mais-typing-dot,
 .mais-anim-paused.mais-popover .mais-orbit-spinner,
 .mais-anim-paused.mais-popover .mais-orbit-particle,
@@ -468,8 +465,20 @@
   stroke-dasharray: 0 10 12 28;
 }
 
+.mais-root .mais-model-pill .mais-orbit-ring {
+  display: none;
+  opacity: .8;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mais-root.mais-producing:not(.mais-anim-paused) .mais-model-pill .mais-orbit-ring {
+    display: block;
+  }
+}
+
 .mais-orbit-pill .mais-orbit-spinner {
-  stroke-width: 1.25px;
+  rx: var(--radius-m, 8px);
+  stroke-width: 1.15px;
 }
 
 .mais-orbit-particle {

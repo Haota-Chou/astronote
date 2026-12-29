@@ -232,3 +232,57 @@ test("unload releases every pending move and its owner's dimmer", t => {
   assert.equal(s.el.isConnected, true);
   assert.deepEqual(s.animations.map(a => a.cancelled), [1, 1]);
 });
+
+const { replySurfaces } = require("../../src/ui/chat/reveal.js");
+
+function area(top, height, children = []) {
+  return {
+    children, offsetHeight: height, clientHeight: height,
+    getBoundingClientRect: () => ({ top, bottom: top + height, height })
+  };
+}
+
+test("only short visible replies move individual lines and never mutate offscreen content", () => {
+  const list = area(40, 200);
+  const rows = [area(20, 20), area(40, 40), area(80, 5), area(90, 0), area(240, 10)];
+  const body = area(20, 230, rows);
+  const tools = [area(0, 39), area(220, 21), area(255, 10)];
+  assert.deepEqual(replySurfaces(list, body, tools), [rows[1], rows[2], tools[1]]);
+  assert.deepEqual(replySurfaces(list, area(240, 40, rows), tools), [tools[1]]);
+});
+
+test("tall documents and large tables need no extra layer or row walk", () => {
+  const list = area(400, 200);
+  const table = area(-4500, 5010);
+  Object.defineProperty(table, "children", { get() { throw Error("walked large body"); } });
+  const controls = [area(510, 28)];
+  assert.deepEqual(replySurfaces(list, table, controls), controls);
+  const short = area(410, 70, Array.from({ length: 7 }, (_, i) => area(410 + i * 10, 10)));
+  assert.deepEqual(replySurfaces(list, short, controls), [short, ...controls]);
+});
+
+test("a delayed entrance stays readable, has a bounded fallback and yields to interruption", t => {
+  const { el, animations, timers, media } = sample(t);
+  const entry = { x: 0, y: 4, scale: 1, open: 145, close: 100, opacity: 0.56, delay: 70 };
+  let calls = 0;
+  const complete = () => calls++;
+  moveSurface(el, entry, 1, 0, complete);
+  const [first] = animations;
+  assert.equal(first.opts.delay, 70);
+  assert.deepEqual([...timers.values()], [315]);
+  assert.ok(first.keys.every(k => k.opacity >= 0.56));
+  assert.equal(first.keys.at(-1).opacity, 1);
+  first.progress = null;
+  assert.equal(stopMotion(el), 1);
+  assert.equal(calls, 1);
+  assert.equal(timers.size, 0);
+  moveSurface(el, entry, 1, 0, complete);
+  media.matches = true;
+  media.dispatchEvent(new Event("change"));
+  assert.equal(timers.size, 0);
+  assert.equal(calls, 2);
+  assert.equal(animations[1].cancelled, 1);
+  media.matches = false;
+  moveSurface(el, entry, 0, 1);
+  assert.equal(animations.at(-1).opts.delay, undefined);
+});

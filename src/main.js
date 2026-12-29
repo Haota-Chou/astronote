@@ -55,7 +55,7 @@ const { readKimiSessionMessages, readKimiSessionSnapshot, scanKimiSessions } = r
 const { readClaudeSessionSnapshot, scanClaudeSessions } = require("./providers/claude/history.js");
 const { buildTurnTelemetry, estimateTokensFromText, formatCompactCount, formatTokenSpeed } = require("./core/telemetry.js");
 const { bindMessageScroll } = require("./ui/chat/scroll.js");
-const { collectMarkdownRevealUnits, splitTextIntoRevealLines } = require("./ui/chat/reveal.js");
+const { collectMarkdownRevealUnits } = require("./ui/chat/reveal.js");
 const { indexNotes, notePickerContext, readNoteQuote } = require("./application/note-quotes.js");
 const { MultiAISidebarView } = require("./ui/sidebar.js");
 const { MultiAISettingTab } = require("./ui/settings.js");
@@ -135,7 +135,6 @@ module.exports._internals = {
   formatTokenSpeed,
   buildTurnTelemetry,
   computeConversationFingerprint,
-  splitTextIntoRevealLines,
   collectMarkdownRevealUnits,
   bindMessageScroll,
   MultiAISidebarView, MultiAISettingTab, WriteApprovalModal, SessionLibraryModal,

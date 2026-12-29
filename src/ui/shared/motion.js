@@ -95,6 +95,7 @@ function moveSurface(el, path, from, to, done, shade) {
     easing: to ? "cubic-bezier(.44,0,.72,.44)" : path.easing || "cubic-bezier(.17,.78,.23,1)",
     fill: "both"
   };
+  if (!to && path.delay > 0) options.delay = path.delay;
   let animation, dim, timer;
   const finish = () => {
     if (running.get(el) !== interrupt) return;
@@ -126,7 +127,7 @@ function moveSurface(el, path, from, to, done, shade) {
     reduce?.addEventListener?.("change", finish);
     doc.addEventListener("visibilitychange", finish);
     win.addEventListener("resize", finish);
-    timer = win.setTimeout(finish, options.duration + 100);
+    timer = win.setTimeout(finish, options.duration + (options.delay || 0) + 100);
   } catch (_) {
     // A detached pop-out window can lose its animation timeline mid-dismissal.
     finish();

@@ -62,17 +62,30 @@ function bindMessageScroll(view, bar, controls = bar) {
     if (pinned) restore();
   };
   button.addEventListener("mousedown", ev => ev.preventDefault());
+  const settle = () => stopMotion(list);
+  const arrive = (jump = false) => {
+    // Land immediately even across many pages. The short settling motion
+    // never animates scrollTop or races a wheel event or new streamed text.
+    if (!list.isConnected || view._closed) return;
+    moveSurface(list, { x: 0, y: jump ? 8 : 3, scale: 1, opacity: jump ? 0.72 : 0.63, open: 158 }, 1, 0);
+  };
   const latest = () => {
     const focused = button.ownerDocument.activeElement === button;
     let render;
     if (partial() || view._readingPage?.find) render = view.renderMessages({ latest: true });
-    else restore();
+    else {
+      const moved = gap() > 2;
+      restore();
+      if (moved) arrive(true);
+    }
     if (focused) view.inputEl?.focus({ preventScroll: true });
     return render;
   };
   button.addEventListener("click", latest);
   list.addEventListener("scroll", read, { passive: true });
   list.addEventListener("load", refresh, true);
+  list.addEventListener("wheel", settle, { passive: true });
+  list.addEventListener("pointerdown", settle);
 
   const observer = new ResizeObserver(() => {
     if (rebuilding || view._closed || !list.clientHeight) return;
@@ -84,17 +97,22 @@ function bindMessageScroll(view, bar, controls = bar) {
   view.register(() => {
     list.removeEventListener("scroll", read);
     list.removeEventListener("load", refresh, true);
+    list.removeEventListener("wheel", settle);
+    list.removeEventListener("pointerdown", settle);
+    settle();
     stopMotion(button);
     observer.disconnect();
   });
 
   return {
     begin() {
+      settle();
       read();
       rebuilding = true;
       return pinned && !partial() ? null : top;
     },
     restore,
+    arrive,
     latest,
     refresh
   };

@@ -101,23 +101,18 @@ function attachOrbitEdgeEffect(el, tone = "default", variant = "card", opts = {}
     stroke.setAttribute("pathLength", "100");
     border.appendChild(stroke);
   }
+  // The compact indicator needs just one unblurred edge while running.
+  // Keep the more detailed treatment in the explicit model control.
+  if (variant === "pill") {
+    ring.appendChild(border);
+    el.appendChild(ring);
+    return;
+  }
   const glow = border.cloneNode(true);
   glow.classList.add("is-glow");
   ring.append(border, glow);
 
-  const particles =
-    variant === "pill"
-      ? [
-          { phase: -0.0, size: "3.0px", alpha: "0.96", star: true },
-          { phase: -0.078, size: "2.2px", alpha: "0.78" },
-          { phase: -0.194, size: "1.8px", alpha: "0.54", alt: true },
-          { phase: -0.347, size: "2.1px", alpha: "0.70" },
-          { phase: -0.5, size: "3.0px", alpha: "0.94", star: true },
-          { phase: -0.583, size: "2.1px", alpha: "0.74" },
-          { phase: -0.722, size: "1.8px", alpha: "0.52", alt: true },
-          { phase: -0.867, size: "2.3px", alpha: "0.76" }
-        ]
-      : [
+  const particles = [
           { phase: -0.0, size: "3.6px", alpha: "1.0", star: true },
           { phase: -0.048, size: "2.7px", alpha: "0.84" },
           { phase: -0.104, size: "2.0px", alpha: "0.62" },

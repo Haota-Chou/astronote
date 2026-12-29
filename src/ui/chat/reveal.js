@@ -1,37 +1,5 @@
 "use strict";
 
-
-function splitTextIntoRevealLines(text) {
-  const raw = String(text || "").replace(/\r\n/g, "\n");
-  if (!raw.trim()) return [];
-  const rawLines = raw.split("\n");
-  const out = [];
-  for (const line of rawLines) {
-    const trimmed = line.trimEnd();
-    if (!trimmed) continue;
-    if (trimmed.length <= 32) {
-      out.push(trimmed);
-      continue;
-    }
-    const clauses = trimmed.match(/[^。！？；.!?\n]+[。！？；.!?\s]*/g) || [trimmed];
-    let buf = "";
-    for (const clause of clauses) {
-      if ((buf + clause).length > 28 && buf) {
-        out.push(buf.trimEnd());
-        buf = clause;
-      } else {
-        buf += clause;
-      }
-      while (buf.length > 36) {
-        out.push(buf.slice(0, 28));
-        buf = buf.slice(28);
-      }
-    }
-    if (buf.trim()) out.push(buf.trimEnd());
-  }
-  return out;
-}
-
 function collectMarkdownRevealUnits(bodyEl) {
   if (!bodyEl) return [];
   const units = [];
@@ -52,4 +20,21 @@ function collectMarkdownRevealUnits(bodyEl) {
   return units;
 }
 
-module.exports = { collectMarkdownRevealUnits, splitTextIntoRevealLines };
+// Keep the real Markdown in flow. Very tall notes or tables need no large
+// composited layer, and controls must be reachable even on the first frame.
+function replySurfaces(list, body, controls) {
+  const bounds = list.getBoundingClientRect();
+  const visible = el => {
+    const r = el.getBoundingClientRect();
+    return r.height > 0 && r.bottom > bounds.top && r.top < bounds.bottom;
+  };
+  const items = [];
+  if (visible(body) && body.offsetHeight <= list.clientHeight * 1.5) {
+    const blocks = collectMarkdownRevealUnits(body);
+    if (blocks.length > 1 && blocks.length <= 6) items.push(...blocks.filter(visible));
+    else items.push(body);
+  }
+  return items.concat(controls.filter(visible));
+}
+
+module.exports = { collectMarkdownRevealUnits, replySurfaces };

@@ -139,6 +139,7 @@ const sidebarIndicatorsMethods = {
     const diskTarget = this.resolveConversationDiskTarget(vendorId, conv);
     const hasSyncTarget = Boolean(diskTarget && conv && conv.sessionId);
     const isExtWriting = Boolean(this.externalLiveState && this.externalLiveState.active && !curBusy);
+    this.rootEl?.classList.toggle("mais-producing", !waiting && !task?.gate && (curBusy || isExtWriting));
     const activeQueueCount = conv ? this.getQueueForConv(conv.id).length : 0;
     if (curBusy && this.inputEl && task) {
       const placeholder = task.gate
