@@ -8,6 +8,10 @@ const { openDocument } = require("./opendocument.js");
 const { signature, textSource } = require("./text.js");
 const { imagePage, imageInfo, reflow, jpeg } = require("./canvas.js");
 const { gridPage } = require("./sheets.js");
+const { compound } = require("./compound.js");
+const { legacyWord } = require("./binary-word.js");
+const { legacySlides } = require("./binary-slides.js");
+const { legacySheets } = require("./biff.js");
 
 async function renderSheet(doc,index,current,signal) {
   const page = await doc.getPage(index);
@@ -78,6 +82,10 @@ async function sourceFor(kind,bytes,current,signal) {
       render:()=>imagePage(bytes,current)};
   }
   if (["odt","odp","ods"].includes(kind)) return openDocument(kind,bytes,current);
+  if (["doc","xls","ppt"].includes(kind)) {
+    const pkg=compound(bytes,current);
+    return kind==="doc" ? legacyWord(pkg,current) : kind==="ppt" ? legacySlides(pkg,current) : legacySheets(pkg,current);
+  }
   if (signature(bytes) !== "zip") throw Error();
   return officeSource(kind,bytes,current);
 }

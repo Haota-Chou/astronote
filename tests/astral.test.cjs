@@ -57,3 +57,4 @@ require("./cases/vault-operations.cjs");
 require("./cases/vault-transactions.cjs");
 require("./cases/attachment-reading.cjs");
 require("./cases/text-window.cjs");
+require("./cases/legacy-documents.cjs");
