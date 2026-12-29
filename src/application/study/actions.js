@@ -3,7 +3,7 @@
 const { discover } = require("./discover.js");
 const { scheduleNote } = require("./notes.js");
 const { matchOutline } = require("./impact.js");
-const { catalog, permitted } = require("./catalog.js");
+const { catalog, permitted, stampOf } = require("./catalog.js");
 const { canKeep } = require("../../core/study/state.js");
 const { cite, locationObserved, relationship, kindOf } = require("../../core/study/citations.js");
 const { evidenceOf, missingPages } = require("../../core/study/coverage.js");
@@ -55,9 +55,15 @@ function studyAction(view,run,arg,access) {
   if(!row || !t.observed.has(row.id) || row.stale ||
       [arg.claim,arg.heading,arg.section].some(value=>value && !canKeep(s.j.data,value)) ||
       arg.output && (!t.written.has(arg.output) || !permitted(view,s,arg.output)))return {error:"Cite only returned evidence and an optional output written in this turn."};
+  if(arg.output) {
+    const output=t.written.get(arg.output);
+    if(!output || stampOf(view.app.vault.getAbstractFileByPath(arg.output))!==output.stamp ||
+        arg.section && !output.headings.has(arg.section))return {error:"Output changed, missing or ambiguous section. Verify the written output."};
+  }
   if(!locationObserved(t.observed.get(row.id),{...arg,generation:row.generation}))return {error:"The specified location has not been observed."};
   const item=cite(s.project,row,arg);
   if(!item)return {error:"Invalid evidence marker."};
+  if(item.heading && !(row.sections ||= []).includes(item.heading))row.sections.push(item.heading);
   if(arg.output)relationship(s.project,row,arg.output,arg.section || "",kindOf(arg.section || arg.output),"declared");
   s.j.save();
   return {claim:item.claim,sourceId:row.id,status:"attributed",verified:!!item.reviewed,by:item.by};

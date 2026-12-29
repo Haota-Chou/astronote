@@ -5,7 +5,8 @@ const { originOf } = require("../../core/study/trace.js");
 const { protectPath, clean, safeText, canKeep, keyFor } = require("../../core/study/state.js");
 const { rememberVisit } = require("../../core/study/context.js");
 const { sourceFor, recordRead, recordMedia, markChanged } = require("../../core/study/coverage.js");
-const { saveOutput } = require("../../core/study/citations.js");
+const { noteSections } = require("../../core/study/clips.js");
+const { saveOutput, observedAnchors } = require("../../core/study/citations.js");
 const { publicLocation } = require("../../core/viewer.js");
 const { rememberTopics } = require("./impact.js");
 const { fileSource, stampOf, permitted } = require("./catalog.js");
@@ -32,9 +33,18 @@ function installTracker(view,run,files,activeNote) {
       study.observed.set(row.id,fresh);
     }
     if(media)recordMedia(fresh,r);
-    else recordRead(fresh,r,options);
+    else {
+      recordRead(fresh,r,options);
+      if(!options.excerpt && !r.heading && /\.md$/i.test(row.path || "")) {
+        const file=app.vault.getAbstractFileByPath(row.path);
+        const meta=file && app.metadataCache?.getFileCache?.(file);
+        for(const name of observedAnchors(meta,r.text || r.content,r.offset)) {
+          if(safe(name))(fresh.anchors ||= new Set()).add(name);
+        }
+      }
+    }
   }
-  study.written=new Set();
+  study.written=new Map();
   const enabled=()=>!run.userAborted && run.runToken!==-1 && !run.abortController?.signal.aborted &&
     !s.chat.muted && j.data.enabled && s.ws.chats[s.chatId]===s.chat && view.plugin.settings.permissionMode!=="chat-only";
   const usable=path=>!!path && !ignored.includes(path) && run.context.useObsidianVault && permitted(view,s,path);
@@ -134,7 +144,13 @@ function installTracker(view,run,files,activeNote) {
       };
       const target=saveOutput(project,j.data,path,item.after,resolve,p=>fileSource(view,s,p),stamp);
       delete target.changed;
-      study.written.add(path);
+      const headings=new Set(),duplicates=new Set();
+      for(const {title} of noteSections(item.after).sections)if(safe(title)) {
+        if(headings.has(title))duplicates.add(title);
+        headings.add(title);
+      }
+      for(const title of duplicates)headings.delete(title);
+      study.written.set(path,{headings,stamp});
       delete target.review;
       if(j.data.check && run.checkWritten) {
         try {

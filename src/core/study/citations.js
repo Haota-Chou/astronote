@@ -25,6 +25,34 @@ function cite(project,row,ref,by="model") {
   return item;
 }
 
+// Metadata alone does not establish that these lines reached the model.
+// Match against the actual returned UTF-16 window as well. The temporary set
+// lives only in this turn. Only a cited title is copied to the journal.
+function observedAnchors(meta,body,offset=0) {
+  const found=new Set(),visited=new Set(),duplicates=new Set();
+  if(!meta || !body || typeof body!=="string" || !Number.isSafeInteger(offset) || offset<0)return found;
+  const delivered=position=>{
+    const from=position?.start?.offset,end=position?.end?.offset;
+    if(!Number.isSafeInteger(from) || !Number.isSafeInteger(end) ||
+        from<offset || end<=from || end>offset+body.length)return "";
+    return body.slice(from-offset,end-offset);
+  };
+  for(const {heading,position} of meta.headings || []) {
+    if(visited.has(heading))duplicates.add(heading);
+    visited.add(heading);
+    if(!safeText(heading,180))continue;
+    const text=delivered(position).trim();
+    if(text && text.replace(/^#{1,6}\s+/,"").replace(/\s+#+$/,"").trim()===heading)found.add(heading);
+  }
+  for(const name of duplicates)found.delete(name);
+  for(const [id,block] of Object.entries(meta.blocks || {})) {
+    if(!/^[\w-]{1,179}$/.test(id))continue;
+    const text=delivered(block.position).trimEnd();
+    if(text.endsWith("^"+id))found.add("^"+id);
+  }
+  return found;
+}
+
 function locationObserved(row,ref) {
   if(row.stale || ref.generation!==row.generation)return false;
   if(ref.page) {
@@ -33,7 +61,7 @@ function locationObserved(row,ref) {
   }
   if(ref.time!==undefined)return row.sampled?.some(t=>Math.abs(t-ref.time)<.11) ||
     [row.played,row.speech,row.captions].some(list=>list?.some(([a,b])=>a<=ref.time && b>=ref.time)) || false;
-  if(ref.heading)return row.sections?.includes(ref.heading) || evidenceOf(row).complete;
+  if(ref.heading)return !!(row.sections?.includes(ref.heading) || row.anchors?.has(ref.heading));
   return ["partial","complete"].includes(evidenceOf(row).read);
 }
 
@@ -146,4 +174,4 @@ function impacts(project,visible) {
   return result;
 }
 
-module.exports = { origins, scopeFlags, studyParts, cite, locationObserved, coverageGaps, relationship, kindOf, noteReferences, saveOutput, impacts };
+module.exports = { observedAnchors, origins, scopeFlags, studyParts, cite, locationObserved, coverageGaps, relationship, kindOf, noteReferences, saveOutput, impacts };
