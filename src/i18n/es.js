@@ -384,7 +384,6 @@ const dictionaryes = {
   "The workspace selected when sending is unavailable. Select it again and resend.": "El espacio elegido al enviar no está disponible. Vuelve a elegirlo y envía de nuevo.",
   "A local CLI may read files. Use API chat-only mode or explicitly select another permission.": "La CLI local puede leer archivos. Usa el modo Solo chat de la API o elige otro permiso.",
   "Permissions changed. Run canceled.": "Permisos modificados. Ejecución cancelada.",
-  "\n\n[Attached note]\nPath: {0}\nContents:\n```markdown\n{1}\n```": "\n\n[Nota adjunta]\nRuta: {0}\nContenido:\n```markdown\n{1}\n```",
   " (source: {0}{1})": " (origen: {0}{1})",
   "[Quote{0}]\n```\n{1}\n```": "[Cita{0}]\n```\n{1}\n```",
   "[Attached file: {0}]\n```\n{1}\n```": "[Archivo adjunto: {0}]\n```\n{1}\n```",

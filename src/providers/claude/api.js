@@ -2,7 +2,7 @@
 
 const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
-const { requestHistory } = require("../../core/request-history.js");
+const { planRequest } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
 const { decisionRequest } = require("../../core/questions.js");
 const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
@@ -28,16 +28,26 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
   const baseUrl = (cfg.baseUrl || "https://api.anthropic.com/v1").replace(/\/+$/, "");
   const model = profile.modelId;
 
-  const systemText = round => apiInstructions(liveHooks.runCtx.context, liveHooks.runCtx.browser, activeCtx, round);
+  const systemText = round => apiInstructions(liveHooks.runCtx.context, liveHooks.runCtx.browser, round);
 
-  const historySlice = requestHistory(conv.messages, liveHooks.runCtx.question,liveHooks.runCtx.study);
+  const makeTools = () => getAgentToolsForPermissionMode(permMode, liveHooks.runCtx.browser).map((t) => ({
+    name: t.function.name,
+    description: t.function.description,
+    input_schema: t.function.parameters
+  }));
+
+  let anthropicTools = makeTools();
+  const extraText = (liveHooks.runCtx.browser?.packet || "") + (liveHooks.runCtx.study?.text || "") +
+    view.formatAttachmentsAsText(attachments) + (activeCtx || "");
+  const {history:historySlice,toolChars,toolTokens} = planRequest(conv,liveHooks.runCtx,{
+    model,system:systemText(0),extra:extraText,tools:anthropicTools,attachments
+  });
   const apiMessages = historySlice.map((m, idx) => {
     const isLastUser = idx === historySlice.length - 1 && m.role === "user";
     if (!isLastUser) {
       return { role: m.role, content: m.content || "" };
     }
-    const extraText = view.formatAttachmentsAsText(attachments);
-    const promptText = (liveHooks.runCtx.browser?.packet || "") + (m.content || "") + (liveHooks.runCtx.study?.text || "") + extraText;
+    const promptText = (m.content || "") + extraText;
     const imageAtts = (attachments || []).filter((a) => a.kind === "image" && a.base64);
     if (imageAtts.length === 0) {
       return { role: "user", content: promptText };
@@ -56,13 +66,6 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
 
   const trace = [];
   const reasoningParts = [];
-  const makeTools = () => getAgentToolsForPermissionMode(permMode, liveHooks.runCtx.browser).map((t) => ({
-    name: t.function.name,
-    description: t.function.description,
-    input_schema: t.function.parameters
-  }));
-
-  let anthropicTools = makeTools();
   const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
   const flow = toolFlow(runCtx?.browser || runCtx);
   const delivery = beginDelivery(runCtx);
@@ -93,7 +96,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
         detail: round > 0 ? tr("Tool round {0}", "第 {0} 轮工具推理", round + 1) : tr("Analyze instructions", "分析指令")
       });
     }
-    const reduced = round > 0 && reduceToolHistory(apiMessages);
+    const reduced = round > 0 && reduceToolHistory(apiMessages,toolChars,toolTokens);
     const body = {
       model,
       max_tokens: 16384,

@@ -384,7 +384,6 @@ const dictionaryja = {
   "The workspace selected when sending is unavailable. Select it again and resend.": "送信時のワークスペースが利用できません。選び直して再送してください。",
   "A local CLI may read files. Use API chat-only mode or explicitly select another permission.": "ローカル CLI はファイルを読む可能性があります。API のチャット専用モードか別の権限を選択してください。",
   "Permissions changed. Run canceled.": "権限が変わったため実行を中止しました。",
-  "\n\n[Attached note]\nPath: {0}\nContents:\n```markdown\n{1}\n```": "\n\n[添付ノート]\nパス: {0}\n内容:\n```markdown\n{1}\n```",
   " (source: {0}{1})": " (出典: {0}{1})",
   "[Quote{0}]\n```\n{1}\n```": "[引用{0}]\n```\n{1}\n```",
   "[Attached file: {0}]\n```\n{1}\n```": "[添付ファイル: {0}]\n```\n{1}\n```",

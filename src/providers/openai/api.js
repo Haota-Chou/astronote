@@ -3,7 +3,7 @@
 const { getVendorMeta } = require("../../core/models/vendors.js");
 const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
-const { requestHistory } = require("../../core/request-history.js");
+const { planRequest } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
 const { decisionRequest } = require("../../core/questions.js");
 const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
@@ -33,9 +33,15 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       ? profile.modelSpec.fastModelId
       : profile.modelId;
 
-  const systemText = round => apiInstructions(liveHooks.runCtx.context, liveHooks.runCtx.browser, activeCtx, round);
+  const systemText = round => apiInstructions(liveHooks.runCtx.context, liveHooks.runCtx.browser, round);
 
-  const historySlice = requestHistory(conv.messages, liveHooks.runCtx.question,liveHooks.runCtx.study);
+  let tools = getAgentToolsForPermissionMode(permMode, liveHooks.runCtx.browser);
+
+  const extraText = (liveHooks.runCtx.browser?.packet || "") + (liveHooks.runCtx.study?.text || "") +
+    view.formatAttachmentsAsText(attachments) + (activeCtx || "");
+  const {history:historySlice,toolChars,toolTokens} = planRequest(conv,liveHooks.runCtx,{
+    model,system:systemText(0),extra:extraText,tools:tools,attachments
+  });
   const apiMessages = [{ role: "system", content: "" }];
   historySlice.forEach((m, idx) => {
     const isLastUser = idx === historySlice.length - 1 && m.role === "user";
@@ -43,8 +49,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       apiMessages.push({ role: m.role, content: m.content });
       return;
     }
-    const extraText = view.formatAttachmentsAsText(attachments);
-    const promptText = (liveHooks.runCtx.browser?.packet || "") + (m.content || "") + (liveHooks.runCtx.study?.text || "") + extraText;
+    const promptText = (m.content || "") + extraText;
     const imageAtts = (attachments || []).filter((a) => a.kind === "image" && a.dataUrl);
     if (imageAtts.length === 0) {
       apiMessages.push({ role: "user", content: promptText });
@@ -59,8 +64,6 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
 
   const trace = [];
   const reasoningParts = [];
-  let tools = getAgentToolsForPermissionMode(permMode, liveHooks.runCtx.browser);
-
   const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
   const flow = toolFlow(runCtx?.browser || runCtx);
   const delivery = beginDelivery(runCtx);
@@ -92,7 +95,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
         detail: round > 0 ? tr("Tool round {0}", "第 {0} 轮工具推理", round + 1) : tr("Analyze instructions", "分析指令")
       });
     }
-    const reduced = round > 0 && reduceToolHistory(apiMessages);
+    const reduced = round > 0 && reduceToolHistory(apiMessages,toolChars,toolTokens);
     apiMessages[0].content = systemText(round);
     const body = {
       model,

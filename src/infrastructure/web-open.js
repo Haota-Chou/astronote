@@ -159,8 +159,19 @@ async function showEntry(view, entry, session, query = "") {
   session.destination = leaf;
   try {
     const opened = await within(signal, 4200, async () => {
-      if (!existing) await leaf.setViewState({ type:"webviewer", state:{url:entry.url}, active:!keepFocus });
-      else if (!keepFocus && (leaf !== before || leaf.isDeferred)) await w.revealLeaf(leaf);
+      if (!existing) {
+        let opening;
+        try {
+          opening = leaf.setViewState({ type:"webviewer", state:{url:entry.url}, active:!keepFocus });
+        } finally {
+          // Obsidian selects a new tab synchronously, even with active:false.
+          // Restore only that selection in the same tick. A later user switch
+          // during navigation must always win and keep its keyboard focus.
+          if (keepFocus && !reuse && before && before !== leaf && before.getRoot() === w.rootSplit &&
+              mainLeaf(view) === leaf) w.setActiveLeaf(before,{focus:false});
+        }
+        await opening;
+      } else if (!keepFocus && (leaf !== before || leaf.isDeferred)) await w.revealLeaf(leaf);
       if (!valid()) return false;
       if (!keepFocus && mainLeaf(view) === before && before !== leaf) w.setActiveLeaf(leaf, { focus: false });
       return true;

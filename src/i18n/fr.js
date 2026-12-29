@@ -384,7 +384,6 @@ const dictionaryfr = {
   "The workspace selected when sending is unavailable. Select it again and resend.": "L’espace choisi à l’envoi est indisponible. Sélectionnez-le et renvoyez le message.",
   "A local CLI may read files. Use API chat-only mode or explicitly select another permission.": "La CLI locale peut lire des fichiers. Choisissez le mode Chat seul de l’API ou une autre autorisation.",
   "Permissions changed. Run canceled.": "Autorisations modifiées. Exécution annulée.",
-  "\n\n[Attached note]\nPath: {0}\nContents:\n```markdown\n{1}\n```": "\n\n[Note jointe]\nChemin : {0}\nContenu :\n```markdown\n{1}\n```",
   " (source: {0}{1})": " (source : {0}{1})",
   "[Quote{0}]\n```\n{1}\n```": "[Citation{0}]\n```\n{1}\n```",
   "[Attached file: {0}]\n```\n{1}\n```": "[Fichier joint : {0}]\n```\n{1}\n```",

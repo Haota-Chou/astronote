@@ -4,7 +4,7 @@ const { openMarkdown } = require("../editor.js");
 const { noteRange } = require("../../core/vault-links.js");
 const { extension, invalidNote, privateText } = require("../../core/vault-operations.js");
 const { assertAllowed, assertTarget, noteLimit } = require("../../core/review/vault.js");
-const { digest } = require("./vault-journal.js");
+const { noteRevision } = require("../note-reference.js");
 const { target } = require("./vault-files.js");
 const { readTextWindow, windowFromText } = require("./text-window.js");
 
@@ -54,7 +54,7 @@ async function readVaultText(env,file,args = {}) {
     const text = maskNote(raw);
     if (text === null) return protectedNote();
     masked = raw !== text;
-    const revision = "m"+digest(path+"\0"+raw);
+    const revision = noteRevision(path,raw);
     if (args.revision && args.revision !== revision) return changed();
     data = await windowFromText(text,params,revision,"utf-8");
     if (editor && editor.getValue() !== raw) return changed();

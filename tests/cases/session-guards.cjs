@@ -1,4 +1,5 @@
 "use strict";
+const { promptWithNote } = require("../fixture.cjs");
 const { test, assert, getView, state, simple, toolsCall, mockFs, noop } = require("../fixture.cjs");
 
 for (const vendor of ["ollama", "claude"]) {
@@ -126,7 +127,7 @@ test("answer is reserved before saving so a second click or new message cannot o
   const v = getView(), c = v.getCurrentConversation(), pending = Promise.withResolvers();
   c.messages.push({role:"assistant", content:"choose", questionSpec:{question:"Pick"}});
   const answer = await captureCard(v), sent = [];
-  state.request = async opts => { sent.push(JSON.parse(opts.body).messages.at(-1).content); return simple(); };
+  state.request = async opts => { sent.push(promptWithNote(opts)); return simple(); };
   v.plugin.beforeWrite = () => pending.promise;
   const payload = {selected:["alpha"], skipped:false, note:""};
   const first = answer(payload), duplicate = answer(payload);

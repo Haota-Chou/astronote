@@ -384,7 +384,6 @@ const dictionaryde = {
   "The workspace selected when sending is unavailable. Select it again and resend.": "Der gewählte Arbeitsbereich ist nicht verfügbar. Erneut auswählen und senden.",
   "A local CLI may read files. Use API chat-only mode or explicitly select another permission.": "Eine lokale CLI kann Dateien lesen. API-Modus „Nur Chat“ oder eine andere Berechtigung wählen.",
   "Permissions changed. Run canceled.": "Berechtigungen geändert. Ausführung abgebrochen.",
-  "\n\n[Attached note]\nPath: {0}\nContents:\n```markdown\n{1}\n```": "\n\n[Angehängte Notiz]\nPfad: {0}\nInhalt:\n```markdown\n{1}\n```",
   " (source: {0}{1})": " (Quelle: {0}{1})",
   "[Quote{0}]\n```\n{1}\n```": "[Zitat{0}]\n```\n{1}\n```",
   "[Attached file: {0}]\n```\n{1}\n```": "[Angehängte Datei: {0}]\n```\n{1}\n```",

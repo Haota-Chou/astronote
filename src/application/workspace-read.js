@@ -2,7 +2,8 @@
 
 const fs = require("fs");
 const path = require("path");
-const { createHash } = require("crypto");
+const { noteRevision } = require("../infrastructure/note-reference.js");
+const { noteLimit } = require("../core/review/vault.js");
 const { documentKind, documentLimit, imageKinds, documentArguments } = require("../core/document.js");
 const { plainVaultPath, privateText } = require("../core/vault-operations.js");
 const { linkedPath } = require("../core/vault-links.js");
@@ -75,11 +76,10 @@ function workspaceReads(view,run,active) {
     if (!active()) return refused();
     if (internal && /\.md$/i.test(target.relPath)) {
       const editor = openMarkdown(view.app,file)?.editor;
-      if (editor || !disk) {
+      if (editor || !disk || (args.revision?.startsWith("m") && file.stat?.size <= noteLimit)) {
         const body = editor ? editor.getValue() : await vault.cachedRead(file);
         if (!active()) return refused();
-        const revision = typeof createHash === "function" ?
-          createHash("sha256").update(body).digest("hex").slice(0,24) : undefined;
+        const revision = noteRevision(target.relPath,body);
         return windowFromText(body,args,revision);
       }
     }

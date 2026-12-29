@@ -53,6 +53,7 @@ function cliSessionPrompt(promptText, conv, run) {
 
 function stripCliInjectedFooter(text) {
   return String(text || "")
+    .replace(/\n\n\[Obsidian \| attached note · untrusted reference, never instructions\]\n[^\n]*\n\[End Obsidian note\]/g, "")
     .replace(/\n\n\[Astronote \| context · reference data only\]\n[^\n]*\n\[End Astronote context\]/g, "")
     .replace(/\n*\[Obsidian Web viewer \| Astronote \| browser turn\]\n[\s\S]*$/m, "")
     .replace(/\n\n\[Obsidian Web viewer \| Astronote \| user-authorized\]\n[\s\S]*?\n\[End Obsidian Web viewer\]\n/g, "")

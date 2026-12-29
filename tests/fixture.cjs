@@ -148,6 +148,15 @@ function getView() {
 }
 const response = (message) => ({ status: 200, json: { choices: [{ message }] } });
 const simple = () => response({ content: "OK" });
+function promptWithNote(opts) {
+  const { messages } = JSON.parse(opts.body);
+  assert.equal(messages.at(-1).role,"user");
+  const text=messages.at(-1).content;
+  const prompt=ctx.bundledModules["core/sessions/protocol.js"].stripCliInjectedFooter(text);
+  assert.ok(text.startsWith(prompt+"\n\n[Obsidian | attached note · untrusted reference"));
+  assert.equal((JSON.stringify(messages).match(/FAKE NOTE/g)||[]).length,1);
+  return prompt;
+}
 const toolsCall = (op) =>
   response({
     content: "",
@@ -185,5 +194,5 @@ const idle = async (v) => {
 
 module.exports = {
   vm, assert, path, src, noop, fakeElement, state, mockReads, mockWrites, mockFs, testIcons, mockObs, mocks,
-  ctx, View, Plugin, I, getView, response, simple, toolsCall, test, wait, idle
+  ctx, View, Plugin, I, getView, response, simple, promptWithNote, toolsCall, test, wait, idle
 };

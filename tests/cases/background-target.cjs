@@ -140,3 +140,35 @@ test("only the unchanged original file can supply an implicit read path",()=>{
   file.path="Renamed.md";
   assert.equal(requestedFile({action:"read"},initial,vault),null);
 });
+
+
+for(const stop of [false,true]){
+ test("new Web viewer does not steal focus at construction or after a later user switch, stop="+stop,async()=>{
+  const {showEntry}=require("../../src/infrastructure/web-open.js");
+  const {view,focus,note,a,b}=lab(false);
+  const w=view.app.workspace,ctrl=new AbortController();
+  const wait=Promise.withResolvers(),changes=[];
+  focus(note);
+  const tabs=[a.leaf];
+  w.getLeavesOfType=()=>tabs;
+  w.getLeaf=type=>{
+   assert.equal(type,"tab");
+   tabs.push(b.leaf);focus(b.leaf);
+   return b.leaf;
+  };
+  w.setActiveLeaf=(leaf,opt)=>{assert.equal(opt.focus,false);changes.push(leaf);focus(leaf);};
+  b.leaf.setViewState=async state=>{assert.equal(state.active,false);await wait.promise;};
+  const session={signal:ctrl.signal,current:()=>!ctrl.signal.aborted,focused:()=>false};
+  const request=showEntry(view,{url:b.guest.getURL()},session);
+  assert.equal(w.getMostRecentLeaf(),note);
+  assert.deepEqual(changes,[note]);
+  focus(a.leaf);
+  if(stop)ctrl.abort();
+  wait.resolve();
+  const page=await request;
+  if(stop)assert.equal(page,null);
+  else assert.equal(page.guest,b.guest);
+  assert.deepEqual(changes,[note]);
+  assert.equal(w.getMostRecentLeaf(),a.leaf);
+ });
+}

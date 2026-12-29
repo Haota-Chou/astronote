@@ -1,4 +1,5 @@
 "use strict";
+const { promptWithNote } = require("../fixture.cjs");
 const { test, assert, state, getView, noop, simple, response, wait, idle } = require("../fixture.cjs");
 
 for (const fails of [false, true]) {
@@ -40,7 +41,7 @@ for (const fails of [false, true]) {
 
 test("typing while a new turn runs cannot silently resume a failed draft", async () => {
   const v = getView(), id = v.getCurrentConversation().id, sent = [];
-  state.request = async opts => { sent.push(JSON.parse(opts.body).messages.at(-1).content); return simple(); };
+  state.request = async opts => { sent.push(promptWithNote(opts)); return simple(); };
   v.plugin.beforeWrite = async () => { throw Error("out of space"); };
   await v.handleSend();
   v.plugin.beforeWrite = async () => {};
@@ -94,7 +95,7 @@ test("eight conversations drain 48 turns in per-conversation order without dupli
   const v = getView(), all = [], pending = [], calls = [], running = new Set();
   let overlap = 0, peak = 0;
   state.request = async opts => {
-    const prompt = JSON.parse(opts.body).messages.at(-1).content;
+    const prompt = promptWithNote(opts);
     const [id, order] = prompt.split("/");
     if (running.has(id)) overlap++;
     running.add(id);
@@ -139,7 +140,7 @@ test("a rejected save for an old reply cannot pause the replacement queue", {tim
       await oldSave.promise;
     }
   };
-  state.request = async opts => { sent.push(JSON.parse(opts.body).messages.at(-1).content); return simple(); };
+  state.request = async opts => { sent.push(promptWithNote(opts)); return simple(); };
   const old = v.handleSend();
   await started.promise;
   await v.abortConvRun(c.id);

@@ -1,5 +1,6 @@
 "use strict";
 
+const { estimateTokensFromText } = require("./token-estimate.js");
 const { originOf, rememberOrigin } = require("./study/trace.js");
 
 // These references live for one inference turn. They are never persisted.
@@ -69,9 +70,9 @@ function toolFlow(owner) {
 // Keep original tool-call IDs and order. Never modify an attachment, a user
 // message or the most recent result. Flag compacted content explicitly.
 function markImageGroup(message) { imageGroups.add(message); }
-function reduceToolHistory(messages,limit=420000) {
+function reduceToolHistory(messages,limit=420000,tokenLimit=Infinity) {
   const parts = [], visual = [];
-  let total = 0, reduced = false;
+  let total = 0, tokens = 0, reduced = false;
   for (const item of messages) {
     if (imageGroups.has(item)) { visual.push(item); continue; }
     const results = item.role === "tool" ? [item] : item.role === "user" && Array.isArray(item.content) ?
@@ -81,7 +82,9 @@ function reduceToolHistory(messages,limit=420000) {
       const raw = typeof part.content === "string" ? part.content : part.content?.[0]?.text;
       if (typeof raw !== "string") continue;
       total += raw.length;
-      if (raw.length>650) parts.push({part,raw});
+      const cost = Number.isFinite(tokenLimit) ? estimateTokensFromText(raw) : 0;
+      tokens += cost;
+      if (raw.length>650) parts.push({part,raw,cost});
     }
   }
   for (const part of visual.slice(0,-6)) {
@@ -91,8 +94,8 @@ function reduceToolHistory(messages,limit=420000) {
     imageGroups.delete(part);
   }
   // Keep two complete recent results even if the endpoint's budget is small.
-  for (const {part,raw} of parts.slice(0,-2)) {
-    if (total <= limit) break;
+  for (const {part,raw,cost} of parts.slice(0,-2)) {
+    if (total <= limit && tokens <= tokenLimit) break;
     let value;
     try { value = JSON.parse(raw); } catch (_) { continue; }
     if (!value || typeof value!=="object" || value.omittedEarlierContent) continue;
@@ -110,6 +113,7 @@ function reduceToolHistory(messages,limit=420000) {
     if (typeof part.content === "string") part.content = short;
     else part.content[0].text = short;
     total -= raw.length-short.length;
+    if (cost) tokens -= cost-estimateTokensFromText(short);
     reduced=true;
   }
   return reduced;

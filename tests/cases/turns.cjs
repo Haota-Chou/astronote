@@ -33,10 +33,11 @@ test("queued message binds original path, note, model, endpoint, workspace", asy
   s.vendors.ollama.baseUrl = "http://mock-changed";
   v.getActiveModelProfile = () => ({ modelId: "wrong" });
   await v.resumeQueueForConv(id);
-  const prompt = outgoing.messages[0].content;
+  const prompt = outgoing.messages.at(-1).content;
   assert(prompt.includes("FAKE NOTE A.md"));
   assert(!prompt.includes("B.md"));
-  assert(prompt.includes("X:\\First"));
+  assert(!outgoing.messages[0].content.includes("FAKE NOTE"));
+  assert(outgoing.messages[0].content.includes("X:\\First"));
   assert.equal(outgoing.model, "mock");
   assert(url.startsWith(initialUrl));
   assert(!JSON.stringify(s).includes("FAKE NOTE"));

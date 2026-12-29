@@ -113,9 +113,6 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const profile = context.profile;
   const prevTelemetry = conv.telemetry || null;
   let estInputTok = estimateTokensFromText(effectivePrompt);
-  for (const m of conv.messages.slice(-12, -1)) {
-    estInputTok += estimateTokensFromText(m && m.content ? m.content : "");
-  }
 
   const tempImageFiles = [];
   const cleanupTempImages = () => {
@@ -328,7 +325,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     const now = Date.now();
     if (view.isViewingConv(conv.id, vendorId)) {
       const outEst = latestStreamText ? estimateTokensFromText(latestStreamText) : 0;
-      const baseCtxIn = prevTelemetry && prevTelemetry.ctxUsed > 0 ? prevTelemetry.ctxUsed : estInputTok;
+      const baseCtxIn = runCtx.inputEstimate ?? (prevTelemetry?.ctxUsed || estInputTok);
       view.updateTelemetryDisplay(
         buildTurnTelemetry({
           vendorId,
@@ -438,7 +435,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
         vendorId,
         modelId: profile.modelId,
         codexCatalog: view.codexModels,
-        inputTokens: estInputTok,
+        inputTokens: runCtx.inputEstimate ?? estInputTok,
         cacheReadTokens: 0,
         cacheIncludedInInput: false,
         outputTokens: outTok,

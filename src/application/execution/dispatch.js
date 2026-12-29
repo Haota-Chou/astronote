@@ -1,6 +1,7 @@
 "use strict";
 
 const fs = require("fs");
+const { estimateTokensFromText } = require("../../core/token-estimate.js");
 const { randomBytes } = require("crypto");
 const { installDiagnostics } = require("../study/diagnostics.js");
 const { currentScope } = require("../study/journal.js");
@@ -37,6 +38,7 @@ async function dispatchTurn(view, {
   const native = liveHooks?.runCtx?.contextFree ? {id:conv.id} : conv;
   const prompt = effectivePrompt + extraAttachText + activeCtx;
   if (vendorId === "codex" || context.cfg.mode === "cli" && ["antigravity","kimi","claude"].includes(vendorId)) {
+    if (liveHooks?.runCtx) liveHooks.runCtx.inputEstimate=estimateTokensFromText(prompt);
     const images=attachmentsToSend.filter(a=>a.kind==="image" && a.base64).map(a=>({
       mimeType:a.mediaType || "image/png",data:a.base64
     }));
