@@ -18,7 +18,7 @@ const { parseQuestionBlocksFromText } = require("../../core/questions.js");
 const { prepareReadingBlocks } = require("./reading.js");
 const { closeNotePreview } = require("./preview-position.js");
 const { bindReplyLinks, replyOrigin } = require("./links.js");
-const { copyReply } = require("../clipboard.js");
+const { replyCopyButton } = require("../clipboard.js");
 const { astralButton } = require("../shared/controls.js");
 const { foregroundWebView } = require("../../infrastructure/web-viewer.js");
 const { pageButton } = require("../modal/page.js");
@@ -298,23 +298,20 @@ const chatMessagesMethods = {
 
       if (!isError) renderSources(this, wrap, msg.sources);
       const actBar = wrap.createDiv({ cls: "mais-msg-actions" });
+      if (idx < total - 1) actBar.classList.add("is-prior");
+      replyCopyButton(actBar, msg);
 
-      const copyBtn = actBar.createEl("button", {
-        cls: "mais-action-btn",
-        attr: { type: "button", title: tr("Copy response", "复制回复内容") }
-      });
-      const copyIcon = copyBtn.createSpan();
-      setIcon(copyIcon, "copy");
-      copyBtn.createSpan({ text: tr("Copy", "复制") });
-      copyBtn.addEventListener("click", () => { void copyReply(msg.content || ""); });
-
+      const insertLabel = tr("Insert into note", "插入笔记");
       const insertBtn = actBar.createEl("button", {
         cls: "mais-action-btn",
-        attr: { type: "button", title: tr("Insert at the cursor in the current note", "插入到当前笔记光标处") }
+        attr: {
+          type: "button", title: tr("Insert at the cursor in the current note", "插入到当前笔记光标处"),
+          "aria-label": insertLabel
+        }
       });
-      const insIcon = insertBtn.createSpan();
+      const insIcon = insertBtn.createSpan({ cls: "mais-reply-icon" });
       setIcon(insIcon, "corner-down-left");
-      insertBtn.createSpan({ text: tr("Insert into note", "插入笔记") });
+      insertBtn.createSpan({ cls: "mais-reply-label", text: insertLabel });
       insertBtn.addEventListener("click", () => {
         this.plugin.previewInsertion(cleanText || msg.content || "");
       });

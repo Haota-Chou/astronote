@@ -4,6 +4,7 @@ const { composerLabels } = require("./composer.js");
 
 const dictionaryja = {
   ...composerLabels["ja"],
+  "Copied": "コピー済み",
   "Jump to question": "質問に移動",
   "Your reply": "回答",
   "Awaiting approval": "承認待ち",

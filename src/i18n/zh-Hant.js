@@ -4,6 +4,7 @@ const { composerLabels } = require("./composer.js");
 
 const dictionaryzhHant = {
   ...composerLabels["zh-Hant"],
+  "已复制": "已複製",
   "回到问题": "回到問題",
   "你的回答": "你的回答",
   "等待授权": "等待授權",

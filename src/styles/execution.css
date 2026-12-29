@@ -1,4 +1,4 @@
-/* Subtle Action Bar */
+/* Reply actions keep the same hit area while the acknowledgement is visible. */
 .mais-msg-actions {
   display: flex;
   align-items: center;
@@ -7,7 +7,8 @@
 }
 
 .mais-root button.mais-action-btn {
-  min-height: 26px;
+  min-height: 28px;
+  min-width: 28px;
   height: auto;
   max-width: 100%;
   white-space: normal;
@@ -18,7 +19,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--mais-text-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   font-family: var(--mais-font-ui);
   display: inline-flex;
   align-items: center;
@@ -33,20 +34,77 @@
   color: var(--mais-text);
 }
 
-.mais-action-btn svg {
-  width: 12.5px;
-  height: 12.5px;
+.mais-msg-actions .mais-reply-icon,
+.mais-msg-actions .mais-action-btn > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.mais-msg-actions .mais-action-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mais-msg-actions .mais-reply-label { min-width: 0; }
+.mais-reply-copy .mais-reply-label { display: inline-grid; }
+.mais-reply-copy .mais-reply-label::before {
+  content: attr(data-reserve);
+  visibility: hidden;
+}
+
+.mais-reply-copy .mais-reply-label::before,
+.mais-reply-copy .mais-reply-label > span {
+  grid-area: 1 / 1;
+}
+
+.mais-msg-actions.is-prior .mais-reply-label { display: none; }
+
+@container mais-sidebar (max-width: 280px) {
+  .mais-msg-actions .mais-reply-label { display: none; }
+}
+
+.mais-root .mais-msg-actions button.mais-reply-copy[aria-busy] {
+  color: var(--mais-text-muted);
+  background: var(--mais-glass-hover);
+  cursor: progress;
+}
+
+.mais-root .mais-msg-actions button.mais-reply-copy.is-copied {
+  color: color-mix(in srgb, var(--mais-ok) 86%, var(--mais-text));
+  background: color-mix(in srgb, var(--mais-ok) 11%, transparent);
+}
+
+.mais-msg-actions .mais-copy-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mais-root .mais-msg-actions .mais-reply-copy.is-copied .mais-reply-icon {
+    animation: mais-reply-confirm 180ms cubic-bezier(.18, .78, .28, 1);
+  }
+}
+
+@keyframes mais-reply-confirm {
+  from { transform: scale(.72); opacity: .55; }
+  66% { transform: scale(1.08); opacity: 1; }
+  to { transform: scale(1); }
 }
 
 .mais-msg-metrics {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-family: var(--mais-font-mono);
-  font-size: 10px;
-  color: var(--mais-text-faint);
+  font-size: 10.5px;
+  color: var(--mais-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 60%;
+  max-width: 100%;
 }
 
 /* Quiet Live Status & Real-Time Stream */

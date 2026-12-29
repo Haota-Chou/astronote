@@ -108,6 +108,14 @@
   overflow: auto;
   scroll-padding-block: 3px;
   overflow-anchor: none;
+  /* Local covers scroll away from the fixed edge hints. This also works
+     when the host hides scrollbars until the user touches the list. */
+  --mais-q-edge: color-mix(in srgb, var(--mais-text) 10%, transparent);
+  background:
+    linear-gradient(to bottom, var(--background-primary) 45%, transparent) top / 100% 20px no-repeat local,
+    linear-gradient(to top, var(--background-primary) 45%, transparent) bottom / 100% 20px no-repeat local,
+    radial-gradient(farthest-side at top, var(--mais-q-edge), transparent) top / 100% 8px no-repeat scroll,
+    radial-gradient(farthest-side at bottom, var(--mais-q-edge), transparent) bottom / 100% 8px no-repeat scroll;
 }
 
 .mais-q-list:empty { display: none; }

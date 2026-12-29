@@ -179,7 +179,7 @@
   border: 1px solid var(--mais-glass-border);
   box-shadow: var(--mais-glass-specular);
   color: var(--mais-text);
-  font-size: 13px;
+  font-size: clamp(13px, .875em, 16px);
   line-height: 1.58;
   display: flex;
   flex-direction: column;
@@ -271,14 +271,17 @@
 }
 
 .mais-msg-body {
-  font-size: 13.2px;
-  line-height: 1.68;
-  letter-spacing: 0.004em;
+  font-size: clamp(14px, calc(var(--font-ui-medium, 16px) * .875), 18px);
+  line-height: 1.63;
   color: var(--mais-text);
   word-break: break-word;
   min-width: 0;
   user-select: text;
   -webkit-user-select: text;
+}
+
+.mais-msg-body > p {
+  margin-block: .72em;
 }
 
 .mais-msg-body p:first-child {

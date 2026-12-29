@@ -4,6 +4,7 @@ const { composerLabels } = require("./composer.js");
 
 const dictionaryko = {
   ...composerLabels["ko"],
+  "Copied": "복사됨",
   "Jump to question": "질문으로 이동",
   "Your reply": "내 답변",
   "Awaiting approval": "승인 대기 중",
