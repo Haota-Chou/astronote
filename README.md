@@ -70,7 +70,7 @@ The demo uses simulated data and a sample reply. Selections across pages, embedd
 
 ## What the model can access
 
-- **Model API or Ollama.** Astronote checks permissions before running tools to list folders, search, read or write files. A model can also ask you a question. Each turn is limited to six model requests.
+- **Model API or Ollama.** Astronote checks permissions before running file tools. A model can ask a question, present one or many options or accept a written response. The API loop allows up to 128 rounds within the available context, time and tool budgets.
 - **Local CLI.** Astronote passes the prompt and selected context to the CLI and displays its progress. The CLI uses its own permissions and may contact a cloud service.
 - **Sources.** Links reflect manual quotes, the attached active note and successful API file tool results. Use them to verify claims against the original material. External files open as previews in the matching workspace.
 
@@ -173,7 +173,7 @@ You can also open the sidebar, quote a selection, capture a region, browse sessi
 
 ### Ask about a page in Obsidian
 
-Enable [Web viewer](https://help.obsidian.md/plugins/web-viewer) in Obsidian’s desktop core plugins. Use the main pane in the same window. Automatic note attachment pauses while a web page is active.
+Enable [Web viewer](https://help.obsidian.md/plugins/web-viewer) in the desktop core plugins. Use the same window as the sidebar. Choose how much access to give the model.
 
 **Automatic browsing.** Open the gear in the sidebar and enable **Automatic web browsing** once. It starts off and remembers your choice. Ask it to compare two sources or find a site by name, even with no web tab open. Pause or resume in this chat with **Auto browse** or the attachment menu. Switch it off in settings to revoke access.
 
@@ -181,15 +181,15 @@ Enable [Web viewer](https://help.obsidian.md/plugins/web-viewer) in Obsidian’s
 
 Compare open web tabs, check several results from the same search, locate a phrase in a long article, follow external references, expand details or switch between content tabs. You can also read a course chapter by chapter. Results depend on the text, links and standard controls the site exposes.
 
-The model can find matching tabs, bookmarks, links in the current note and visible links on the active page. It can search Bing, refine its query, choose a result or visit a public HTTPS site or a web address you supply. Page text is not attached by default. Searches go to Bing. Sites use your Web viewer session. Matching titles, snippets and readable text go to the model. Chat-only mode skips note contents. An explicit page quote or a request not to browse withholds the automatic tool.
+The model can find matching tabs, bookmarks, links in the current note and links on a page. It can search Bing, choose a result or visit a public HTTPS address. Searches go to Bing. Sites use your Web viewer session. Matching titles, snippets and readable text can reach the model. Chat-only mode excludes vault tools. Opening a page alone does not send its body.
 
-Use a tool-capable chat API or an MCP-capable Codex CLI for native calls. Other CLI connections rely on formatted text requests in the same provider session. Each step may use additional model tokens. Avoid placing credentials or private information in queries. Stopping cannot recall data already sent.
+Compatible APIs get native tools. Codex and Claude Code can use temporary MCP connections. Antigravity and Kimi can negotiate tool and image support via ACP. Actual availability depends on the installed client, model, authentication and local policies. A legacy text bridge is available for some older clients. Keep secrets out of prompts and searches. Stopping cannot recall sent data.
 
 **Web and vault actions.** Choose **Web and vault actions** from the permission menu at the bottom right of the sidebar. Review the scope and choose **Enable**. The same option is available in settings. It starts off. Enabling it also enables automatic browsing and preserves file permissions. Pause both tools in the attachment menu for this chat. Disabling the extra tools leaves automatic browsing available. Turning off automatic browsing disables both.
 
-- With these actions enabled, a direct request such as “Read the current web page” without attachments can include an excerpt from the foreground viewer with your question. An explicit request to open and read one public HTTPS page can open the supplied link directly or reuse the matching tab. Only the original request supplies the address for this step. Printed tool examples in replies cannot trigger it.
-- To limit a read, say “Read the current page title” or “Only translate the selection on this page.” For these requests only the title or the visible selection (up to 6,000 characters) is shared. No selection means no substitute page text. Further browsing is unavailable for that turn. For a reliable pause, use the attachment menu before sending.
-- A request for dropdown options can include the controls. If an API model simply returns the same question and verified list as a choice, the sidebar shows those labels directly without making a selection. Opening a tab alone or sending an unrelated message does not share its contents. Pause automatic browsing for this chat to opt out.
+- Ask for a specific title, selection, control or link. The model chooses what to read and can ask follow-up questions. Wording and manual quotes do not change permissions. Pause browsing or explicitly exclude web access for this message before sending if you want to limit the tools.
+- Continue editing another note while a task reads the original tab. The default page stays bound to its viewer. Unnamed vault reads use the note captured for the turn. Closing a viewer ends access to that page. Interactions that depend on the visible screen need the target in front again.
+- On first use of a local service, HTTP address or nonstandard port, check the exact origin and approve it for this turn. Local tools may expose private data. Review every submitted form, including site search forms. Never rely on a label to judge site behavior.
 - Ask for a comparison of page 2 and the second worksheet of an annual report, or filter a table by year and append the differences to the current note. The model can inspect standard controls, expand sections, search a site and read direct PDF, DOCX, PPTX, XLSX and CSV links up to 24 MiB. Visual models can also request the visible web tab or a single PDF page as an image. Some embedded frames, custom controls, redirects and protected links are unavailable.
 - With this vault as the active workspace, the model can also inspect open files, editor selections, aliases, tags, headings, outgoing links and backlinks. It can open notes and PDFs. Write access enables Markdown creation, appending and exact replacements with the existing edit history. Read-only mode excludes note edits, trash and commands. Chat-only mode excludes vault tools.
 - To read or open specific material, try [[Project#Results]], [[Log#^ex1]] or [[Report.pdf#page=2|Table]]. A section includes its subsections. Repeated headings or conflicting page numbers require clarification. Edits still use the actual vault path.
@@ -199,14 +199,14 @@ Use a tool-capable chat API or an MCP-capable Codex CLI for native calls. Other 
 
 The following manual options also work with automatic browsing off.
 
-**Browse a site.** Choose **Connect tab** and review the site before selecting **Allow browsing**. You can also ask “Read all chapters in this course and list each exercise” and select **Allow and send**. Ask follow-up questions in the same chat. Expand **Web browsing** in the reply to check the steps. Click × on **Connected** to disconnect. Changing the main tab, chat, provider or site ends the connection.
+**Connect one tab.** Choose **Connect tab**, check the site and select **Allow browsing**. Ask about the page or request the next chapter. The activity row lists visited pages. Use × on the connection to disconnect. Changing chat, provider, site or closing the original tab ends the connection. Switching to a note keeps the original tab connected.
 
-- Manual connections expire on restart. While connected, questions sent from the composer include page text, host, titles and available link labels for the selected model. An explicit web quote takes precedence. Stop interrupts the current task. A loaded page may remain open and material already sent cannot be recalled. Step history can contain titles. Your model provider and local CLI may retain conversations.
-- A request to read all chapters can preload up to six pages including the index. Asking for the full page can read up to four 6,000-character chunks. Codex CLI and tool-capable chat APIs can also choose links, scroll, turn pages, go back or request more text. Each turn allows up to 16 operations and 48,000 characters of body text. Models can stop earlier. With a manual connection other CLIs receive the initial scan of up to three pages or two chunks.
-- Codex CLI uses a temporary loopback tool for the turn. The client must support per-tool MCP approvals. Global configuration stays unchanged. Same-origin links open in this tab. Sites may register views or reading progress. A manual connection cannot open arbitrary URLs and ends on leaving the origin. Manual and basic automatic browsing exclude form input. Enhanced tools also exclude arbitrary scripts and automated sign-in. Connect only on trusted pages and review the model's own file and command permissions.
+- The manual grant lasts for this chat and viewer until disconnected or restarted. Page text, titles and links can reach the selected model through tool calls. Stop interrupts the task. It cannot undo navigation or erase data sent to a provider. Local records can include page titles.
+- In one turn the manual reader allows 16 calls and 48,000 text characters. Automatic browsing allows 128 reader calls, 192 operations and 768,000 characters. Enhanced actions share a larger budget with other tools. The model or client may finish earlier. Long reads can require several calls.
+- A manual connection is limited to that site. It cannot visit arbitrary URLs. Neither manual nor basic automatic browsing enables form operations. Enhanced tools do not offer arbitrary scripts or automatic login. Only give access to sites you trust. CLI processes may have their own file and command permissions.
 - Same-origin embedded text may be readable. Cross-origin frames, video, scans and restricted courseware may require copying a passage or capturing a region for an image-capable model. If a page changes during a read, edit any unsent draft in the paused queue before retrying.
 
-**Quote once.** Select a passage, then use **Quote current web page** above the input or in the paperclip menu. With no selection, the plugin looks for readable text. Click the attachment to preview it or × to remove it. You can also ask “Summarize this page” and choose **Quote and send** or **Send question only**. Esc returns to editing. Without a connection ordinary questions do not read a page. Manual quotes are limited to 6,000 characters and saved with the chat.
+**Quote once.** Select text, then choose **Quote current page**. With no selection, the plugin extracts readable page text. Check the attachment and use × to remove it. A manual quote includes up to 6,000 characters and is saved in the conversation. Pause automatic tools first to share only the excerpt.
 
 ### Composer shortcuts
 
@@ -235,7 +235,7 @@ New installations start in **read-only mode** with automatic note attachment off
 | --- | --- | --- |
 | Chat only | No workspace tools or automatic note context. Manual attachments still go to the provider. | Refuses to start |
 | Read only / Plan mode | List, search, and read files | Codex uses its read-only sandbox. Other CLIs are asked to use native plan mode. |
-| Ask to write / Ask per turn | Review each proposed file write | Approve a whole turn before launch. It may edit multiple files and run commands. |
+| Ask to write | Review proposed writes individually | Native read-only or plan mode. Review writes requested through Astronote individually. |
 | Workspace write | Allow writes in the selected directory | Use the CLI’s editing mode. The CLI enforces its own boundaries. |
 | Full access | Still uses Astronote’s workspace tools | May relax sandboxing or skip approval. Use only in trusted projects. |
 
@@ -243,8 +243,9 @@ New installations start in **read-only mode** with automatic note attachment off
 
 ### What leaves your machine
 
-- **Requests.** Astronote sends prompts and model-list requests to the configured endpoint or hands work to a local CLI. A local CLI may still contact a cloud service. API turns include up to 14 recent messages. Outside chat-only mode, the prompt includes the workspace path. Tool calls can return file contents and search results.
-- **Attachments.** Enabling **Attach current note** adds the file path and the first 6,000 characters. A manual quote keeps up to 6,000 characters. Text attachments are limited to 512 KiB and 16,000 characters. Image files are limited to 10 MiB. If region capture fails, Astronote tries to extract text from the selection. Check the preview before sending.
+- **Requests.** Prompts go to the configured service or CLI. A local CLI can still contact a cloud service. API history fits the model context, with priority for the initial goal and recent exchanges. Outside chat-only mode, tools may receive the workspace path, file contents or search results. Use the explicit one-turn exclusion to start without prior context.
+- **Attachments.** When enabled, the active note includes its path and up to 48,000 characters, even when you ask about the web. Check the cutoff and use range reads for longer notes. Manual quotes include up to 6,000 characters. Text attachments are limited to 512 KiB and 16,000 characters. Image files are limited to 10 MiB. Check all attachments before sending.
+- **Study tracking.** Course and material tracking starts off. Enable it for study plans, coverage, citation checks and review tools. You can turn it off again without deleting your previous records.
 - **Local state.** The plugin’s `data.json` contains settings, workspace paths, favorites, source locations and conversations. It may contain excerpts, tool arguments, and small images. Where supported, select a key from [Obsidian SecretStorage](https://docs.obsidian.md/plugins/guides/secret-storage). Legacy keys stay in place until you select a valid secret. Older versions of Obsidian may store keys in plain text.
 - **Claude Code (3.6.0+).** Opening the library reads excerpts from main transcripts in `~/.claude/projects/` for project paths and titles. An absolute `CLAUDE_CONFIG_DIR` overrides the parent directory. Selecting a session saves up to 28 recent text messages from the last 4 MiB in the plugin’s `data.json`. Sending a follow-up uses `claude --resume` and appends to the original session. Other providers do not require Claude Code. Claude web chats are outside the scope of this feature.
 - **Outside the vault.** To discover models and resume sessions, Astronote can read relevant configuration and logs under `.codex`, `.gemini`, and `.kimi-code` in your home directory. It can also access your selected external workspace. CLI image attachments and some output pass through the system temp directory. Opening the session library refreshes the local indexes supported by your version.
