@@ -28,6 +28,21 @@ function vaultLink({ vault, metadataCache }, name, sourcePath) {
   return metadataCache.getFirstLinkpathDest(name, sourcePath) || root || local;
 }
 
+// In an Obsidian table, the backslash belongs to the escaped column
+// separator in an alias, not to the file name or the fragment.
+function wikiTarget(body,table=false) {
+  const split=body.indexOf("|");
+  if(split<0)return body.trim();
+  const escaped=body[split-1]==="\\";
+  if(table && !escaped)return null;
+  return body.slice(0,split-(escaped?1:0)).trim();
+}
+
+function wikiLocation(raw) {
+  const match=/^!?\[\[([^[\]|]+(?:\|[^[\]|]+)?)\]\]$/.exec(raw);
+  return match ? wikiTarget(match[1]) : null;
+}
+
 function linkedPath(value) {
   return typeof value === "string" && (/^!?\[\[/.test(value) || value.includes("#"));
 }
@@ -35,10 +50,10 @@ function linkedPath(value) {
 // Only resolve an actual reference for a read/open action. Check the returned
 // file path against the same vault, hidden-directory and disk guards as usual.
 function vaultLocation(app,raw,source) {
-  const wiki = /^!?\[\[([^[\]\n]+)\]\]$/.exec(raw);
+  const wiki = wikiLocation(raw);
   if (!wiki && /^!?\[\[/.test(raw)) return null;
   if (!wiki && app.vault.getAbstractFileByPath(raw)) return {path:raw};
-  const link = wiki ? wiki[1].split("|",1)[0].trim() : raw;
+  const link = wiki || raw;
   const [name,fragment,...more] = link.split("#");
   if (!link || more.length || fragment === "" || /[:\\?\u0000-\u001f]|^\/|(?:^|\/)\./.test(name)) return null;
   const file = vaultLink(app,name,source);
@@ -70,4 +85,4 @@ function noteRange(meta,anchor) {
   return {start:first.position.start.line,end:next?.position.start.line};
 }
 
-module.exports = { linkedPath, noteRange, vaultLink, vaultLocation };
+module.exports = { wikiTarget, wikiLocation, linkedPath, noteRange, vaultLink, vaultLocation };

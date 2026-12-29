@@ -76,3 +76,4 @@ require("./cases/cms-article.cjs");
 require("./cases/viewer-movement.cjs");
 require("./cases/observed-anchors.cjs");
 require("./cases/study-exclusions.cjs");
+require("./cases/table-links.cjs");

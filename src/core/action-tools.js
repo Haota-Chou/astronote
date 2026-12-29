@@ -3,6 +3,7 @@
 const { autoNavigation, autoTool, validAutoAction } = require("./web-intent.js");
 const { studyActions, studyFields, studyHelp, validStudyAction } = require("./study/tools.js");
 const { operationFields, operationHelp, plainVaultPath, privateText, readOps, validOperation, writeOps } = require("./vault-operations.js");
+const { wikiLocation } = require("./vault-links.js");
 const { documentArguments, documentKind } = require("./document.js");
 
 const { navActions, navFields, navArguments } = require("./viewer.js");
@@ -92,9 +93,9 @@ function validVaultAction(arg,writable,visual = false,study=false) {
       !readActions.includes(arg.action) && !(study && studyActions.includes(arg.action)) && !(writable && editActions.includes(arg.action))) return false;
   if ("path" in arg) {
     if (!string(arg.path,1024) || /[\u0000-\u001f]/.test(arg.path)) return false;
-    const wiki = /^!?\[\[([^[\]|]+)(?:\|[^[\]|]+)?\]\]$/.exec(arg.path);
+    const wiki = wikiLocation(arg.path);
     if (/^!?\[\[/.test(arg.path) && (!wiki || !["read","open"].includes(arg.action))) return false;
-    const path = wiki ? wiki[1].trim() : arg.path;
+    const path = wiki || arg.path;
     if (!plainVaultPath(path)) return false;
   }
   if (arg.offset !== undefined && (!Number.isSafeInteger(arg.offset) || arg.offset < 0)) return false;

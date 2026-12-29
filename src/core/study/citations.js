@@ -1,6 +1,8 @@
 "use strict";
 
 const { uid, canRemember, safeText, clean, keyFor } = require("./state.js");
+const { tableHeader } = require("./plan-table.js");
+const { wikiTarget } = require("../vault-links.js");
 const { evidenceOf } = require("./coverage.js");
 
 const origins=["teacher","course","official","user","summary","extension","inference","calculation"];
@@ -105,22 +107,28 @@ function kindOf(title) {
 // anchors and headings locally. Code examples and YAML are not citations.
 function noteReferences(text,sourcePath,resolve) {
   const lines=text.replace(/\r\n?/g,"\n").split("\n"), out=[];
-  let fence="",yaml=lines[0]?.trim()==="---",section="";
+  let table=false,fence="",yaml=lines[0]?.trim()==="---",section="";
   for (let i=0;i<lines.length;i++) {
     const raw=lines[i];
     if(yaml) {if(i && /^(?:---|\.\.\.)\s*$/.test(raw))yaml=false;continue;}
     const f=/^ {0,3}(\x60{3,}|~{3,})/.exec(raw)?.[1];
     if(fence) { if (f?.[0]===fence[0] && f.length>=fence.length)fence="";continue; }
-    if(f) {fence=f;continue;}
+    if(f) {fence=f;table=false;continue;}
     const line=raw.replace(/\x60[^\x60]*\x60/g,"");
     const h=/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line)?.[1];
     if(h)section=clean(h,180);
-    for(const match of line.matchAll(/(?<!\\)\[\[([^\[\]|#\n]+)(#[^\[\]|\n]*)?(?:\|[^\]\n]+)?\]\]|(?<!\\)\[[^\]\n]*\]\(<?([^()<>\s#]+)(#[^<>\s)]*)?>?\)/g)) {
-      let target=(match[1] || match[3]).trim();
-      if(!match[1]) {try{target=decodeURIComponent(target);}catch(_){continue;}}
+    table=line.includes("|") && (table || tableHeader(lines[i+1]));
+    for(const match of line.matchAll(/(?<!\\)\[\[([^\[\]\n]+)\]\]|(?<!\\)\[[^\]\n]*\]\(<?([^()<>\s#]+)(#[^<>\s)]*)?>?\)/g)) {
+      let target=match[2],locator=match[3] || "";
+      if(match[1]) {
+        target=wikiTarget(match[1],table);
+        if(!target || target.includes("\\"))continue;
+        const hash=target.indexOf("#");
+        if(hash>=0){locator=target.slice(hash);target=target.slice(0,hash).trim();}
+      } else {try{target=decodeURIComponent(target);}catch(_){continue;}}
       if(!target || /^(?:[a-z]+:|\/)/i.test(target))continue;
       const path=resolve(target,sourcePath);
-      if(path && path!==sourcePath)out.push({path,section,locator:clean(match[2] || match[4] || "",180),kind:kindOf(section || sourcePath)});
+      if(path && path!==sourcePath)out.push({path,section,locator:clean(locator,180),kind:kindOf(section || sourcePath)});
     }
   }
   return out;

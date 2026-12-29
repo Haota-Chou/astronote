@@ -1066,7 +1066,8 @@ const dictionaryes = {
   "Allows masked views, tabs, splits and vault tools under your file permissions. Does not enable web browsing. CLI permissions are separate.": "Permite vistas enmascaradas, pestañas, divisiones y herramientas de la bóveda según tus permisos. No activa la navegación web. La CLI tiene permisos propios.",
   "Pause tools in this chat": "Pausar herramientas en este chat",
   "Resume tools in this chat": "Reanudar herramientas en este chat",
-  "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "Turno independiente con los adjuntos elegidos. El historial sigue visible y se retoma después. La CLI conserva sus ajustes."
+  "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "Turno independiente con los adjuntos elegidos. El historial sigue visible y se retoma después. La CLI conserva sus ajustes.",
+  "Escape the pipe in a table link alias": "Escapa la barra vertical del alias en la tabla"
 };
 
 module.exports = { dictionaryes };

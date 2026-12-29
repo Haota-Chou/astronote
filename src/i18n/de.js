@@ -1066,7 +1066,8 @@ const dictionaryde = {
   "Allows masked views, tabs, splits and vault tools under your file permissions. Does not enable web browsing. CLI permissions are separate.": "Erlaubt maskierte Ansichten, Tabs, Teilungen und Tresorwerkzeuge gemäß Dateirechten. Webzugriff bleibt unverändert. CLI-Rechte gelten separat.",
   "Pause tools in this chat": "Werkzeuge in diesem Chat pausieren",
   "Resume tools in this chat": "Werkzeuge in diesem Chat fortsetzen",
-  "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "Separate Anfrage mit gewählten Anhängen. Der Verlauf bleibt sichtbar und wird danach fortgesetzt. CLI-Einstellungen gelten weiterhin."
+  "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "Separate Anfrage mit gewählten Anhängen. Der Verlauf bleibt sichtbar und wird danach fortgesetzt. CLI-Einstellungen gelten weiterhin.",
+  "Escape the pipe in a table link alias": "Senkrechten Strich im Linkalias der Tabelle maskieren"
 };
 
 module.exports = { dictionaryde };

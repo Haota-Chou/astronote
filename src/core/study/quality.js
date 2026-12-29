@@ -1,7 +1,8 @@
 "use strict";
 
 const { checkEquality } = require("./calculation.js");
-const { readTable } = require("./plan-table.js");
+const { wikiTarget } = require("../vault-links.js");
+const { readTable, cells, tableHeader } = require("./plan-table.js");
 const { checkSchedule } = require("./schedule.js");
 
 function newReview() {
@@ -45,11 +46,12 @@ function arithmetic(r,s,line) {
   }
   if(!check || check.partial)r.pending.add("meaning");
 }
-function findLinks(r,text,n) {
+function findLinks(r,text,n,table) {
   const pattern=/(!?)\[\[([^[\]\n]{1,2048})\]\]|(!?)\[[^[\]]{0,512}\]\(\s*(?:<([^>]{1,2048})>|([^()\s]{1,2048}))(?:\s+"[^"]*")?\s*\)/g;
   for(const m of text.matchAll(pattern)) {
     const wiki=!!m[2], embed=!!(m[1] || m[3]);
-    let link=wiki?m[2].split("|",1)[0].trim():m[4] || m[5];
+    let link=wiki?wikiTarget(m[2],table):m[4] || m[5];
+    if(link===null){r.warn("table_alias",n);continue;}
     if(/^(?:[a-z][a-z+.-]*:|\/\/)/i.test(link)){r.pending.add("external");continue;}
     if(!wiki)try{link=decodeURIComponent(link);}catch(_){r.warn("path",n);continue;}
     r.counts.links++;
@@ -77,7 +79,6 @@ function assessPlan(r,text,prior) {
   }
   if(table.found)r.pending.add("constraints");
 }
-const cells=s=>s.trim().replace(/^\||\|$/g,"").split(/(?<!\\)\|/);
 function scanMarkdown(text,{yaml,prior}={}) {
   const r=newReview(),{warn,pending,counts}=r;
   pending.add("appearance");
@@ -137,7 +138,7 @@ function scanMarkdown(text,{yaml,prior}={}) {
       }else list=[];
       if(s.includes("|")) {
         const cols=cells(s);
-        if(!table && lines[i+1]?.includes("|") && cells(lines[i+1]).every(v=>/^\s*:?-+:?\s*$/.test(v))) {
+        if(!table && tableHeader(lines[i+1])) {
           table=cols.length;counts.tables++;
         } else if(table && cols.length!==table)warn("table_width",n);
       }else table=0;
@@ -174,7 +175,7 @@ function scanMarkdown(text,{yaml,prior}={}) {
       if(left>=0 && !/^\d/.test(s[left+1] || ""))warn("math_delimiter",n);
       visible+=s.slice(pos);
     }
-    if(visible.includes("["))findLinks(r,visible,n);
+    if(visible.includes("["))findLinks(r,visible,n,!!table);
     const raw=visible.replace(/^[-*]\s+/,"").replace(/[。，.]\s*$/,"").trim();
     if(raw.length<1024 && /^[\d.(+\-]/.test(raw) && /[=＝]/.test(raw))arithmetic(r,raw,n);
   }

@@ -46,6 +46,9 @@ function cells(line) {
   const body=line.trim();
   return body.replace(/^\|/,"").replace(/\|$/,"").split(/(?<!\\)\|/);
 }
+function tableHeader(next) {
+  return next?.includes("|") && cells(next).every(v=>/^\s*:?-+:?\s*$/.test(v));
+}
 function columns(header) {
   const names={
     date:["日期","date"],weekday:["星期","周几","weekday","day"],time:["时段","时间","时间段","time","slot"],
@@ -153,4 +156,4 @@ function scheduledLine(source,r,start) {
   return lead+cells.join("|")+tail;
 }
 
-module.exports = { day, dateStr, hm, dateTime, span, calendar, sameDuration, readTable, scheduledLine };
+module.exports = { cells, tableHeader, day, dateStr, hm, dateTime, span, calendar, sameDuration, readTable, scheduledLine };

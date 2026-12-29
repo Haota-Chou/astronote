@@ -14,6 +14,7 @@ function labels() {
   add("heading_jump",tr("Skipped heading level","标题跳级"));
   add("duplicate",tr("Repeated heading","重复标题"));
   add("empty",tr("Empty section","空白章节"));
+  add("table_alias",tr("Escape the pipe in a table link alias","表格内双链别名的竖线需要转义"));
   add("table_width",tr("Table column count differs","表格列数不一致"));
   add("list",tr("Check list indentation","核对列表缩进"));
   add("fence",tr("Unclosed code block","代码块未闭合"));
