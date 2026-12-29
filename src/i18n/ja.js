@@ -1065,7 +1065,8 @@ const dictionaryja = {
   "Tool results compacted": "ツール結果の圧縮",
   "Allows masked views, tabs, splits and vault tools under your file permissions. Does not enable web browsing. CLI permissions are separate.": "マスク済みの画面、タブ切り替え、分割と保管庫ツールをファイル権限の範囲で許可します。Web 閲覧は有効になりません。CLI の権限は別です。",
   "Pause tools in this chat": "このチャットでのツール操作を一時停止",
-  "Resume tools in this chat": "このチャットでのツール操作を再開"
+  "Resume tools in this chat": "このチャットでのツール操作を再開",
+  "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "この回は独立して送信します。選択した添付を含み、次回は元の会話に戻ります。履歴は引き続き表示され、CLI 設定も有効です。"
 };
 
 module.exports = { dictionaryja };

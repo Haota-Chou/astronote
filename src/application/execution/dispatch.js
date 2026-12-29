@@ -33,7 +33,10 @@ async function dispatchTurn(view, {
       attachmentsToSend,activeCtx,attachmentText,compact);
   } catch (_) { if(liveHooks?.runCtx)liveHooks.runCtx.observationIncomplete=true; }
   let reply = { content: "", reasoning: "", toolTrace: [] };
-  const cli = invoke => runWithWeb(view, conv, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, onStreamDelta,
+  // Isolated prompts must not resume or replace a native conversation. Only
+  // the plugin transcript retains this local island of messages.
+  const native = liveHooks?.runCtx?.contextFree ? {id:conv.id} : conv;
+  const cli = invoke => runWithWeb(view, native, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, onStreamDelta,
     liveHooks, invoke, liveHooks?.runCtx?.browser?.stopped,saveImage);
 
   if (vendorId === "codex" || context.cfg.mode === "cli") {
@@ -43,15 +46,15 @@ async function dispatchTurn(view, {
   }
   if (vendorId === "codex" || ((vendorId === "antigravity" || vendorId === "kimi") && context.cfg.mode === "cli")) {
     if (vendorId === "codex") {
-      reply = await view.runCodexTurn(conv, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks);
+      reply = await view.runCodexTurn(native, effectivePrompt + extraAttachText + activeCtx, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks);
     } else if (vendorId === "antigravity") {
-      reply = await cli((text, images, stream) => view.runAgyTurn(conv, text, images, setLiveStatus, stream, turnStartMs, liveHooks));
+      reply = await cli((text, images, stream) => view.runAgyTurn(native, text, images, setLiveStatus, stream, turnStartMs, liveHooks));
     } else {
-      reply = await cli((text, images, stream) => view.runKimiTurn(conv, text, images, setLiveStatus, stream, turnStartMs, liveHooks));
+      reply = await cli((text, images, stream) => view.runKimiTurn(native, text, images, setLiveStatus, stream, turnStartMs, liveHooks));
     }
   } else if (vendorId === "claude") {
     if (context.cfg.mode === "cli") {
-      reply = await cli((text, images, stream) => view.runClaudeTurn(conv,
+      reply = await cli((text, images, stream) => view.runClaudeTurn(native,
         text + (images.length ? "\n\n[Local paths of user-selected images. Inspect only as requested.]\n"+JSON.stringify(images) : ""),
         setLiveStatus,stream,liveHooks));
     } else {

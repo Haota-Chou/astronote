@@ -1065,7 +1065,8 @@ const dictionaryko = {
   "Tool results compacted": "도구 결과 압축",
   "Allows masked views, tabs, splits and vault tools under your file permissions. Does not enable web browsing. CLI permissions are separate.": "가려진 화면, 탭 전환, 화면 분할과 보관함 도구를 파일 권한 내에서 허용합니다. 웹 탐색은 켜지지 않습니다. CLI 권한은 별도입니다.",
   "Pause tools in this chat": "이 대화의 도구 일시 중지",
-  "Resume tools in this chat": "이 대화의 도구 재개"
+  "Resume tools in this chat": "이 대화의 도구 재개",
+  "Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.": "선택한 첨부 파일과 함께 별도로 전송합니다. 기록은 표시되며 다음에는 원래 대화로 돌아갑니다. CLI 설정은 계속 적용됩니다."
 };
 
 module.exports = { dictionaryko };

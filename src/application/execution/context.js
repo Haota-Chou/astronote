@@ -1,5 +1,6 @@
 "use strict";
 
+const { separateTurn } = require("../study/omit.js");
 const { captureFocus, mayAutoAttach } = require("../study/focus.js");
 const { attachmentText } = require("../attachment-tools.js");
 const { sectionAttached } = require("../../core/sections.js");
@@ -15,11 +16,13 @@ function captureTurnContext(view, vendorId, attachments, webTicket, prompt, conv
   const settings = view.plugin.settings;
   const workspacePath = view.getActiveWorkspacePath();
   const permissionMode = restrictPermission(settings.permissionMode, settings.permissionMode);
-  const file = !webTicket?.separate && permissionMode !== "chat-only" && settings.includeActiveNote && !foregroundWebView(view) ? view.app.workspace.getActiveFile() : null;
+  const contextFree = separateTurn(conv || view.getCurrentConversation?.(),prompt);
+  const file = !contextFree && !webTicket?.separate && permissionMode !== "chat-only" && settings.includeActiveNote && !foregroundWebView(view) ? view.app.workspace.getActiveFile() : null;
   const path = referenceFile(view.app.vault,file) && mayAutoAttach(view,file.path,prompt,conv,undefined,vendorId) ? file.path : "";
   const sectionOnly = sectionAttached(attachments, path);
   const context = Object.freeze({
     workspacePath,
+    ...(contextFree ? {contextFree:true} : {}),
     useObsidianVault: normalizePathForCompare(workspacePath) === normalizePathForCompare(view.getVaultBasePath()),
     permissionMode,
     cfg: Object.freeze({ ...settings.vendors[vendorId] }),

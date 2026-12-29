@@ -139,3 +139,16 @@ test("answer is reserved before saving so a second click or new message cannot o
   assert.match(sent[0], /alpha/);
   assert.equal(sent[1], "later");
 });
+
+test("native reconciliation preserves separated exchanges and extends the original thread",()=>{
+  const v=getView(),conv=v.getCurrentConversation();
+  const log=["main","done","more","checked"].map((content,i)=>({role:i%2?"assistant":"user",content}));
+  const isolated=[{role:"user",content:"temporary",_contextFree:true},{role:"assistant",content:"answer",_contextFree:true}];
+  conv.messages=[...log.slice(0,2),...isolated,...log.slice(2)];
+  const extra=[{role:"user",content:"new"}];
+  v.reconcileMessagesFromSnapshot(conv,[...log,...extra]);
+  assert.deepEqual(Array.from(conv.messages,m=>m.content),["main","done","temporary","answer","more","checked","new"]);
+  assert.equal(conv.messages[2],isolated[0]);assert.equal(conv.messages[3],isolated[1]);
+  v.reconcileMessagesFromSnapshot(conv,log.slice(0,2));
+  assert.equal(conv.messages.length,7);
+});

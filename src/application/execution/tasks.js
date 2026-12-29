@@ -57,7 +57,7 @@ function pendingChoice(run) {
 
 function canPause(run) {
   return !!run?.task && !run.task.finished && !run.question._pendingDispatch && !pendingChoice(run) &&
-    run.conv.messages.at(-1) === run.question && (!run.task.cli || !!(run.child && run.conv.sessionId));
+    run.conv.messages.at(-1) === run.question && (!run.task.cli || !run.contextFree && !!(run.child && run.conv.sessionId));
 }
 
 function canBackground(run) {

@@ -41,7 +41,8 @@ function resolveConversationDiskTarget(view, vendorId, conv) {
 }
 
 function reconcileMessagesFromSnapshot(view, conv, snapshotMessages) {
-  const prevMsgs = Array.isArray(conv.messages) ? conv.messages : [];
+  const messages = Array.isArray(conv.messages) ? conv.messages : [];
+  const prevMsgs = messages.filter(m=>!m?._contextFree);
   // Native logs may lag, rotate or consist of a trailing page. Only extend a
   // known sequence. Unmatched history must never delete plugin-only messages.
   const key = m => m?.role + "\n" + String(m?.content || "").trim();
@@ -73,7 +74,9 @@ function reconcileMessagesFromSnapshot(view, conv, snapshotMessages) {
     }
     return copy;
   });
-  conv.messages = prevMsgs.slice(0, offset).concat(aligned);
+  const updated = prevMsgs.slice(0, offset).concat(aligned);
+  let cursor=0;
+  conv.messages = messages.map(m=>m?._contextFree ? m : updated[cursor++]).concat(updated.slice(cursor));
 }
 
 async function syncActiveConversationFromDisk(view, { force = false, notify = false, animateNew = !force } = {}) {
@@ -144,7 +147,7 @@ async function syncActiveConversationFromDisk(view, { force = false, notify = fa
           !tailMsg.questionAnswered
       );
       const snapUserCount = snapshot.messages.filter((m) => m && m.role === "user").length;
-      const localUserCount = curMsgs.filter((m) => m && m.role === "user").length;
+      const localUserCount = curMsgs.filter((m) => m && !m._contextFree && m.role === "user").length;
       const protectPendingQuestion = Boolean(
         hasPendingLocalQuestion && !force && snapUserCount <= localUserCount
       );

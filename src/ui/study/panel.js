@@ -11,6 +11,7 @@ const { pinInput, makePacket, intentFor, localClock } = require("../../core/stud
 const { currentScope } = require("../../application/study/journal.js");
 const { supplement } = require("../../application/study/continuity.js");
 const { focusOf, allowedFile, omissions, mayAutoAttach } = require("../../application/study/focus.js");
+const { separateTurn } = require("../../application/study/omit.js");
 const { browserTicket } = require("../../application/web-link.js");
 const { button, heading, line, hint, toggle, notice, remove } = require("./widgets.js");
 const { showDiagnostics, showFeedback, showUpdate } = require("./diagnostics.js");
@@ -29,7 +30,7 @@ function preview(view,s) {
   const vault=workspaceKey(s.root)===workspaceKey(view.getVaultBasePath());
   const ticket=browserTicket(view,prompt,files),online=!!ticket && !ticket.scope?.().localOnly;
   const focus=focusOf(view,s,{vault,mode:permission,online,selection:intent.wantsSelection});
-  const snapshot={focus,skip:hidden.has("*"),ignored:[...hidden],ignoreWeb:hidden.has("web")};
+  const snapshot={focus,skip:separateTurn(s.conv,prompt),ignored:[...hidden],ignoreWeb:hidden.has("web")};
   const plan=makePacket(s,snapshot,prompt,{vault,online,configDir:view.app.vault.configDir,
     summary:supplement(view,s,prompt,snapshot,vault),privateOnly:permission==="chat-only",exists:path=>allowedFile(view,s,path),attachments:files.length});
   const file = !ticket?.separate && permission!=="chat-only" && view.plugin.settings.includeActiveNote && !foregroundWebView(view)
@@ -95,7 +96,10 @@ function overview(ui) {
   if(j.data.enabled)toggle(body,tr("Use context in this chat","本会话使用上下文"),!chat.muted,on=>{
     chat.muted=!on;save();show("context");
   });
-  if(plan || auto)button(body,tr("Skip context once","本轮不带上下文"),"eye-off",()=>exclude("*"));
+  if(separateTurn(s.conv,view.inputEl?.value)) {
+    hint(body,tr("Separate turn. Selected attachments are included. History stays visible and resumes next turn. CLI settings still apply.",
+      "本轮独立发送，保留所选附件。聊天记录仍可查看，下轮回到原会话。CLI 仍遵循自身配置。"));
+  } else if(plan || auto || s.conv.messages.length)button(body,tr("Skip context once","本轮不带上下文"),"eye-off",()=>exclude("*"));
   if(chat.last) {
     const n=chat.last.ids?.length || 0;
     const last=body.createEl("details",{cls:"mais-study-details"});

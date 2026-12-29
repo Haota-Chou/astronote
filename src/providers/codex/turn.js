@@ -41,6 +41,8 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
     tmpOut
   });
 
+  const isolated = liveHooks.runCtx.contextFree===true;
+  if (isolated) args.splice(1,0,"--ephemeral");
   const transport = liveHooks.runCtx.browser?.transport;
   // Scope the bearer credential to the MCP client. Preserve the user's
   // existing filters, including older shell_environment_policy settings.
@@ -274,12 +276,12 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
   }
 
   if (liveHooks?.isCurrent && !liveHooks.isCurrent()) return;
-  if (!capturedQuestion && !parseQuestionBlocksFromText(finalText).questionSpec && conv.sessionId) {
+  if (!isolated && !capturedQuestion && !parseQuestionBlocksFromText(finalText).questionSpec && conv.sessionId) {
     capturedQuestion = extractLatestCodexTurnQuestion(conv.sessionId, turnStartMs);
   }
 
   let telemetry = null;
-  if (conv.sessionId) {
+  if (!isolated && conv.sessionId) {
     const rolloutPath = findCodexRolloutPathBySessionId(conv.sessionId);
     if (rolloutPath) {
       conv.sourceFile = rolloutPath;

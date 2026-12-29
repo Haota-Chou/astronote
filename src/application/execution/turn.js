@@ -56,6 +56,8 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const attachmentsToSend = Array.isArray(payload.attachments) ? payload.attachments.slice() : [];
   const effectivePrompt = payload.effectivePrompt || payload.rawPrompt || tr("Please analyze the attached material and answer the question.", "请结合附带的图片或内容进行分析与回答。");
 
+  const contextFree = context.contextFree===true || payload.answerTo?._contextFree===true;
+  const marker = contextFree ? {_contextFree:true} : {};
   const original = { title: conv.title, sourceCwd: conv.sourceCwd, updatedAt: conv.updatedAt, _lastLocalErrorAt: conv._lastLocalErrorAt };
   if (conv.messages.length === 0 && NEW_CHAT.test(conv.title)) {
     conv.title = effectivePrompt.replace(/\s+/g, " ").slice(0, 22);
@@ -79,6 +81,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const question = {
     role: "user",
     content: effectivePrompt,
+    ...marker,
     attachments: storedAttachments,
     // Until the provider starts, a saved prompt is not confirmed history.
     _pendingDispatch: {
@@ -146,7 +149,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     context,
     conv,
     runToken,
-    question,
+    question, contextFree,
     decisionAnswer:payload.answerTo ? {question:payload.answerTo.questionSpec?.question,answer:payload.answerTo.questionAnswerSummary}:undefined,
     markDispatched() {
       if (runCtx.runToken === -1) return;
@@ -243,7 +246,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const { liveQuestionState, presentLiveQuestion } = createQuestionPresenter(view, runCtx, isRunCurrent, persist);
 
   const checkDiskPendingQuestion = () => {
-    if (!isRunCurrent() || !runCtx.child || liveQuestionState.spec || !conv.sessionId) return;
+    if (contextFree || !isRunCurrent() || !runCtx.child || liveQuestionState.spec || !conv.sessionId) return;
     try {
       if (vendorId === "codex") {
         const polledSpec = extractLatestCodexTurnQuestion(conv.sessionId, turnStartMs);
@@ -267,7 +270,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   };
 
   const ensureDiskQuestionWatcher = () => {
-    if (!isRunCurrent() || !runCtx.child || !conv.sessionId || liveTranscriptWatcher) return;
+    if (contextFree || !isRunCurrent() || !runCtx.child || !conv.sessionId || liveTranscriptWatcher) return;
     let targetPath = "";
     if (vendorId === "codex") {
       targetPath = findCodexRolloutPathBySessionId(conv.sessionId);
@@ -404,14 +407,14 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       // Never reuse its prior grant, even after the new approval succeeds.
       verifyContinuation(view, runCtx, previous, payload.checkpoint);
     }
-    const activeCtx = view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" &&
+    const activeCtx = !contextFree && view.plugin.settings.includeActiveNote && runCtx.context.permissionMode !== "chat-only" &&
       (!context.notePath || mayAutoAttach(view,context.notePath,effectivePrompt,conv,context,vendorId)) ? note : "";
     runCtx.activeNotePath = activeCtx ? context.notePath : "";
     task.includedNote = !!activeCtx;
     runCtx.sources = uniqueSources(storedAttachments.map(attachmentSource));
     if (activeCtx && context.notePath) recordSource(runCtx, { path: context.notePath, attachedNote: true });
     runCtx.collectEvidence=collectEvidence(view,runCtx,effectivePrompt,context);
-    if (payload.webTicket) {
+    if (payload.webTicket && !contextFree) {
       await prepareBrowser(view, payload.webTicket, effectivePrompt, liveHooks);
       if (!isRunCurrent()) return;
       if (runCtx.browser?.packet) estInputTok += estimateTokensFromText(runCtx.browser.packet);
@@ -460,7 +463,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     conv.telemetry = reply.telemetry;
     conv.updatedAt = turnEndMs;
     conv.messages.push({
-      role: "assistant",
+      ...marker, role: "assistant",
       content: parsed.cleanText || (finalQuestionSpec ? tr("Choose an option below.", "请在下方选项卡片中确认：") : tr("(No text output)", "(无文本输出)")),
       reasoning: reply.reasoning || "",
       sources: uniqueSources(runCtx.sources || []),
@@ -492,7 +495,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     }
     conv._lastLocalErrorAt = Date.now();
     conv.messages.push({
-      role: "assistant",
+      ...marker, role: "assistant",
       content: tr("**Run failed**: {0}", "**执行失败**：{0}", msg)
     });
     await persist();

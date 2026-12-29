@@ -1,5 +1,6 @@
 "use strict";
 
+const { noBrowser, separateTurn } = require("./study/omit.js");
 const { currentPage, samePage } = require("../infrastructure/web-viewer.js");
 const { webRequestLimit } = require("../core/web-request.js");
 const { excluded } = require("../core/web-browse.js");
@@ -130,6 +131,13 @@ function automaticTicket(view, prompt, localOnly = false, fragment = "") {
 
 function browserTicket(view, prompt, attachments) {
   if (!prompt) return;
+  const owner=view.getCurrentConversation();
+  if (noBrowser(owner,prompt)) {
+    if (separateTurn(owner,prompt)) return;
+    if (view.plugin.settings.permissionMode!=="chat-only" && (windowEnabled(view) ||
+        autoEnabled(view) && view.plugin.settings.enhancedActions===true)) return automaticTicket(view,prompt,true);
+    return;
+  }
   const localOnly = excluded(prompt) || attachments?.some(a => a.web);
   const limit = webRequestLimit(prompt);
   if (autoEnabled(view) && view.plugin.settings.enhancedActions === true && (limit || localOnly || webDeclined(prompt))) {

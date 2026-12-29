@@ -1,6 +1,7 @@
 "use strict";
 
 const { currentPage, mainLeaf } = require("../../infrastructure/web-viewer.js");
+const { omissions, takeOmissions } = require("./omit.js");
 const { activeTask } = require("../../core/study/tasks.js");
 const { supplement } = require("./continuity.js");
 const { currentScope } = require("./journal.js");
@@ -11,13 +12,6 @@ const { publicLocation } = require("../../core/viewer.js");
 const { notePosition, boxOf } = require("../../infrastructure/window-view.js");
 
 const bound = new WeakMap();
-const ignored = new WeakMap();
-
-function omissions(conv) {
-  if (!ignored.has(conv)) ignored.set(conv,new Set());
-  return ignored.get(conv);
-}
-
 function allowedFile(view,s,path) {
   const vault = view.app.vault;
   if (!canRefer(s.j.data,s.project,path,vault.configDir)) return false;
@@ -77,8 +71,7 @@ function captureFocus(view,context,vendor,prompt,ticket,conv) {
   const s = currentScope(view,{vendor,root:context.workspacePath,conv});
   if (!s) return;
   const request = intentFor(prompt);
-  const hidden = [...omissions(s.conv)];
-  ignored.delete(s.conv);
+  const hidden = takeOmissions(s.conv);
   if (!s.j.data.enabled || s.chat.muted) return;
   const online = !!ticket && !ticket.scope?.().localOnly;
   const focus = !request.suppress && request.focus && !hidden.includes("*") && focusOf(view,s,{
@@ -92,7 +85,7 @@ function captureFocus(view,context,vendor,prompt,ticket,conv) {
 
 function collectEvidence(view,run,prompt,original) {
   const snapshot=bound.get(original);
-  return !!snapshot && view.plugin.journal?.data.enabled && !snapshot.skip && !intentFor(prompt).suppress &&
+  return !run.contextFree && !!snapshot && view.plugin.journal?.data.enabled && !snapshot.skip && !intentFor(prompt).suppress &&
     run.context.permissionMode!=="chat-only";
 }
 
@@ -101,7 +94,7 @@ function contextFor(view,run,prompt,original) {
   const s = currentScope(view,{conv,vendor:vendorId,root:context.workspacePath});
   const snapshot = bound.get(original || context);
   if (!s || !s.j.data.enabled || !snapshot || s.chatId!==snapshot.chatId || snapshot.id!==s.id || s.chat.muted) return;
-  const result = makePacket(s,snapshot,prompt,{
+  const result = !run.contextFree && makePacket(s,snapshot,prompt,{
     summary:supplement(view,s,prompt,snapshot,context.useObsidianVault),
     vault:context.useObsidianVault,configDir:view.app.vault.configDir,privateOnly:context.permissionMode==="chat-only",
     online:snapshot.online && run.browser?.current?.() && !run.browser.localOnly,
@@ -113,7 +106,7 @@ function contextFor(view,run,prompt,original) {
 
 function recordContext(run) {
   const record = run.study;
-  if (!record) return;
+  if (!record || record.omitted) return;
   const {scope:s,packet,ids} = record;
   const current = packet?.current;
   const all=pickFacts(s,"",Infinity);
@@ -131,7 +124,7 @@ function mayAutoAttach(view,path,prompt="",conv,context,vendor) {
   if (!s.j.data.enabled || s.chat.muted || !canRefer(s.j.data,s.project,path,view.app.vault.configDir)) return false;
   const snapshot=context && bound.get(context);
   if (snapshot) return snapshot.chatId===s.chatId && snapshot.id===s.id && !snapshot.skip && !snapshot.ignored.includes(path);
-  const set=!context && ignored.get(s.conv);
+  const set=!context && omissions(s.conv);
   return !set || !set.has("*") && !set.has(path);
 }
 

@@ -1,5 +1,6 @@
 "use strict";
 
+const { noBrowser } = require("../../application/study/omit.js");
 const { Notice, setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
 const { composerReady, startFileBatch } = require("../../application/sessions/drafts.js");
@@ -26,6 +27,7 @@ function pageIssue(code) {
 function offerPage(view, connectOnly = false) {
   if (view.pendingAttachments?.length || !view.inputEl) return false;
   const text = view.inputEl.value.trim();
+  if (noBrowser(view.getCurrentConversation(),text)) return false;
   if (connectedTab(view) || autoEnabled(view)) return false;
   const browsing = connectOnly || asksToBrowse(text);
   // A specific request for the built-in browser should not fall through to

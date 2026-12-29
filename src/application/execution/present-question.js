@@ -67,7 +67,7 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
     }
     const viewingThisConv = view.isViewingConv(conv.id, vendorId);
     const mountHost = viewingThisConv && view.messagesEl ? view.messagesEl : activeDocument.createElement("div");
-    const answer = { role: "assistant", questionSpec: spec };
+    const answer = { role: "assistant", questionSpec: spec, ...(runCtx.contextFree ? {_contextFree:true} : {}) };
     const cardEl = view.renderQuestionCardElement(mountHost, spec, async (ans) => {
       if (!isRunCurrent() || liveQuestionState.answered || runCtx.questionCardEl !== cardEl) return;
       liveQuestionState.answered = true;
