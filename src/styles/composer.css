@@ -196,7 +196,19 @@
   padding-inline: 0;
 }
 .mais-telemetry-bar.is-reading.has-speed {
-  grid-template-columns: minmax(0, 1fr) auto var(--mais-jump-size) auto minmax(0, 1fr);
+  --mais-rate-slot: min(10ch, 22%);
+  grid-template-columns: minmax(0, 1fr) var(--mais-rate-slot) var(--mais-jump-size) var(--mais-rate-slot) minmax(0, 1fr);
+}
+
+.mais-telemetry-bar.is-reading .mais-tele-metric { min-width: 0; }
+.mais-telemetry-bar.is-reading .mais-tele-metric.is-in { justify-content: flex-end; }
+.mais-telemetry-bar.is-reading .mais-tele-val {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container mais-sidebar (max-width: 288px) {
+  .mais-telemetry-bar.is-reading.has-speed { font-size: 10px; }
 }
 .mais-telemetry-bar.is-reading .mais-tele-speeds { display: contents; }
 .mais-telemetry-bar.is-reading .mais-tele-sep,
@@ -226,6 +238,25 @@
   transition: color 110ms ease, background-color 110ms ease, border-color 110ms ease;
 }
 .mais-root button.mais-jump-latest[hidden] { display: none; }
+.mais-root button.mais-jump-latest.has-reply { position: relative; }
+.mais-root button.mais-jump-latest.has-reply::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--text-accent);
+  box-shadow: 0 0 0 1.5px var(--background-primary);
+  pointer-events: none;
+}
+
+.mais-root button.mais-jump-latest.has-reply:is(:hover, :focus-visible)::after {
+  background-color: var(--text-on-accent);
+  box-shadow: none;
+}
+
 .mais-root button.mais-jump-latest:is(:hover, :focus-visible) {
   border-color: var(--interactive-accent);
   background: var(--interactive-accent);

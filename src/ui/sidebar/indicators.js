@@ -267,10 +267,14 @@ const sidebarIndicatorsMethods = {
     }
     this.teleBarEl.classList.toggle("has-speed", tele.inTokPerSec > 0 || tele.outTokPerSec > 0);
     if (this.teleInSpeedEl) {
-      this.teleInSpeedEl.setText(formatTokenSpeed(tele.inTokPerSec));
+      const speed = formatTokenSpeed(tele.inTokPerSec);
+      this.teleInSpeedEl.setText(speed);
+      this.teleInSpeedEl.title = tr("Input processing speed", "输入/预处理吞吐速度") + " · " + speed;
     }
     if (this.teleOutSpeedEl) {
-      this.teleOutSpeedEl.setText(formatTokenSpeed(tele.outTokPerSec));
+      const speed = formatTokenSpeed(tele.outTokPerSec);
+      this.teleOutSpeedEl.setText(speed);
+      this.teleOutSpeedEl.title = tr("Output speed", "输出生成速度") + " · " + speed;
     }
   },
 

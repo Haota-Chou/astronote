@@ -17,6 +17,31 @@ function bindMessageScroll(view, bar, controls = bar) {
   });
   setIcon(button, "arrow-down");
   button.hidden = true;
+  // Keep this per view and conversation. Never mark an older page, a
+  // resize, a live token or a user message as a newly completed reply.
+  const observed = new WeakMap();
+  let marked = false;
+  const recordTail = () => {
+    const chat = view._readingPage?.conversation;
+    if (!chat?.messages) return;
+    const count = chat.messages.length;
+    const last = observed.get(chat);
+    if (last?.count === count) return;
+    const fresh = !!last && count > last.count && chat.messages[count - 1]?.role === "assistant";
+    observed.set(chat, { count, fresh });
+  };
+  const updateMark = hide => {
+    const state = observed.get(view._readingPage?.conversation);
+    if (hide && list.clientHeight && state) state.fresh = false;
+    const fresh = !!state?.fresh && !hide;
+    if (fresh === marked) return;
+    marked = fresh;
+    button.classList.toggle("has-reply", fresh);
+    const label = fresh ? tr("New reply", "有新回复") : "";
+    button.title = fresh ? label + " · " + title : title;
+    if (fresh) button.setAttribute("aria-description", label);
+    else button.removeAttribute("aria-description");
+  };
   let pinned = true;
   let rebuilding = false;
   let top = 0;
@@ -26,6 +51,7 @@ function bindMessageScroll(view, bar, controls = bar) {
   const gap = () => list.scrollHeight - list.clientHeight - list.scrollTop;
   const indicator = () => {
     const hide = !list.clientHeight || (!partial() && (pinned || gap() < Math.min(44, list.clientHeight / 3)));
+    updateMark(hide);
     if (button.hidden === hide) return;
     button.hidden = hide;
     bar.classList.toggle("is-reading", !hide);
@@ -43,7 +69,10 @@ function bindMessageScroll(view, bar, controls = bar) {
     indicator();
   };
   const restore = (position = null) => {
-    if (rebuilding) restoreChoiceList(list);
+    if (rebuilding) {
+      recordTail();
+      restoreChoiceList(list);
+    }
     rebuilding = false;
     pinned = position === null && !partial();
     top = position ?? 0;

@@ -143,3 +143,65 @@ test("the end of a partial transcript is never treated as the latest message", t
   assert.equal(list.scrollTop, 1200);
   assert.equal(button.hidden, true);
 });
+
+function watchReplies(t) {
+  const h = scrollHarness(t);
+  const { list, view, button, scroll } = h;
+  list.clientHeight = 400;
+  const toggle = new Set();
+  button.classList = { toggle: (key, on) => on ? toggle.add(key) : toggle.delete(key) };
+  const attrs = {};
+  button.setAttribute = (k, v) => attrs[k] = v;
+  button.removeAttribute = k => delete attrs[k];
+  const show = (chat, position = 120, partial = false) => {
+    scroll.begin();
+    view._readingPage = { conversation: chat, partial };
+    scroll.restore(position);
+    assert.equal(!!attrs["aria-description"], toggle.has("has-reply"));
+    return toggle.has("has-reply");
+  };
+  return { ...h, show, marked: () => toggle.has("has-reply") };
+}
+
+test("reading away from the end shows one reply mark across rerenders and clears it at the tail", t => {
+  const { list, show, scroll, events, resize, marked } = watchReplies(t);
+  const a = { messages: [{ role: "user" }] };
+  assert.equal(show(a), false);
+  list.scrollHeight += 55;
+  scroll.refresh();
+  assert(!marked());
+  a.messages.push({ role: "assistant" });
+  assert(show(a));
+  assert.equal(list.scrollTop, 120);
+  resize();
+  assert(marked());
+  assert(show(a));
+  scroll.latest();
+  assert(!marked());
+  assert.equal(show(a), false);
+  a.messages.push({ role: "assistant" });
+  assert(show(a));
+  list.scrollTop = list.scrollHeight;
+  events.get("scroll")();
+  assert(!marked());
+  assert.equal(show(a), false);
+});
+
+test("replies never leak across conversations, mark user turns or confuse a partial page with the tail", t => {
+  const { show, marked } = watchReplies(t);
+  const a = { id: "1", messages: [{ role: "assistant" }] };
+  const b = { id: "1", messages: [{ role: "assistant" }] };
+  assert.equal(show(a, 800, true), false);
+  a.messages.push({ role: "assistant" });
+  assert(show(a, 800, true));
+  assert.equal(show(b), false);
+  b.messages.push({ role: "user" });
+  assert.equal(show(b), false);
+  b.messages.push({ role: "assistant" });
+  assert.equal(show(b, null), false);
+  assert.equal(show(b), false);
+  assert(show(a, 800, true));
+  a.messages.pop();
+  assert.equal(show(a), false);
+  assert(!marked());
+});
