@@ -3,9 +3,9 @@
 const { privateText } = require("../core/private-text.js");
 
 const { rememberOrigin } = require("../core/study/trace.js");
-const { createHash } = require("crypto");
+const { checkpoints } = require("../infrastructure/storage/media.js");
 const { mediaPlan, normalizeCues } = require("../core/media.js");
-const { problem, publicLocation, mediaLocation } = require("../core/viewer.js");
+const { problem, publicLocation } = require("../core/viewer.js");
 const { currentPage, samePage } = require("../infrastructure/web-viewer.js");
 const { delay } = require("../infrastructure/web-navigation.js");
 const { runPlayer } = require("../infrastructure/viewer-player.js");
@@ -25,6 +25,7 @@ const errors = {
   out_of_range:"Use a time within the available media.",
   not_seekable:"The requested time is not seekable.",
   seek_unverified:"Seek did not settle at the target. Check video_info.",
+  checkpoint_unavailable:"Stored progress could not be verified. Older vault progress may remain. Check storage before resuming.",
   no_checkpoint:"No saved playback position for this video.",
   needs_live_playback:"For this stream use normal 1x playback at the requested start. Capture is local and time-limited.",
   audio_restricted:"No permitted decodable audio in this player.",
@@ -37,51 +38,6 @@ const errors = {
 };
 function issue(code) {
   return errors[code] ? {code,error:errors[code],retryable:false} : problem(code);
-}
-
-// Vault-scoped, local only. No media bytes, URLs, titles or transcript text.
-// Playback positions and sample cursors are deliberately separate.
-function checkpoints(app) {
-  const name = "astronote-media-v1";
-  let memory = {};
-  function get() {
-    try {
-      const value = app.loadLocalStorage?.(name);
-      if (value && typeof value === "object" && !Array.isArray(value)) return value;
-    } catch (_) {}
-    return memory;
-  }
-  return {
-    key(page,info) {
-      const source = /^[a-f0-9]{64}$/.test(info.sourceDigest) ? info.sourceDigest : info.token;
-      return createHash("sha256").update(JSON.stringify([mediaLocation(page.url),
-        source,info.ordinal,Math.round(info.duration || 0),info.width,info.height])).digest("hex");
-    },
-    read(key) {
-      const record = get()[key];
-      if (!record || !(record.updated > Date.now()-30*86400000)) return {};
-      const valid = {};
-      for (const k of ["position","nextSample","nextAudio","nextCue"]) {
-        if (Number.isFinite(record[k]) && record[k] >= 0) valid[k] = record[k];
-      }
-      return valid;
-    },
-    set(key,patch) {
-      const all = {...get()};
-      if (patch) all[key] = {...this.read(key),...patch,updated:Date.now()};
-      else delete all[key];
-      const entries = Object.entries(all).filter(([k,r]) => /^[a-f0-9]{64}$/.test(k) && r?.updated > Date.now()-30*86400000)
-        .sort((a,b) => b[1].updated-a[1].updated).slice(0,200);
-      memory = Object.fromEntries(entries);
-      try {
-        if (app.saveLocalStorage) {
-          app.saveLocalStorage(name,memory);
-          return "vault_local";
-        }
-      } catch (_) {}
-      return "task";
-    }
-  };
 }
 
 function mediaController(view,session,report) {
@@ -97,10 +53,10 @@ function mediaController(view,session,report) {
   function expose(page,info,key = saved.key(page,info)) {
     const {token,ordinal,sourceDigest,...player} = info;
     if (!ids.has(token)) ids.set(token,"v"+(ids.size+1));
-    return rememberOrigin({videoId:ids.get(token),...player,checkpoint:saved.read(key)},{mediaKey:key,slot:ordinal+1});
+    return rememberOrigin({videoId:ids.get(token),...player,...saved.state(key)},{mediaKey:key,slot:ordinal+1});
   }
   function current(page) {
-    return session.current() && !session.tabs?.background() && samePage(page,currentPage(view));
+    return !signal.aborted && session.current() && !session.tabs?.background() && samePage(page,currentPage(view));
   }
   function label(evidence) {
     if (evidence === "sampled_frames") return tr("Sample video frames","抽取视频帧");
@@ -113,6 +69,7 @@ function mediaController(view,session,report) {
     const page = currentPage(view);
     if (!page || !current(page)) return problem("disconnected");
     const found = await runPlayer(page,signal,{frameId:a.frameId});
+    if (!current(page)) return issue("changed_tab");
     if (found.code) return issue(found.code);
     const players = found.players.map(p => expose(page,p));
     const location = publicLocation(page.url);
@@ -136,7 +93,11 @@ function mediaController(view,session,report) {
         {mediaKey:key,slot:player.ordinal+1});
     };
     if (a.action === "video_info") return finish("metadata",players[idx]);
-    if (a.action === "video_forget") return {videoId,status:"cleared",scope:saved.set(key,null)};
+    if (a.action === "video_forget") {
+      const scope = saved.set(key,null);
+      return scope === "vault_local" ? {videoId,status:"cleared",scope} :
+        {...issue("checkpoint_unavailable"),videoId,status:"task_cleared",scope};
+    }
     if (player.protected) return issue("protected_media");
     if (a.action === "video_subtitles" || a.action === "video_transcript") {
       const c = await run("video_subtitles",{track:a.track,start:a.start,end:a.end,offset:a.offset});
@@ -157,10 +118,16 @@ function mediaController(view,session,report) {
       if (!current(page)) return issue("changed_tab");
       const wave = wavFromSegment(b.pcm);
       if (!wave) return issue("audio_restricted");
-      const speech = await recognizeSpeech(wave,a.language,signal);
-      wave.fill(0);
-      if (speech.code) return {...issue(speech.code),languages:speech.languages,sampled:[b.start,b.end]};
-      const cues = speech.results.filter(c => Number.isFinite(c.start) && Number.isFinite(c.duration) && c.duration > 0 &&
+      let speech;
+      try {
+        speech = await recognizeSpeech(wave,a.language,signal);
+      } finally {
+        wave.fill(0);
+      }
+      if (!current(page)) return issue("changed_tab");
+      if (speech.code) return {...issue(speech.code),languages:speech.languages,sampled:[b.start,b.end],
+        ...(speech.cleanup ? {cleanup:speech.cleanup} : {}),...(speech.reason ? {reason:speech.reason} : {})};
+      const cues = speech.results.filter(c => c && Number.isFinite(c.start) && Number.isFinite(c.duration) && c.duration > 0 &&
         typeof c.text === "string" && c.start >= 0 && c.start+b.start < b.end)
         .map(c => ({start:b.start+c.start,end:Math.min(b.end,b.start+c.start+c.duration),text:privateText(c.text) ? "[private]" : c.text,confidence:c.confidence}));
       const more = b.end+.1 < Math.min(a.end ?? Infinity,player.duration ?? Infinity);
@@ -191,7 +158,8 @@ function mediaController(view,session,report) {
       return finish("playback",{...result,...visuals,visualEvidence:!!visuals.image},0,{position:played.end});
     }
     const resume = a.action === "video_resume";
-    const time = resume ? saved.read(key).position : a.time;
+    if (resume && players[idx].checkpointScope === "unavailable") return issue("checkpoint_unavailable");
+    const time = resume ? players[idx].checkpoint.position : a.time;
     if (resume && !Number.isFinite(time)) return issue("no_checkpoint");
     const v = await run(resume ? "video_seek" : a.action,{time,rate:a.rate});
     if (v.code) return issue(v.code);

@@ -165,7 +165,21 @@ async function gridPage(raw,kind,result,current,figures=[],pkg) {
   if (entry) return raster(1500,1060,current,async ctx=>{
     const box={x:20,y:20,w:1460,h:1020};
     let drawn=false;
-    try { drawn=await drawFigure(ctx,pkg,entry.art,box); } catch (_) {}
+    let failed=false;
+    ctx.save();
+    try {
+      drawn=await drawFigure(ctx,pkg,entry.art,box);
+    } catch (_) {
+      failed=true;
+    } finally {
+      ctx.restore();
+    }
+    if (failed) {
+      // Suppress partially drawn cells. Reading the caption is still possible.
+      ctx.fillStyle="#fff";
+      ctx.fillRect(box.x,box.y,box.w,box.h);
+      if (entry.art.caption) label(ctx,entry.art.caption,box,{size:16});
+    }
     if (!drawn && !entry.art.caption) label(ctx,"Drawing unavailable",box,{size:30,align:"ctr",center:true});
     return {...visualCursor(result,entry.start,Math.min(raw.length,entry.end+1),raw.length),
       layout:drawn ? entry.art.image ? "embedded worksheet image" : "chart reconstructed from visible worksheet values" :

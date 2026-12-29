@@ -155,29 +155,45 @@ function recognizeSpeech(wave,language,signal) {
       settled = true;
       clearTimeout(timer);
       signal.removeEventListener("abort",stop);
-      if (child && child.exitCode === null) { try { child.kill(); } catch (_) {} }
+      if (child && child.exitCode === null && !child.signalCode) {
+        // Never return audio, raw errors or late recognition on cancellation.
+        let sent;
+        try { sent = child.kill(); } catch (_) { sent = false; }
+        if (!sent) result = {code:result.code || "speech_unavailable",cleanup:"unconfirmed"};
+      }
+      stdout = "";
       resolve(result);
     }
     try {
       const exe = path.join(process.env.SystemRoot || "C:\\Windows","System32","WindowsPowerShell","v1.0","powershell.exe");
+      const env = {ASTRONOTE_LANGUAGE:language || ""};
+      for (const key of ["SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","LOCALAPPDATA","APPDATA","ProgramData","ProgramFiles","SystemDrive"]) {
+        if (process.env[key]) env[key] = process.env[key];
+      }
       child = spawn(exe,["-NoLogo","-NoProfile","-NonInteractive","-Command",recognizer],{
-        windowsHide:true,shell:false,stdio:["pipe","pipe","ignore"],env:{...process.env,ASTRONOTE_LANGUAGE:language || ""}
+        windowsHide:true,shell:false,stdio:["pipe","pipe","ignore"],env
       });
       signal.addEventListener("abort",stop,{once:true});
       child.once("error",() => finish({code:"speech_unavailable"}));
       child.stdin.on("error",() => finish({code:"speech_unavailable"}));
+      child.stdout.on("error",() => finish({code:"speech_unavailable"}));
       child.stdout.setEncoding("utf8");
       child.stdout.on("data",chunk => {
+        if (settled) return;
         stdout += chunk;
         if (stdout.length > 48000) finish({code:"speech_unavailable"});
       });
       child.once("close",code => {
+        if (settled) return;
         if (code === 0) {
           try {
             const data = JSON.parse(stdout.trim());
             if (Array.isArray(data.results)) return finish(data);
             if (Array.isArray(data.languages)) return finish({code:"speech_language",languages:data.languages});
-          } catch (_) {}
+          } catch (_) {
+            return finish({code:"speech_unavailable",reason:"invalid_response"});
+          }
+          return finish({code:"speech_unavailable",reason:"invalid_response"});
         }
         finish({code:"speech_unavailable"});
       });
