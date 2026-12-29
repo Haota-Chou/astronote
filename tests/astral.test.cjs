@@ -49,3 +49,4 @@ require("./cases/public-lookup.cjs");
 require("./cases/viewer-navigation.cjs");
 require("./cases/viewer-surface.cjs");
 require("./cases/window-control.cjs");
+require("./cases/viewer-media.cjs");

@@ -6,6 +6,8 @@ const { requestsPublicLookup, publicLookupHint, publicTitleRef, publicTitleHint 
 const { foregroundHint } = require("../core/web-request.js");
 const { navActions, problem, publicLocation } = require("../core/viewer.js");
 const { viewerTabs, tabId, tabPage, tabSummary } = require("../infrastructure/viewer-tabs.js");
+const { mediaActions } = require("../core/media.js");
+const { mediaController } = require("./web-media.js");
 const { documentKind } = require("../core/document.js");
 const { windowActions } = require("./window-actions.js");
 const { interactivePage } = require("./web-interact.js");
@@ -51,6 +53,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     get noPageText() { return (attempted || budget.trace.length > 0) && budget.chars === 0 && !sawImage; },
     packet: "", engaged: false, moving: null, owned: null, unsafeHistory:new WeakSet(),
     get anchor() { return active; },
+    get refused() { return refused; },
     recordFragment(data) {
       session.engaged = true;
       const label = data.error ? tr("Page unavailable","网页不可用") : fragment === "title"
@@ -105,17 +108,15 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     close(code) {
       if (controller.signal.aborted) return;
       reason = typeof code === "string" ? code : "stopped";
+      const owner = view._webSession === session;
+      if (owner) view._webSession = null;
       controller.abort();
-      session.transport?.close();
-      results.clear();
-      controls?.clear();
-      documents?.clear();
-      screen?.clear();
-      detach();
-      if (view._webSession === session) {
-        view._webSession = null;
-        if (!view._closed) view.renderContextRow();
+      // Loss of a guest or the desktop bridge must not prevent revocation.
+      for (const dispose of [() => media?.clear(code === "complete"), () => session.transport?.close(),
+        () => results.clear(), () => controls?.clear(), () => documents?.clear(), () => screen?.clear(), detach]) {
+        try { dispose(); } catch (_) { /* Independent resources may already have gone away. */ }
       }
+      if (owner && !view._closed && !view._webSession) view.renderContextRow();
     },
     async confirm(spec) {
       if (!enhanced || refused || !session.current() || !view.confirmAction) return false;
@@ -158,12 +159,13 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   view._webSession?.close();
   view._webSession = session;
   if (enhanced && !localOnly && !fragment) session.tabs = viewerTabs(view,session);
+  const media = enhanced && !localOnly && !fragment ? mediaController(view,session,reportAction) : null;
   const controls = enhanced && !localOnly ? interactivePage(view,session,prompt,reportAction,dispatchControl,go) : null;
   const documents = enhanced && !localOnly ? webDocuments(view,session,reportAction) : null;
   if (documents) budget.readDocument = documents.read;
   const vault = enhanced && vaultActions(view,hooks,session,openLocal);
-  const screen = vault && !fragment && view.plugin.settings.windowActions === true &&
-    windowActions(view,session,vault,moveWindow,reportAction);
+  const screen = vault && !fragment && view.plugin.settings.windowActions === true ?
+    windowActions(view,session,vault,moveWindow,reportAction) : null;
   if (screen) {
     session.windowTool = screen.tool;
     session.callComputer = async input => {
@@ -417,6 +419,17 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   async function perform(arg) {
     if (session.tabs && (navActions.includes(arg.action) || arg.action === "back" || arg.action === "frame_read" ||
         arg.action === "read" && (arg.tabId || session.tabs.background()))) return tabAction(arg);
+    if (media && mediaActions.includes(arg.action)) {
+      if (blocked) return problem("restricted");
+      if (arg.action === "video_playlist") {
+        const page = currentPage(view);
+        if (!page) return problem("disconnected");
+        const rows = await pageLinks(view,page,session.signal,null,true);
+        if (!session.current() || !samePage(page,currentPage(view))) return ended();
+        return choices(rows.slice(arg.offset || 0),"links");
+      }
+      return media.call(arg);
+    }
     if (controls && controlActions.includes(arg.action)) {
       if (blocked) return {error:"Open a result first."};
       return controls.call(arg);

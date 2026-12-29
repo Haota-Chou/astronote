@@ -631,7 +631,12 @@ const dictionaryes = {
   "This tab may have unsaved input.": "La pestaña podría contener datos sin guardar.",
   "Close tab": "Cerrar pestaña",
   "Obsidian window": "Ventana de Obsidian",
-  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "Activa las acciones web y de la bóveda. Permite ver capturas enmascaradas, cambiar pestañas y dividir notas en esta ventana. Se respetan los permisos de archivos."
+  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "Activa las acciones web y de la bóveda. Permite ver capturas enmascaradas, cambiar pestañas y dividir notas en esta ventana. Se respetan los permisos de archivos.",
+  "Sample video frames": "Extraer fotogramas",
+  "Verify playback": "Comprobar la reproducción",
+  "Read captions": "Leer subtítulos",
+  "Transcribe locally": "Transcribir en el dispositivo",
+  "Video information": "Información del vídeo"
 };
 
 module.exports = { dictionaryes };

@@ -120,7 +120,7 @@ function guestTree(expected) {
           mask(el,f,sensitive ? "protected_field" : "input");
           if (sensitive) mask(el.closest("form,dialog,[role=dialog],fieldset,label"),f,"protected_form");
         }
-      } else if (el.matches("video") && (el.mediaKeys || el.webkitKeys)) mask(el,f,"protected_media");
+      } else if (el.matches("video") && (el.mediaKeys || el.webkitKeys || el.srcObject || el.controlsList?.contains("nodownload"))) mask(el,f,"protected_media");
       else if (/captcha|qrcode|qr-code|verification-code|password|card.number|otp-code|paycode/i.test([el.id,el.getAttribute("class"),el.getAttribute("alt")].join(" "))) mask(el,f,"protected_area");
       else if (el.childElementCount < 2 && el.firstChild?.nodeType === 3 &&
         /(?:password|passcode|secret|token|密钥|验证码|密码|卡号)\s*[:=：]\s*\S+|(?:\d[ -]?){15,19}\b/i.test(el.firstChild.data)) mask(el,f,"private_text");

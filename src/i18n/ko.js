@@ -631,7 +631,12 @@ const dictionaryko = {
   "This tab may have unsaved input.": "저장하지 않은 입력이 있을 수 있습니다.",
   "Close tab": "탭 닫기",
   "Obsidian window": "Obsidian 창",
-  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "웹 및 보관함 작업도 켭니다. 이 창에서 가림 처리된 화면 보기, 탭 전환 및 노트 분할을 허용합니다. 파일 권한은 유지됩니다."
+  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "웹 및 보관함 작업도 켭니다. 이 창에서 가림 처리된 화면 보기, 탭 전환 및 노트 분할을 허용합니다. 파일 권한은 유지됩니다.",
+  "Sample video frames": "동영상 프레임 추출",
+  "Verify playback": "재생 구간 확인",
+  "Read captions": "자막 읽기",
+  "Transcribe locally": "로컬에서 받아쓰기",
+  "Video information": "동영상 정보"
 };
 
 module.exports = { dictionaryko };

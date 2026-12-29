@@ -25,7 +25,7 @@ function releaseRun(view, id, run, reason) {
     view._activeLiveStreamTextGetter = null;
   }
 
-  dispose(() => run.browser?.close());
+  dispose(() => run.browser?.close(reason === "complete" ? "complete" : "stopped"));
   dispose(() => run.cleanupTimers?.());
   dispose(() => run.approvalModal?.close());
   if (reason === "cancel") dispose(() => run.liveController?.markAborted());

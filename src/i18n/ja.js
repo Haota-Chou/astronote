@@ -631,7 +631,12 @@ const dictionaryja = {
   "This tab may have unsaved input.": "このタブには未保存の入力がある可能性があります。",
   "Close tab": "タブを閉じる",
   "Obsidian window": "Obsidian ウィンドウ",
-  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "ウェブと保管庫の操作も有効になります。このウィンドウでマスク済みの画面を確認し、タブを切り替え、ノートを分割できます。ファイル権限は維持されます。"
+  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "ウェブと保管庫の操作も有効になります。このウィンドウでマスク済みの画面を確認し、タブを切り替え、ノートを分割できます。ファイル権限は維持されます。",
+  "Sample video frames": "動画フレームを抽出",
+  "Verify playback": "再生区間を確認",
+  "Read captions": "字幕を読む",
+  "Transcribe locally": "端末上で文字起こし",
+  "Video information": "動画情報"
 };
 
 module.exports = { dictionaryja };

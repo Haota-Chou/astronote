@@ -631,7 +631,12 @@ const dictionaryde = {
   "This tab may have unsaved input.": "Dieser Tab könnte ungespeicherte Eingaben enthalten.",
   "Close tab": "Tab schließen",
   "Obsidian window": "Obsidian-Fenster",
-  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "Aktiviert Web- und Tresoraktionen. Das Modell kann maskierte Ansichten sehen, Tabs wechseln und Notizen in diesem Fenster teilen. Dateirechte bleiben gültig."
+  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "Aktiviert Web- und Tresoraktionen. Das Modell kann maskierte Ansichten sehen, Tabs wechseln und Notizen in diesem Fenster teilen. Dateirechte bleiben gültig.",
+  "Sample video frames": "Videobilder entnehmen",
+  "Verify playback": "Wiedergabe prüfen",
+  "Read captions": "Untertitel lesen",
+  "Transcribe locally": "Lokal transkribieren",
+  "Video information": "Videoinformationen"
 };
 
 module.exports = { dictionaryde };

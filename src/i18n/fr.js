@@ -631,7 +631,12 @@ const dictionaryfr = {
   "This tab may have unsaved input.": "Cet onglet peut contenir des données non enregistrées.",
   "Close tab": "Fermer l’onglet",
   "Obsidian window": "Fenêtre Obsidian",
-  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "Active les actions web et du coffre. Le modèle peut voir les vues masquées, changer d’onglet et scinder les notes dans cette fenêtre. Les autorisations de fichiers restent applicables."
+  "Enables web and vault actions. Let the model see masked views, switch tabs and split notes in this window. File permissions still apply.": "Active les actions web et du coffre. Le modèle peut voir les vues masquées, changer d’onglet et scinder les notes dans cette fenêtre. Les autorisations de fichiers restent applicables.",
+  "Sample video frames": "Extraire des images de la vidéo",
+  "Verify playback": "Vérifier la lecture",
+  "Read captions": "Lire les sous-titres",
+  "Transcribe locally": "Transcrire sur cet appareil",
+  "Video information": "Informations sur la vidéo"
 };
 
 module.exports = { dictionaryfr };
