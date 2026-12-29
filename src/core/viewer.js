@@ -47,6 +47,7 @@ const faults = {
   stopped:"Stopped by the user. End this task.",
   disabled:"Viewer access disabled or revoked. Stop this operation.",
   changed_tab:"The foreground changed. Use status or tabs to locate the bound tab. No action was sent.",
+  unexpected_navigation:"The destination changed during navigation. No content from the unexpected page was returned. Verify the destination with the user before continuing.",
   disconnected:"The bound viewer was closed or disconnected. Check tabs before continuing.",
   loading:"Page still loading. Wait briefly or use status.",
   network_timeout:"Navigation timed out. Check status before retrying a read.",

@@ -32,7 +32,7 @@ test("browser state never reveals signed query parameters or credentials",()=>{
 });
 test("typed timeouts and stale state are distinct from hard stops",()=>{
  for(const k of ["loading","stale_element","network_timeout"])assert.equal(problem(k).retryable,true);
- for(const k of ["stopped","disabled","login_required","denied","submitted","captcha","changed_tab"])assert.equal(problem(k).retryable,false);
+ for(const k of ["stopped","disabled","login_required","denied","submitted","captcha","changed_tab","unexpected_navigation"])assert.equal(problem(k).retryable,false);
  assert.notEqual(problem("changed_tab").error,problem("stopped").error);
 });
 test("stateful navigation has a closed parameter surface",()=>{

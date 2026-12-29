@@ -82,7 +82,10 @@ async function navigate(view, run, previous, target) {
       return false;
     });
     if (!ok || !run.current()) return { error: run.signal.aborted ? "stopped" : "navigation_failed" };
-    return await settle(view, run, previous, scroll);
+    const result = await settle(view, run, previous, scroll);
+    if (result.page && run.acceptMove && (run.expected && result.page.url !== run.expected ||
+        !run.acceptMove(run,page,result.page))) return { error: "changed" };
+    return result;
   } finally {
     run.moving = false;
     run.expected = "";

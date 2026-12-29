@@ -14,7 +14,7 @@ const allowedActions = new Set([...readOps,...writeOps,...studyActions,...navAct
   "switch_view","course","full","locate","visit","read","open","next","previous","scroll_down","scroll_up","more","back","tabs","search","links","document","commands","run",
   "selection","fill","select","submit","get_window_state","get_active_view","screenshot","mouse_click","mouse_double_click",
   "mouse_hover","mouse_drag","keyboard_type","keyboard_press","wait_for_change","activate","split","close","get_view","view","action"]);
-const knownCodes=["stopped","disabled","changed_tab","disconnected","loading","network_timeout","stale_element","denied","submitted",
+const knownCodes=["stopped","disabled","changed_tab","unexpected_navigation","disconnected","loading","network_timeout","stale_element","denied","submitted",
   "login_required","captcha","protected","restricted","unavailable"];
 const verbatim=new Map(knownCodes.map(code=>[problem(code).error,code]));
 for (const [text,code] of [

@@ -55,6 +55,10 @@ function connectTab(view, expected, auto = false) {
       allowed = /^https?:$/.test(url.protocol) && url.origin === origin && !url.username && !url.password;
     } catch (_) { /* A lost guest is no longer a usable grant. */ }
     link.revision++;
+    if (link.run?.moving && (!allowed || link.run.expected && link.run.expected !== event.url)) {
+      link.run.navigationProblem = event.type === "destroyed" || event.type === "render-process-gone"
+        ? "disconnected" : "unexpected_navigation";
+    }
     if (!allowed) {
       link.disconnect();
       if (!view._closed) view.renderContextRow();

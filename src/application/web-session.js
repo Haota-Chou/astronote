@@ -38,7 +38,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const results = new Map(), access = pagePermissions();
   let reason = "";
   const ended = () => problem(reason || (controller.signal.aborted || !hooks.isCurrent() ? "stopped" :
-    !ticket.valid() ? "disabled" : "changed_tab"));
+    !ticket.valid() ? "disabled" : reader?.navigationProblem || "changed_tab"));
   const { vendorId, context } = hooks.runCtx;
   let textOnly = vendorId !== "codex" && usesCli(vendorId, context.cfg || {});
   const personalBookmarks = bookmarkLookup(prompt);
@@ -91,6 +91,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     },
     current() {
       if (controller.signal.aborted || !hooks.isCurrent() || !ticket.valid() || view._webSession !== session) return false;
+      if (reader?.navigationProblem) return false;
       if (session.closingTab) return true;
       if (session.moving) return mainLeaf(view) === source || mainLeaf(view) === session.moving;
       if (session.tabs?.bound && !session.confirming) {
@@ -117,7 +118,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
         const leaf = mainLeaf(view);
         if (leaf === session.moving) session.arrived = true;
         else if (session.moving && (session.arrived || leaf !== source)) session.close();
-      } else if (!session.current()) session.close(ticket.valid() ? "changed_tab" : "disabled");
+      } else if (!session.current()) session.close(ticket.valid() ? reader?.navigationProblem || "changed_tab" : "disabled");
     },
     close(code) {
       if (controller.signal.aborted) return;
@@ -177,7 +178,21 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   };
   view._webSession?.close();
   view._webSession = session;
-  if (enhanced && !localOnly && !fragment) session.tabs = viewerTabs(view,session);
+  if (enhanced && !localOnly && !fragment) {
+    session.tabs = viewerTabs(view,session);
+    // The reader has rechecked the clicked link and settled two consecutive
+    // observations. Advance the binding before it releases the moving flag.
+    // A changed leaf, different guest or revoked grant cannot take this path.
+    budget.acceptMove = (run,before,after) => {
+      if (run !== reader || !session.current() || mainLeaf(view) !== source ||
+          !samePage(active,before) || !samePage(after,currentPage(view)) ||
+          before.guest !== after.guest || !samePage(run.current(),after)) return false;
+      if (!samePage(before,after)) controls?.clear();
+      active = after;
+      session.tabs.select(source,after);
+      return true;
+    };
+  }
   const media = enhanced && !localOnly && !fragment ? mediaController(view,session,reportAction) : null;
   const controls = enhanced && !localOnly ? interactivePage(view,session,prompt,reportAction,dispatchControl,go) : null;
   const documents = enhanced && !localOnly ? webDocuments(view,session,reportAction) : null;

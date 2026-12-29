@@ -58,7 +58,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
   const trace = budget.trace, history = [];
   let last = null, busy = false;
   const browser = {
-    documents: !!budget.readDocument, signal: controller.signal, origin: link.origin, automatic: link.auto === true, trace,
+    acceptMove: budget.acceptMove, documents: !!budget.readDocument, signal: controller.signal, origin: link.origin, automatic: link.auto === true, trace,
     current: () => !controller.signal.aborted && hooks.isCurrent() && link.run === browser ? link.current() : null,
     close() {
       if (controller.signal.aborted) return;
