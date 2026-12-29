@@ -1,6 +1,6 @@
 "use strict";
 
-const { privateText } = require("./private-text.js");
+const { privateText, privateOutbound } = require("./private-text.js");
 const { documentKind } = require("./document.js");
 
 // The intent detector can offer a connection. Only an explicit UI action grants it.
@@ -67,7 +67,7 @@ function safeLink(current, raw, documents = false) {
     }
     const doc = documents && !!documentKind(dest.href);
     const checked = doc ? path.replace(/(^|\/)download(?=\/)/gi,"$1docs") : path;
-    if (sensitive.test(checked) || /[\u0000-\u001f\\]|%[0-9a-f]{2}|\/\/|(?:javascript|data|file|https?):|(?:[?&#])(?:action|act|op|target|url|return|returnto|next|goto|redirect_uri|authkey|key|code|sid|csrf|auth_token|ticket|token|sig)=/i.test(path)) return null;
+    if (privateOutbound(path.replace(/\+/g," ")) || sensitive.test(checked) || /[\u0000-\u001f\\]|%[0-9a-f]{2}|\/\/|(?:javascript|data|file|https?):|(?:[?&#])(?:action|act|op|target|url|return|returnto|next|goto|redirect_uri|authkey|key|code|sid|csrf|auth_token|ticket|token|sig)=/i.test(path)) return null;
     // Allow only a terminal document suffix. A blocked path component or
     // another binary extension in the query must still reject the whole URL.
     const filtered = doc

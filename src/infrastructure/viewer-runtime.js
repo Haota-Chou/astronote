@@ -1,6 +1,6 @@
 "use strict";
 
-const { secret } = require("../core/private-text.js");
+const { secret, adjacentSecret } = require("../core/private-text.js");
 
 // Every shipped viewer program runs outside the document's JavaScript world.
 // Only the plugin supplies functions; parameters remain JSON data.
@@ -22,14 +22,14 @@ function isolated(guest,code) {
   return null;
 }
 
-function privacyRules(pattern) {
+function privacyRules(pattern, adjacentPattern = adjacentSecret.source) {
   const token = new RegExp(pattern,"i");
   const hidden = "[data-private],[data-sensitive],[data-confidential],[data-redact]";
   const block = "p,tr,li,pre,blockquote,figcaption,h1,h2,h3,h4,h5,h6,dt,dd,summary,label,button,div,fieldset,aside";
   const cache = new WeakMap();
   // textContent joins adjacent inline elements without a separator. Match
   // label/value pairs before trimming or slicing, including full-width digits.
-  const adjacent = /(?:验证码|驗證碼|校验码|校驗碼|动态码|動態碼|口令|密码|密碼|私钥|私鑰|银行卡号|身份證號|身份证号)(?:是|为|為)?[\s:=：\u200B-\u200D]*[A-Z0-9０-９_-]{3,}|\b(?:one[ .-]?time[ .-]?(?:pass)?code|otp|cvv|security code|verification code|passcode)(?: is)?[\s:=：\u200B-\u200D]*[0-9０-９]{3,}/i;
+  const adjacent = new RegExp(adjacentPattern,"i");
   const unsafe = value => typeof value === "string" && (token.test(value) || adjacent.test(value) ||
     /(?:one[.-]?time[.-]?code|otp|cvv|security code|身份证号|银行卡号|卡号|动态码|校验码|口令|私钥|密码|验证码)\s*[:=： ]\s*\S+|\b(?:\d[ -]?){15,19}\b/i.test(value));
   const text = (s,n = 160) => unsafe(s) ? "" : String(s || "").replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g," ").trim().slice(0,n).replace(/[\uD800-\uDBFF]$/,"");
@@ -89,7 +89,7 @@ function privacyRules(pattern) {
   return {unsafe,text,protectedBlock,aggregatesPrivate,blockedForm};
 }
 
-const privacyCode = "(" + privacyRules.toString() + ")(" + JSON.stringify(secret.source) + ")";
+const privacyCode = "(" + privacyRules.toString() + ")(" + JSON.stringify(secret.source) + "," + JSON.stringify(adjacentSecret.source) + ")";
 function viewerSource(program) {
   return "((privacy)=>(" + program.toString() + "))(" + privacyCode + ")";
 }

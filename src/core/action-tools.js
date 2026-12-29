@@ -1,5 +1,6 @@
 "use strict";
 
+const { privateOutbound } = require("./private-text.js");
 const { autoNavigation, autoTool, validAutoAction } = require("./web-intent.js");
 const { studyActions, studyFields, studyHelp, validStudyAction } = require("./study/tools.js");
 const { operationFields, operationHelp, plainVaultPath, privateText, readOps, validOperation, writeOps } = require("./vault-operations.js");
@@ -44,7 +45,7 @@ function only(arg, keys) { return Object.keys(arg).every(k => k === "action" || 
 function string(v,n) { return typeof v === "string" && v.length > 0 && v.length <= n && !/[\u0000\u202a-\u202e\u2066-\u2069]/.test(v); }
 function controlRef(ref) { return typeof ref === "string" && /^a[1-9]\d{0,5}-[1-9]\d{0,2}$/.test(ref); }
 function fieldText(v) {
-  return string(v,3000) && !!v.trim() && !/[\u0001-\u0008\u000b-\u001f]|\b(?:bearer|api[_ -]?key|token|secret|password|otp)\s*[:= ]\s*\S{4,}|(?:密码|验证码|密钥)\s*[:：= ]\s*\S{3,}/i.test(v);
+  return string(v,3000) && !!v.trim() && !privateOutbound(v) && !/[\u0001-\u0008\u000b-\u001f]|\b(?:bearer|api[_ -]?key|token|secret|password|otp)\s*[:= ]\s*\S{4,}|(?:密码|验证码|密钥)\s*[:：= ]\s*\S{3,}/i.test(v);
 }
 
 function validEnhancedAction(arg,prompt,visual,writable = false) {

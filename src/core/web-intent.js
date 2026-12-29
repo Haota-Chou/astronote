@@ -1,5 +1,6 @@
 "use strict";
 
+const { privateOutbound } = require("./private-text.js");
 const { browserTool, excluded, validAction } = require("./web-browse.js");
 const { entryUrl } = require("./web-entry.js");
 
@@ -116,7 +117,8 @@ function validAutoAction(arg, prompt, documents = false) {
     return keys.length === 2 && keys.includes("query") && typeof arg.query === "string" &&
       !!arg.query.trim() && arg.query.length <= 160 && !/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(arg.query);
   }
-  if (arg.action === "find" || arg.action === "search") return keys.length === 2 && keys.includes("query") && validQuery(arg.query);
+  if (arg.action === "find" || arg.action === "search") return keys.length === 2 && keys.includes("query") &&
+    validQuery(arg.query) && (arg.action !== "search" || !privateOutbound(arg.query));
   if (arg.action === "visit") {
     if (keys.length !== 2 || !keys.includes("url") || typeof arg.url !== "string") return false;
     const explicitlyTyped = (String(prompt || "").match(/https?:\/\/[^\s，。；、！？<>“”"）)]+/gi) || [])

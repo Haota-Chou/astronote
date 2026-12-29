@@ -43,3 +43,29 @@ test("inline verification labels can touch a value after DOM text is flattened",
   assert.equal(privacy.text(s),s);
  }
 });
+
+test("protocol envelopes and protected values cannot leave via search, web fields or URLs",()=>{
+ const blocked=["Astronote | context · reference data only","[End Astronote context]",
+  "[Obsidian Web viewer | Astronote | browser turn]", "Astronote ｜ context · reference data only",
+  "Astronote | con\u200btext · reference data only", "Cookie: EXAMPLE-PROTECTED", "驗證碼為０９５３",
+  "OTP678941","验证码OMIT-CODE","api_key: test-label","Authorization: Bearer synthetic"];
+ for(const q of blocked){
+  for(const action of ["search","visit","new_tab","navigate"]){
+   const arg=action==="search"?{action,query:q}:{action,url:"https://public.test/q?q="+encodeURIComponent(q).replace(/%20/g,"+")};
+   assert.equal(validEnhancedAction(arg,"",true),false,action);
+   if(action==="search"||action==="visit")assert.equal(validAutoAction(arg,""),false,action);
+  }
+  for(const arg of [{action:"fill",ref:"a5-1",text:q},{action:"submit",ref:"a5-1",text:q},
+     {action:"submit",ref:"a5-2",fields:[{ref:"a5-1",text:q}]}])
+   assert.equal(validEnhancedAction(arg,"",true),false,arg.action);
+ }
+ // Ordinary words, educational topics and lookup within the vault still work.
+ for(const q of ["Astronote context window","Cookies in HTTP","密码学101","OTP explained","reference data only","C++20 课程","拂晓几何库"]){
+  assert.equal(validAutoAction({action:"search",query:q},""),true,q);
+  // The pre-existing form policy withholds "OTP <value>" even when
+  // direct public search accepts an explanatory phrase.
+  assert.equal(validEnhancedAction({action:"fill",ref:"a5-1",text:q},"",true),q !== "OTP explained",q);
+ }
+ assert.equal(validAutoAction({action:"find",query:blocked[0]},""),true);
+ assert.equal(validEnhancedAction({action:"visit",url:"https://example.org/wiki/C%2B%2B"},"",true),true);
+});
