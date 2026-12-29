@@ -1,0 +1,70 @@
+"use strict";
+
+const { secret } = require("../core/private-text.js");
+
+// Every shipped viewer program runs outside the document's JavaScript world.
+// Only the plugin supplies functions; parameters remain JSON data.
+function contentsFor(guest) {
+  try {
+    const id = guest.getWebContentsId();
+    const wc = require("electron").remote?.webContents?.fromId(id);
+    return wc?.id === id && wc.getType() === "webview" && !wc.isDestroyed() ? wc : null;
+  } catch (_) { return null; }
+}
+
+function isolated(guest,code) {
+  const wc = contentsFor(guest);
+  if (wc?.executeJavaScriptInIsolatedWorld) return wc.executeJavaScriptInIsolatedWorld(975,[{code}],false);
+  // A non-Electron test adapter can implement an in-memory isolated VM. Never
+  // use a document's main world as a fallback for an Electron webview.
+  if (typeof guest?.getWebContentsId !== "function" && typeof guest?.nodeType !== "number" &&
+      (typeof process === "undefined" || !process.versions?.electron)) return guest.executeJavaScript(code,false);
+  return null;
+}
+
+function privacyRules(pattern) {
+  const token = new RegExp(pattern,"i");
+  const hidden = "[data-private],[data-sensitive],[data-confidential],[data-redact]";
+  const block = "p,tr,li,pre,blockquote,figcaption,h1,h2,h3,h4,h5,h6,dt,dd,summary,label,button,div,fieldset";
+  const cache = new WeakMap();
+  const unsafe = value => typeof value === "string" && (token.test(value) ||
+    /(?:one[.-]?time[.-]?code|otp|cvv|security code|身份证号|银行卡号|卡号|动态码|校验码|口令|私钥|密码|验证码)\s*[:=： ]\s*\S+|\b(?:\d[ -]?){15,19}\b/i.test(value));
+  const text = (s,n = 160) => unsafe(s) ? "" : String(s || "").replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g," ").trim().slice(0,n).replace(/[\uD800-\uDBFF]$/,"");
+  // Check a whole logical line before slicing, including fragments separated by
+  // inline emphasis, then skip only the corresponding region. Do not aggregate
+  // text from nested block containers, scripts, styles or the rest of the page.
+  const protectedBlock = el => {
+    if (!el?.nodeType || el.nodeType !== 1) return null;
+    const marker = el.closest(hidden);
+    if (marker) return marker;
+    const row = el.closest(block) || el;
+    if (!cache.has(row)) {
+      let found = false;
+      if (!row.matches("html,head,script,style,template,noscript,select,option,textarea,input")) {
+        const skip = "script,style,noscript,template,select,input,textarea,iframe,object,embed";
+        if (!row.querySelector(block + "," + skip)) found = unsafe(row.textContent);
+        else {
+          let line = "";
+          for (const node of row.childNodes) {
+            if (node.nodeType === 3) line += node.data;
+            else if (node.nodeType === 1 && !node.matches(block + "," + skip) && !node.querySelector(block + "," + skip)) line += node.textContent;
+            else line += "\n";
+          }
+          found = unsafe(line);
+        }
+      }
+      cache.set(row,found);
+    }
+    return cache.get(row) ? row : null;
+  };
+  const aggregatesPrivate = el => !!(el && (protectedBlock(el) || el.querySelector?.(hidden) ||
+    unsafe(el.getAttribute?.("aria-label")) || unsafe(el.getAttribute?.("title")) || unsafe(el.textContent)));
+  return {unsafe,text,protectedBlock,aggregatesPrivate};
+}
+
+const privacyCode = "(" + privacyRules.toString() + ")(" + JSON.stringify(secret.source) + ")";
+function viewerSource(program) {
+  return "((privacy)=>(" + program.toString() + "))(" + privacyCode + ")";
+}
+
+module.exports = { contentsFor, isolated, viewerSource, privacyRules };

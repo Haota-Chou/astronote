@@ -1,5 +1,8 @@
 "use strict";
 
+const { privateText } = require("../core/private-text.js");
+const { isolated, viewerSource } = require("./viewer-runtime.js");
+
 const { entryUrl, isSearch, listEntries, localMatches, noteEntries, searchEntry } = require("../core/web-entry.js");
 const { readNoteReference } = require("./note-reference.js");
 const { sensitive } = require("../core/web-browse.js");
@@ -63,16 +66,16 @@ function linksInView(search, documents) {
       if (css.visibility !== "visible" || css.opacity === "0" || css.display === "none") { visible = false; break; }
     }
     const title = a.innerText?.trim() || a.getAttribute("aria-label") || a.title;
-    if (!visible || !title || title.length > 180 || a.href.length > 4096) continue;
+    if (!visible || privacy.aggregatesPrivate(a) || !title || privacy.unsafe(title) || title.length > 180 || a.href.length > 4096) continue;
     const snippet = search ? a.closest(".b_algo")?.querySelector(".b_caption p, .b_lineclamp2, .b_lineclamp3") : null;
-    results.push({ title, url: a.href, snippet: snippet?.getClientRects().length ? snippet.innerText.slice(0, 260) : "" });
+    results.push({ title, url: a.href, snippet: snippet?.getClientRects().length && !privacy.aggregatesPrivate(snippet) ? privacy.text(snippet.innerText,260) : "" });
   }
   return results;
 }
 
 async function anchors(view, page, signal, search, documents) {
-  const script = "(" + linksInView.toString() + ")(" + JSON.stringify(!!search) + "," + JSON.stringify(!!documents) + ")";
-  const { result } = await guardedRead(view, page, signal, guest => guest.executeJavaScript(script, false));
+  const script = viewerSource(linksInView) + "(" + JSON.stringify(!!search) + "," + JSON.stringify(!!documents) + ")";
+  const { result } = await guardedRead(view, page, signal, guest => isolated(guest,script));
   return Array.isArray(result) ? result.slice(0, 200) : [];
 }
 
@@ -109,7 +112,7 @@ async function localEntries(view, query, active, signal, canReadNotes, documents
       }
     }
   }
-  return localMatches(query, rows);
+  return localMatches(query, rows.filter(row => !privateText(row.title) && !privateText(row.snippet)));
 }
 
 async function searchResults(view, page, signal, query, documents = false) {

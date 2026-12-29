@@ -1,5 +1,7 @@
 "use strict";
 
+const { isolated, viewerSource } = require("./viewer-runtime.js");
+
 const { labelText, pickControls } = require("../core/web-browse.js");
 const { guardedRead } = require("./web-viewer.js");
 
@@ -8,7 +10,7 @@ const { guardedRead } = require("./web-viewer.js");
 // never as a selector, expression, script, or URL.
 function pageProbe(command) {
   if (!document.body || document.readyState === "loading") return null;
-  const privateArea = "form,input,textarea,select,option,[contenteditable]:not([contenteditable=false]),[role=textbox]," +
+  const privateArea = "[data-private],[data-sensitive],[data-redact],[data-confidential],form,input,textarea,select,option,[contenteditable]:not([contenteditable=false]),[role=textbox]," +
     "[hidden],[aria-hidden=true],[inert],dialog:not([open]),[aria-modal=true],details:not([open]) > :not(summary)";
   const ignore = privateArea + ",script,noscript,style,template,object,embed,canvas,audio,video,svg,button,[role=button]";
   const hidden = el => {
@@ -35,9 +37,9 @@ function pageProbe(command) {
   for (const el of document.querySelectorAll(selector)) {
     if (++ordinal > 1200 || controls.length >= 240) break;
     if (el.hasAttribute("download") && (!command.documents || !el.matches("a[href]") || !/\.(?:pdf|docx|xlsx|pptx|csv)$/i.test(el.pathname))) continue;
-    if (!visible(el) || el.matches("[disabled],[aria-disabled=true],[ping],[form],[formaction],[popovertarget],button[type=submit],button[type=reset]")) continue;
+    if (privacy.aggregatesPrivate(el) || !visible(el) || el.matches("[disabled],[aria-disabled=true],[ping],[form],[formaction],[popovertarget],button[type=submit],button[type=reset]")) continue;
     const label = labelFor(el) || (el.rel === "next" ? "Next" : el.rel === "prev" ? "Previous" : "");
-    if (!label || label.length > 160) continue;
+    if (!label || privacy.unsafe(label) || label.length > 160) continue;
     if (el.matches("a[href]")) {
       if (el.getAttribute("href")?.trim() && el.getAttribute("href")?.trim() !== "#") {
         controls.push({ label, href: el.href, rel: el.rel === "next" || el.rel === "prev" ? el.rel : "" });
@@ -98,7 +100,7 @@ function pageProbe(command) {
   const text = [], bounds = scroll === document.scrollingElement ? { top: 0, bottom: innerHeight } : scroll.getBoundingClientRect();
   let size = 0, count = 0, blockedFrames = 0, readableFrames = 0, viewportStart = -1;
   function visit(doc, root, level) {
-    if (!visible(root) || level > 1) return;
+    if (!visible(root) || level > (command.documents ? 12 : 1)) return;
     const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => {
       if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
       if (node.matches(ignore + ",nav,footer,aside,[role=navigation],[role=banner]") || hidden(node)) return NodeFilter.FILTER_REJECT;
@@ -114,7 +116,7 @@ function pageProbe(command) {
       if (clipped || ++count > 24000 || size > cap && (!command.viewport || viewportStart >= 0 && size > viewportStart + 6400)) break;
       if (n.nodeType !== Node.TEXT_NODE) {
         if (n.tagName === "BR") line = true;
-        if (n.tagName !== "IFRAME" || !visible(n)) continue;
+        if (n.tagName !== "IFRAME" || privacy.protectedBlock(n) || !visible(n)) continue;
         // Never reach through an origin boundary or a sandbox restriction.
         try {
           const inside = n.contentDocument;
@@ -127,7 +129,7 @@ function pageProbe(command) {
         } catch (_) { blockedFrames++; }
         continue;
       }
-      if (!n.length || !n.parentElement || n.parentElement.matches("details:not([open])")) continue;
+      if (!n.length || !n.parentElement || privacy.protectedBlock(n.parentElement) || privacy.unsafe(n.data) || n.parentElement.matches("details:not([open])")) continue;
       const length = Math.min(n.length, needle ? cap * 2 - inspected : 64000);
       const source = n.substringData(0, length);
       if (needle) {
@@ -226,9 +228,9 @@ function pageProbe(command) {
   let part = all.slice(start, start + (needle && !missing ? 2000 : 6000)).replace(/[\uD800-\uDBFF]$/, "");
   const end = start + part.length;
   return {
-    title: document.title.slice(0, 160), text: part.trim(), controls, epoch: performance.timeOrigin,
+    title: privacy.text(document.title,160), text: privacy.unsafe(part) ? "" : part.trim(), controls, epoch: performance.timeOrigin,
     ...(missing ? { hintMiss: true, limited } : {}),
-    heading: Array.from(main.querySelectorAll("h1")).find(visible)?.innerText?.slice(0, 90) || "",
+    heading: privacy.text(Array.from(main.querySelectorAll("h1")).find(el => visible(el) && !privacy.aggregatesPrivate(el))?.innerText,90),
     offset: start, nextOffset: end < all.length && end < 48000 ? end : 0,
     truncated: clipped || count > 24000 || end < all.length || start > 0,
     blockedFrames, readableFrames, position: Math.round(scroll.scrollTop),
@@ -237,8 +239,8 @@ function pageProbe(command) {
 }
 
 function probe(guest, command) {
-  const script = "(" + pageProbe.toString() + ")(" + JSON.stringify(command) + ")";
-  return guest.executeJavaScript(script, false);
+  const script = viewerSource(pageProbe) + "(" + JSON.stringify(command) + ")";
+  return isolated(guest,script);
 }
 
 async function scanPage(view, page, signal, options = {}) {

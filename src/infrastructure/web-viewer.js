@@ -1,5 +1,8 @@
 "use strict";
 
+const { privateText } = require("../core/private-text.js");
+const { isolated, viewerSource } = require("./viewer-runtime.js");
+
 // Only the most recent tab in this window's main workspace is eligible. A
 // background web tab must never stand in for the file the user is looking at.
 function mainLeaf(view) {
@@ -49,11 +52,11 @@ function extractVisibleText(part) {
   if (part) {
     if (document.querySelector('input[type="password"],input[autocomplete="one-time-code"]') ||
         /(?:^|\/)(?:login|logon|signin|checkout|payment|oauth2?|sso|password|authorize)(?:[/.]|$)/i.test(location.pathname)) return null;
-    if (part === "title") return document.title.slice(0, 140);
+    if (part === "title") return privacy.text(document.title,140);
   }
   const ignore = "script, style, noscript, template, iframe, object, embed, canvas, svg, audio, video, " +
     "input, textarea, select, button, form, [role=textbox], [contenteditable]:not([contenteditable=false]), " +
-    "[hidden], [inert], [aria-hidden=true]";
+    "[data-private],[data-sensitive],[data-redact],[data-confidential],[hidden], [inert], [aria-hidden=true]";
   const selection = window.getSelection();
   const range = selection && !selection.isCollapsed && selection.rangeCount ? selection.getRangeAt(0) : null;
   if (part === "selection" && !range) return null;
@@ -84,6 +87,10 @@ function extractVisibleText(part) {
       continue;
     }
     if (range && !range.intersectsNode(node)) continue;
+    if (privacy.protectedBlock(node.parentElement) || privacy.unsafe(node.data)) {
+      if (range) return null;
+      continue;
+    }
     const start = range?.startContainer === node ? range.startOffset : 0;
     const end = range?.endContainer === node ? range.endOffset : node.length;
     if (end <= start) continue;
@@ -98,12 +105,12 @@ function extractVisibleText(part) {
     block = row;
   }
   const body = text.trim();
-  if (!body) return null;
+  if (!body || privacy.unsafe(body)) return null;
   if (part === "selection") return body.slice(0, 6001);
-  return { title: document.title.slice(0, 140), text: body.slice(0, 6001), selection: !!range };
+  return { title: privacy.text(document.title,140), text: body.slice(0, 6001), selection: !!range };
 }
 
-const script = "(" + extractVisibleText.toString() + ")()";
+const script = viewerSource(extractVisibleText) + "()";
 
 async function guardedRead(view, page, signal, read, timeout = 3500) {
   if (!samePage(page, currentPage(view))) return { error: "changed" };
@@ -137,15 +144,15 @@ async function guardedRead(view, page, signal, read, timeout = 3500) {
 // Keep fragment reads separate from full-page extraction. Only one fixed
 // field can leave the guest. In particular a selection never includes title,
 // URL, surrounding text, control labels or a fallback document.
-const titleScript = "(" + extractVisibleText.toString() + ')("title")';
-const selectedScript = "(" + extractVisibleText.toString() + ')("selection")';
+const titleScript = viewerSource(extractVisibleText) + '("title")';
+const selectedScript = viewerSource(extractVisibleText) + '("selection")';
 
 async function readWebFragment(view,page,signal,part) {
   const failure = {error:"Requested title or selection unavailable. Do not read other content."};
   if (!page || part !== "title" && part !== "selection") return failure;
   const source = part === "title" ? titleScript : selectedScript;
-  const {result} = await guardedRead(view,page,signal,guest => guest.executeJavaScript(source,false));
-  if (typeof result !== "string" || result.length > (part === "title" ? 140 : 6001)) return failure;
+  const {result} = await guardedRead(view,page,signal,guest => isolated(guest,source));
+  if (typeof result !== "string" || privateText(result) || result.length > (part === "title" ? 140 : 6001)) return failure;
   if (part === "title") {
     const title = result.replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g," ").trim();
     return !title || /https?:\/\/|[?&#]\S+=/i.test(title) ? failure : {contentType:"title_only",title};
@@ -155,13 +162,14 @@ async function readWebFragment(view,page,signal,part) {
 }
 
 async function readCurrentPage(view, page, signal) {
-  const { result, error } = await guardedRead(view, page, signal, guest => guest.executeJavaScript(script, false));
+  const { result, error } = await guardedRead(view, page, signal, guest => isolated(guest,script));
+  if (privateText(result?.text)) return {error:"protected"};
   if (error) return { error };
   const { host } = page;
   if (typeof result?.text !== "string" || result.text.length > 6001) return { error: "unavailable" };
   const text = result.text.replace(/\u0000/g, "").trim();
   if (!text) return { error: "unavailable" };
-  const title = typeof result.title === "string" ? result.title.slice(0, 120).replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g, " ").trim() : "";
+  const title = typeof result.title === "string" && !privateText(result.title) ? result.title.slice(0, 120).replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g, " ").trim() : "";
   return {
     web: { host, title: /https?:\/\/|[?&#]\S+=/i.test(title) ? "" : title, selection: result.selection === true },
     text

@@ -11,7 +11,7 @@ function materialsInView(tree,a) {
   if (a.frameId && !tree.frame(a.frameId)) return {code:"restricted"};
   const result = [], pages = [], query = String(a.query || "").toLowerCase();
   const skip = el => !tree.visible(el) || tree.privateNode(el) || el.closest("form,dialog,[aria-modal=true],[aria-disabled=true],template,[disabled],[inert],[data-private]");
-  const privateText = t => /(?:password|cookie|token|authorization|secret|验证码|密码|口令)\s*[:=：]\s*\S+|\bbearer\s+\S+|(?:\d[ -]?){15,19}\b/i.test(t);
+  const privateText = t => tree.confidential(t) || /(?:password|cookie|token|authorization|secret|验证码|密码|口令)\s*[:=：]\s*\S+|\bbearer\s+\S+|(?:\d[ -]?){15,19}\b/i.test(t);
   const pageInfo = (el,f) => {
     if (pages.length >= 12 || el.matches("input,textarea,[contenteditable]")) return;
     const r = tree.rect(el,f);
@@ -52,8 +52,9 @@ function materialsInView(tree,a) {
     if (a.node && (tree.id(el) !== a.node || tree.epoch !== a.epoch || f.id !== a.frameId)) continue;
     const rect = tree.rect(el,f);
     if (rect.width < 2 || rect.height < 2 || kind === "figure" && (rect.width < 28 || rect.height < 24)) continue;
+    if (tree.aggregatesPrivate(el)) continue;
     const label = tree.clean(el.getAttribute("alt") || el.getAttribute("aria-label") || el.title ||
-      el.querySelector("caption,figcaption,title")?.textContent || el.closest("figure")?.querySelector("figcaption")?.innerText ||
+      el.querySelector("caption,figcaption,title")?.textContent || (!tree.aggregatesPrivate(el.closest("figure")?.querySelector("figcaption")) && el.closest("figure")?.querySelector("figcaption")?.innerText) ||
       (kind === "code" || kind === "formula" ? el.innerText : ""),150);
     if (tree.secret.test(label) || privateText(label) || el.closest("button,[role=button],nav")) continue;
     const title = tree.clean(f.doc.title,150);

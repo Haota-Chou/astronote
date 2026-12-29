@@ -31,10 +31,10 @@ function semanticTree(tree,a) {
     let role = el.getAttribute("role") || roles[el.tagName.toUpperCase()];
     if (el.tagName === "INPUT" && !role) role = ({search:"searchbox",checkbox:"checkbox",radio:"radio",range:"slider",submit:"button"})[el.type] || "textbox";
     if (!role || !/^[a-zA-Z-]+$/.test(role) || !tree.visible(el)) continue;
-    const labels = (el.getAttribute("aria-labelledby") || "").split(/\s+/).map(k => el.getRootNode().getElementById?.(k)).filter(e => e && !tree.privateNode(e) && tree.visible(e));
+    const labels = (el.getAttribute("aria-labelledby") || "").split(/\s+/).map(k => el.getRootNode().getElementById?.(k)).filter(e => e && !tree.privateNode(e) && !tree.aggregatesPrivate(e) && tree.visible(e));
     const label = tree.clean(labels.map(e => e.innerText).join(" ") || el.getAttribute("aria-label") ||
-      el.getAttribute("alt") || el.labels?.[0]?.innerText || el.placeholder || el.title ||
-      (!el.querySelector("input,textarea,[contenteditable],[data-private]") && !tree.privateNode(el) && !["main","navigation","article","group","banner","form"].includes(role) && el.innerText));
+      el.getAttribute("alt") || (!tree.aggregatesPrivate(el.labels?.[0]) && el.labels?.[0]?.innerText) || el.placeholder || el.title ||
+      (!el.querySelector("input,textarea,[contenteditable],[data-private]") && !tree.privateNode(el) && !["main","navigation","article","group","banner","form"].includes(role) && !tree.aggregatesPrivate(el) && el.innerText));
     if (tree.secret.test(label) || /[?&#]\w+=|:\/\//.test(label)) continue;
     const id = tree.id(el);
     let parent = el.parentElement || el.getRootNode()?.host;
@@ -95,6 +95,7 @@ function gesture(tree,a) {
   const point = tree.rect(el,f);
   const x = a.x ?? point.x+point.width/2, y = a.y ?? point.y+point.height/2;
   const recipient = el.closest("button,summary,[role=button],[role=tab],a,[aria-expanded]") || el;
+  if (tree.aggregatesPrivate(recipient)) return {code:"protected"};
   const label = tree.clean(recipient.getAttribute("aria-label") || recipient.title || recipient.innerText || recipient.localName);
   if (tree.secret.test(label) || /(?:login|log in|sign in|登录|注册|付款|支付|验证码|授权)/i.test(label) ||
       recipient.closest("a[href],iframe,frame,object,embed") || recipient.matches("[type=submit]") || recipient.form) return {code:"protected"};

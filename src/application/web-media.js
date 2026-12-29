@@ -1,5 +1,7 @@
 "use strict";
 
+const { privateText } = require("../core/private-text.js");
+
 const { createHash } = require("crypto");
 const { mediaPlan, normalizeCues } = require("../core/media.js");
 const { problem, publicLocation } = require("../core/viewer.js");
@@ -137,6 +139,7 @@ function mediaController(view,session,report) {
       const c = await run("video_subtitles",{track:a.track,start:a.start,end:a.end,offset:a.offset});
       if (!c.code) {
         const cues = normalizeCues(c.cues);
+        if (privateText(cues.map(v=>v.text).join("\n"))) return problem("protected");
         return finish("captions",{cues,track:c.track,kind:c.kind,language:c.language,
           ...(c.next != null ? {next:{...a,track:c.track,offset:c.next,videoId}} : {})},
           cues.reduce((n,q) => n+q.text.length,0),{nextCue:c.next ?? null});
@@ -156,7 +159,7 @@ function mediaController(view,session,report) {
       if (speech.code) return {...issue(speech.code),languages:speech.languages,sampled:[b.start,b.end]};
       const cues = speech.results.filter(c => Number.isFinite(c.start) && Number.isFinite(c.duration) && c.duration > 0 &&
         typeof c.text === "string" && c.start >= 0 && c.start+b.start < b.end)
-        .map(c => ({start:b.start+c.start,end:Math.min(b.end,b.start+c.start+c.duration),text:c.text,confidence:c.confidence}));
+        .map(c => ({start:b.start+c.start,end:Math.min(b.end,b.start+c.start+c.duration),text:privateText(c.text) ? "[private]" : c.text,confidence:c.confidence}));
       const more = b.end+.1 < Math.min(a.end ?? Infinity,player.duration ?? Infinity);
       return finish("speech",{method:"Windows offline dictation",start:b.start,end:b.end,source:b.source,language:speech.language,
         rms:b.rms,cues,approximate:true,...(more ? {next:{...a,videoId,start:b.end}} : {})},

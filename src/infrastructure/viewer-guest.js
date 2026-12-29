@@ -1,27 +1,15 @@
 "use strict";
 
 const { within } = require("./web-navigation.js");
-
-// The only source programs here are bundled functions. Model arguments are
-// serialized as data. Electron's isolated world keeps identity maps and native
-// DOM APIs separate from page scripts. Never attach a debugger or start a port.
-function contentsFor(guest) {
-  try {
-    const id = guest.getWebContentsId();
-    const wc = require("electron").remote?.webContents?.fromId(id);
-    return wc?.id === id && wc.getType() === "webview" && !wc.isDestroyed() ? wc : null;
-  } catch (_) { return null; }
-}
+const { contentsFor, isolated, viewerSource } = require("./viewer-runtime.js");
 
 function runGuest(page,signal,fn,args = {},ms = 5000,extra = null) {
   return within(signal,ms,() => {
     const guest = page.guest;
     if (!guest?.isConnected || guest.getURL() !== page.url || guest.isLoadingMainFrame?.()) return null;
-    const code = "(" + fn.toString() + ")((" + guestTree.toString() + ")(" + JSON.stringify(page.url) +
+    const code = "(" + fn.toString() + ")(" + viewerSource(guestTree) + "(" + JSON.stringify(page.url) +
       ")," + JSON.stringify(args) + "," + (extra ? extra.toString() : "null") + ")";
-    const wc = contentsFor(guest);
-    if (wc?.executeJavaScriptInIsolatedWorld) return wc.executeJavaScriptInIsolatedWorld(975,[{code}],false);
-    return guest.executeJavaScript(code,false);
+    return isolated(guest,code);
   });
 }
 
@@ -48,7 +36,7 @@ function guestTree(expected) {
     Object.defineProperty(document,vault,{value:Object.freeze({id,watch,revision:() => version})});
   }
   const {id,watch,revision} = document[vault];
-  const clean = (v,n = 160) => String(v || "").replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g," ").trim().slice(0,n);
+  const {text:clean,unsafe:confidential,aggregatesPrivate,protectedBlock} = privacy;
   const secret = /(?:password|passwd|passcode|secret|security.?code|\b(?:pin|otp|cvv|cvc|token|iban|pwd)\b|credit.?card|card.?number|cc-|payment|one.time.code|captcha|authenticat|verification.?code|wallet|密码|口令|密钥|验证码|银行卡|身份证|支付|转账|助记词|动态码|扫码登录|付款|结算)/i;
   const forbidden = "input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=searchbox],object,embed,applet,[data-private],[data-sensitive]";
   const visible = el => !!el?.getClientRects().length && !el.closest("[hidden],[inert],[aria-hidden=true],details:not([open]) > :not(summary)") &&
@@ -79,7 +67,12 @@ function guestTree(expected) {
   const mask = (el,f,reason) => {
     if (!el || locked.has(el)) return;
     locked.add(el);
-    const r = rect(el,f);
+    let r = rect(el,f);
+    if ((!r.width || !r.height) && el.childNodes.length && getComputedStyle(el).display === "contents") {
+      const range = el.ownerDocument.createRange();
+      range.selectNodeContents(el);
+      r = rect(range,f);
+    }
     if (r.width > 0 && r.height > 0 && r.x < innerWidth && r.y < innerHeight && r.x+r.width > 0 && r.y+r.height > 0)
       masks.push({...r,reason});
   };
@@ -89,6 +82,12 @@ function guestTree(expected) {
     f.roots.push(root);
     for (const el of root.querySelectorAll("*")) {
       if (++count > 60000) { partial = true; return; }
+      const withheld = protectedBlock(el);
+      if (withheld) {
+        mask(withheld,f,"private_text");
+        if (withheld !== el) mask(el,f,"private_text");
+        continue;
+      }
       if (el.shadowRoot) walk(el.shadowRoot,f,depth+1);
       if (el.matches("script,style,template,noscript,meta,title,head,link,br,option,source,track")) continue;
       if (el.matches("iframe,frame")) {
@@ -122,8 +121,7 @@ function guestTree(expected) {
         }
       } else if (el.matches("video") && (el.mediaKeys || el.webkitKeys || el.srcObject || el.controlsList?.contains("nodownload"))) mask(el,f,"protected_media");
       else if (/captcha|qrcode|qr-code|verification-code|password|card.number|otp-code|paycode/i.test([el.id,el.getAttribute("class"),el.getAttribute("alt")].join(" "))) mask(el,f,"protected_area");
-      else if (el.childElementCount < 2 && el.firstChild?.nodeType === 3 &&
-        /(?:password|passcode|secret|token|密钥|验证码|密码|卡号)\s*[:=：]\s*\S+|(?:\d[ -]?){15,19}\b/i.test(el.firstChild.data)) mask(el,f,"private_text");
+      else if (Array.from(el.childNodes || []).some(n => n.nodeType === 3 && confidential(n.data))) mask(el,f,"private_text");
       entries.push({el,f});
     }
   };
@@ -131,7 +129,7 @@ function guestTree(expected) {
   frames.push(main);
   walk(document,main,0);
   const privateNode = el => {
-    for (let p = el; p; p = p.parentElement || p.getRootNode().host) if (locked.has(p)) return true;
+    for (let p = el; p; p = p.parentElement || p.getRootNode().host) if (locked.has(p) || protectedBlock(p)) return true;
     return false;
   };
   const frame = key => frames.find(f => f.id === (key || "f0") && f.allowed);
@@ -140,7 +138,7 @@ function guestTree(expected) {
     pageHeight:document.scrollingElement.scrollHeight,pageWidth:document.scrollingElement.scrollWidth};
   const epoch = performance.timeOrigin;
   const version = [epoch,revision(),viewport.width,viewport.height,scrollX,scrollY,devicePixelRatio].join("/");
-  return {epoch,version,revision,viewport,frames,entries,masks,partial,frame,rect,id,clean,visible,privateNode,secret,sensitiveField};
+  return {epoch,version,revision,viewport,frames,entries,masks,partial,frame,rect,id,clean,visible,privateNode,secret,sensitiveField,confidential,aggregatesPrivate};
 }
 
 module.exports = { contentsFor, runGuest, guestTree };

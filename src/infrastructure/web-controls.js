@@ -9,7 +9,7 @@ const { runGuest } = require("./viewer-guest.js");
 function guestControls(tree,command,consequential) {
   if (tree.error) return {code:tree.error};
   if (!document.body || document.readyState === "loading" || location.href !== command.url) return null;
-  const clean = v => (v || "").replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g," ").trim().slice(0,160);
+  const clean = tree.clean;
   const visible = el => el.getClientRects().length && !el.closest("[hidden],[inert],[aria-hidden=true],details:not([open]) > :not(summary)") &&
     el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
   const privateText = /(?:pass(?:word|code|wd)|\b(?:pass|pin|otp)\b|token|secret|security.?code|credit.?card|cvv|cvc|card.?number|cc-|payment|one-time|authenticat|verification.?code|wallet|pin.?code|密码|口令|密钥|验证码|银行卡|身份证|支付|转账|助记词|登录|登入|注册|付款|结算|购买)/i;
@@ -41,7 +41,7 @@ function guestControls(tree,command,consequential) {
     if (anchor && (el.hasAttribute("ping") || el.hasAttribute("download") || !/^https?:$/.test(el.protocol))) continue;
     if (!anchor && el.closest("a[href]") || el.closest("[inert],[aria-disabled=true],[contenteditable=true]") || el.matches(":disabled,[readonly],[disabled]") || !visible(el)) continue;
     const form = el.form, type = el.type, role = el.getAttribute("role");
-    if (tree.privateNode(el.parentElement) || el.closest("[data-sensitive],[data-private]")) continue;
+    if (tree.privateNode(el.parentElement) || tree.aggregatesPrivate(el) || el.closest("[data-sensitive],[data-private]")) continue;
     const field = el.matches("input,textarea,select");
     if (field && !["text","search","textarea","url","email","tel","number","date","checkbox","radio","button","submit","select-one"].includes(type)) continue;
     if (el.matches("[formtarget]:not([formtarget='_self']),button[type=reset]") || protectedField(el)) continue;
@@ -55,7 +55,9 @@ function guestControls(tree,command,consequential) {
       try { risky = consequential.test(decodeURIComponent(url.pathname + url.search)); }
       catch (_) { risky = true; }
     }
-    const labelled = (el.getAttribute("aria-labelledby") || "").split(/\s+/).map(k => el.getRootNode().getElementById?.(k)?.innerText || "").join(" ").trim();
+    const labels = (el.getAttribute("aria-labelledby") || "").split(/\s+/).map(k => el.getRootNode().getElementById?.(k)).filter(Boolean);
+    if (labels.some(x => tree.privateNode(x) || tree.aggregatesPrivate(x)) || tree.aggregatesPrivate(el.labels?.[0])) continue;
+    const labelled = labels.map(x => x.innerText || "").join(" ").trim();
     const searchBox = type === "search" || type === "text" && /(?:^|-|_)(?:search|keyword)(?:[-_ ]|$)/i.test(el.className+" "+el.id);
     const label = clean(el.getAttribute("aria-label") || labelled || el.labels?.[0]?.innerText ||
       (field ? el.placeholder || el.title || el.name : el.innerText || el.title || el.querySelector("img[alt]")?.alt) || (searchBox && "Search") || el.id);
@@ -65,7 +67,7 @@ function guestControls(tree,command,consequential) {
     const kind = anchor ? "link" : search ? "search" : type === "select-one" ? "select" : ["checkbox","radio"].includes(type) ? type :
       field && !["button","submit"].includes(type) ? "field" : type === "submit" && form ? "submit" :
       el.matches("details > summary") ? "details" : role === "tab" ? "tab" : role === "checkbox" || role === "radio" ? role : "button";
-    const options = kind === "select" ? Array.from(el.options).slice(0,80).filter(o => !o.matches(":disabled,[hidden]")).map(o => clean(o.textContent)) : undefined;
+    const options = kind === "select" ? Array.from(el.options).slice(0,80).filter(o => !o.matches(":disabled,[hidden]") && !tree.aggregatesPrivate(o)).map(o => clean(o.textContent)) : undefined;
     const fields = form && Array.from(form.elements);
     const simpleSearch = kind === "search" && !risky && form && destination === location.origin && form.method.toLowerCase() === "get" &&
       fields.every(f => f === el || f.disabled || f.type === "submit" || f.type === "button");

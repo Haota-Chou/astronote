@@ -1,5 +1,6 @@
 "use strict";
 
+const { privateText } = require("./private-text.js");
 const { documentKind } = require("./document.js");
 
 // The intent detector can offer a connection. Only an explicit UI action grants it.
@@ -88,7 +89,7 @@ function controlKind(label, rel, url) {
 }
 
 function labelText(raw) {
-  return typeof raw === "string" ? raw.replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g, " ").trim() : "";
+  return typeof raw === "string" && !privateText(raw) ? raw.replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g, " ").trim() : "";
 }
 
 function pickControls(url, rows, automatic = false, documents = false) {
@@ -134,7 +135,7 @@ function validAction(arg) {
       !browserTool.inputSchema.properties.action.enum.includes(arg.action)) return false;
   const keys = Object.keys(arg);
   return arg.action === "open"
-    ? keys.length === 2 && Object.hasOwn(arg, "ref") && typeof arg.ref === "string" && /^p[1-9]\d?-[1-9]\d{0,2}$/.test(arg.ref)
+    ? keys.length === 2 && Object.hasOwn(arg, "ref") && typeof arg.ref === "string" && /^p[1-9]\d{0,5}-[1-9]\d{0,2}$/.test(arg.ref)
     : keys.length === 1;
 }
 

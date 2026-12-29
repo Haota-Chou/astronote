@@ -40,7 +40,7 @@ function enhancedBrowserTool(visual,writable = false) {
 
 function only(arg, keys) { return Object.keys(arg).every(k => k === "action" || keys.includes(k)); }
 function string(v,n) { return typeof v === "string" && v.length > 0 && v.length <= n && !/[\u0000\u202a-\u202e\u2066-\u2069]/.test(v); }
-function controlRef(ref) { return typeof ref === "string" && /^a[1-9]\d?-[1-9]\d{0,2}$/.test(ref); }
+function controlRef(ref) { return typeof ref === "string" && /^a[1-9]\d{0,5}-[1-9]\d{0,2}$/.test(ref); }
 function fieldText(v) {
   return string(v,3000) && !!v.trim() && !/[\u0001-\u0008\u000b-\u001f]|\b(?:bearer|api[_ -]?key|token|secret|password|otp)\s*[:= ]\s*\S{4,}|(?:密码|验证码|密钥)\s*[:：= ]\s*\S{3,}/i.test(v);
 }
@@ -55,7 +55,7 @@ function validEnhancedAction(arg,prompt,visual,writable = false) {
     if ("visual" in arg && (!visual || typeof arg.visual !== "boolean")) return false;
     if (!only(arg,["ref","url","page","offset","query","visual"]) || !documentArguments(arg)) return false;
     if ("url" in arg) return !("ref" in arg) && !!documentKind(arg.url) && validAutoAction({action:"visit",url:arg.url},prompt,true);
-    return string(arg.ref,12) && /^(?:[wp][1-9]\d?-[1-9]\d?|d[1-9]\d?)$/.test(arg.ref);
+    return string(arg.ref,12) && /^(?:[wp][1-9]\d{0,5}-[1-9]\d{0,2}|d[1-9]\d{0,5})$/.test(arg.ref);
   }
   if (surfaceActions.includes(arg.action)) return surfaceArguments(arg,visual,controlRef);
   if (!controlRef(arg.ref)) return false;

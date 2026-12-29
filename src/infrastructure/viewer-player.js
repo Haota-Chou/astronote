@@ -90,7 +90,7 @@ async function playerTask(tree,a,task) {
           if (end <= (a.start || 0) || start >= (a.end ?? Infinity) || typeof c.text !== "string") continue;
           if (cues.length && (chars+c.text.length > 12000 || cues.length >= 160)) break;
           if (c.text.length > 24000) return {code:"cue_too_long",track,offset:pos};
-          const text = c.text.replace(/(?:password|cookie|token|authorization|secret|验证码|密码|口令)\s*[:=：]\s*\S+/ig,"[private]");
+          const text = tree.confidential(c.text) ? "[private]" : c.text;
           chars += text.length;
           cues.push({start,end,text});
         }

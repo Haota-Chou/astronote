@@ -1,5 +1,6 @@
 "use strict";
 
+const { privateText } = require("../core/private-text.js");
 const { entryUrl } = require("../core/web-entry.js");
 const { labelText } = require("../core/web-browse.js");
 const { publicLocation, problem } = require("../core/viewer.js");
@@ -26,7 +27,8 @@ function tabPage(view,leaf) {
   } catch (_) { return null; }
 }
 function tabSummary(view,leaf,page) {
-  const title = labelText(page.guest.getTitle?.() || "").slice(0,140);
+  const raw = page.guest.getTitle?.() || "";
+  const title = privateText(raw) ? "" : labelText(raw).slice(0,140);
   return {tabId:tabId(leaf),url:publicLocation(page.url),host:page.host,
     title:/https?:\/\/|[?&#]\w+=/i.test(title) ? "" : title,background:mainLeaf(view) !== leaf,
     loading:!!page.guest.isLoadingMainFrame?.()};
@@ -40,7 +42,7 @@ function examineTab(tree,a) {
   const query = a.query?.trim().toLowerCase();
   if (a.action === "wait" && a.until === "control") {
     state.found = tree.entries.some(({el,f:where}) => f === where && el.matches("button,[role=button],a,input,summary,[role=tab],select") &&
-      tree.visible(el) && !tree.sensitiveField(el) && tree.clean(el.getAttribute("aria-label") || el.placeholder || el.innerText).toLowerCase().includes(query));
+      tree.visible(el) && !tree.sensitiveField(el) && !tree.privateNode(el.parentElement) && !tree.aggregatesPrivate(el) && tree.clean(el.getAttribute("aria-label") || el.placeholder || el.innerText).toLowerCase().includes(query));
     return state;
   }
   if (a.action !== "read" && a.action !== "frame_read" && !(a.action === "wait" && query)) return state;
@@ -54,7 +56,7 @@ function examineTab(tree,a) {
       const p = walker.currentNode.parentElement;
       if (!p || p.closest(ignore) || tree.privateNode(p) || !tree.visible(p)) continue;
       const value = walker.currentNode.data.replace(/\s+/g," ").trim();
-      if (!value) continue;
+      if (!value || tree.confidential(value)) continue;
       const s = value + "\n";
       if (query && !match && s.toLowerCase().includes(query)) match = true;
       if (match && offset+s.length > start) text += s.slice(Math.max(0,start-offset));
@@ -64,6 +66,7 @@ function examineTab(tree,a) {
     if (cut) break;
   }
   if (a.action === "wait") return {...state,found:match};
+  if (tree.confidential(text)) return {code:"protected"};
   const chunk = text.slice(0,12000).replace(/[\uD800-\uDBFF]$/,"");
   return {...state,found:match,text:chunk,partial:cut || tree.partial,...(cut ? {next:{action:a.action,frameId:f.id,offset:offset-text.length+chunk.length}} : {})};
 }

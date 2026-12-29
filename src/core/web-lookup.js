@@ -51,11 +51,11 @@ function publicTitleRef(rows, query, prompt) {
     return terms.some(t => contains(title, t));
   });
   if (matches.length !== 1 || !contains(norm(matches[0].title),terms[0])) return "";
-  return typeof matches[0].ref === "string" && /^w[1-9]\d?-[1-9]\d?$/.test(matches[0].ref) ? matches[0].ref : "";
+  return typeof matches[0].ref === "string" && /^w[1-9]\d{0,5}-[1-9]\d?$/.test(matches[0].ref) ? matches[0].ref : "";
 }
 
 function publicTitleHint(ref,language) {
-  if (typeof ref !== "string" || !/^w[1-9]\d?-[1-9]\d?$/.test(ref)) return "";
+  if (typeof ref !== "string" || !/^w[1-9]\d{0,5}-[1-9]\d?$/.test(ref)) return "";
   const action = JSON.stringify({ action:"open",ref });
   return language === "zh" || language === "zh-Hant"
     ? "仅有一个标题符合所查名称，尚未核实来源。请用 obsidian_browser 调用 " + action + "，核对网页标题与原文后再回答。"

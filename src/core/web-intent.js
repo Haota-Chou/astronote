@@ -102,7 +102,7 @@ function webControlHint(links, query, language) {
   if (!query) return "";
   const term = query.trim().toLowerCase();
   const same = links.filter(item => item.label.trim().toLowerCase() === term);
-  if (same.length !== 1 || !["details", "tab"].includes(same[0].kind) || !/^p[1-9]\d?-[1-9]\d?$/.test(same[0].ref)) return "";
+  if (same.length !== 1 || !["details", "tab"].includes(same[0].kind) || !/^p[1-9]\d{0,5}-[1-9]\d?$/.test(same[0].ref)) return "";
   const action = JSON.stringify({ action: "open", ref: same[0].ref });
   return language === "zh" || language === "zh-Hant"
     ? "这里只是标题，没有读到里面的正文。请继续调用 obsidian_browser，action 用 open，ref 填匹配结果的编号，打开核实后再回答。不要把编号当作来源。下一步：" + action + "。"
@@ -125,7 +125,7 @@ function validAutoAction(arg, prompt, documents = false) {
       .some(raw => entryUrl(raw.replace(/[.,;!]+$/, ""), true, documents) === entryUrl(arg.url, true, documents));
     return !!entryUrl(arg.url, explicitlyTyped, documents);
   }
-  if (arg.action === "open" && keys.length === 2 && keys.includes("ref") && typeof arg.ref === "string" && /^w[1-9]\d?-[1-9]\d?$/.test(arg.ref)) return true;
+  if (arg.action === "open" && keys.length === 2 && keys.includes("ref") && typeof arg.ref === "string" && /^w[1-9]\d{0,5}-[1-9]\d?$/.test(arg.ref)) return true;
   return validAction(arg);
 }
 
