@@ -96,7 +96,7 @@
 }
 
 .mais-btn-primary:hover {
-  background-color: var(--mais-cta-hover);
+  background-color: var(--mais-cta-hover-fill);
   color: var(--mais-cta-fg);
 }
 

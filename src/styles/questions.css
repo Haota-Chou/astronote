@@ -348,7 +348,7 @@
 }
 
 .mais-root button.mais-q-btn-primary.is-ready:hover {
-  background-color: var(--mais-cta-hover);
+  background-color: var(--mais-cta-hover-fill);
 }
 
 .mais-question-card.is-answered {

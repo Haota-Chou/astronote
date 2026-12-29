@@ -153,7 +153,11 @@ Follow `[[Note#Section]]` or `[Diagram](Report.pdf#page=2)` in a reply to open t
 - Document links open existing notes, PDFs, canvases and supported images in this vault. Local absolute paths and `file:///` links must point inside the vault. Plain text stays plain text. A missing link never creates a note.
 - Each chat keeps its unsent text and attachments while you switch chats in the same sidebar. Save important drafts before closing the view, reloading the plugin or restarting. In session search, use the arrow keys to move, `Enter` to open and `Esc` to leave.
 
-**Find a passage in a long chat.** A search that matches saved message text shows an excerpt in the session library. Open the result to jump to that message. Use the up and down arrows to move between matching messages, choose **Results** to return to the list, or jump to the latest message. When you scroll up, new replies leave your reading position alone. Click the round ↓ above the composer to return to the bottom and follow new replies. Reading positions last while you switch conversations in the same sidebar.
+**Find a passage in a long chat** The quick menu filters titles and folders. If nothing matches, choose **Search saved messages in the library** to carry your query into saved messages. Open an excerpt to jump to the passage. Use the arrows to move between matches and **Results** to return to the list.
+
+**Catch up** New replies keep your place while you read earlier messages. A dot on the ↓ above the composer marks a new reply. Press it to catch up without losing your draft. Your reading position survives a chat switch in the same sidebar until reload. Earlier replies use compact icon buttons. A check mark confirms a successful copy.
+
+**Answer a question** Focus an option and navigate with the arrow keys, Home or End. A standalone single choice submits immediately when indicated. Confirm grouped questions and multiple choices when ready. You can switch chats and return to your unfinished answer. Review any separate approval request before allowing a change.
 
 **Copy a line reference.** A regular internal link uses a unique heading or block ID on that line when possible. Otherwise the line number appears beside the link, as in `[[Field notes]] · L42`. To reopen that line from an Astronote reply, choose **Copy line link for Astronote** when available. A conflicting heading such as `L42` takes precedence. Copying a link leaves the note unchanged. In Reading view, Astronote briefly outlines a linked table row when it can identify the row.
 
@@ -220,6 +224,7 @@ The following manual options also work with automatic browsing off.
 | Send or add a line break | `Enter` or `Shift + Enter` |
 | Queue another message during a run | `Enter` |
 | Interrupt the current run and send a new instruction | `Ctrl / Cmd + Enter` |
+| Move between choices | With an option focused, `↑` / `↓` move, and `Home` / `End` go to the ends. Moving does not submit a choice |
 
 The picker searches metadata. It reads the file only after you confirm. A section includes its heading and nested subsections up to the next heading of the same or higher level. The chip shows when a quote is limited to the first 6,000 characters of the selected range. Choosing a section of the active note skips automatic inclusion of that same file for this message. Your preference stays in place.
 

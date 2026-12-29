@@ -92,3 +92,45 @@ test("a finished copy from a closed chat never paints a confirmation on a new me
   assert.equal(status.textContent, "");
   assert.equal(state.notices.length, notices);
 });
+
+test("composer availability follows nonempty drafts and attachments without disabling stop", () => {
+  const { autoResizeTextarea } = ctx.bundledModules["ui/sidebar/composer.js"].sidebarComposerMethods;
+  const control = () => ({
+    empty: true, disabled: "true", changes: 0,
+    get classList() {
+      return {
+        contains: key => key === "is-empty" && this.empty,
+        toggle: (key, on) => {
+          assert.equal(key, "is-empty");
+          this.empty = on;
+        }
+      };
+    },
+    setAttribute(key, value) {
+      this.changes++;
+      assert.equal(key, "aria-disabled");
+      this.disabled = value;
+    }
+  });
+  const input = { value: "", style: { removeProperty() {} }, scrollHeight: 33 };
+  const view = {
+    inputEl: input, pendingAttachments: [], sendBtnEl: control(), steerBtnEl: control(),
+    stopBtnEl: { setAttribute() { throw Error("stop must stay available"); } }
+  };
+  const step = (text, disabled, updates) => {
+    input.value = text;
+    autoResizeTextarea.call(view);
+    for (const button of [view.sendBtnEl, view.steerBtnEl]) {
+      assert.equal(button.empty, disabled);
+      assert.equal(button.disabled, String(disabled));
+      assert.equal(button.changes, updates);
+    }
+  };
+  step("  \n", true, 0);
+  step("问", false, 1);
+  step("问题", false, 1);
+  view.pendingAttachments.push({ name: "一次观测.pdf" });
+  step("", false, 1);
+  view.pendingAttachments.pop();
+  step("", true, 2);
+});

@@ -415,7 +415,7 @@ const sidebarShellMethods = {
 
     this.steerBtnEl = composerRight.createEl("button", {
       cls: "mais-send-circle mais-steer-circle is-empty is-hidden",
-      attr: { type: "button", title: tr("Interrupt and run now (Ctrl+Enter)", "打断当前并立即插入执行（Ctrl+Enter）"), "aria-label": tr("Run now", "立即插入执行") }
+      attr: { type: "button", "aria-disabled": "true", title: tr("Interrupt and run now (Ctrl+Enter)", "打断当前并立即插入执行（Ctrl+Enter）"), "aria-label": tr("Run now", "立即插入执行") }
     });
     setIcon(this.steerBtnEl, "zap");
     this.steerBtnEl.addEventListener("click", () => {
@@ -424,7 +424,7 @@ const sidebarShellMethods = {
 
     this.sendBtnEl = composerRight.createEl("button", {
       cls: "mais-send-circle is-empty",
-      attr: { type: "button", title: tr("Send", "发送"), "aria-label": tr("Send", "发送") }
+      attr: { type: "button", "aria-disabled": "true", title: tr("Send", "发送"), "aria-label": tr("Send", "发送") }
     });
     setIcon(this.sendBtnEl, "arrow-up");
     this.sendBtnEl.addEventListener("click", () => {

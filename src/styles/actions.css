@@ -114,16 +114,17 @@
 }
 
 .mais-root .mais-action-buttons button.is-confirm:hover {
-  background: var(--mais-cta-hover);
+  background: var(--mais-cta-hover-fill);
 }
 
 .mais-root .mais-action-buttons button.is-destructive {
   background: var(--mais-danger-bg);
-  color: var(--text-error, var(--mais-danger));
+  color: color-mix(in srgb, var(--mais-danger) 72%, var(--mais-text));
 }
 
 .mais-root .mais-action-buttons button.is-destructive:hover {
-  background: var(--mais-danger-border);
+  background: color-mix(in srgb, var(--mais-danger) 15%, var(--background-primary));
+  color: color-mix(in srgb, var(--mais-danger) 58%, var(--mais-text));
 }
 
 .mais-root .mais-action-check :focus-visible {

@@ -33,11 +33,10 @@ const sidebarComposerMethods = {
     const nextH = Math.max(44, Math.min(el.scrollHeight, 160));
     el.style.height = `${nextH}px`;
     const hasContent = Boolean((el.value || "").trim()) || this.pendingAttachments.length > 0;
-    if (this.sendBtnEl) {
-      this.sendBtnEl.classList.toggle("is-empty", !hasContent);
-    }
-    if (this.steerBtnEl) {
-      this.steerBtnEl.classList.toggle("is-empty", !hasContent);
+    for (const button of [this.sendBtnEl, this.steerBtnEl]) {
+      if (!button || button.classList.contains("is-empty") === !hasContent) continue;
+      button.classList.toggle("is-empty", !hasContent);
+      button.setAttribute("aria-disabled", String(!hasContent));
     }
   },
 

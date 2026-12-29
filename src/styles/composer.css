@@ -824,11 +824,12 @@
   transition: opacity 120ms ease, transform 100ms ease, background-color 120ms ease;
 }
 
-.mais-root button.mais-send-circle:hover:not(:disabled) {
-  background-color: var(--mais-cta-hover);
+.mais-root .mais-composer-card button.mais-send-circle:not(.is-empty, .mais-stop-circle, .mais-steer-circle, .is-queue):hover {
+  color: var(--mais-cta-fg);
+  background-color: var(--mais-cta-hover-fill);
 }
 
-.mais-root button.mais-send-circle:active:not(:disabled) {
+.mais-root button.mais-send-circle:active:not(:disabled, .is-empty) {
   transform: scale(0.94);
 }
 
@@ -845,18 +846,19 @@
 .mais-send-circle.is-stop svg {
   width: 11px;
   height: 11px;
+  fill: currentColor;
 }
 
 .mais-root button.mais-stop-circle {
   background-color: var(--mais-danger-bg);
   border: 1px solid var(--mais-danger-border);
-  color: var(--mais-danger);
+  color: color-mix(in srgb, var(--mais-danger) 78%, var(--mais-text));
   box-shadow: none;
 }
 
-.mais-root button.mais-stop-circle:hover:not(:disabled) {
-  background-color: rgba(239, 68, 68, 0.18);
-  color: var(--mais-danger);
+.mais-root .mais-composer-card button.mais-stop-circle:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--mais-danger) 16%, var(--background-primary));
+  color: color-mix(in srgb, var(--mais-danger) 65%, var(--mais-text));
 }
 
 .mais-root button.mais-stop-circle.is-hidden {
@@ -864,15 +866,15 @@
 }
 
 .mais-root button.mais-steer-circle {
-  background-color: rgba(245, 185, 66, 0.16);
-  border: 1px solid rgba(245, 185, 66, 0.42);
-  color: var(--mais-bolt);
+  background-color: color-mix(in srgb, var(--mais-bolt) 10%, var(--background-primary));
+  border: 1px solid color-mix(in srgb, var(--mais-bolt) 30%, transparent);
+  color: color-mix(in srgb, var(--mais-bolt) 68%, var(--mais-text));
   box-shadow: none;
 }
 
-.mais-root button.mais-steer-circle:hover:not(.is-empty) {
-  background-color: rgba(245, 185, 66, 0.28);
-  color: var(--mais-bolt);
+.mais-root .mais-composer-card button.mais-steer-circle:hover:not(.is-empty) {
+  background-color: color-mix(in srgb, var(--mais-bolt) 18%, var(--background-primary));
+  color: color-mix(in srgb, var(--mais-bolt) 58%, var(--mais-text));
 }
 
 .mais-root button.mais-steer-circle.is-hidden {
@@ -884,9 +886,24 @@
   height: 13px;
 }
 
-.mais-root button.mais-send-circle.is-queue:not(.is-empty) {
+.mais-root .mais-composer-card button.mais-send-circle.is-queue:not(.is-empty) {
   background-color: var(--mais-tint);
-  color: #ffffff;
+  color: var(--mais-cta-fg);
+}
+
+.mais-root .mais-composer-card button.mais-send-circle.is-queue:not(.is-empty):hover {
+  background-color: color-mix(in srgb, var(--mais-tint) 78%, var(--mais-cta-bg));
+  color: var(--mais-cta-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mais-root .mais-composer-card button.mais-send-circle,
+  .mais-root .mais-msg-actions button.mais-action-btn,
+  .mais-root .mais-telemetry-bar button.mais-jump-latest {
+    transition: none;
+  }
+
+  .mais-root .mais-composer-card button.mais-send-circle:active { transform: none; }
 }
 
 /* Reserve a complete question and one full option when other work is queued. */
