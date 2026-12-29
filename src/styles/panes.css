@@ -19,7 +19,7 @@
   animation: none;
 }
 .mod-right-split .mais-root > .mais-pane-host {
-  padding-bottom: calc(var(--status-bar-height, 26px) + 8px);
+  padding-bottom: calc(var(--mais-status-inset, var(--status-bar-height, 26px)) + 8px);
 }
 .mais-root > .mais-pane-host.is-low {
   align-items: flex-end;
@@ -145,10 +145,14 @@
 
 @container mais-sidebar (max-width: 282px) {
   .mais-root > .mais-pane-host { padding-inline: 5px; }
-  .mais-root > .mais-pane-host:not(.is-low) { padding-top: 78px; }
+  .mais-root > .mais-pane-host:not(.is-low) { padding-top: 48px; }
   .mais-pane-host > .modal.mais-window { padding-inline: 8px; }
   .mais-pane-host .mais-window > button.modal-header-button { inset-inline-end: 8px; }
   .mais-library-panel > .mais-review {
     grid-template-columns: minmax(0, 1fr) repeat(4, 26px);
   }
+}
+
+@container mais-sidebar (max-width: 237.99px) {
+  .mais-root > .mais-pane-host:not(.is-low) { padding-top: 78px; }
 }

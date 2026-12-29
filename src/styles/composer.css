@@ -857,3 +857,38 @@
   background-color: var(--mais-tint);
   color: #ffffff;
 }
+
+/* Reserve a complete question and one full option when other work is queued. */
+@container mais-sidebar (max-height: 665px) {
+  .mais-root .mais-dock:not(.mais-confirming) { gap: 3px; padding-top: 4px; }
+  .mais-root .mais-task-tray { max-height: 65px; }
+  .mais-root .mais-queue-list { max-height: 62px; }
+  .mais-root .mais-queue-item { flex-shrink: 0; }
+  .mais-root .mais-context-row { max-height: 65px; }
+  .mais-root .mais-composer-card.is-queueing .mais-composer-bar { row-gap: 2px; }
+  .mais-root textarea.mais-textarea { max-height: 96px; }
+  .mais-root .mais-messages { padding-block: 8px; }
+}
+
+@container mais-sidebar (max-height: 570px) {
+  .mais-root .mais-task-tray { max-height: 38px; }
+  .mais-root .mais-queue-list { max-height: 31px; }
+  .mais-root .mais-queue-tray { padding-block: 3px; }
+  .mais-root .mais-context-row { max-height: 44px; }
+  .mais-root textarea.mais-textarea { max-height: 64px; }
+  .mais-root .mais-composer-card.is-queueing textarea.mais-textarea:placeholder-shown {
+    min-height: 42px;
+    padding-block: 3px;
+  }
+  .mais-root .mais-composer-card.is-queueing .mais-composer-bar { padding-block: 2px 5px; }
+  .mais-root .mais-queue-tray { gap: 2px; }
+}
+
+@container mais-sidebar (min-width: 270px) and (max-width: 320px) {
+  .mais-composer-card.is-queueing.is-model-only .mais-composer-bar .mais-composer-left {
+    flex-basis: 74px;
+  }
+  .mais-composer-card.is-queueing .mais-composer-right { gap: 1px; }
+  .mais-root .mais-composer-card.is-queueing button.mais-send-circle { margin-left: 1px; }
+  .mais-root .mais-composer-card.is-queueing button.mais-model-pill { padding-inline: 6px; }
+}

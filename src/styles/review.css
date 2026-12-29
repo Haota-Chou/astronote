@@ -1,11 +1,11 @@
 /* Review, local sessions and research notes use Obsidian's theme and font scale. */
 .mais-root {
-  container-type: inline-size;
+  container-type: size;
   container-name: mais-sidebar;
 }
 
 .mod-right-split .mais-footer {
-  margin-bottom: var(--status-bar-height, 26px);
+  margin-bottom: var(--mais-status-inset, var(--status-bar-height, 26px));
 }
 
 @container (max-width: 430px) {
@@ -26,7 +26,18 @@
   }
 }
 
-@container (max-width: 282px) {
+@container mais-sidebar (min-width: 238px) and (max-width: 282px) {
+  .mais-header {
+    height: 40px;
+    margin-inline: 7px;
+    gap: 2px;
+  }
+  .mais-header .mais-header-left { gap: 2px; }
+  .mais-header .mais-header-actions button.mais-icon-btn { width: 25px; }
+  .mais-root button.mais-thread-trigger { gap: 2px; padding-inline: 3px; }
+}
+
+@container mais-sidebar (max-width: 237.99px) {
   .mais-header {
     flex-wrap: wrap;
     height: auto;

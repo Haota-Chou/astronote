@@ -2,7 +2,7 @@
 
 const { setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
-
+const { bindChoiceList } = require("./choice-list.js");
 const chatQuestionsMethods = {
   createTraceBlock(container, iconName, summaryText, renderBodyFn) {
     const details = container.createEl("details", { cls: "mais-trace" });
@@ -18,39 +18,51 @@ const chatQuestionsMethods = {
 
   renderQuestionCardElement(parentEl, spec, onSubmit, draftKey = null) {
     const drafts = this._questionDrafts ||= new WeakMap();
-    const previous = draftKey && drafts.get(draftKey);
+    const source = draftKey?.questionSpec || draftKey?.content || spec;
+    const saved = draftKey && drafts.get(draftKey);
+    const previous = saved?.source === source ? saved : null;
     const rawList = Array.isArray(spec && spec.questions) && spec.questions.length > 0 ? spec.questions : [spec];
     const questionList = rawList.filter((q) => q && typeof q.question === "string" && Array.isArray(q.options));
     const isMultiGroup = questionList.length > 1;
     const freeText = !isMultiGroup && !questionList[0]?.options.length;
-    const singleMulti = Boolean(!isMultiGroup && !freeText && spec && spec.multi_select);
-    const card = parentEl.createDiv({ cls: isMultiGroup ? "mais-question-card is-multi-group" : "mais-question-card" });
-
+    const singleMulti = !isMultiGroup && !freeText && Boolean(questionList[0].multi_select);
+    const card = parentEl.createDiv({
+      cls: isMultiGroup ? "mais-question-card is-multi-group" : "mais-question-card",
+      attr: { role: "group", tabindex: "-1", "aria-label": questionList[0]?.question || tr("Your reply", "你的回答") }
+    });
     const head = card.createDiv({ cls: "mais-q-head" });
     const headLeft = head.createDiv({ cls: "mais-q-head-left" });
-    const qIconPill = headLeft.createSpan({ cls: "mais-q-icon-pill" });
-    setIcon(qIconPill, isMultiGroup || singleMulti ? "list-checks" : "sparkles");
+    setIcon(headLeft.createSpan({ cls: "mais-q-icon-pill" }),
+      freeText ? "message-square" : singleMulti || isMultiGroup ? "list-checks" : "list");
     headLeft.createSpan({
       cls: "mais-q-badge",
-      text: freeText ? tr("Your answer…", "补充回答…") : isMultiGroup ? tr("Questions: {0}", "方案决策 · {0} 题", questionList.length) : singleMulti ? tr("Select multiple", "多选确认") : tr("Choose an option", "方案决策")
+      text: freeText ? tr("Your reply", "你的回答")
+        : isMultiGroup ? tr("Questions: {0}", "共 {0} 题", questionList.length)
+        : singleMulti ? tr("Select multiple", "多选") : tr("Choose one", "单选")
     });
-
-    const hintPill = head.createSpan({
-      cls: "mais-q-hint-pill",
-      text: isMultiGroup ? tr("Answer each question, then confirm", "逐题选择 · 点确认提交") : singleMulti ? tr("Select one or more, then confirm", "可多选 · 点确认提交") : tr("Click to submit", "点选即可提交")
-    });
-
-    if (freeText) hintPill.hidden = true;
+    const hintPill = head.createSpan({ cls: "mais-q-hint-pill", attr: { role: "status" } });
     const selectionsByGroup = questionList.map((_, i) => new Set(previous?.groups[i]));
+    const content = card.createDiv({ cls: "mais-q-content" });
+    if (!isMultiGroup) content.createDiv({
+      cls: "mais-q-title", text: questionList[0]?.question || tr("Choose one to continue", "请选择一项以继续：")
+    });
+    const optionsPane = content.createDiv({ cls: "mais-q-list" });
+    const buttons = [];
+    let customInput = null;
     let submitted = false;
+    // Keep only the current message's in-memory reply. Live requests keep their
+    // own DOM and never share a draft with an identical subsequent question.
+    const remember = () => {
+      if (!draftKey || submitted) return;
+      drafts.set(draftKey, {
+        source, groups: selectionsByGroup.map(group => Array.from(group)),
+        note: customInput?.value || "", position
+      });
+    };
     const finishCard = (summaryText, payload) => {
       if (submitted) return;
+      remember();
       submitted = true;
-      // The view can re-render while persistence or approval is pending.
-      if (draftKey) drafts.set(draftKey, {
-        groups: selectionsByGroup.map(group => Array.from(group)),
-        note: customInput?.value || ""
-      });
       card.empty();
       card.addClass("is-answered");
       const doneRow = card.createDiv({ cls: "mais-q-done" });
@@ -67,45 +79,29 @@ const chatQuestionsMethods = {
       if (onSubmit) onSubmit(payload);
     };
 
-    let customInput = null;
     let submitBtn = null;
     const syncSubmitState = () => {
-      const note = customInput ? (customInput.value || "").trim() : "";
-      if (isMultiGroup) {
-        const answeredCount = selectionsByGroup.filter((s) => s.size > 0).length;
-        const ready = answeredCount > 0 || Boolean(note);
-        if (submitBtn) {
-          submitBtn.disabled = !ready;
-          submitBtn.classList.toggle("is-ready", ready);
-        }
-        if (hintPill && hintPill.isConnected) {
-          hintPill.setText(answeredCount > 0 ? tr("Answered {0} / {1}", "已答 {0} / {1} 题", answeredCount, questionList.length) : tr("Answer each question, then confirm", "逐题选择 · 点确认提交"));
-          hintPill.classList.toggle("is-active", answeredCount > 0);
-        }
-      } else {
-        const count = selectionsByGroup[0] ? selectionsByGroup[0].size : 0;
-        const ready = count > 0 || Boolean(note);
-        if (submitBtn) {
-          submitBtn.disabled = !ready;
-          submitBtn.classList.toggle("is-ready", ready);
-        }
-        if (singleMulti && hintPill && hintPill.isConnected) {
-          hintPill.setText(count > 0 ? tr("Selected: {0}", "已选 {0} 项", count) : tr("Select one or more, then confirm", "可多选 · 点确认提交"));
-          hintPill.classList.toggle("is-active", count > 0);
-        } else if (!singleMulti && hintPill?.isConnected) {
-          hintPill.setText(note ? tr("Click to send with note", "点选时一并提交补充") : tr("Click to submit", "点选即可提交"));
-        }
-      }
+      const note = (customInput.value || "").trim();
+      const count = isMultiGroup
+        ? selectionsByGroup.filter(s => s.size > 0).length
+        : selectionsByGroup[0]?.size || 0;
+      submitBtn.disabled = !count && !note;
+      submitBtn.classList.toggle("is-ready", !submitBtn.disabled);
+      const hint = freeText ? "" : isMultiGroup ? tr("Answered {0} / {1}", "已答 {0} / {1} 题", count, questionList.length)
+        : singleMulti ? tr("Selected: {0}", "已选 {0} 项", count + " / " + questionList[0].options.length)
+        : note ? tr("Click to send with note", "点选时一并提交补充") : tr("Click to submit", "点选即可提交");
+      if (hintPill.textContent !== hint) hintPill.setText(hint);
+      hintPill.classList.toggle("is-active", count > 0);
     };
 
     questionList.forEach((qItem, qIdx) => {
       const options = Array.isArray(qItem && qItem.options) ? qItem.options : [];
       const multi = Boolean(qItem && qItem.multi_select);
       const selectedSet = selectionsByGroup[qIdx];
-      let hostWrap = card;
+      let hostWrap = optionsPane;
 
       if (isMultiGroup) {
-        const groupEl = card.createDiv({ cls: "mais-q-group" });
+        const groupEl = optionsPane.createDiv({ cls: "mais-q-group" });
         const gHead = groupEl.createDiv({ cls: "mais-q-group-head" });
         gHead.createSpan({ cls: "mais-q-group-idx", text: `Q${qIdx + 1}` });
         gHead.createDiv({ cls: "mais-q-group-title", text: qItem.question || tr("Question {0}", "问题 {0}", qIdx + 1) });
@@ -113,13 +109,17 @@ const chatQuestionsMethods = {
           gHead.createSpan({ cls: "mais-q-group-tag", text: tr("Multiple choices", "多选") });
         }
         hostWrap = groupEl;
-      } else {
-        card.createDiv({ cls: "mais-q-title", text: (qItem && qItem.question) || tr("Choose one to continue", "请选择一项以继续：") });
       }
 
       if (!options.length) return;
-      const optsWrap = hostWrap.createDiv({ cls: "mais-q-opts" });
+      const optsWrap = hostWrap.createDiv({ cls: "mais-q-opts", attr: { role: "group", "aria-label": qItem.question } });
       const groupButtons = [];
+      const toggle = multi || isMultiGroup;
+      const mark = (button, selected) => {
+        if (selected) button.addClass("is-selected");
+        else button.removeClass("is-selected");
+        if (toggle) button.setAttribute?.("aria-pressed", String(selected));
+      };
 
       options.forEach((opt, idx) => {
         const label = typeof opt === "string" ? opt : opt && opt.label ? String(opt.label) : tr("Option {0}", "选项 {0}", idx + 1);
@@ -141,10 +141,11 @@ const chatQuestionsMethods = {
           textCol.createDiv({ cls: "mais-q-opt-desc", text: desc });
         }
 
-        const trail = btn.createSpan({ cls: "mais-q-trail" });
-        setIcon(trail, multi || isMultiGroup ? "check" : "chevron-right");
+        const trail = btn.createSpan({ cls: "mais-q-trail", attr: { "aria-hidden": "true" } });
+        setIcon(trail, toggle ? "check" : "chevron-right");
+        buttons.push(btn);
         groupButtons.push(btn);
-        if (selectedSet.has(label)) btn.addClass("is-selected");
+        mark(btn, selectedSet.has(label));
 
         btn.addEventListener("click", () => {
           if (!isMultiGroup && !multi) {
@@ -154,22 +155,22 @@ const chatQuestionsMethods = {
             return;
           }
           if (!multi) {
-            selectedSet.clear();
-            for (const sibling of groupButtons) sibling.removeClass("is-selected");
-            selectedSet.add(label);
-            btn.addClass("is-selected");
-          } else if (selectedSet.has(label)) {
-            selectedSet.delete(label);
-            btn.removeClass("is-selected");
-          } else {
-            selectedSet.add(label);
-            btn.addClass("is-selected");
-          }
-          syncSubmitState();
+          selectedSet.clear();
+          for (const sibling of groupButtons) mark(sibling, false);
+          selectedSet.add(label);
+        } else if (selectedSet.has(label)) {
+          selectedSet.delete(label);
+        } else {
+          selectedSet.add(label);
+        }
+        mark(btn, selectedSet.has(label));
+        syncSubmitState();
+        remember();
         });
       });
     });
 
+    const position = bindChoiceList(optionsPane, buttons, previous?.position);
     const footer = card.createDiv({ cls: "mais-q-footer" });
     const inputWrap = footer.createDiv({ cls: "mais-q-input-wrap" });
     const editIcon = inputWrap.createSpan({ cls: "mais-q-input-icon" });
@@ -184,6 +185,7 @@ const chatQuestionsMethods = {
     });
 
     if (previous) customInput.value = previous.note;
+    if (draftKey) remember();
     const actions = footer.createDiv({ cls: "mais-q-actions" });
     const skipBtn = actions.createEl("button", {
       cls: "mais-q-btn mais-q-btn-ghost",
@@ -220,10 +222,14 @@ const chatQuestionsMethods = {
       finishCard(summary, { skipped: false, selected: chosen, note });
     };
     submitBtn.addEventListener("click", doSubmit);
-    customInput.addEventListener("input", syncSubmitState);
+    customInput.addEventListener("input", () => {
+      syncSubmitState();
+      remember();
+    });
     customInput.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter" && !ev.isComposing && ev.keyCode !== 229) {
+      if (ev.key === "Enter" && !ev.isComposing && ev.keyCode !== 229 && !ev.defaultPrevented) {
         ev.preventDefault();
+        ev.stopPropagation?.();
         doSubmit();
       }
     });
@@ -234,7 +240,7 @@ const chatQuestionsMethods = {
 
   promptUserQuestionCard(spec, setLiveStatus, runCtx = null) {
     return new Promise((resolve, reject) => {
-      if (setLiveStatus) setLiveStatus(tr("Waiting for your choice above…", "等待你在上方选项卡片中确认…"));
+      if (setLiveStatus) setLiveStatus(tr("Waiting for your choice", "等待你的选择"));
       let settled = false;
       let cardEl = null;
 
@@ -283,8 +289,9 @@ const chatQuestionsMethods = {
       } else {
         this._activeQuestionCardEl = cardEl;
       }
-      if (viewing && this.messagesEl && this.messagesEl.isConnected) {
-        this.messagesEl.scrollTop = this.messagesEl.scrollHeight;
+      if (viewing && this.messagesEl?.isConnected) {
+        this.messageScroll?.refresh();
+        this.syncHeaderSyncIndicators?.();
       }
     });
   }

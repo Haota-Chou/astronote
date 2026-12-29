@@ -93,3 +93,4 @@ require("./cases/media-identity.cjs");
 require("./cases/study-delivery.cjs");
 require("./cases/context-press.cjs");
 require("./cases/media-recovery.cjs");
+require("./cases/choice-experience.cjs");

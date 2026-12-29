@@ -1,5 +1,6 @@
 "use strict";
 
+const { watchStatusInset } = require("./status-inset.js");
 const { watchDock } = require("./dock.js");
 const { collectMarkdownRevealUnits, splitTextIntoRevealLines } = require("../chat/reveal.js");
 
@@ -27,6 +28,7 @@ const sidebarAnimationsMethods = {
     }
     const hostDoc = this.rootEl?.ownerDocument || activeDocument;
     const detachDock = watchDock(this);
+    const detachInset = watchStatusInset(this);
     const onStateChange = () => this.syncAnimationPauseState();
     const onFocusRefresh = () => {
       const hidden = typeof hostDoc !== "undefined" && Boolean(hostDoc.hidden);
@@ -51,6 +53,7 @@ const sidebarAnimationsMethods = {
     }
 
     this._animLifecycleCleanup = () => {
+      detachInset();
       detachDock();
       hostDoc.removeEventListener("visibilitychange", onStateChange);
       window.removeEventListener("focus", onFocusRefresh);

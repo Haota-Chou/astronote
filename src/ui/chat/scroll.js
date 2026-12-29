@@ -1,6 +1,7 @@
 "use strict";
 
 const { moveSurface, stopMotion } = require("../shared/motion.js");
+const { restoreChoiceList } = require("./choice-list.js");
 const { visibleAnchor, anchorPosition } = require("./anchors.js");
 const { setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
@@ -42,6 +43,7 @@ function bindMessageScroll(view, bar, controls = bar) {
     indicator();
   };
   const restore = (position = null) => {
+    if (rebuilding) restoreChoiceList(list);
     rebuilding = false;
     pinned = position === null && !partial();
     top = position ?? 0;
@@ -62,9 +64,11 @@ function bindMessageScroll(view, bar, controls = bar) {
   button.addEventListener("mousedown", ev => ev.preventDefault());
   const latest = () => {
     const focused = button.ownerDocument.activeElement === button;
-    if (partial() || view._readingPage?.find) void view.renderMessages({ latest: true });
+    let render;
+    if (partial() || view._readingPage?.find) render = view.renderMessages({ latest: true });
     else restore();
     if (focused) view.inputEl?.focus({ preventScroll: true });
+    return render;
   };
   button.addEventListener("click", latest);
   list.addEventListener("scroll", read, { passive: true });
@@ -72,6 +76,7 @@ function bindMessageScroll(view, bar, controls = bar) {
 
   const observer = new ResizeObserver(() => {
     if (rebuilding || view._closed || !list.clientHeight) return;
+    restoreChoiceList(list);
     const pos = anchor && anchorPosition(list, anchor.index, anchor);
     restore(pinned && !partial() ? null : pos ?? top);
   });

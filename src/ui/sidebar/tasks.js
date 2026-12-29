@@ -16,8 +16,17 @@ function action(row, kind, icon, label, handler, tooltip = "", iconOnly = false)
   return button;
 }
 
-function status(run) {
-  if (pendingChoice(run)) return tr("Waiting for your choice", "等待你的选择");
+function decisionLabel(run, confirming = false) {
+  if (!run || !pendingChoice(run)) return "";
+  if (run.approvalModal || run.browser?.confirming || (run.nativeChoice && confirming)) {
+    return tr("Awaiting approval", "等待授权");
+  }
+  return tr("Waiting for your choice", "等待你的选择");
+}
+
+function status(run, confirming) {
+  const waiting = decisionLabel(run, confirming);
+  if (waiting) return waiting;
   if (run.task.gate) return run.task.paused ? tr("Paused", "已暂停") : tr("Pausing…", "等待暂停…");
   return tr("Running", "运行中");
 }
@@ -30,7 +39,26 @@ function formatProgress(run) {
 
 function appendActive(view, row, run) {
   const info = row.createDiv({ cls: "mais-task-info" });
-  const label = info.createSpan({ cls: "mais-task-status", text: status(run), attr: { role: "status" } });
+  const waiting = decisionLabel(run, view._actionPending);
+  row.classList.toggle("is-waiting", !!waiting);
+  const label = info.createSpan({ cls: "mais-task-status", attr: { role: "status" } });
+  if (waiting && run.questionCardEl && !run.approvalModal && !view._actionPending) {
+    const go = label.createEl("button", {
+      cls: "mais-task-show", text: waiting,
+      attr: { type: "button", title: tr("Jump to question", "回到问题") }
+    });
+    go.addEventListener("click", async () => {
+      const card = run.questionCardEl;
+      if (!go.isConnected || !card?.isConnected || view.getActiveConvRun() !== run ||
+          view._actionPending || run.approvalModal) return;
+      await view.messageScroll?.latest();
+      if (card.isConnected && run.questionCardEl === card && go.ownerDocument.activeElement === go) {
+        card.focus({ preventScroll: true });
+      }
+    });
+  } else {
+    label.setText(status(run, view._actionPending));
+  }
   const progress = info.createSpan({ cls: "mais-task-progress" });
   const update = () => {
     progress.setText(formatProgress(run));
@@ -104,7 +132,7 @@ const sidebarTaskMethods = {
     // Update only changing counters. Do not destroy a focused control each tick.
     const key = JSON.stringify([
       vendor, conv.id, active?.runToken, mark?.at,
-      active?.task && [status(active),canPause(active),canBackground(active)],
+      active?.task && [status(active, this._actionPending),!!active.questionCardEl,canPause(active),canBackground(active)],
       Array.from(others, ([item,run]) => [item.id,run?.runToken])
     ]);
     if (this._taskLayout !== key || this._taskHost !== tray) {
@@ -122,4 +150,4 @@ const sidebarTaskMethods = {
   }
 };
 
-module.exports = { sidebarTaskMethods };
+module.exports = { decisionLabel, sidebarTaskMethods };

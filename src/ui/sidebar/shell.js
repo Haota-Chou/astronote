@@ -237,6 +237,14 @@ const sidebarShellMethods = {
     this.teleSyncDotEl = this.teleSyncChipEl.createSpan({ cls: "mais-tele-sync-dot" });
     this.teleSyncTextEl = this.teleSyncChipEl.createSpan({ cls: "mais-tele-sync-text", text: tr("Idle", "待命") });
     this.teleSyncChipEl.addEventListener("click", async () => {
+      if (this._decisionLabel) {
+        const conv = this.getCurrentConversation();
+        const run = conv && this.getRunForConv?.(conv.id);
+        if (run?.questionCardEl?.isConnected && !run.approvalModal && !this._actionPending) {
+          this.messageScroll?.latest();
+        }
+        return;
+      }
       await this.syncActiveConversationFromDisk({ force: true, notify: true, animateNew: true });
     });
 

@@ -370,3 +370,61 @@
 .mais-root button.mais-perm-trigger.is-danger:hover {
   color: var(--mais-danger);
 }
+
+
+.mais-root button.mais-tele-sync.is-waiting {
+  color: var(--mais-tint);
+  background: var(--mais-tint-bg);
+}
+
+.mais-root button.mais-tele-sync.is-waiting .mais-tele-sync-dot {
+  background: currentColor;
+}
+
+.mais-root.mais-awaiting .mais-live-dot,
+.mais-root.mais-awaiting .mais-live-step-spinner {
+  animation-play-state: paused;
+}
+
+.mais-root .mais-task-row.is-waiting {
+  padding: 1px 5px;
+  background: transparent;
+}
+
+.mais-root .mais-task-row.is-waiting .mais-task-info {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 6px;
+}
+
+.mais-root .mais-task-row.is-waiting .mais-task-status {
+  max-width: 100%;
+  color: var(--mais-tint);
+}
+
+.mais-root button.mais-task-show {
+  max-width: 100%;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: inherit;
+  color: inherit;
+  height: 25px;
+  padding: 0 6px;
+  background-color: var(--mais-tint-bg);
+  border: 0;
+  border-radius: var(--radius-m, 7px);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mais-root button.mais-task-show:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mais-question-card:focus-visible {
+  outline: 2px solid var(--mais-tint);
+  outline-offset: -2px;
+}

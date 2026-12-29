@@ -61,7 +61,7 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
       await persist();
       view.updateControlsDisplay();
       if (view.isViewingConv(conv.id, vendorId)) {
-        await view.renderMessages();
+        await view.renderMessages({ preserveScroll: true });
       }
       return;
     }
@@ -120,7 +120,8 @@ function createQuestionPresenter(view, runCtx, isRunCurrent, persist) {
     runCtx.questionCardEl = cardEl;
 
     if (viewingThisConv && view.messagesEl && view.messagesEl.isConnected) {
-      view.messagesEl.scrollTop = view.messagesEl.scrollHeight;
+      view.messageScroll?.refresh();
+      view.syncHeaderSyncIndicators?.();
     }
   };
 

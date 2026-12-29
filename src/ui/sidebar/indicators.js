@@ -10,6 +10,8 @@ const { setIcon } = require("obsidian");
 const { buildTurnTelemetry, estimateTokensFromText, formatCompactCount, formatTokenSpeed } = require("../../core/telemetry.js");
 const { resolveModelContextWindow } = require("../../core/models/profiles.js");
 
+const { decisionLabel } = require("./tasks.js");
+
 const sidebarIndicatorsMethods = {
   updateControlsDisplay() {
     const vendorId = this.plugin.settings.activeVendor;
@@ -65,6 +67,7 @@ const sidebarIndicatorsMethods = {
             : "medium";
     const gemCrimson = isGeminiCrimsonActive(vendorId, profile.effectiveEffort);
 
+    this.composerCardEl?.classList.toggle("is-model-only", !profile.stateText && !(profile.supportsFastMode && profile.fastMode));
     if (this.modelStateEl) {
       this.modelStateEl.setAttribute("data-vendor", vendorId);
       if (gemCrimson) {
@@ -128,7 +131,10 @@ const sidebarIndicatorsMethods = {
     const vendorId = this.plugin.settings.activeVendor;
     const conv = this.getCurrentConversation();
     const curBusy = conv ? this.isConvBusy(conv.id) : false;
-    const task = curBusy && this.getRunForConv?.(conv.id)?.task;
+    const run = curBusy && this.getRunForConv?.(conv.id);
+    const task = run?.task;
+    const waiting = this._decisionLabel = decisionLabel(run, this._actionPending);
+    this.rootEl?.classList.toggle("mais-awaiting", !!waiting);
     const totalRunning = this.getRunningConvCount();
     const diskTarget = this.resolveConversationDiskTarget(vendorId, conv);
     const hasSyncTarget = Boolean(diskTarget && conv && conv.sessionId);
@@ -155,12 +161,18 @@ const sidebarIndicatorsMethods = {
     }
 
     if (this.teleSyncChipEl) {
-      this.teleSyncChipEl.classList.toggle("is-hidden", !hasSyncTarget && !curBusy && totalRunning === 0);
-      this.teleSyncChipEl.classList.toggle("is-writing", !task?.paused && (curBusy || isExtWriting || totalRunning > 0));
+      // The actionable task row already names the decision. Keep queue
+      // depth visible without announcing the same state in two places.
+      const inTray = !!(waiting && task && this.taskTrayEl);
+      this.teleSyncChipEl.classList.toggle("is-hidden", inTray ? !activeQueueCount : !hasSyncTarget && !curBusy && totalRunning === 0);
+      this.teleSyncChipEl.classList.toggle("is-waiting", !!waiting);
+      this.teleSyncChipEl.classList.toggle("is-writing", !waiting && !task?.paused && (curBusy || isExtWriting || totalRunning > 0));
       if (this.teleSyncTextEl) {
         if (curBusy && activeQueueCount) this.teleSyncChipEl.setAttribute("data-queued", String(activeQueueCount));
         else this.teleSyncChipEl.removeAttribute("data-queued");
-        if (task?.gate) {
+        if (waiting) {
+          this.teleSyncTextEl.setText(inTray ? tr("Queued: {0}", "队列 {0}", activeQueueCount) : waiting);
+        } else if (task?.gate) {
           this.teleSyncTextEl.setText(task.paused ? tr("Paused", "已暂停") : tr("Pausing…", "等待暂停…"));
         } else if (curBusy) {
           this.teleSyncTextEl.setText(activeQueueCount > 0 ? tr("Generating · Queued: {0}", "生成中 · 队列 {0}", activeQueueCount) : tr("Generating", "生成中"));
@@ -173,7 +185,8 @@ const sidebarIndicatorsMethods = {
         } else {
           this.teleSyncTextEl.setText(tr("Idle", "待命"));
         }
-        const status = this.teleSyncTextEl.textContent;
+        const status = waiting ? waiting + (activeQueueCount ? " · " + tr("Queued: {0}", "队列 {0}", activeQueueCount) : "")
+          : this.teleSyncTextEl.textContent;
         this.teleSyncChipEl.setAttribute("aria-label", status);
         this.teleSyncChipEl.title = hasSyncTarget && !curBusy
           ? status + " · " + tr("Local session sync. Click to refresh.", "会话实时同步状态（点击立即刷新）")
@@ -187,6 +200,12 @@ const sidebarIndicatorsMethods = {
     const vendorId = this.plugin.settings.activeVendor;
     const conv = this.getCurrentConversation();
     const profile = this.getActiveModelProfile(vendorId);
+    // Approval dialogs can settle independently of text streaming. Reuse
+    // the meter tick without polling session files on every frame.
+    if (liveOverride && conv && this._decisionLabel !== undefined &&
+        this._decisionLabel !== decisionLabel(this.getRunForConv?.(conv.id), this._actionPending)) {
+      this.syncHeaderSyncIndicators();
+    }
 
     let tele = liveOverride || (conv && conv.telemetry) || null;
     if (!tele) {

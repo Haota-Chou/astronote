@@ -238,12 +238,17 @@ const chatMessagesMethods = {
       const bodyEl = wrap.createDiv({ cls: "mais-msg-body" });
       const sourcePath = replyOrigin(this.app.vault, explicitAttachments, activePath, msg.sources);
       bindReplyLinks(this, bodyEl, sourcePath);
-      const markdown = normalizeChatMath(cleanText || msg.content || "");
+      const asking = questionSpec && idx === total - 1 && !msg.questionAnswered && !convBusy;
+      // A valid question-only reply is already visible in its card. Don't
+      // repeat the wire format, or blank an old reply with no remaining card.
+      const hasCard = asking || (questionSpec && msg.questionAnswered && msg.questionAnswerSummary);
+      const visibleText = cleanText || (textQuestionSpec && hasCard ? "" : msg.content || "");
+      const markdown = normalizeChatMath(visibleText);
       pending.push(MarkdownRenderer.render(this.app, markdown, bodyEl, sourcePath || tr("Home.md", "主页.md"), owner)
-        .then(() => prepareReadingBlocks(bodyEl), () => bodyEl.setText(cleanText || msg.content || "")));
+        .then(() => prepareReadingBlocks(bodyEl), () => bodyEl.setText(visibleText)));
 
       let qCardEl = null;
-      if (questionSpec && idx === total - 1 && !msg.questionAnswered && !convBusy) {
+      if (asking) {
         qCardEl = this.renderQuestionCardElement(wrap, questionSpec, async (ans) => {
           if (this._closed || msg.questionAnswered || conv.messages.at(-1) !== msg ||
               !this.isViewingConv(conv.id, vendorId) || this.isConvBusy(conv.id)) return;
@@ -334,12 +339,14 @@ const chatMessagesMethods = {
         }
       }
 
+      // Anchor the pending action to the bottom even with sources and metrics.
+      if (asking) wrap.appendChild(qCardEl);
       if (animateLastAssistant && idx === total - 1 && !isError && !convBusy) {
         const deferred = [qCardEl, actBar].filter(Boolean);
         revealLast = () => this.startProgressiveReveal(
           wrap,
           bodyEl,
-          cleanText || msg.content || "",
+          visibleText,
           deferred
         );
       }
