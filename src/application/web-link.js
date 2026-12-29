@@ -151,10 +151,10 @@ function browserTicket(view, prompt, attachments) {
   if (windowEnabled(view) && (localOnly || limit || webDeclined(prompt) || !autoEnabled(view) && !connectedTab(view))) {
     return automaticTicket(view,prompt,true);
   }
-  if (localOnly || limit === "hold") return;
+  if (localOnly || limit === "hold" || webDeclined(prompt)) return;
   const link = connectedTab(view);
   if (link && !link.auto) return { key: link.key, revision: link.revision };
-  if (autoEnabled(view) && !webDeclined(prompt)) return automaticTicket(view, prompt);
+  if (autoEnabled(view)) return automaticTicket(view, prompt);
 }
 
 module.exports = { autoEnabled, browserTicket, connectTab, connectedTab, resetWebAccess, windowEnabled };

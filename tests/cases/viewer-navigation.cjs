@@ -47,3 +47,19 @@ test("stateful navigation has a closed parameter surface",()=>{
   {action:"navigate",url:"https://login.example.org/login",tabId:"t9"},{action:"switch_tab",tabId:"../1"},{action:"read",tabId:"t1",click:true}])
   assert.ok(!validEnhancedAction(a,"",true));
 });
+
+test("a rejected address must not be retried as a site nickname, or append prose to a URL",()=>{
+ const {directVisitRequest}=require("../../src/core/web-request.js");
+ const {webDeclined}=require("../../src/core/web-intent.js");
+ const url="https://catalog.river.test/other";
+ for(const q of ["打开 "+url+"，但请勿访问，告诉我链接结构","打開 "+url+"，請勿訪問，只解釋",
+   "打开 "+url+",请勿访问","Open "+url+",do not visit","访问 "+url+"，禁止上网。"]) {
+    assert.ok(webDeclined(q),q);
+    assert.equal(knownSite(q),"",q);assert.equal(directVisitRequest(q),"",q);
+ }
+ for(const q of ["打开 "+url+"，这句话是什么含义","打开 "+url+"?state=word","打开 "+url+"（举例）","打开 "+url+";also="]) {
+    assert.equal(knownSite(q),"",q);assert.equal(directVisitRequest(q),"",q);
+ }
+ assert.equal(knownSite("前往 https://example.org/手册"),"https://example.org/手册");
+ assert.equal(directVisitRequest("请打开 "+url+"，核对原文"),url);
+});

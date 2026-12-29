@@ -78,7 +78,7 @@ function directVisitRequest(value) {
   const raw = hit[0].replace(/[.,;!]+$/,"");
   // Avoid ambiguous punctuation, tracking links, fragments with arguments,
   // unusual protocols and download endpoints. No automatic form navigation.
-  if (/[?@\\()|]|#.*[=&]/.test(raw) || /%(?:40|3f|5c|0a|0d)/i.test(raw) || !entryUrl(raw)) return "";
+  if (/[?@\\()|,;：、“”‘’（）【】]|#.*[=&]/.test(raw) || /%(?:40|3f|5c|0a|0d)/i.test(raw) || !entryUrl(raw)) return "";
   const start = text.slice(0,hit.index).trim().replace(/^(?:请|請|麻烦|麻煩|帮我|幫我|please\b|\s){1,6}\s*/i,"");
   const tail = text.slice(hit.index + hit[0].length).trim();
   const zh = /^(?:在\s*obsidian\s*(?:里面?|裡面?|中|内|內)?\s*(?:内置浏览器|瀏覽器|浏览器)?\s*)?(?:打开|打開|访问|訪問|阅读|閱讀|读一下|讀一下|查看|总结|總結|整理|概括|翻译|翻譯|分析|根据|根據)(?:一下)?\s*(?:(?:这个|這個|这篇|這篇|以下|下面的?)?(?:网页|網頁|链接|連結|文章|页面|頁面|网站|網站|网址|網址|文档|文件)?)?[\s：:]*$/i;

@@ -6,7 +6,7 @@ const { entryUrl } = require("./web-entry.js");
 // An opt-in grants a capability, not a vocabulary. The active model decides
 // whether it needs the tool and which query to use, including on follow-ups.
 function webDeclined(value) {
-  return excluded(value) || /(?:不要|不用|别|別|无需|不需要|無需|禁止|停止|不必|不能|不想|不准).{0,18}(?:看这页|搜|查网|读网|打开|打開|点击|浏览|访问|上网|联网|网页|这页|外网)|离线回答|只用本地|仅用笔记|\b(?:don['’]t|do not|never|without|stop|no)\b.{0,26}\b(?:open|search|look up|web|browsing|internet|online|network|browse|visit)\b/i.test(value);
+  return excluded(value) || /(?:不要|不用|别|別|无需|不需要|無需|禁止|停止|不必|不能|不想|不准|(?:请|請)?勿|不许|不許|暂停|暫停).{0,18}(?:看这页|搜|查网|读网|打开|打開|点击|浏览|访问|訪問|瀏覽|開啟|上网|联网|网页|網頁|这页|外网)|离线回答|只用本地|仅用笔记|\b(?:don['’]t|do not|never|without|stop|no)\b.{0,26}\b(?:open|search|look up|web|browsing|internet|online|network|browse|visit)\b/i.test(value);
 }
 
 // A cue only suppresses an unrelated auto-attached note. It never authorizes,

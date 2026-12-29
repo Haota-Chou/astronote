@@ -46,7 +46,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   let textOnly = vendorId !== "codex" && usesCli(vendorId, context.cfg || {});
   const personalBookmarks = bookmarkLookup(prompt);
   const publicLookup = enhanced && !localOnly && !hooks.runCtx.question?.attachments?.length && requestsPublicLookup(prompt);
-  let attempted = false, refused = false, sawImage = false, actionCount = 0;
+  let attempted = false, expired = false, refused = false, sawImage = false, actionCount = 0;
   let pageImages = 0, initialHint = "";
   function guidance() {
     const lang = getCurrentLanguage();
@@ -138,19 +138,26 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       if (owner && !view._closed && !view._webSession) view.renderContextRow();
     },
     async confirm(spec,page = null,kind = "activate") {
-      if (!extended || !session.current() || !view.confirmAction) return false;
+      if (!extended || expired || !session.current() || !view.confirmAction) return false;
       if (page ? access.blocked(page,{action:kind === "close" ? "close_tab" : "click"}) : refused) return false;
       hooks.setStatus?.(tr("Waiting for your choice", "等待你的选择"));
       let approved;
       session.confirming = true;
-      try { approved = await view.confirmAction(spec,session.signal,session.current); }
+      try {
+        approved = await view.confirmAction(spec,session.signal,session.current,() => {
+          // A timeout is different from declining one item. No more writes
+          // or confirmation cards while the user may be away.
+          expired = refused = true;
+          hooks.runCtx.vaultWriteDenied = true;
+        });
+      }
       finally { session.confirming = false; }
       if (session.current()) hooks.setStatus?.(tr("Running","运行中"));
       if (!approved) {
         if (page) access.deny(page,kind);
         else refused = true;
       }
-      return approved && session.current();
+      return !expired && approved && session.current();
     },
     async call(input) {
       if (!session.current() || localOnly) return ended();

@@ -6,7 +6,7 @@ const { tr } = require("../../i18n/index.js");
 // Owned by this sidebar and turn only. No default submit, outside modal,
 // renderer for page markup or mechanism for the model to press a button.
 const actionConfirmMethods = {
-  confirmAction(spec,signal,current) {
+  confirmAction(spec,signal,current,onExpiry) {
     const composer = this.composerCardEl;
     if (!composer?.isConnected || this._actionPending || signal.aborted || !current()) return Promise.resolve(false);
     const doc = composer.ownerDocument, win = doc.defaultView;
@@ -60,7 +60,10 @@ const actionConfirmMethods = {
         ev.stopPropagation();
         stop();
       };
-      const timer = win.setTimeout(stop,90000);
+      const timer = win.setTimeout(() => {
+        if (done) return;
+        try { onExpiry?.(); } finally { stop(); }
+      },90000);
       const watch = win.setInterval(() => { if (!valid()) stop(); },250);
       this._actionPending = stop;
       doc.addEventListener("keydown",escape,true);

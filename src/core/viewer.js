@@ -1,6 +1,6 @@
 "use strict";
 
-const { entryUrl } = require("./web-entry.js");
+const { directVisitRequest } = require("./web-request.js");
 
 const official = new Map([
   ["b站","https://www.bilibili.com/"],["哔哩哔哩","https://www.bilibili.com/"],["bilibili","https://www.bilibili.com/"],
@@ -14,7 +14,9 @@ function knownSite(prompt) {
   const m = /^(?:请|請|帮我|麻烦|please\s+)?\s*(?:在\s*(?:Obsidian|内置浏览器)\s*(?:里[面]?|内|中)?\s*)?(?:打开|打開|访问|进入|前往|去|(?:open|visit|go to)\s+)\s*(.+?)(?:\s+in\s+Obsidian)?[。.!！]?\s*$/i.exec(prompt.trim());
   if (!m) return "";
   const target = m[1].trim();
-  if (/^https?:\/\//i.test(target)) return entryUrl(target) || "";
+  // A URL parser alone accepts a trailing Chinese instruction as path text.
+  // Never reinterpret an address rejected by the full prompt parser.
+  if (/^https?:\/\//i.test(target)) return directVisitRequest("open "+target)===target ? target : "";
   return official.get(target.replace(/\s+/g,"").replace(/(?:官方网站|官网|网页版|主页|首页)$/,"").toLowerCase()) || "";
 }
 

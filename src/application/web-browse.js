@@ -252,7 +252,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
 // while preparing a turn. Keep page evidence out of system messages.
 async function foregroundEvidence(view,session,prompt,hooks) {
   if (!session.webEnhanced || session.localOnly && !session.fragment || hooks.runCtx.question?.attachments?.length || webDeclined(prompt)) return "";
-  const url = directVisitRequest(prompt) || knownSite(prompt);
+  const address = directVisitRequest(prompt), url = address || knownSite(prompt);
   if (!session.fragment && !url && (!session.anchor || documentKind(session.anchor.url))) return "";
   const action = session.fragment || (url ? "visit" : directPageRequest(prompt));
   if (!action) return "";
@@ -268,7 +268,7 @@ async function foregroundEvidence(view,session,prompt,hooks) {
   const {hint, ...dataOnly} = result;
   const data = JSON.stringify(dataOnly).replaceAll("<","\\u003c").replaceAll(">","\\u003e")
     .replaceAll("[Obsidian","\\u005bObsidian").replaceAll("[End Obsidian","\\u005bEnd Obsidian");
-  const source = url ? (directVisitRequest(prompt) ? "the supplied web address" : "the requested official website") : "the current tab";
+  const source = url ? (address || prompt.includes(url) ? "the supplied web address" : "the official website") : "the current tab";
   const context = session.fragment ? "The user requested only the " + action + " in the current tab. No further browsing"
     : "The user requested " + source + ". obsidian_browser already ran " + action;
   return context +
