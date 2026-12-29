@@ -72,3 +72,30 @@ test("page-relative dates, local time zones and personal deadlines still carry t
  }
  assert.ok(material(msg,{pageAnswer:true,summary:{deadline:"1 月 20 日"}}).packet.local);
 });
+
+test("short discovery guidance distinguishes public sites and supplied web text from local files",()=>{
+ const search={browser:{webEnhanced:true},context:{permissionMode:"read-only"},question:{content:"请上网查一下城市规划展览馆的开放时间。"}};
+ for(const text of ["请上网查一下城市规划展览馆的开放时间。","Search the web for a public health agency website.","Find the official website for the theatre."]){
+  const run={...search,question:{content:text}};
+  for(const full of [tools,claude]){
+    const rows=describeForRound(full,run,0);
+    assert.notEqual(rows,full,text);
+    assert.equal(rows.length,full.length);
+    const browser=rows[0].function||rows[0];
+    assert.match(browser.description,/search.*query.*open.*ref/);
+    rows.forEach((t,i)=>{
+      const a=full[i].function || full[i],b=t.function || t;
+      assert.deepEqual({...b,description:a.description},a);
+    });
+    assert.equal(describeForRound(full,run,1),full);
+  }
+ }
+ const visit=basic("Read this report at https://site.test/report and check its issue date.",{},"visit");
+ assert.match(describeForRound(tools,visit,0)[0].function.description,/supplied/);
+ for(const v of [
+  {...search,browser:{webEnhanced:false}},{...search,activeNotePath:"x.md"},{...search,context:{permissionMode:"workspace-write"}},
+  {...search,browser:{...search.browser,localOnly:true}},{...search,browser:{...search.browser,fragment:"title"}},
+  {...search,browser:{...search.browser,packet:"not empty"}},{...search,question:{...search.question,attachments:[{}]}},
+  ...["请上网查一下今天的课程表并保存到笔记。","请先等我同意再上网查找。","请上网查一下表格并截图。","Read my notes first."].map(content=>({...search,question:{content}}))
+ ])assert.equal(describeForRound(tools,v,0),tools,v.question.content);
+});

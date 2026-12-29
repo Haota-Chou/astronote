@@ -173,6 +173,10 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       if (controlScope && input?.action !== "inspect") return outsideScope();
       attempted = true;
       const arg = autoArguments(input);
+      if (publicLookup && arg && !Object.hasOwn(arg,"action") && Object.keys(arg).length === 1 &&
+          typeof arg.query === "string" && !refused) {
+        return {code:"missing_action",error:"No action given. No request was sent. For a public lookup use obsidian_browser with action search and a public query. Never send local information."};
+      }
       if (!(enhanced ? validEnhancedAction(arg,prompt,!textOnly,materials?.writable()) : validAutoAction(arg,prompt))) return { error: "Invalid action or unsafe destination. Use public pages and the listed arguments." };
       if (busy) return { error: "Wait for the current browser operation." };
       if (++operations > (enhanced ? actionLimit : 24) || budget.calls >= budget.maxCalls || budget.chars >= budget.maxChars) return { error: "Reading limit reached. Summarize the evidence received." };

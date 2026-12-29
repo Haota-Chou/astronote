@@ -26,6 +26,10 @@ async function executeWorkspaceTool(view, name, args, runCtx) {
 
   const session = runCtx.browser?.enhanced ? runCtx.browser : null;
   const cannotRead = () => stopped() || permission() === "chat-only" || !!session && !session.current();
+  if ((name === "read_file" || name === "read_range") && typeof args?.path === "string" &&
+      /^\s*https?:\/\//i.test(args.path) && !cannotRead() && session?.webEnhanced && !session.refused) {
+    return {code:"web_address",error:"Vault file reads take relative paths. This file call did not access any website. Check any existing obsidian_browser result for the supplied address. Do not claim it failed because of this file error."};
+  }
   const reader = workspaceReads(view,runCtx,() => !cannotRead());
   if (name === "list_files") return reader.list(args || {});
   if (name === "read_file" || name === "read_range") return reader.read(args || {});
