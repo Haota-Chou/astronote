@@ -283,19 +283,12 @@ function readCodexSessionSnapshot(filePath, maxMessages = CHAT_PAGE_SIZE, codexC
     });
   }
   const messages = msgs.slice(-maxMessages);
-  const pendingQuestion=questions.pending();
-  if (questions.items.some(r=>r.summary) && messages.length) {
+  // On-disk items have no outstanding UI callback. They can be edited and
+  // sent as a new message but must never revive a native tool request.
+  if (questions.items.length && messages.length) {
     const tail=questionLog(questions.items);
-    if (messages.at(-1).role==="assistant") messages[messages.length-1]=tail.attach(messages.at(-1));
-    else messages.push(tail.attach({role:"assistant",content:""}));
-  }
-  if (pendingQuestion && messages.length > 0) {
-    const lastMsg = messages[messages.length - 1];
-    if (lastMsg.role === "assistant") {
-      messages[messages.length - 1] = { ...lastMsg, questionSpec: pendingQuestion };
-    } else {
-      messages.push({ role: "assistant", content: tr("Choose an option below.", "请在下方选项卡片中确认："), questionSpec: pendingQuestion });
-    }
+    if (messages.at(-1).role==="assistant") messages[messages.length-1]=tail.attach(messages.at(-1),true);
+    else messages.push(tail.attach({role:"assistant",content:""},true));
   }
 
   let telemetry = null;

@@ -74,12 +74,20 @@ function questionLog(previous=[]) {
     reply(text) {
       const answers=parseReply(text);
       if (!answers) return false;
+      const matched=new Set(), updates=[];
       for (const [i,r] of items.entries()) {
-        if (!r.async || !r.ids || r.summary) continue;
+        if (!r.async || !r.ids) continue;
         const questions=r.spec.questions || [r.spec];
         const values=r.ids.map((id,j)=>answers.find(a=>a.questionItemId===id && a.question===questions[j].question)?.answer);
-        if (values.some(Boolean)) items[i]={...r,summary:summary(values)};
+        if (!values.some(Boolean)) continue;
+        const label=summary(values);
+        if (r.summary && r.summary!==label) return false;
+        for (const [j,value] of values.entries()) if (value) matched.add(r.ids[j]);
+        updates.push([i,{...r,summary:label}]);
       }
+      // Preserve ordinary user text if any ID is unknown, duplicated or stale.
+      if (matched.size!==answers.length) return false;
+      for (const [i,record] of updates) items[i]=record;
       return true;
     },
     attach(msg,finish=false) {

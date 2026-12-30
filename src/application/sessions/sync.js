@@ -72,7 +72,16 @@ function reconcileMessagesFromSnapshot(view, conv, snapshotMessages) {
     }
     // The warm client may have resolved a request before the rollout flushed
     // its matching output. Preserve the user's receipt across both appends.
-    if (previous.choices?.length && !sm.choices?.length) copy.choices=previous.choices;
+    if (previous.choices?.length) {
+      copy.choices=sm.choices?.length ? sm.choices.map((choice,index)=>{
+        const prior=previous.choices[index];
+        if (prior && JSON.stringify(prior.spec)===JSON.stringify(choice.spec) &&
+            (!choice.summary || prior.summary===choice.summary)) return prior;
+        return choice;
+      }) : previous.choices;
+      if (copy.choices.length===previous.choices.length && copy.choices.every((c,i)=>c===previous.choices[i]))
+        copy.choices=previous.choices;
+    }
     if (copy.questionSpec && copy.choices?.some(c=>c.summary &&
         JSON.stringify(c.spec)===JSON.stringify(copy.questionSpec)) && !previous.questionSpec)
       delete copy.questionSpec;
@@ -82,6 +91,12 @@ function reconcileMessagesFromSnapshot(view, conv, snapshotMessages) {
       copy.questionAnswered = true;
       copy.questionAnswerSummary = previous.questionAnswerSummary || "";
     }
+    // A sync with no visual change leaves the mounted buttons in place.
+    // Retain their owner identity, including drafts keyed by message.
+    if (previous.questionSpec && JSON.stringify(previous.questionSpec)===JSON.stringify(copy.questionSpec))
+      copy.questionSpec=previous.questionSpec;
+    if (Object.keys(copy).length===Object.keys(previous).length &&
+        Object.keys(copy).every(k=>copy[k]===previous[k])) return previous;
     return copy;
   });
   const updated = prevMsgs.slice(0, offset).concat(aligned);

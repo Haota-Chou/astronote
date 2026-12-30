@@ -73,9 +73,12 @@ test("async accepted is not a user answer and duplicate AgentMessages produce on
   assert.equal(q.items.length,1);
   assert.equal(q.isEcho("Select a file\n- A\n- B\n\nWhy?"),true);
   const ans={groups:[["B"],[]],notes:["","important"]};
-  q.reply(asyncReply(nativeQuestions(questionsAsync,"other"),ans));
+  assert.equal(q.reply(asyncReply(nativeQuestions(questionsAsync,"other"),ans)),false);
   assert.ok(q.pending());
-  q.reply(asyncReply(nativeQuestions(questionsAsync,"call-1"),ans));
+  const value=asyncReply(nativeQuestions(questionsAsync,"call-1"),ans);
+  assert.equal(q.reply(value),true);
+  assert.equal(q.reply(value),true); // mirrored event_msg and response_item
+  assert.equal(q.reply(value.replace("important","changed")),false);
   assert.equal(q.pending(),undefined);
   assert.equal(q.attach({}).choices[0].summary,"Q1：B；Q2：important");
 });
@@ -320,4 +323,40 @@ test("an unconfirmed steer stays paused for review and never replays as a new pr
   assert.equal(run.steering,undefined);
   assert.equal(await tryNativeSteer(view,run,{...item,context:{...context,note:Promise.resolve("changed")}}),false);
   assert.equal(sent,1);
+});
+
+test("disk-only async requests stay draft-only after refresh and pick up a late matching receipt", t => {
+  const { mockFs, getView } = require("../fixture.cjs");
+  const { readCodexSessionSnapshot } = ctx.bundledModules["providers/codex/history.js"];
+  const saved = {...mockFs}, cache = {};
+  const row = (type,payload)=>JSON.stringify({type,payload})+"\n";
+  let bytes = Buffer.from(
+    row("event_msg",{type:"user_message",message:"Start"}) +
+    row("response_item",{...call,name:"request_user_input_async",arguments:{questions:questionsAsync}}) +
+    row("event_msg",{type:"agent_message",message:"Summary"}));
+  Object.assign(mockFs,{
+    existsSync:()=>true,statSync:()=>({size:bytes.length,ino:1,mtimeMs:1}),
+    openSync:()=>1,closeSync:noop,
+    readSync:(_,buf,offset,length,pos)=>bytes.copy(buf,offset,pos,pos+length)
+  });
+  t.after(()=>{
+    for (const key in mockFs) if (!Object.hasOwn(saved,key)) delete mockFs[key];
+    Object.assign(mockFs,saved);
+  });
+  const read=()=>readCodexSessionSnapshot("history.jsonl",50,[],cache).messages;
+  const view=getView(), conv={messages:read()}, original=conv.messages.at(-1);
+  assert.equal(original.content,"Summary");
+  assert.equal(original.choices.length,1);
+  assert.ok(!original.questionSpec && !original.choices[0].summary);
+  view.reconcileMessagesFromSnapshot(conv,read());
+  assert.equal(conv.messages.at(-1),original,"no change must preserve the mounted button owner");
+  const text=asyncReply(nativeQuestions(questionsAsync,"call-1"),{groups:[["B"],[]]});
+  bytes=Buffer.concat([bytes,Buffer.from(row("event_msg",{type:"user_message",message:text}))]);
+  view.reconcileMessagesFromSnapshot(conv,read());
+  const answered=conv.messages.at(-1);
+  assert.equal(conv.messages.length,2);
+  assert.equal(answered.choices[0].summary,"Q1：B");
+  assert.equal(original.choices[0].summary,undefined);
+  view.reconcileMessagesFromSnapshot(conv,[{role:"user",content:"Start"},original]);
+  assert.equal(conv.messages.at(-1),answered,"polling a lagging log cannot resurrect a receipt");
 });
