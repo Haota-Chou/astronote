@@ -1,4 +1,7 @@
 /* Native surfaces keep small labels readable over dense notes. */
+body .mais-popover {
+  border-radius: var(--mais-radius-panel);
+}
 .mais-popover {
   position: fixed;
   z-index: 1000;
@@ -9,9 +12,8 @@
   flex-direction: column;
   --mais-menu-accent: color-mix(in srgb, var(--text-accent) 70%, var(--text-normal));
   --mais-menu-selected: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
-  border-radius: 11px;
   background-color: var(--background-primary);
-  border: 1px solid var(--background-modifier-border);
+  border: 1px solid var(--mais-edge);
   box-shadow: var(--shadow-s);
   font: 13px/1.4 var(--font-interface);
   padding: 0;
@@ -84,8 +86,8 @@
   height: 31px;
   padding: 0 9px;
   padding-inline-start: 29px;
-  border-radius: 6px;
-  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--mais-radius-item);
+  border: 1px solid var(--mais-edge);
   background-color: var(--background-secondary);
   color: var(--text-normal);
   box-shadow: none;
@@ -142,7 +144,7 @@
   height: 20px;
   padding: 0 7px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--mais-radius-item);
   background: transparent;
   color: var(--mais-text-muted);
   font-size: 10.5px;
@@ -290,7 +292,7 @@
   align-items: center;
   gap: 8px;
   padding: 7px 9px;
-  border-radius: 6px;
+  border-radius: var(--mais-radius-item);
   border: none;
   background: transparent;
   color: var(--mais-text);
@@ -408,7 +410,7 @@
   flex-direction: column;
   padding: 7px 9px;
   gap: 3px;
-  border-radius: 6px;
+  border-radius: var(--mais-radius-item);
   background: var(--background-secondary);
 }
 .mais-pop-confirm .mais-pop-item-sub { white-space: normal; overflow-wrap: anywhere; }
@@ -431,7 +433,7 @@
   height: 22px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--mais-radius-item);
   background: transparent;
   color: var(--mais-text-faint);
   display: inline-flex;

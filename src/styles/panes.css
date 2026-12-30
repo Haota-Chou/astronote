@@ -19,7 +19,7 @@
   animation: none;
 }
 .mod-right-split .mais-root > .mais-pane-host {
-  padding-bottom: calc(var(--mais-status-inset, var(--status-bar-height, 26px)) + 8px);
+  padding-bottom: calc(var(--mais-status-height, var(--status-bar-height, 26px)) + 8px);
 }
 .mais-root > .mais-pane-host.is-low {
   align-items: flex-end;
@@ -43,8 +43,8 @@
   max-height: 100%;
   box-sizing: border-box;
   padding: 10px 12px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--mais-radius-panel);
+  border: 1px solid var(--mais-edge);
   box-shadow: var(--shadow-s);
   background: var(--background-primary);
   color: var(--text-normal);

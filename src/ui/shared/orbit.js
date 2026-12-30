@@ -101,38 +101,45 @@ function attachOrbitEdgeEffect(el, tone = "default", variant = "card", opts = {}
     stroke.setAttribute("pathLength", "100");
     border.appendChild(stroke);
   }
-  // The compact indicator needs just one unblurred edge while running.
-  // Keep the more detailed treatment in the explicit model control.
-  if (variant === "pill") {
-    ring.appendChild(border);
-    el.appendChild(ring);
-    return;
+  const compact = variant === "pill";
+  ring.appendChild(border);
+  if (!compact) {
+    const glow = border.cloneNode(true);
+    glow.classList.add("is-glow");
+    ring.appendChild(glow);
   }
-  const glow = border.cloneNode(true);
-  glow.classList.add("is-glow");
-  ring.append(border, glow);
 
-  const particles = [
-          { phase: -0.0, size: "3.6px", alpha: "1.0", star: true },
-          { phase: -0.048, size: "2.7px", alpha: "0.84" },
-          { phase: -0.104, size: "2.0px", alpha: "0.62" },
-          { phase: -0.187, size: "2.5px", alpha: "0.78", alt: true },
-          { phase: -0.278, size: "1.9px", alpha: "0.55" },
-          { phase: -0.365, size: "3.0px", alpha: "0.88", star: true },
-          { phase: -0.435, size: "2.0px", alpha: "0.60" },
-          { phase: -0.5, size: "3.6px", alpha: "1.0", star: true },
-          { phase: -0.548, size: "2.6px", alpha: "0.80" },
-          { phase: -0.617, size: "1.9px", alpha: "0.56" },
-          { phase: -0.709, size: "2.5px", alpha: "0.80", alt: true },
-          { phase: -0.8, size: "3.0px", alpha: "0.90", star: true },
-          { phase: -0.87, size: "2.1px", alpha: "0.62" },
-          { phase: -0.939, size: "2.4px", alpha: "0.74", alt: true }
-        ];
+  // Two distinct heads, each with a small, dimmer trail. Keep the full
+  // constellation on the larger picker. Both use the same effort clock.
+  const particles = compact ? [
+    { phase: -0.08, size: "3.2px", alpha: "1", star: true },
+    { phase: -0.04, size: "2px", alpha: ".72" },
+    { phase: -0.01, size: "1.6px", alpha: ".52" },
+    { phase: -0.58, size: "3px", alpha: ".94", alt: true },
+    { phase: -0.54, size: "2px", alpha: ".74" },
+    { phase: -0.51, size: "1.6px", alpha: ".56" }
+  ] : [
+    { phase: -0.0, size: "3.6px", alpha: "1.0", star: true },
+    { phase: -0.048, size: "2.7px", alpha: "0.84" },
+    { phase: -0.104, size: "2.0px", alpha: "0.62" },
+    { phase: -0.187, size: "2.5px", alpha: "0.78", alt: true },
+    { phase: -0.278, size: "1.9px", alpha: "0.55" },
+    { phase: -0.365, size: "3.0px", alpha: "0.88", star: true },
+    { phase: -0.435, size: "2.0px", alpha: "0.60" },
+    { phase: -0.5, size: "3.6px", alpha: "1.0", star: true },
+    { phase: -0.548, size: "2.6px", alpha: "0.80" },
+    { phase: -0.617, size: "1.9px", alpha: "0.56" },
+    { phase: -0.709, size: "2.5px", alpha: "0.80", alt: true },
+    { phase: -0.8, size: "3.0px", alpha: "0.90", star: true },
+    { phase: -0.87, size: "2.1px", alpha: "0.62" },
+    { phase: -0.939, size: "2.4px", alpha: "0.74", alt: true }
+  ];
   for (const p of particles) {
     const dot = activeDocument.createElement("span");
     dot.className = `mais-orbit-particle${p.star ? " is-star" : ""}${p.alt ? " is-alt" : ""}`;
     dot.setAttribute("data-phase", String(p.phase));
     dot.style.setProperty("--p-delay", `${(p.phase * orbitSec).toFixed(3)}s`);
+    dot.style.setProperty("--p-rest", String((1 + p.phase) * 100) + "%");
     dot.style.setProperty("--p-size", p.size);
     dot.style.setProperty("--p-alpha", p.alpha);
     dot.style.setProperty("--p-dur", `${orbitSec}s`);

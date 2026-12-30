@@ -466,19 +466,17 @@
 }
 
 .mais-root .mais-model-pill .mais-orbit-ring {
-  display: none;
-  opacity: .8;
+  opacity: .78;
+  transition: opacity 160ms ease;
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .mais-root.mais-producing:not(.mais-anim-paused) .mais-model-pill .mais-orbit-ring {
-    display: block;
-  }
+.mais-root.mais-producing .mais-model-pill .mais-orbit-ring,
+.mais-model-pill:is(:hover, :focus-visible, .is-open) .mais-orbit-ring {
+  opacity: 1;
 }
-
 .mais-orbit-pill .mais-orbit-spinner {
-  rx: var(--radius-m, 8px);
-  stroke-width: 1.15px;
+  rx: 13px;
+  stroke-width: .9px;
+  opacity: .68;
 }
 
 .mais-orbit-particle {
@@ -492,6 +490,7 @@
   box-shadow: 0 0 6px 1px var(--mais-orbit-glow), 0 0 2px #ffffff;
   opacity: var(--p-alpha, 0.90);
   offset-path: inset(0.5px round 16px);
+  offset-distance: var(--p-rest, 0%);
   offset-anchor: 50% 50%;
   offset-rotate: 0deg;
   animation:
@@ -511,7 +510,21 @@
 }
 
 .mais-orbit-pill .mais-orbit-particle {
-  offset-path: inset(0.5px round 999px);
+  offset-path: inset(.5px round 13px);
+  background: var(--mais-orbit-head);
+  box-shadow: 0 0 3px .35px var(--mais-orbit-glow);
+}
+.mais-orbit-pill .mais-orbit-particle.is-alt {
+  background: var(--mais-orbit-mid);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Use one path per particle on the compact control, no JS frame loop. */
+  .mais-root .mais-orbit-pill .mais-orbit-particle {
+    animation-name: mais-particle-ccw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mais-root .mais-model-pill .mais-orbit-ring { transition: none; }
 }
 
 @media (prefers-reduced-transparency: reduce) {

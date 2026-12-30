@@ -6,6 +6,9 @@
 .mais-sel-ask-box,
 .mais-box-tip,
 .modal.mais-dialog {
+  --mais-radius-panel: clamp(15px, calc(var(--radius-l, 12px) + 4px), 18px);
+  --mais-radius-item: clamp(9px, calc(var(--radius-m, 8px) + 2px), 12px);
+  --mais-edge: color-mix(in srgb, var(--background-modifier-border) 70%, transparent);
   --mais-font-ui: "SF Pro Text", "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif;
   --mais-font-display: "SF Pro Display", "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", -apple-system, sans-serif;
   --mais-font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", var(--font-monospace, ui-monospace, monospace);
@@ -184,6 +187,9 @@
 }
 
 /* Keep the toolbar in line with Obsidian's pane header. */
+.view-content.mais-root > .mais-header {
+  border-radius: 0;
+}
 .mais-header {
   height: 44px;
   margin: 0 10px 4px;
@@ -191,7 +197,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  border-bottom: 1px solid var(--background-modifier-border);
+  border-bottom: 1px solid var(--mais-edge);
   flex-shrink: 0;
   z-index: 2;
 }

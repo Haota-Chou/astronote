@@ -290,20 +290,22 @@
   animation: mais-pulse 1s ease-in-out infinite;
 }
 
+.mais-root .mais-dock .mais-composer-card {
+  border-radius: var(--mais-radius-panel);
+}
 .mais-composer-card {
   position: relative;
   display: flex;
   flex-direction: column;
   background-color: var(--background-primary);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 14px;
-  box-shadow: 0 2px 5px rgb(0 0 0 / 5%);
+  border: 1px solid var(--mais-edge);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 4%);
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
-.mais-composer-card:focus-within {
-  border-color: color-mix(in srgb, var(--interactive-accent) 60%, var(--background-modifier-border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 9%, transparent);
+.mais-dock .mais-composer-card:focus-within {
+  border-color: color-mix(in srgb, var(--interactive-accent) 52%, var(--mais-edge));
+  box-shadow: 0 2px 7px color-mix(in srgb, var(--interactive-accent) 8%, transparent);
 }
 
 .mais-hidden-file-input {
@@ -687,19 +689,19 @@
 }
 
 /* Unified Glass Model Pill */
-.mais-root button.mais-model-pill {
+.mais-root .mais-composer-card button.mais-model-pill {
   position: relative;
   overflow: visible;
   height: 26px;
   padding: 0 9px;
   gap: 5px;
-  border-radius: var(--radius-m, 8px);
+  border-radius: 13px;
   font-size: 11.5px;
   color: var(--mais-text);
   max-width: 100%;
   background-color: var(--mais-glass-bg-subtle);
-  border: 1px solid var(--mais-glass-border);
-  box-shadow: var(--mais-glass-specular);
+  border: 1px solid color-mix(in srgb, var(--mais-glass-border) 55%, transparent);
+  box-shadow: none;
 }
 
 .mais-root button.mais-model-pill:hover,

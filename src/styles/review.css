@@ -4,6 +4,13 @@
   container-name: mais-sidebar;
 }
 
+/* Measure the floating status bar once. Themes can reserve room on both
+   the shared view content and an older version of our dock. Keep all
+   overrides inside this plugin's leaf. */
+.workspace-split:is(.mod-right-split, .mod-secondary-split) .mais-root > .mais-dock {
+  padding-bottom: 4px;
+  margin-bottom: calc(0px - var(--mais-unused-padding, 0px));
+}
 .mod-right-split .mais-footer {
   margin-bottom: var(--mais-status-inset, var(--status-bar-height, 26px));
 }

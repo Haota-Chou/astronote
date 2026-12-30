@@ -169,15 +169,15 @@
 }
 
 /* Message Bubbles & Optical Prose */
-.mais-msg-user {
+.mais-root .mais-messages .mais-msg-user {
   align-self: flex-end;
   max-width: 88%;
   padding: 9px 13px;
-  border-radius: 16px 16px 5px 16px;
+  border-radius: 16px 16px 9px 16px;
   background-color: var(--mais-bg-user);
   backdrop-filter: blur(12px);
-  border: 1px solid var(--mais-glass-border);
-  box-shadow: var(--mais-glass-specular);
+  border: 1px solid color-mix(in srgb, var(--mais-glass-border) 48%, transparent);
+  box-shadow: none;
   color: var(--mais-text);
   font-size: clamp(13px, .875em, 16px);
   line-height: 1.58;

@@ -154,16 +154,32 @@ test("sidebar layout observation updates the plugin only, handles bar replacemen
     on(name,fn){assert.equal(name,"layout-change");layout=fn;return 7;},
     offref(n){assert.equal(n,7);disposed=true;}
   };
-  let bar={getBoundingClientRect:()=>({left:35,right:120,top:580,bottom:606})};
+  let change,transition,opacity=1;
+  class Attributes {
+    constructor(cb){change=cb;}
+    observe(el,args){assert.equal(el,bar);assert.ok(args.attributeFilter.includes("class"));}
+    disconnect(){}
+  }
+  let bar={isConnected:true,addEventListener(k,fn){transition=fn;},
+    removeEventListener(k,fn){assert.equal(fn,transition);transition=null;},
+    getBoundingClientRect:()=>({left:35,right:120,top:580,bottom:606,width:85,height:26})};
   const root={isConnected:true,getBoundingClientRect:()=>({left:50,right:120,top:50,bottom:606,width:70,height:556}),
     style:{setProperty:(k,v)=>props.set(k,v),getPropertyValue:k=>props.get(k),removeProperty:k=>props.delete(k)},
-    ownerDocument:{querySelector:()=>bar,defaultView:{ResizeObserver:Observer,getComputedStyle:()=>({paddingBottom:padding+"px"})}}
+    ownerDocument:{querySelector:()=>bar,defaultView:{ResizeObserver:Observer,MutationObserver:Attributes,
+      getComputedStyle:()=>({paddingBottom:padding+"px",opacity,visibility:"visible"})}}
   };
   const off=watchStatusInset({rootEl:root,app:{workspace}});
   assert.equal(props.get("--mais-status-inset"),"26px");assert.equal(active.size,2);
+  opacity=0;change();
+  assert.equal(props.get("--mais-status-inset"),"0px");
+  opacity=1;transition();
+  assert.equal(props.get("--mais-status-inset"),"26px");
   padding=30;resize();
   assert.equal(props.get("--mais-status-inset"),"0px");
-  bar=null;layout();
+  assert.equal(props.get("--mais-unused-padding"),"4px");
+  assert.equal(props.get("--mais-status-height"),"26px");
+  bar=null;layout();assert.equal(transition,null);
+  assert.equal(props.get("--mais-unused-padding"),"30px");
   assert.equal(active.size,1);
   off();
   assert.ok(disposed&&active.size===0&&props.size===0);
