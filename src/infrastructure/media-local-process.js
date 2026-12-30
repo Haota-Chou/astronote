@@ -30,10 +30,19 @@ async function inspect(file,key) {
   if (!mediaExecutablePath(key,file)) return null;
   try {
     const resolved=await fs.promises.realpath(file);
-    if (!mediaExecutablePath(key,resolved)) return null;
+    // Snap dispatches /snap/bin/<app> by argv[0]. Bind both the named link
+    // and the system launcher. No arbitrary shell or general wrapper qualifies.
+    const snap=process.platform==="linux" && file==="/snap/bin/"+programs[key] && resolved==="/usr/bin/snap";
+    if (!snap && !mediaExecutablePath(key,resolved)) return null;
     const stat=await fs.promises.stat(resolved);
     if (!stat.isFile() || !stat.size || !win() && !(stat.mode&0o111)) return null;
-    return {key,path:resolved,stamp:[stat.dev,stat.ino,stat.size,stat.ctimeMs,stat.mtimeMs].join("/")};
+    const stamp=[stat.dev,stat.ino,stat.size,stat.ctimeMs,stat.mtimeMs];
+    if (snap) {
+      const alias=await fs.promises.lstat(file);
+      if (!alias.isSymbolicLink()) return null;
+      stamp.push(alias.dev,alias.ino,alias.ctimeMs,alias.mtimeMs);
+    }
+    return {key,path:snap ? file:resolved,bin:resolved,stamp:stamp.join("/")};
   } catch (_) { return null; }
 }
 function token(identity,version) {
@@ -43,18 +52,50 @@ function token(identity,version) {
 }
 async function unchanged(id) {
   const now=await inspect(id.path,id.key);
-  return now && now.path===id.path && now.stamp===id.stamp;
+  return now && now.path===id.path && now.bin===id.bin && now.stamp===id.stamp;
 }
 
-async function locate(key,config,signal) {
-  const name=programs[key]+(win()?".exe":"");
-  const manual=config?.[key];
-  if (manual!==undefined && typeof manual!=="string") return missing("invalid_path");
-  const value=manual?.trim();
-  if (value && !mediaExecutablePath(key,value)) return missing("invalid_path");
-  const dirs=String(process.env.PATH || process.env.Path || "").split(path.delimiter)
-    .map(dir=>dir.trim().replace(/^"(.*)"$/,"$1")).filter(localPath);
-  const candidates=value ? [value] : Array.from(new Set(dirs)).slice(0,192).map(dir=>path.join(dir,name));
+// GUI launchers often provide a minimal PATH. Only try fixed package manager
+// locations after PATH. Never inspect the vault or search a drive recursively.
+function packageDirs() {
+  const env=process.env,home=(win() ? env.USERPROFILE:env.HOME) || os.homedir?.();
+  if (win()) return [
+    subdir(env.LOCALAPPDATA,"Microsoft","WinGet","Links"),subdir(home,"scoop","shims"),
+    subdir(env.ProgramData,"chocolatey","bin"),"C:\\ProgramData\\chocolatey\\bin"
+  ];
+  const user=subdir(home,".local","bin");
+  return process.platform==="darwin" ? ["/opt/homebrew/bin","/usr/local/bin","/opt/local/bin",user] :
+    ["/usr/local/bin","/usr/bin","/snap/bin",user,"/home/linuxbrew/.linuxbrew/bin"];
+}
+function subdir(dir,...names) {
+  return localPath(dir) ? path.join(dir,...names):null;
+}
+async function entries(dir,pattern,signal) {
+  if (!localPath(dir) || signal?.aborted) return [];
+  try {
+    const names=await fs.promises.readdir(dir);
+    return names.filter(name=>pattern.test(name)).sort().reverse().slice(0,12).map(name=>path.join(dir,name));
+  } catch (_) { return []; }
+}
+async function pythonPrograms(key,dirs,signal) {
+  const env=process.env;
+  const python=/^Python3\d{1,2}(?:-32|-arm64)?$/i;
+  const roots=[subdir(env.LOCALAPPDATA,"Programs","Python"),subdir(env.APPDATA,"Python"),env.ProgramFiles];
+  const installs=await Promise.all(roots.map(dir=>entries(dir,python,signal)));
+  for (const dir of dirs) {
+    const root=/^Scripts$/i.test(path.basename(dir)) ? path.dirname(dir):dir;
+    if (python.test(path.basename(root))) installs.push([root]);
+  }
+  const homes=Array.from(new Set(installs.flat())).slice(0,24);
+  if (key==="ytDlp") return homes.map(home=>path.join(home,"Scripts","yt-dlp.exe"));
+  const versions=/^ffmpeg-win-x86_64-v?\d+(?:\.\d+){0,3}\.exe$/i;
+  const bundled=await Promise.all(homes.map(home=>{
+    const lib=path.dirname(home)===roots[1] ? home:path.join(home,"Lib");
+    return entries(path.join(lib,"site-packages","imageio_ffmpeg","binaries"),versions,signal);
+  }));
+  return bundled.flat();
+}
+async function findProgram(key,candidates,signal) {
   for (let i=0;i<candidates.length;i+=12) {
     if (signal?.aborted) return missing("stopped");
     const batch=await Promise.all(candidates.slice(i,i+12).map(file=>inspect(file,key)));
@@ -62,7 +103,21 @@ async function locate(key,config,signal) {
     const found=batch.find(Boolean);
     if (found) return token(found);
   }
-  return missing("not_found");
+  return missing(signal?.aborted ? "stopped":"not_found");
+}
+
+async function locate(key,config,signal) {
+  const name=programs[key]+(win()?".exe":"");
+  const manual=config?.[key];
+  if (manual!==undefined && typeof manual!=="string") return missing("invalid_path");
+  const value=manual?.trim();
+  if (value) return mediaExecutablePath(key,value) ? findProgram(key,[value],signal):missing("invalid_path");
+  const dirs=String(process.env.PATH || process.env.Path || "").split(path.delimiter)
+    .map(dir=>dir.trim().replace(/^"(.*)"$/,"$1")).filter(localPath).slice(0,192);
+  const candidates=Array.from(new Set([...dirs,...packageDirs().filter(localPath)])).map(dir=>path.join(dir,name));
+  const result=await findProgram(key,candidates,signal);
+  if (result.available || result.reason==="stopped" || !win() || key==="ffprobe") return result;
+  return findProgram(key,await pythonPrograms(key,dirs,signal),signal);
 }
 
 // Discovery is side-effect free. Version probes and processing are separate
@@ -87,7 +142,7 @@ function environment(dir) {
   return env;
 }
 
-function execute(bin,args,dir,{input,signal,timeout,limit,logLimit}) {
+function execute(id,args,dir,{input,signal,timeout,limit,logLimit}) {
   return new Promise(resolve=>{
     if (signal?.aborted) return resolve({code:"stopped"});
     let child,problem,timer,done=false;
@@ -108,7 +163,7 @@ function execute(bin,args,dir,{input,signal,timeout,limit,logLimit}) {
       else resolve({status,out:Buffer.concat(stdout),log:Buffer.concat(stderr).toString("utf8")});
     }
     try {
-      child=spawn(bin,args,{shell:false,windowsHide:true,cwd:dir,env:environment(dir),stdio:["pipe","pipe","pipe"]});
+      child=spawn(id.bin,args,{argv0:id.path,shell:false,windowsHide:true,cwd:dir,env:environment(dir),stdio:["pipe","pipe","pipe"]});
       timer=setTimeout(()=>stop("network_timeout"),timeout || 20000);
       signal?.addEventListener("abort",abort,{once:true});
       child.once("error",()=>{stop("tools_unavailable");finish(-1);});
@@ -142,7 +197,7 @@ async function run(tool,key,args,opts,checking=false) {
     if (!localPath(parent)) return {code:"tools_unavailable"};
     dir=await fs.promises.mkdtemp(path.join(parent,"astronote-media-"));
     if (!await unchanged(id)) return {code:"restricted"};
-    return await execute(id.path,key==="ytDlp" ? [...cleanYt,...args]:args,dir,opts);
+    return await execute(id,key==="ytDlp" ? [...cleanYt,...args]:args,dir,opts);
   } catch (_) { return {code:"tools_unavailable"}; }
   finally {
     if (dir && path.dirname(dir)===parent && /^astronote-media-[a-zA-Z0-9_-]+$/.test(path.basename(dir))) {

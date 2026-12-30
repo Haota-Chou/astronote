@@ -1,6 +1,6 @@
 "use strict";
 
-const { resourceURL,readResource } = require("./media-local-access.js");
+const { resourceURL,readResource,mediaHeaders } = require("./media-local-access.js");
 const { byteLimit } = require("./media-local-decode.js");
 const { unsafeTransmission, privateText } = require("../core/private-text.js");
 const { normalizeCues } = require("../core/media.js");
@@ -8,34 +8,36 @@ const { parseCaptionResource } = require("../core/media-captions.js");
 
 const lang=/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}$/;
 const restricted=text=>privateText(text) || unsafeTransmission(text) ||
-  /https?:\/\/[^\s/]+@|https?:\/\/\S+[?&](?:sig|signature|key|ticket|session|auth|access_key)=/i.test(text);
+  /https?:\/\/[^\s/]+@|https?:\/\/\S+[?&](?:sig|lsig|signature|key|ticket|session|auth|access_key|key-pair-id|policy|x-(?:amz|goog)-(?:signature|credential|security-token))=/i.test(text);
 const array=items=>Array.isArray(items) ? items : [];
 
-// Project an explicit set of attributes in the extractor. In particular,
-// never request its complete dump, request headers, cookies or page HTML.
+// Select individual fields in the extractor. Never request its full report,
+// a complete header map, browser credentials or page HTML.
 function metadataArgs(page,proxy,language) {
-  const extractor=page.hostname==="www.youtube.com" ? "Youtube" :
-    page.hostname==="www.bilibili.com" ? "BiliBili":"Generic";
   const langs=lang.test(language) ? language+","+language.split("-")[0]+".*" : "all,-live_chat";
+  const headers=mediaHeaders(page);
+  // Use the system trust store instead of a private CA bundle. Certificate verification stays on.
   return ["--proxy",proxy,"--simulate","--skip-download","--no-playlist","--playlist-items","1",
-    "--no-mark-watched","--no-geo-bypass","--force-ipv4","--no-check-formats","--ignore-no-formats-error",
-    "--socket-timeout","8","--retries","0","--extractor-retries","0","--use-extractors",extractor,
+    "--compat-options","no-certifi","--no-mark-watched","--no-geo-bypass","--no-check-formats","--ignore-no-formats-error",
+    "--socket-timeout","8","--retries","0","--extractor-retries","0",
+    "--add-headers","User-Agent:"+headers["User-Agent"],"--add-headers","Accept-Language:"+headers["Accept-Language"],
     "--quiet","--no-progress","--output-na-placeholder","null","--write-subs","--write-auto-subs",
-    "--sub-langs",langs,"--sub-format","vtt/srt/json3/json",
+    "--sub-langs",langs,"--sub-format","vtt/srt/json3/json/srv3/srv2/srv1/ttml/dfxp/xml",
     "--print","%(.{duration,availability,live_status,has_drm,extractor_key})j",
     "--print","%(chapters.:.{title,start_time,end_time})j",
-    "--print","%(formats.:.{url,ext,protocol,acodec,vcodec,height,filesize,filesize_approx,has_drm})j",
-    "--print","%(requested_subtitles.:.{url,ext,name,data,language})j",
+    "--print","%(formats.:.{url,ext,protocol,acodec,vcodec,height,filesize,filesize_approx,tbr,has_drm,http_headers.Accept,http_headers.Referer})j",
+    "--print","%(requested_subtitles.:.{url,ext,name,data,language,http_headers.Accept,http_headers.Referer})j",
     "--print","%(subtitles.:.:.{url,data})j","--",page.href];
 }
 
 function parseReport(result) {
   if (result.code) return {code:result.code};
   const warnings=result.log || "";
-  if (/captcha|turnstile|confirm you.re not a bot|verify you are human|too many requests|http error 429/i.test(warnings)) return {code:"captcha"};
+  if (/captcha|turnstile|confirm you.re not a bot|verify you are human/i.test(warnings)) return {code:"captcha"};
   if (/\bdrm\b|encrypted media/i.test(warnings)) return {code:"protected_media"};
   if (/sign[ -]?in|log[ -]?in|members?[- ]only|age[- ]restricted|http error 401/i.test(warnings)) return {code:"login_required"};
   if (/forbidden|geo[- ]restricted|not available in your (?:country|region)|access denied|http error 403/i.test(warnings)) return {code:"restricted"};
+  if (/too many requests|http error 429/i.test(warnings)) return {code:"media_error"};
   if (result.status || !result.out?.length) return {code:"local_unsupported"};
   try {
     const lines=result.out.toString("utf8").trim().split(/\r?\n/);
@@ -46,7 +48,7 @@ function parseReport(result) {
     if (info.availability && info.availability!=="public") return {code:"restricted"};
     if (info.live_status && !["not_live","was_live"].includes(info.live_status)) return {code:"local_unsupported"};
     const known=new Set(array(official).map(v=>v?.url || v?.data).filter(Boolean));
-    return {formats:array(formats),chapters:array(chapters),tracks:array(subtitles).filter(Boolean).map(t=>({
+    return {duration:info.duration,formats:array(formats),chapters:array(chapters),tracks:array(subtitles).filter(Boolean).map(t=>({
       ...t,kind:known.has(t.url || t.data) ? "official":"automatic"
     }))};
   } catch (_) { return {code:"local_unsupported"}; }
@@ -65,33 +67,40 @@ function chapterPage(data,offset=0) {
   return {chapters,...(next<all.length ? {next}:{})};
 }
 
-function availableFormat(page,formats,visual) {
+// Direct streams only. A missing Content-Length is common, so use the
+// reported average bitrate when available. A read can still hit the hard cap.
+function availableFormat(page,formats,visual,duration,ceiling=Infinity) {
   const ranked=[];
   let large=false,encrypted=false;
   for (const f of formats) {
     if (!f || f.protocol!=="https" || !["webm","mp4","m4a","mp3","ogg","wav","flac","opus"].includes(f.ext)) continue;
-    if (visual ? f.vcodec==="none" || f.height>2160 : f.acodec==="none") continue;
+    const height=Number.isFinite(f.height) && f.height>0 ? f.height:0;
+    if (visual ? f.vcodec==="none" || height>2160 || height>=ceiling : f.acodec==="none") continue;
     if (f.has_drm) {encrypted=true;continue;}
     if (!resourceURL(page,f.url)) continue;
-    const size=f.filesize || f.filesize_approx || 0;
+    const estimate=duration>0 && f.tbr>0 ? duration*f.tbr*125:0;
+    const size=f.filesize>0 ? f.filesize:f.filesize_approx>0 ? f.filesize_approx:estimate;
     if (size>byteLimit) { large=true;continue; }
-    const quality=visual ? Math.abs((Number(f.height) || 0)-1080) : f.vcodec==="none" ? 0:1;
-    ranked.push({quality,size,url:f.url});
+    // Prefer 1080p through 720p, then progressively cheaper tiers. Only use
+    // higher resolutions when there is no suitable HD/SD option.
+    const tier=visual ? [1081,900,720,480,360,0].find(min=>height>=min):0;
+    const quality=visual ? (height>1080 ? 2160+height : 1080-height) : f.vcodec==="none" ? 0:1;
+    ranked.push({quality,tier,size,url:f.url,headers:mediaHeaders(page,f)});
   }
   if (!ranked.length) return {code:encrypted ? "protected_media":large ? "local_limit":"local_unsupported"};
-  return ranked.sort((a,b)=>a.quality-b.quality || a.size-b.size)[0];
+  return ranked.sort((a,b)=>a.quality-b.quality || (a.size || Infinity)-(b.size || Infinity))[0];
 }
 
 async function captions(page,data,options) {
   const {signal,track,offset=0,start=0,end=Infinity}=options;
-  const list=data.tracks.filter(t=>["vtt","srt","json","json3"].includes(t.ext) &&
+  const list=data.tracks.filter(t=>["vtt","srt","json","json3","srv3","srv2","srv1","ttml","dfxp","xml","timedtext"].includes(t.ext) &&
     (typeof t.data==="string" || resourceURL(page,t.url)));
   const index=track ? track-1:Math.max(0,list.findIndex(t=>t.kind==="official"));
   const item=list[index];
   if (!item) return {code:"no_captions"};
   let body=item.data;
   if (typeof body!=="string") {
-    const result=await readResource(page,item.url,signal,4*1024*1024,true);
+    const result=await readResource(page,item.url,signal,4*1024*1024,{caption:true,source:item,current:options.current});
     if (result.code) return result;
     body=result.bytes.toString("utf8");
   }

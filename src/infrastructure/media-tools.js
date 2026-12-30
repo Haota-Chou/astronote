@@ -34,13 +34,27 @@ async function localMedia(options={}) {
     const result=await captions(page,data,options);
     return current() ? result : {code:"stopped"};
   }
-  const media=availableFormat(page,data.formats,visual);
-  if (media.code) return media;
-  const got=await readResource(page,media.url,signal,byteLimit);
-  if (!current()) return {code:"stopped"};
-  if (got.code) return got;
-  const result=await decodeLocalMedia({bytes:got.bytes,tools,signal,action,start,end});
-  return current() ? result : {code:"stopped"};
+  // Share one deadline across quality changes. Retry only when the stream
+  // itself is too large, never on access denial, cancellation or decode errors.
+  const deadline=Date.now()+120000;
+  let ceiling=Infinity;
+  while (current()) {
+    const media=availableFormat(page,data.formats,visual,data.duration,ceiling);
+    if (media.code) return ceiling===Infinity ? media:{code:"local_limit"};
+    const remaining=deadline-Date.now();
+    if (remaining<=0) return {code:"network_timeout"};
+    const got=await readResource(page,media.url,signal,byteLimit,{source:media.headers,timeout:remaining,current});
+    if (!current()) return {code:"stopped"};
+    if (got.code && got.code!=="local_limit") return got;
+    if (got.code==="local_limit" || got.bytes?.length>byteLimit) {
+      if (!media.tier) return {code:"local_limit"};
+      ceiling=media.tier;
+      continue;
+    }
+    const result=await decodeLocalMedia({bytes:got.bytes,tools,signal,action,start,end});
+    return current() ? result : {code:"stopped"};
+  }
+  return {code:"stopped"};
 }
 
 module.exports={discoverMediaTools,probeMediaTools,localMediaCandidate,localMedia,decodeLocalMedia};

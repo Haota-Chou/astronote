@@ -141,36 +141,48 @@ test("public media candidates preserve a lesson identity without carrying unrela
   assert.equal((await localMedia({url:"https://media.example.org/",action:"video_frames"})).code,"tools_unavailable");
 });
 
-test("extractor projections never request storage, whole responses or command execution",()=>{
+test("extractor projections request only safe public fields and reject credentials on any CDN",()=>{
   const page=new URL("https://www.youtube.com/watch?v=A23_b56789c");
   const args=metadataArgs(page,"relay","en");
   assert.ok(args.includes("--simulate") && args.includes("--skip-download") && args.includes("--no-geo-bypass"));
   assert.deepEqual(args.slice(-2),["--",page.href]);
-  assert.doesNotMatch(args.join(" "),/cookie|http_headers|--exec|dump-json|dump-single-json|--load-info|netrc/i);
-  assert.ok(resourceURL(page,"https://s1.googlevideo.com/stream/17"));
-  for (const raw of ["https://evilgooglevideo.com/a","https://s.googlevideo.com.evil.org/x","https://user@www.youtube.com/a",
+  assert.doesNotMatch(args.join(" "),/cookie|authorization|http_headers(?!\.(?:Accept|Referer)[,}])|--exec|dump-json|dump-single-json|--load-info|netrc/i);
+  assert.deepEqual(args.filter(arg=>arg.includes("http_headers")).map(arg=>arg.match(/http_headers\.\w+/g)),
+    [["http_headers.Accept","http_headers.Referer"],["http_headers.Accept","http_headers.Referer"]]);
+  for (const host of ["s1.googlevideo.com","d3.cloudfront.net","vod.vimeocdn.com"])
+    assert.ok(resourceURL(page,"https://"+host+"/stream/17"));
+  for (const raw of ["https://evilgooglevideo.com/a?auth=bad","https://s.googlevideo.com.evil.org/auth","https://user@www.youtube.com/a",
     "https://www.youtube.com:8080/api","https://www.youtube.com/logout","https://www.youtube.com/a?token=abc",
     "file:///C:/file","https://127.0.0.1/","http://www.youtube.com/data"]) assert.equal(resourceURL(page,raw),null,raw);
 });
 
-test("candidate host lookups reject rebinding to a private IPv4 and keep TLS peer checks enabled",async()=>{
-  const deps={http:{},crypto:{},dns:{lookup:(host,_,cb)=>cb(null,"10.15.0.1")},
+test("media reads recheck redirected origins and hand only anonymous headers to the public network layer",async()=>{
+  const seen=[];
+  const deps={crypto:{},
     "../core/web-address.js":require("../../src/core/web-address.js"),
     "../core/private-text.js":require("../../src/core/private-text.js"),
-    "./documents/remote.js":{publicAddress}};
-  let lookup,received;
-  deps.https={get(u,options) {
-    received=options;
-    queueMicrotask(()=>options.lookup(u.hostname,{},err=>{lookup=err;}));
-    return {on(){},destroy(){}};
-  }};
+    "./net-public.js":{publicHost:require("../../src/infrastructure/net-public.js").publicHost,
+      async readPublic(u,options) {
+        assert.equal(options.redirects,5);
+        assert.equal(options.limit,12000);
+        assert.deepEqual(Object.keys(options.headers).sort(),["Accept","Accept-Language","Referer","User-Agent"]);
+        assert.doesNotMatch(JSON.stringify(options.headers),/secret|cookie|authorization/i);
+        assert.equal(options.headers.Referer,"https://course.example.org/");
+        for (const blocked of ["https://127.0.0.1/a","https://intranet.local/a","https://cdn.example.org/a?token=secret"])
+          assert.equal(options.validate(new URL(blocked)),false);
+        for (const hop of [u,new URL("https://cdn.example.org/video")]) {
+          assert.ok(options.validate(hop));
+          seen.push(hop.hostname);
+          const address=hop.hostname==="cdn.example.org" ? "10.15.0.1":"8.8.8.8";
+          if (!publicAddress(address)) return {code:"restricted"};
+        }
+        assert.fail("A private redirect address must stop the read");
+      }}};
   const {readResource}=moduleWith("media-local-access",deps);
   const page=new URL("https://course.example.org/watch");
-  assert.equal((await readResource(page,"https://course.example.org/video",undefined,12000)).code,"restricted");
-  assert.ok(lookup);
-  assert.equal(received.rejectUnauthorized,true);
-  assert.equal(received.agent,false);
-  assert.deepEqual(Object.keys(received.headers),["Accept-Encoding"]);
+  const headers={Cookie:"secret",Authorization:"secret","Proxy-Authorization":"secret",Referer:"http://127.0.0.1/a"};
+  assert.equal((await readResource(page,"https://course.example.org/video",undefined,12000,{source:headers})).code,"restricted");
+  assert.deepEqual(seen,["course.example.org","cdn.example.org"]);
 });
 
 test("metadata cannot override DRM, sign-in, CAPTCHA, unavailable access or a caller stop",()=>{
