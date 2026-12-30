@@ -5,7 +5,7 @@ const { cleanupSignal } = require("./viewer-frames.js");
 
 // This fixed guest program touches only the selected player. Pixels never
 // come from its JS realm. Use a short watchdog in case the host disappears.
-async function frameStep(video,a,signal,until,fresh) {
+async function frameStep(video,a,signal,until,fresh,tree) {
   const doc=video.ownerDocument;
   const mark=Symbol.for("astronote.media.seek.17");
   let state=video[mark];
@@ -72,7 +72,20 @@ async function frameStep(video,a,signal,until,fresh) {
   if (!state || state.manual || state.rate!==video.playbackRate ||
       !a.live && (!video.paused || Math.abs(video.currentTime-state.target)>.65)) return {code:"playback_interrupted"};
   state.renew();
-  if (a.action==="sample_verify") return {valid:true,time:video.currentTime};
+  // A rendered native cue can change the compositor pixels even on a
+  // stationary slide. Use opaque identities only. Never hide, restyle,
+  // enable or copy text from the user's track for scene comparison.
+  function overlay() {
+    if (a.live || video.textTracks.length>32) return null;
+    const enabled=Array.from(video.textTracks).filter(t=>t.mode==="showing" && ["subtitles","captions"].includes(t.kind));
+    if (enabled.length!==1) return null;
+    const track=enabled[0],active=track.activeCues;
+    if (!active || active.length>1) return null;
+    const cue=active[0];
+    if (cue && (cue.line!=="auto" || cue.position!=="auto" || cue.align!=="center" || cue.vertical || cue.region)) return null;
+    return {track:tree.id(track),cue:tree.id(cue),controls:!!video.controls};
+  }
+  if (a.action==="sample_verify") return {valid:true,time:video.currentTime,overlay:overlay()};
   let presentation,callback;
   try {
     if (!a.live) {
@@ -93,7 +106,7 @@ async function frameStep(video,a,signal,until,fresh) {
     }
     if (!fresh() || signal.aborted || state.manual || !a.live && Math.abs(video.currentTime-a.time)>.25) return {code:"seek_unverified"};
     const pts=Number.isFinite(presentation) && Math.abs(presentation-video.currentTime)<.5;
-    return {time:pts ? presentation : video.currentTime,clock:pts ? "presentation":"player"};
+    return {time:pts ? presentation : video.currentTime,clock:pts ? "presentation":"player",overlay:overlay()};
   } finally { if (callback!==undefined) video.cancelVideoFrameCallback(callback); }
 }
 
@@ -114,6 +127,7 @@ async function sampleFrames(context,times,live,capture) {
       if (!frame?.url || !current()) { issue=frame?.code || "sampling_unavailable";break; }
       const after=await run("sample_verify",common,frameStep);
       if (!after.valid || !live && Math.abs(after.time-requested)>.25) { issue=after.code || "seek_unverified";break; }
+      if (frame.clipped || frame.masked || JSON.stringify(point.overlay)!==JSON.stringify(after.overlay)) point.overlay=null;
       frames.push({...frame,...point,requested});
     }
   } catch (_) { issue="sampling_unavailable"; }

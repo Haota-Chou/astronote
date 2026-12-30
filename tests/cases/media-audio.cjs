@@ -7,7 +7,7 @@ const {audioPlan,audioRoute,asrEndpoint,mediaSettings}=require("../../src/core/m
 const {mediaBlocks,pictureLabel}=require("../../src/core/media-blocks.js");
 const {fitMcpResult}=require("../../src/infrastructure/cli/result-size.js");
 const {toolFlow}=require("../../src/core/tool-progress.js");
-const {captureRect,localChange}=require("../../src/infrastructure/media-frames.js");
+const {captureRect,localChange,cueOnly,detailChanged}=require("../../src/infrastructure/media-frames.js");
 
 const route={endpoint:"https://transcribe.example.org/v1/audio/transcriptions",secret:"saved",model:"whisper-1"};
 const wave=wavFromSegment(Buffer.alloc(96000,37).toString("base64"));
@@ -135,6 +135,32 @@ test("raster sequences and audio remain outside tool JSON and count against imag
   flow.record("obsidian_browser",{action:"video_frames"},value);
   assert.equal(flow.remainingImages,before-2);
   assert.equal(fitMcpResult(value,1024,"obsidian_browser",{action:"video_frames"}).images.length,2);
+});
+
+test("deduplicate a centred native subtitle only with evidence of a changed cue",()=>{
+  const plain=new Uint8ClampedArray(96*54*4),text=plain.slice();
+  const hold={track:2,cue:15,controls:true},blank={...hold,cue:0};
+  for(let y=36;y<40;y++)for(let x=31;x<65;x++)text.fill(100,4*(y*96+x),4*(y*96+x)+3);
+  assert.equal(cueOnly(plain,text,hold,blank),true);
+  assert.equal(cueOnly(plain,text,blank,hold),true);
+  for(const next of [hold,null,{...blank,track:20},{...blank,controls:false}])
+    assert.equal(cueOnly(plain,text,hold,next),false);
+  assert.equal(cueOnly(plain,plain,hold,blank),false);
+  assert.equal(detailChanged(plain,text),true);
+  for(const [x,y]of [[18,28],[18,37],[75,48]]){
+    const changed=text.slice();
+    changed.fill(242,4*(y*96+x),4*(y*96+x+1));
+    assert.equal(cueOnly(plain,changed,hold,blank),false);
+  }
+});
+
+test("a small change to one formula survives the whole-slide similarity test",()=>{
+  const bg=new Uint8ClampedArray(96*54*4),formula=bg.slice();
+  assert.equal(detailChanged(bg,bg),false);
+  formula.fill(232,(96*18+36)*4,(96*18+39)*4);
+  assert.ok(localChange(bg,formula)<.068);
+  assert.equal(detailChanged(bg,formula),true);
+  assert.equal(cueOnly(bg,formula,{track:1,cue:1},{track:1,cue:0}),false);
 });
 
 test("compositor crops round inward at fractional zoom and detect small localized slide changes",()=>{

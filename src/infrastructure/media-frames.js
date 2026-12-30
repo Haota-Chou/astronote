@@ -77,6 +77,40 @@ function localChange(a,b) {
   return peak;
 }
 
+// A changed WebVTT cue is evidence, not a license to ignore the bottom
+// of a slide. Require a small centred horizontal cluster, with no strong
+// change outside it except the native clock and scrubber. This affects the
+// keep decision only. The returned JPEG is always the actual masked frame.
+function cueOnly(a,b,old,next) {
+  if (!next || !old || next.controls!==old.controls || next.track!==old.track || next.cue===old.cue) return false;
+  let left=96,right=0,top=54,bottom=0,n=0;
+  for (let y=0;y<54;y++) for (let x=0;x<96;x++) {
+    const k=(y*96+x)*4;
+    const diff=Math.abs(a[k]-b[k])+Math.abs(a[k+1]-b[k+1])+Math.abs(a[k+2]-b[k+2]);
+    if (diff<46) continue;
+    if (next.controls && (y>=48 || y>=44 && x<26) && diff<180) continue;
+    if (y<29 || x<4 || x>91) return false;
+    left=Math.min(left,x);right=Math.max(right,x);
+    top=Math.min(top,y);bottom=Math.max(bottom,y);n++;
+  }
+  const w=right-left+1,h=bottom-top+1;
+  return w>=8 && h>=2 && h<=7 && w>=h*2 && Math.abs(left+right-95)<=9 && n>=w*h*.28;
+}
+
+// Test finer cells too. A new equation or a short line of code can fall
+// below both the overall mean and the 12 by 8 cell threshold.
+function detailChanged(a,b) {
+  for (let y=0;y<54;y+=3) for (let x=0;x<96;x+=4) {
+    let total=0;
+    for (let i=0;i<3;i++) for(let j=0;j<4;j++) {
+      const k=((y+i)*96+x+j)*4;
+      for(let c=0;c<3;c++) total+=Math.abs(a[k+c]-b[k+c]);
+    }
+    if (total>4*3*3*255*.145) return true;
+  }
+  return false;
+}
+
 function grid(doc,frames,sources) {
   const cols=frames.length>8 ? 4 : 2, rows=Math.ceil(frames.length/cols),width=cols===4 ? 435:712;
   const height=Math.min(492,Math.round(width*sources[0].naturalHeight/sources[0].naturalWidth));
@@ -99,14 +133,17 @@ function grid(doc,frames,sources) {
 async function composeFrames(doc,items,retain,layout="sequence",capacity=maxSamples) {
   if (!Array.isArray(items) || !items.length || items.length>maxSamples || capacity<1) return {};
   const frames=[],sources=[],changes=[],pictures=[],skipped=[];
-  let last,more,bytes=0;
-  for (const {time,requested,clock,url,clipped,masked} of items) {
+  let last,previous,more,bytes=0;
+  for (const {time,requested,clock,url,clipped,masked,overlay} of items) {
     if (!Number.isFinite(time) || !Number.isFinite(requested) || !["player","presentation","decoder"].includes(clock) ||
         !/^data:image\/jpeg;base64,/.test(url)) throw Error("Invalid frame");
     const source=await decodeRaster(doc,url),s=signature(doc,source);
     const delta=frameDelta(last,s);
-    if (last && delta<.009 && localChange(last,s)<.068) {
-      skipped.push({time,like:frames.length,delta});
+    const sameSize=last && frames.at(-1).width===source.naturalWidth && frames.at(-1).height===source.naturalHeight;
+    const close=sameSize && delta<.009;
+    const caption=close && cueOnly(last,s,previous,overlay);
+    if (close && (caption || localChange(last,s)<.068 && !detailChanged(last,s))) {
+      skipped.push({time,like:frames.length,delta,...(caption ? {reason:"caption_overlay"}:{})});
       continue;
     }
     if (layout!=="grid" && (pictures.length>=capacity || bytes+url.length>12500000)) {more=requested;break;}
@@ -116,7 +153,7 @@ async function composeFrames(doc,items,retain,layout="sequence",capacity=maxSamp
     frames.push({time,requested,clock,delta,width:source.naturalWidth,height:source.naturalHeight,
       ...(clipped ? {clipped:true}:{}),...(masked ? {masked}:{}),...retain?.(img,time)});
     if (layout==="grid") sources.push(source);
-    last=s;bytes+=url.length;
+    last=s;previous=overlay;bytes+=url.length;
   }
   if (!pictures.length) return {};
   const image=layout==="grid" && frames.length>1 ? grid(doc,frames,sources) : pictures[0];
@@ -128,4 +165,4 @@ function captureFrames(context,times,live) {
   return sampleFrames(context,times,live,compositor);
 }
 
-module.exports={ captureFrames,composeFrames,captureRect,localChange };
+module.exports={ captureFrames,composeFrames,captureRect,localChange,cueOnly,detailChanged };
