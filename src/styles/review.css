@@ -89,7 +89,7 @@
 .modal.mais-review-dialog {
   width: min(680px, 94vw);
   max-height: 90vh;
-  border-radius: 13px;
+  border-radius: var(--mais-radius-panel, 19px);
   border: 1px solid var(--background-modifier-border);
   background: var(--background-primary);
   box-shadow: var(--shadow-l);
@@ -110,7 +110,8 @@
 .mais-review :is(input, select).mais-modal-input {
   height: 34px;
   border: 1px solid var(--background-modifier-border);
-  border-radius: 6px;
+  --tufte-r-sm: var(--mais-radius-item, 11px);
+  border-radius: var(--mais-radius-item, 11px);
   background-color: var(--background-secondary);
   font: 13px var(--font-interface);
   color: var(--text-normal);
@@ -127,7 +128,8 @@
 }
 .mais-review input.mais-modal-input::placeholder { color: var(--text-muted); }
 .mais-review .mais-modal-actions button.mais-btn {
-  border-radius: 6px;
+  --tufte-r-sm: var(--mais-radius-item, 11px);
+  border-radius: var(--mais-radius-item, 11px);
   font: 500 13px/1.4 var(--font-interface);
   box-shadow: none;
 }
@@ -409,8 +411,18 @@
   min-width: 0;
   align-items: center;
 }
-.mais-library-search:focus-within .mais-pop-search-icon { color: var(--text-accent); }
-.mais-review .mais-library-search input.mais-modal-input { padding-inline-start: 30px; }
+.mais-library-search:focus-within .mais-pop-search-icon { color: var(--mais-tint); }
+.mais-review .mais-library-search input.mais-modal-input {
+  --tufte-r-sm: 12px;
+  padding-inline-start: 30px;
+  border-radius: 12px;
+  border-color: var(--mais-edge);
+}
+.mais-review .mais-library-search input.mais-modal-input:focus {
+  background-color: color-mix(in srgb, var(--mais-tint) 2.5%, var(--background-primary));
+  border-color: color-mix(in srgb, var(--mais-tint) 80%, var(--background-primary));
+  box-shadow: none;
+}
 
 .mais-library-tools .mais-modal-input {
   min-width: 0;
@@ -423,7 +435,8 @@
   width: 32px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  --tufte-r-sm: var(--mais-radius-item, 11px);
+  border-radius: var(--mais-radius-item, 11px);
   box-shadow: none;
   background-color: transparent;
   color: var(--text-muted);
@@ -434,19 +447,24 @@
   color: var(--text-accent);
   background-color: transparent;
 }
-.mais-review button.mais-library-open[aria-current="true"] { position: relative; }
+.mais-review button.mais-library-open[aria-current="true"] {
+  position: relative;
+  color: var(--mais-tint);
+  background-color: color-mix(in srgb, var(--mais-tint) 7%, var(--background-primary));
+}
 .mais-review button.mais-library-open[aria-current="true"]::before {
   content: "";
   position: absolute;
-  inset-inline-start: 0;
-  inset-block: 8px;
+  inset-inline-start: 2px;
+  inset-block: 12px;
   width: 2px;
   border-radius: 2px;
-  background: var(--interactive-accent);
+  background: var(--mais-tint);
 }
-.mais-library-open:focus-visible,
+.mais-library-panel .mais-library-row button:focus-visible { outline-color: var(--mais-tint); }
+.mais-review .mais-library-row button.mais-library-open:is(:hover,:focus-visible),
 .mais-library-tools:focus-within ~ .mais-library-list button.mais-library-open.is-suggested {
-  background: color-mix(in srgb, var(--interactive-accent) 9%, var(--background-primary));
+  background: var(--mais-highlight);
 }
 
 .mais-review button.mais-btn[aria-pressed="true"] {
@@ -480,8 +498,7 @@
 }
 
 .mais-library-row {
-  padding: 3px 6px 3px 0;
-  border-bottom: 1px solid var(--mais-glass-border);
+  padding: 3px 6px 4px 0;
 }
 
 .mais-library-group {
@@ -502,15 +519,29 @@
   gap: 3px;
   min-width: 0;
   height: auto;
-  padding: 7px 8px;
+  padding: 7px 9px 7px 12px;
   border: 0;
-  border-radius: 6px;
+  --tufte-r-sm: 12px;
+  border-radius: 12px;
   box-shadow: none;
   background: transparent;
   cursor: pointer;
   text-align: start;
   font-size: 14px;
   color: var(--mais-text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mais-review .mais-library-row button.mais-library-open,
+  .mais-review .mais-library-search input.mais-modal-input {
+    transition: background-color 155ms ease, color 145ms ease, border-color 165ms var(--mais-ease-out);
+  }
+}
+@media (forced-colors: active) {
+  .mais-review .mais-library-search input.mais-modal-input:focus {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 .mais-library-open span {

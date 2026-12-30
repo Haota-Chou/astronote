@@ -145,7 +145,9 @@
   .modal.mais-dialog { corner-shape: superellipse(1.45); }
   .mais-root :is(.mais-msg-user,.mais-q-opt,.mais-starter-chip,.mais-starter,
     .mais-live-exec,.mais-source-link,.mais-trigger:not(.mais-sync-pill)),
-  .mais-popover .mais-pop-item,
+  .mais-library-panel :is(.mais-library-open,.mais-pin),
+  .mais-review :is(.mais-modal-input,.mais-btn),
+  .mais-popover :is(.mais-pop-item,.mais-sort-seg),
   .mais-sel-bar .mais-sel-bar-btn { corner-shape: superellipse(1.35); }
 }
 

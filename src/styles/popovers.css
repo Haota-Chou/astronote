@@ -135,16 +135,17 @@ body > .mais-popover:is(.is-open, .is-closing) {
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: 8px;
-  background-color: var(--mais-glass-bg-subtle);
-  border: 1px solid var(--mais-glass-border);
+  border-radius: 11px;
+  background-color: var(--mais-wash);
+  border: 1px solid transparent;
 }
 
 .mais-popover button.mais-sort-btn {
+  --tufte-r-sm: 8px;
   height: 20px;
   padding: 0 7px;
   border: none;
-  border-radius: var(--mais-radius-item);
+  border-radius: 8px;
   background: transparent;
   color: var(--mais-text-muted);
   font-size: 10.5px;
@@ -160,8 +161,9 @@ body > .mais-popover:is(.is-open, .is-closing) {
 }
 
 .mais-popover button.mais-sort-btn.is-active {
-  background-color: var(--mais-glass-active);
-  color: var(--mais-text);
+  background-color: var(--background-primary);
+  box-shadow: 0 1px 2px var(--mais-rule);
+  color: var(--mais-tint);
   font-weight: 600;
 }
 
