@@ -10,7 +10,7 @@ Astronote brings your command-line sessions and model conversations into the sid
 - **Model APIs** — Connect Claude, Gemini, DeepSeek, Qwen, OpenRouter or another supported provider. Models with tool support can search, read and edit files within the permissions you grant.
 - **Local models** — Connect to Ollama and choose a model you have downloaded.
 
-**New in 3.7** · [Check a source from a reply](#check-a-reference-without-leaving-the-chat), [ask about a page or video in Web viewer](#ask-about-a-page-in-obsidian), or leave a task running while you start a new chat.
+**Try it in 3.7** · [Check the source of a reply](#check-a-reference-without-leaving-the-chat), [ask about a page or video in Web viewer](#ask-about-a-page-in-obsidian), or leave a task running while you start a new chat.
 
 ## Pick up a project in the session library
 
