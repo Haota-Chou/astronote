@@ -3,7 +3,7 @@
 const { markChoice, rememberChoice } = require("./navigation.js");
 const { SessionLibraryModal } = require("../modal/sessions.js");
 const { hasComposerDraft, switchComposer } = require("../../application/sessions/drafts.js");
-const { saveViewState } = require("../../infrastructure/storage/settings.js");
+const { savePreferences, saveViewState } = require("../../infrastructure/storage/settings.js");
 const { VENDORS, getVendorMeta } = require("../../core/models/vendors.js");
 const { createVendorLogoEl } = require("../shared/logos.js");
 const { conversationTitle, tr } = require("../../i18n/index.js");
@@ -39,9 +39,10 @@ const menusThreadsMethods = {
           active: v.id === activeId,
           onClick: async () => {
             this.closePopover();
+            const changed = this.plugin.settings.activeVendor !== v.id;
             this.plugin.settings.activeVendor = v.id;
             switchComposer(this);
-            await saveViewState(this.plugin);
+            if (changed || this.plugin._saveUnverified) await saveViewState(this.plugin);
             await this.refreshStateAndRender();
           }
         });
@@ -369,18 +370,14 @@ const menusThreadsMethods = {
       };
 
       searchInput.addEventListener("input", renderList);
-      sortTimeBtn.addEventListener("click", async () => {
-        this.plugin.settings.threadSortMode = "time";
+      const chooseSort = async threadSortMode => {
+        const saved = savePreferences(this.plugin, this.plugin.settings, { threadSortMode });
         syncSortUi();
-        await saveViewState(this.plugin);
+        await saved;
         renderList();
-      });
-      sortProjectBtn.addEventListener("click", async () => {
-        this.plugin.settings.threadSortMode = "project";
-        syncSortUi();
-        await saveViewState(this.plugin);
-        renderList();
-      });
+      };
+      sortTimeBtn.addEventListener("click", () => chooseSort("time"));
+      sortProjectBtn.addEventListener("click", () => chooseSort("project"));
       const reloadSessions = async (force) => {
         refreshBtn.disabled = true;
         try {

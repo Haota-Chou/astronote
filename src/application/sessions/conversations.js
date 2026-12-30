@@ -124,7 +124,7 @@ async function openThread(view, rawVal, resumeSession) {
 
 // A native import can span many frames. Do not switch the composer or stop
 // the current watcher until the selected history is ready and still wanted.
-async function selectConversation(view, rawVal, snapshot = null, find = null) {
+async function selectConversation(view, rawVal, snapshot = null, find = null, contextChanged = false) {
   if (!view._composerOwner) switchComposer(view);
   const { settings } = view.plugin;
   const vendorId = settings.activeVendor;
@@ -170,7 +170,11 @@ async function selectConversation(view, rawVal, snapshot = null, find = null) {
   view._lastDiskSize = imported?.size || 0;
   settings.activeConversationByVendor[vendorId] = id;
   switchComposer(view);
-  await saveViewState(view.plugin);
+  const active = view.getCurrentConversation();
+  const placeholders = view.plugin.unsavedSessions;
+  if (contextChanged || imported || id !== previous || placeholders?.has(active) || view.plugin._saveUnverified) {
+    if (await saveViewState(view.plugin)) placeholders?.delete(active);
+  }
   if (!current(id)) return;
   view.updateControlsDisplay();
   await view.renderMessages(find ? { find } : {});

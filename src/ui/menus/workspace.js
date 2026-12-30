@@ -2,7 +2,7 @@
 
 const { accessName, accessScope, changeWebAccess } = require("../../application/web-access.js");
 const { resetWebAccess } = require("../../application/web-link.js");
-const { saveViewState } = require("../../infrastructure/storage/settings.js");
+const { savePreferences, saveViewState } = require("../../infrastructure/storage/settings.js");
 const { normalizePathForCompare } = require("../../core/paths.js");
 const path = require("path");
 const { tr } = require("../../i18n/index.js");
@@ -49,8 +49,7 @@ const menusWorkspaceMethods = {
           onClick: async () => {
             this.closePopover();
             if ((this.plugin.settings.enhancedActions || this.plugin.settings.windowActions) && this.plugin.settings.activeWorkspace !== dirPath) resetWebAccess(this);
-            this.plugin.settings.activeWorkspace = dirPath;
-            await saveViewState(this.plugin);
+            await savePreferences(this.plugin, this.plugin.settings, { activeWorkspace: dirPath });
             await this.refreshStateAndRender();
           }
         });

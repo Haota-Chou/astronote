@@ -1,7 +1,7 @@
 "use strict";
 
 const { mediaRow } = require("./media-settings.js");
-const { saveViewState } = require("../infrastructure/storage/settings.js");
+const { savePreferences, saveViewState } = require("../infrastructure/storage/settings.js");
 const { studyName, studyDescription, changeStudyMode } = require("../application/study/options.js");
 const { accessName, accessScope, changeWebAccess } = require("../application/web-access.js");
 const { Notice, PluginSettingTab, SecretComponent, Setting } = require("obsidian");
@@ -109,8 +109,7 @@ class MultiAISettingTab extends PluginSettingTab {
             .setPlaceholder(tr("Detect Codex CLI automatically", "自动检测本机 Codex CLI"))
             .setValue(this.plugin.settings.vendors.codex.cliPath)
             .onChange(async (v) => {
-              this.plugin.settings.vendors.codex.cliPath = v.trim();
-              await saveViewState(this.plugin);
+              await savePreferences(this.plugin, this.plugin.settings.vendors.codex, { cliPath: v.trim() });
             })
         );
     });
@@ -142,8 +141,7 @@ class MultiAISettingTab extends PluginSettingTab {
           t
             .setValue(this.plugin.settings.vendors.claude.cliPath)
             .onChange(async (v) => {
-              this.plugin.settings.vendors.claude.cliPath = v.trim() || "claude";
-              await saveViewState(this.plugin);
+              await savePreferences(this.plugin, this.plugin.settings.vendors.claude, { cliPath: v.trim() || "claude" });
             })
         );
     });
@@ -170,8 +168,7 @@ class MultiAISettingTab extends PluginSettingTab {
           t
             .setValue(this.plugin.settings.vendors.antigravity.cliPath)
             .onChange(async (v) => {
-              this.plugin.settings.vendors.antigravity.cliPath = v.trim() || "agy";
-              await saveViewState(this.plugin);
+              await savePreferences(this.plugin, this.plugin.settings.vendors.antigravity, { cliPath: v.trim() || "agy" });
             })
         );
     });
@@ -198,8 +195,7 @@ class MultiAISettingTab extends PluginSettingTab {
           t
             .setValue(this.plugin.settings.vendors.kimi.cliPath)
             .onChange(async (v) => {
-              this.plugin.settings.vendors.kimi.cliPath = v.trim() || "kimi";
-              await saveViewState(this.plugin);
+              await savePreferences(this.plugin, this.plugin.settings.vendors.kimi, { cliPath: v.trim() || "kimi" });
             })
         );
     });
@@ -261,8 +257,7 @@ class MultiAISettingTab extends PluginSettingTab {
             .setValue(vcfg.baseUrl || "")
             .onChange(async (v) => {
               if (vcfg.baseUrl!==v.trim() && vcfg.supportsAudio) vcfg.supportsAudio=false;
-              vcfg.baseUrl = v.trim();
-              await saveViewState(this.plugin);
+              await savePreferences(this.plugin, vcfg, { baseUrl: v.trim() });
             })
         );
     });
@@ -274,8 +269,7 @@ class MultiAISettingTab extends PluginSettingTab {
           t
             .setValue(vcfg.model || "")
             .onChange(async (v) => {
-              vcfg.model = v.trim();
-              await saveViewState(this.plugin);
+              await savePreferences(this.plugin, vcfg, { model: v.trim() });
             })
         );
     });

@@ -1,7 +1,7 @@
 "use strict";
 
 const { focusMenuTarget } = require("./navigation.js");
-const { saveViewState } = require("../../infrastructure/storage/settings.js");
+const { savePreferences, saveViewState } = require("../../infrastructure/storage/settings.js");
 const { resolveActiveModelProfile } = require("../../core/models/profiles.js");
 const { EFFORT_META, getVendorMeta } = require("../../core/models/vendors.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
@@ -219,13 +219,12 @@ const menusModelsMethods = {
             badge,
             active: profile.modelId === m.value,
             onClick: async () => {
-              cfg.model = m.value;
-              if (m.reasoningMode === "slider" && Array.isArray(m.levels) && m.levels.length > 0) {
-                if (cfg.reasoningEffort && !m.levels.includes(cfg.reasoningEffort)) {
-                  cfg.reasoningEffort = "";
-                }
+              const choice = { model: m.value };
+              if (m.reasoningMode === "slider" && Array.isArray(m.levels) && m.levels.length &&
+                  cfg.reasoningEffort && !m.levels.includes(cfg.reasoningEffort)) {
+                choice.reasoningEffort = "";
               }
-              await saveViewState(this.plugin);
+              await savePreferences(this.plugin, cfg, choice);
               this.updateControlsDisplay();
               const nextProfile = this.getActiveModelProfile(vendorId);
               if (showBackHeader && nextProfile.reasoningMode === "slider") {
@@ -330,10 +329,9 @@ const menusModelsMethods = {
         resetBtn.title = tr("Restore provider defaults", "恢复当前厂家默认配置");
         setIcon(resetBtn, "rotate-ccw");
         resetBtn.addEventListener("click", async () => {
-          cfg.model = "";
-          cfg.reasoningEffort = "";
-          if ("fastMode" in cfg) cfg.fastMode = null;
-          await saveViewState(this.plugin);
+          const defaults = { model: "", reasoningEffort: "" };
+          if ("fastMode" in cfg) defaults.fastMode = null;
+          await savePreferences(this.plugin, cfg, defaults);
           this.updateControlsDisplay();
           prevViewMode = viewMode;
           renderContent();
@@ -451,8 +449,7 @@ const menusModelsMethods = {
 
         const commitIdx = async (idx) => {
           applyVisualIdx(idx);
-          cfg.reasoningEffort = levels[currentIdx];
-          await saveViewState(this.plugin);
+          await savePreferences(this.plugin, cfg, { reasoningEffort: levels[currentIdx] });
           this.updateControlsDisplay();
         };
 

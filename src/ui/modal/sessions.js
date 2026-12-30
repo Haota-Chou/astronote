@@ -207,6 +207,7 @@ class SessionLibraryModal extends WindowModal {
       }
     }
     if (!item.local && !view[field].some(m => m.id === item.sid)) view[field].push(item.meta);
+    const contextChanged = useCli || changeFolder || settings.activeVendor !== item.vendor;
     if (useCli) settings.vendors[item.vendor].mode = "cli";
     if (changeFolder) settings.activeWorkspace = item.cwd;
     settings.activeVendor = item.vendor;
@@ -216,7 +217,8 @@ class SessionLibraryModal extends WindowModal {
       back: reopenLibrary(view, { ...filters, selected: item.key })
     } : null;
     library?.close();
-    await view.selectConversation(item.local ? "local:" + item.local.id : historyPrefix(item.vendor) + item.sid, snapshot, find);
+    const target = item.local ? "local:" + item.local.id : historyPrefix(item.vendor) + item.sid;
+    await view.selectConversation(target, snapshot, find, contextChanged);
   }
   onClose() { this.closed = true; window.clearTimeout(this.timer); super.onClose(); }
 }

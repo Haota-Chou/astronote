@@ -1,6 +1,7 @@
 "use strict";
 
 const { settingsCompatible } = require("./build-info.js");
+const { settingsSnapshot } = require("./settings-snapshot.js");
 const { conversationKey } = require("../../core/study/state.js");
 const { mergeSettings: merge } = require("../../core/settings.js");
 const { deduplicateLocalConversations: deduplicate } = require("../../core/sessions/identity.js");
@@ -87,10 +88,10 @@ async function writeSnapshot(plugin, draftOnly) {
   let saved;
   try {
     if(plugin.incompatibleSettings)throw Error("Incompatible Astronote settings");
-    const snapshot = JSON.stringify(plugin.settings);
-    await plugin.saveData(JSON.parse(snapshot));
+    const snapshot = settingsSnapshot(plugin.settings);
+    await plugin.saveData(snapshot.payload);
     saved = await plugin.loadData();
-    if (JSON.stringify(saved) !== snapshot) throw new Error("Astronote: save verification failed");
+    if (!snapshot.matches(saved)) throw new Error("Astronote: save verification failed");
     setSaveStatus(plugin, false);
   } catch (error) {
     // A failed read may leave a provisional question on disk. Keep the
@@ -129,6 +130,14 @@ async function saveViewState(plugin) {
   }
 }
 
+// Only pure UI preferences use this shortcut. Dispatch, drafts, permissions,
+// recovery and explicit retries always keep the verified write barrier.
+async function savePreferences(plugin, target, fields) {
+  if (!plugin._saveUnverified && Object.keys(fields).every(key => Object.is(target[key], fields[key]))) return true;
+  Object.assign(target, fields);
+  return saveViewState(plugin);
+}
+
 function reportSaveFailure(plugin, draftToken = null) {
   const message = draftToken
     ? tr("Could not save. Nothing sent. Your draft is in the paused queue.", "保存失败，消息未发送。草稿已留在暂停的队列中。")
@@ -136,4 +145,4 @@ function reportSaveFailure(plugin, draftToken = null) {
   showSaveNotice(plugin, message, draftToken);
 }
 
-module.exports = { releaseDraftNotice, saveViewState, reportSaveFailure, mergeSettings, deduplicateLocalConversations, loadSettings, saveSettings };
+module.exports = { releaseDraftNotice, savePreferences, saveViewState, reportSaveFailure, mergeSettings, deduplicateLocalConversations, loadSettings, saveSettings };
