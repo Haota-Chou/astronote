@@ -131,10 +131,12 @@
   display: none;
 }
 
+/* Keep the live reply close to the final size, independent of the pane's
+   inherited font, while respecting a larger host interface scale. */
 .mais-live-stream-body {
   white-space: pre-wrap;
-  font-size: inherit;
-  line-height: inherit;
+  font-size: clamp(12.8px, calc(var(--font-ui-medium, 16px) * .8), 18px);
+  line-height: 1.62;
   color: var(--mais-text);
 }
 

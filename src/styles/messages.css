@@ -290,8 +290,8 @@
 }
 
 .mais-msg-body {
-  font-size: clamp(14px, calc(var(--font-ui-medium, 16px) * .875), 18px);
-  line-height: 1.63;
+  font-size: clamp(13.2px, calc(var(--font-ui-medium, 16px) * .825), 18px);
+  line-height: 1.68;
   color: var(--mais-text);
   word-break: break-word;
   min-width: 0;
