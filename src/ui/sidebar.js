@@ -12,63 +12,14 @@ const { ItemView } = require("obsidian");
 const { closeWindows } = require("./modal/window.js");
 const { SessionLibraryModal } = require("./modal/sessions.js");
 const { retireClient } = require("../infrastructure/cli/session.js");
-const { renderLiveText } = require("./chat/choice-reply.js");
+const { sidebarActions } = require("./sidebar/actions.js");
 const { resetTranscript } = require("./chat/position.js");
 const { ASTRAL_ICON, VIEW_TYPE_MULTI_AI } = require("../constants.js");
 const os = require("os");
 const { normalizePathForCompare } = require("../core/paths.js");
-const {
-  reconcileMessagesFromSnapshot,
-  resolveConversationDiskTarget,
-  startLiveSessionSync,
-  stopLiveSessionSync,
-  syncActiveConversationFromDisk,
-} = require("../application/sessions/sync.js");
-const {
-  createNewConversation,
-  deleteConversationById,
-  deleteCurrentConversation,
-  ensureDefaultConversation,
-  getCurrentConversation,
-  loadSessionList,
-  openThread,
-  refreshStateAndRender,
-  reloadCodexProfile,
-  selectConversation,
-  upgradeCachedCodexTitles,
-} = require("../application/sessions/conversations.js");
-const {
-  clearQueueDrainTimer,
-  clearQueueForConv,
-  editQueuedItem,
-  enqueueCurrentDraft,
-  getActiveConvRun,
-  getActiveQueue,
-  getQueueForConv,
-  getRunForConv,
-  getRunningConvCount,
-  interruptAndRunPayload,
-  isConvBusy,
-  isViewingConv,
-  moveQueuedItemUp,
-  removeQueuedItem,
-  resumeQueueForConv,
-  steerCurrentDraft,
-  steerQueuedItem,
-  syncBusyUiForCurrentConv,
-} = require("../application/execution/queue.js");
-const { abortConvRun, abortCurrentRun } = require("../application/execution/cancel.js");
-const { captureTurnContext, formatAttachmentsAsText, getActiveNoteContext, prepareTurn } = require("../application/execution/context.js");
+const { openThread } = require("../application/sessions/conversations.js");
 const { observeFocus } = require("../application/study/focus.js");
 const { executeTurnPayload } = require("../application/execution/turn.js");
-const { spawnCliCommand } = require("../infrastructure/cli/process.js");
-const { runCodexTurn } = require("../providers/codex/turn.js");
-const { runAgyTurn } = require("../providers/antigravity/turn.js");
-const { runKimiTurn } = require("../providers/kimi/turn.js");
-const { runClaudeTurn } = require("../providers/claude/turn.js");
-const { executeWorkspaceTool } = require("../application/workspace.js");
-const { runAnthropicTurn } = require("../providers/claude/api.js");
-const { runOpenAICompatibleTurn } = require("../providers/openai/api.js");
 const { installViewMethods } = require("./shared/compose.js");
 const { sidebarAnimationsMethods } = require("./sidebar/animations.js");
 const { sidebarShellMethods } = require("./sidebar/shell.js");
@@ -287,56 +238,8 @@ class MultiAISidebarView extends ItemView {
     this.contentEl.empty();
   }
 
-  resolveConversationDiskTarget(...args) { return resolveConversationDiskTarget(this, ...args); }
-  reconcileMessagesFromSnapshot(...args) { return reconcileMessagesFromSnapshot(this, ...args); }
-  syncActiveConversationFromDisk(...args) { return syncActiveConversationFromDisk(this, ...args); }
-  stopLiveSessionSync(...args) { return stopLiveSessionSync(this, ...args); }
-  startLiveSessionSync(...args) { return startLiveSessionSync(this, ...args); }
-  upgradeCachedCodexTitles(...args) { return upgradeCachedCodexTitles(this, ...args); }
-  reloadCodexProfile(...args) { return reloadCodexProfile(this, ...args); }
-  loadSessionList(...args) { return loadSessionList(this, ...args); }
-  refreshStateAndRender(...args) { return refreshStateAndRender(this, ...args); }
-  ensureDefaultConversation(...args) { return ensureDefaultConversation(this, ...args); }
-  getCurrentConversation(...args) { return getCurrentConversation(this, ...args); }
   openThread(value) { return openThread(this, value, SessionLibraryModal.resumeSession); }
-  selectConversation(...args) { return selectConversation(this, ...args); }
-  createNewConversation(...args) { return createNewConversation(this, ...args); }
-  deleteConversationById(...args) { return deleteConversationById(this, ...args); }
-  deleteCurrentConversation(...args) { return deleteCurrentConversation(this, ...args); }
-  getRunForConv(...args) { return getRunForConv(this, ...args); }
-  isConvBusy(...args) { return isConvBusy(this, ...args); }
-  getActiveConvRun(...args) { return getActiveConvRun(this, ...args); }
-  getRunningConvCount(...args) { return getRunningConvCount(this, ...args); }
-  isViewingConv(...args) { return isViewingConv(this, ...args); }
-  clearQueueDrainTimer(...args) { return clearQueueDrainTimer(this, ...args); }
-  syncBusyUiForCurrentConv(...args) { return syncBusyUiForCurrentConv(this, ...args); }
-  getQueueForConv(...args) { return getQueueForConv(this, ...args); }
-  getActiveQueue(...args) { return getActiveQueue(this, ...args); }
-  enqueueCurrentDraft(...args) { return enqueueCurrentDraft(this, ...args); }
-  removeQueuedItem(...args) { return removeQueuedItem(this, ...args); }
-  moveQueuedItemUp(...args) { return moveQueuedItemUp(this, ...args); }
-  editQueuedItem(...args) { return editQueuedItem(this, ...args); }
-  clearQueueForConv(...args) { return clearQueueForConv(this, ...args); }
-  resumeQueueForConv(...args) { return resumeQueueForConv(this, ...args); }
-  interruptAndRunPayload(...args) { return interruptAndRunPayload(this, ...args); }
-  steerCurrentDraft(...args) { return steerCurrentDraft(this, ...args); }
-  steerQueuedItem(...args) { return steerQueuedItem(this, ...args); }
-  abortConvRun(...args) { return abortConvRun(this, ...args); }
-  abortCurrentRun(...args) { return abortCurrentRun(this, ...args); }
-  captureTurnContext(...args) { return captureTurnContext(this, ...args); }
-  prepareTurn(...args) { return prepareTurn(this, ...args); }
-  getActiveNoteContext(...args) { return getActiveNoteContext(this, ...args); }
-  formatAttachmentsAsText(...args) { return formatAttachmentsAsText(this, ...args); }
-  renderLiveChoice(...args) { return renderLiveText(this,...args); }
   executeTurnPayload(payload) { return executeTurnPayload(this, payload, openTurnDisplay); }
-  spawnCliCommand(...args) { return spawnCliCommand(this, ...args); }
-  runCodexTurn(...args) { return runCodexTurn(this, ...args); }
-  runAgyTurn(...args) { return runAgyTurn(this, ...args); }
-  runKimiTurn(...args) { return runKimiTurn(this, ...args); }
-  runClaudeTurn(...args) { return runClaudeTurn(this, ...args); }
-  executeWorkspaceTool(...args) { return executeWorkspaceTool(this, ...args); }
-  runAnthropicTurn(...args) { return runAnthropicTurn(this, ...args); }
-  runOpenAICompatibleTurn(...args) { return runOpenAICompatibleTurn(this, ...args); }
 }
 
 installViewMethods(MultiAISidebarView, [
@@ -356,6 +259,6 @@ installViewMethods(MultiAISidebarView, [
   sidebarTaskMethods,
   chatLiveMethods,
   reviewApprovalMethods,
-]);
+], sidebarActions);
 
 module.exports = { MultiAISidebarView };
