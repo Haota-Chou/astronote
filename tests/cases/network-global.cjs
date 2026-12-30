@@ -305,3 +305,46 @@ test("an HTTPS proxy keeps strict TLS and system roots without passing anonymous
   assert.deepEqual(options.headers,{Host:"8.8.8.8:443"});
   assert.deepEqual(options.ca,["default","system"]);
 });
+
+test("CONNECT can use the other checked family on a gateway miss, never on proxy policy or login",async t=>{
+  const {tunnel}=require("../../src/infrastructure/net-proxy.js");
+  const server=http.createServer(), proxy=systemProxy("PROXY "+await loopback(t,server));
+  const addresses=pinned("example.org",[{address:"2606:4700::1111"},{address:"2606:4700::1001"},{address:"1.1.1.1"}]);
+  const seen=[];
+  let status;
+  server.on("connect",(req,client)=>{
+    seen.push(req.url);
+    if (req.url==="1.1.1.1:443") client.write("HTTP/1.1 200 OK\r\n\r\n");
+    else client.end("HTTP/1.1 "+status+" Error\r\n\r\n");
+  });
+  const connect=()=>tunnel(proxy,addresses,"example.org",443,new AbortController().signal);
+  for (status of [502,504]) {
+    (await connect()).destroy();
+    assert.deepEqual(seen.splice(0),["[2606:4700::1111]:443","1.1.1.1:443"]);
+  }
+  for (status of [401,403,407,429,500]) {
+    await assert.rejects(connect());
+    assert.deepEqual(seen.splice(0),["[2606:4700::1111]:443"]);
+  }
+});
+
+test("SOCKS5 family unsupported tries one pinned peer, proxy policy is final",async t=>{
+  const {tunnel}=require("../../src/infrastructure/net-proxy.js");
+  const server=net.createServer(), proxy=systemProxy("SOCKS5 "+await loopback(t,server));
+  const addresses=pinned("example.org",[{address:"1.1.1.1"},{address:"2606:4700::1111"}]);
+  const seen=[];
+  let policy=8;
+  server.on("connection",client=>client.once("data",()=>{
+    client.write(Buffer.from([5,0]));
+    client.once("data",packet=>{
+      seen.push(packet[3]);
+      client.write(Buffer.from([5,packet[3]===1 ? policy : 0,0,1,0,0,0,0,0,0]));
+    });
+  }));
+  const connect=()=>tunnel(proxy,addresses,"example.org",443,new AbortController().signal);
+  (await connect()).destroy();
+  assert.deepEqual(seen.splice(0),[1,4]);
+  policy=2;
+  await assert.rejects(connect(),{code:"restricted"});
+  assert.deepEqual(seen,[1]);
+});

@@ -47,6 +47,11 @@ function trust(host) {
   return {servername,ca:[...tls.getCACertificates("default"),...tls.getCACertificates("system")]};
 }
 
+// A gateway can report that its route to one address family is unavailable.
+// Only this pre-TLS failure permits one alternate *already checked* address.
+// Never switch proxies, resend a body or retry an authentication challenge.
+const unreachable=()=>Object.assign(failure(),{alternateFamily:true});
+
 function httpTunnel(proxy,address,port,signal) {
   const secure=proxy.type==="https";
   const transport=secure ? require("https") : require("http");
@@ -59,7 +64,8 @@ function httpTunnel(proxy,address,port,signal) {
     req.once("connect",(res,socket,head)=>{
       if (signal.aborted || res.statusCode!==200 || head.length) {
         socket.destroy();
-        reject(failure(res.statusCode===403 ? "restricted":"media_error"));
+        if (!signal.aborted && [502,504].includes(res.statusCode)) reject(unreachable());
+        else reject(failure([401,403,407].includes(res.statusCode) ? "restricted":"media_error"));
       } else resolve(socket);
     });
     req.end();
@@ -101,7 +107,9 @@ async function socksTunnel(proxy,address,port,signal) {
     const bytes=v4Bytes(address) || v6Bytes(address);
     socket.write(Buffer.from([5,1,0,bytes.length===4 ? 1:4,...bytes,port>>8,port&255]));
     const reply=await read(4);
-    if (reply[0]!==5 || reply[1]!==0 || reply[2]!==0) throw failure();
+    if (reply[0]!==5 || reply[2]!==0) throw failure();
+    if ([3,4,8].includes(reply[1])) throw unreachable();
+    if (reply[1]!==0) throw failure(reply[1]===2 ? "restricted":"media_error");
     const len=reply[3]===1 ? 4 : reply[3]===4 ? 16 : reply[3]===3 ? (await read(1))[0] : 0;
     if (!len) throw failure();
     await read(len+2);
@@ -112,7 +120,7 @@ async function socksTunnel(proxy,address,port,signal) {
   }
 }
 
-function tunnel(proxy,addresses,host,port,signal) {
+async function tunnel(proxy,addresses,host,port,signal) {
   if (!proxy) {
     return dial({host,port,autoSelectFamily:true,lookup(name,options,callback) {
       if (name!==host) return callback(failure());
@@ -121,7 +129,12 @@ function tunnel(proxy,addresses,host,port,signal) {
     }},signal);
   }
   const via=proxy.type.startsWith("socks") ? socksTunnel : httpTunnel;
-  return via(proxy,addresses[0].address,port,signal);
+  const first=addresses[0],alternate=addresses.find(a=>a.family!==first.family);
+  try { return await via(proxy,first.address,port,signal); }
+  catch (error) {
+    if (!alternate || !error?.alternateFamily || signal.aborted) throw error;
+    return via(proxy,alternate.address,port,signal);
+  }
 }
 
 module.exports={failure,systemProxy,nodeProxy,tunnel};
