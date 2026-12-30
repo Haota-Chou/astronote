@@ -241,7 +241,7 @@ const dictionaryde = {
   "Add a note, file, or image": "Notiz, Datei oder Bild hinzufügen",
   "Add attachment": "Anhang hinzufügen",
   "Stop current task": "Aktuelle Aufgabe stoppen",
-  "Interrupt and run now (Ctrl+Enter)": "Unterbrechen und sofort ausführen (Strg+Enter)",
+  "Insert now (Ctrl+Enter). A new context can interrupt this task.": "Jetzt einfügen (Strg+Enter). Ein Kontextwechsel kann den Vorgang unterbrechen.",
   "Run now": "Jetzt ausführen",
   "Send": "Senden",
   "Switch workspace": "Arbeitsbereich wechseln",
@@ -372,7 +372,7 @@ const dictionaryde = {
   "Clear": "Leeren",
   "Analyze attachments": "Anhänge analysieren",
   "+{0} attached": "+{0} Anhänge",
-  "Interrupt and run now": "Unterbrechen und sofort ausführen",
+  "Insert now. A new context can interrupt this task.": "Jetzt einfügen. Ein Kontextwechsel kann den Vorgang unterbrechen.",
   "Run this first": "Zuerst ausführen",
   "Move up one position": "Eine Position nach oben",
   "Move up": "Nach oben",
@@ -387,7 +387,7 @@ const dictionaryde = {
   "Stopped by user": "Vom Nutzer gestoppt",
   "Add to queue (Enter)": "Einreihen (Enter)",
   "Add to queue": "Einreihen",
-  "Running · Enter to queue, Ctrl+Enter to interrupt…": "Aktiv · Enter zum Einreihen, Strg+Enter zum Unterbrechen…",
+  "Enter to queue · Ctrl+Enter to insert": "Enter zum Einreihen · Strg+Enter zum Einfügen",
   "The workspace selected when sending is unavailable. Select it again and resend.": "Der gewählte Arbeitsbereich ist nicht verfügbar. Erneut auswählen und senden.",
   "A local CLI may read files. Use API chat-only mode or explicitly select another permission.": "Eine lokale CLI kann Dateien lesen. API-Modus „Nur Chat“ oder eine andere Berechtigung wählen.",
   "Permissions changed. Run canceled.": "Berechtigungen geändert. Ausführung abgebrochen.",
@@ -1093,7 +1093,8 @@ const dictionaryde = {
   "Restored the previous session": "Sitzung wiederhergestellt",
   "New session": "Neue Sitzung",
   "Unchanged note omitted": "Unveränderte Notiz nicht erneut gesendet",
-  "Could not confirm insertion. Check the paused queue before sending again.": "Einfügen nicht bestätigt. Vor erneutem Senden die pausierte Warteschlange prüfen."
+  "Could not confirm insertion. Check the paused queue before sending again.": "Einfügen nicht bestätigt. Vor erneutem Senden die pausierte Warteschlange prüfen.",
+  "Added to draft": "Zum Entwurf hinzugefügt"
 };
 
 module.exports = { dictionaryde };

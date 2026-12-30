@@ -297,6 +297,10 @@ const chatMessagesMethods = {
       if (!isError) renderSources(this, wrap, msg.sources);
       const actBar = wrap.createDiv({ cls: "mais-msg-actions" });
       if (idx < total - 1) actBar.classList.add("is-prior");
+      // Keep options / branch controls on questions with no reply body,
+      // but never offer to insert an empty string or a placeholder note.
+      const noReply=!visibleText && !listed && (structured || msg.choices?.length);
+      if (noReply) actBar.classList.add("is-question-only");
       replyCopyButton(actBar, msg);
 
       const insertLabel = tr("Insert into note", "插入笔记");
@@ -340,7 +344,13 @@ const chatMessagesMethods = {
       }
 
       // Anchor the pending action to the bottom even with sources and metrics.
-      if (asking) wrap.appendChild(qCardEl);
+      if (asking && !noReply) wrap.appendChild(qCardEl);
+      if (noReply && asking && !msg.telemetry) {
+        const more=actBar.querySelector?.(".mais-study-more");
+        const header=qCardEl?.querySelector?.(".mais-q-head");
+        if (more && header) header.appendChild(more);
+        actBar.hidden=true;
+      }
       if (animateLastAssistant && idx === total - 1 && !isError && !convBusy) {
         const controls = [actBar, qCardEl].filter(Boolean);
         revealLast = () => this.startProgressiveReveal(bodyEl, controls);

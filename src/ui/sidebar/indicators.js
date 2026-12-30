@@ -147,7 +147,7 @@ const sidebarIndicatorsMethods = {
     if (curBusy && this.inputEl && task) {
       const placeholder = task.gate
         ? tr("Paused · Enter to queue…", "任务暂停中，按 Enter 加入队列…")
-        : tr("Running · Enter to queue, Ctrl+Enter to interrupt…", "任务执行中：Enter 加入队列 · Ctrl+Enter 立即插入执行…");
+        : tr("Enter to queue · Ctrl+Enter to insert", "Enter 排队 · Ctrl+Enter 插入");
       if (this.inputEl.placeholder !== placeholder) this.inputEl.setAttr("placeholder", placeholder);
     }
 
@@ -167,7 +167,7 @@ const sidebarIndicatorsMethods = {
     if (this.teleSyncChipEl) {
       // The actionable task row already names the decision. Keep queue
       // depth visible without announcing the same state in two places.
-      const inTray = !!(waiting && task && this.taskTrayEl);
+      const inTray = !!(task && this.taskTrayEl && (waiting || totalRunning<=1 && !activeQueueCount));
       this.teleSyncChipEl.classList.toggle("is-hidden", inTray ? !activeQueueCount : !hasSyncTarget && !curBusy && totalRunning === 0);
       this.teleSyncChipEl.classList.toggle("is-waiting", !!waiting);
       this.teleSyncChipEl.classList.toggle("is-writing", !waiting && !task?.paused && (curBusy || isExtWriting || totalRunning > 0));
@@ -313,7 +313,7 @@ const sidebarIndicatorsMethods = {
       this.inputEl.setAttr(
         "placeholder",
         busy
-          ? tr("Running · Enter to queue, Ctrl+Enter to interrupt…", "任务执行中：Enter 加入队列 · Ctrl+Enter 立即插入执行…")
+          ? tr("Enter to queue · Ctrl+Enter to insert", "Enter 排队 · Ctrl+Enter 插入")
           : tr("Ask a question or type @ to quote a note…", "输入问题，@ 引用笔记…")
       );
     }

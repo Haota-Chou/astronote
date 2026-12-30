@@ -292,20 +292,21 @@
 
 .mais-root .mais-dock .mais-composer-card {
   border-radius: var(--mais-radius-panel);
+  border: 1px solid var(--mais-edge);
+  background: color-mix(in srgb, var(--background-primary) 96%, transparent);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 3%), 0 7px 22px -12px rgb(0 0 0 / 19%);
 }
 .mais-composer-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  background-color: var(--background-primary);
-  border: 1px solid var(--mais-edge);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 4%);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 165ms ease, box-shadow 165ms ease;
 }
 
-.mais-dock .mais-composer-card:focus-within {
-  border-color: color-mix(in srgb, var(--interactive-accent) 52%, var(--mais-edge));
-  box-shadow: 0 2px 7px color-mix(in srgb, var(--interactive-accent) 8%, transparent);
+.mais-root .mais-dock .mais-composer-card:focus-within {
+  border-color: color-mix(in srgb, var(--mais-tint) 41%, var(--mais-edge));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mais-tint) 7%, transparent),
+    0 8px 24px -13px rgb(0 0 0 / 18%);
 }
 
 .mais-hidden-file-input {
@@ -651,8 +652,8 @@
   border: none;
   background: transparent;
   box-shadow: none;
-  padding: 10px 12px 4px 12px;
-  font-size: 13px;
+  padding: 11px 13px 5px;
+  font-size: 13.5px;
   line-height: 1.52;
   color: var(--mais-text);
   font-family: var(--mais-font-ui);
@@ -660,7 +661,8 @@
 }
 
 .mais-root textarea.mais-textarea::placeholder {
-  color: var(--mais-text-muted);
+  color: color-mix(in srgb, var(--mais-text) 62%, var(--background-primary));
+  opacity: 1;
 }
 
 .mais-root textarea.mais-textarea:focus {
@@ -673,7 +675,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 4px 9px 8px 9px;
+  padding: 4px 9px 8px 10px;
   min-width: 0;
 }
 
@@ -935,10 +937,11 @@
 }
 
 @container mais-sidebar (min-width: 270px) and (max-width: 320px) {
-  .mais-composer-card.is-queueing.is-model-only .mais-composer-bar .mais-composer-left {
-    flex-basis: 74px;
+  .mais-composer-card.is-queueing .mais-composer-bar .mais-composer-left {
+    flex-basis: 78px;
   }
   .mais-composer-card.is-queueing .mais-composer-right { gap: 1px; }
+  .mais-composer-card.is-queueing .mais-composer-bar { gap: 3px; padding-inline: 7px; }
   .mais-root .mais-composer-card.is-queueing button.mais-send-circle { margin-left: 1px; }
   .mais-root .mais-composer-card.is-queueing button.mais-model-pill { padding-inline: 6px; }
 }

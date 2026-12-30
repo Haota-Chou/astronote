@@ -312,7 +312,7 @@
   height: 11px;
 }
 
-/* Codex Footer Strip */
+/* Workspace and current access */
 .mais-footer {
   display: flex;
   align-items: center;
@@ -324,9 +324,9 @@
 }
 
 .mais-root button.mais-footer-trigger {
-  height: 22px;
+  height: 24px;
   padding: 0 6px;
-  border-radius: 7px;
+  border-radius: 9px;
   border: none;
   background: transparent;
   box-shadow: none;
@@ -364,7 +364,7 @@
 }
 
 .mais-root button.mais-perm-trigger.is-danger {
-  color: var(--mais-danger);
+  color: color-mix(in srgb, var(--mais-danger) 84%, var(--mais-text));
 }
 
 .mais-root button.mais-perm-trigger.is-danger:hover {
@@ -385,6 +385,21 @@
 .mais-root.mais-awaiting .mais-live-step-spinner {
   animation-play-state: paused;
 }
+
+.mais-root .mais-task-row.is-current {
+  background: transparent;
+  padding-block: 0;
+}
+.mais-root .mais-task-row.is-current .mais-task-info {
+  flex-flow: row wrap;
+  gap: 0 6px;
+  align-items: center;
+}
+.mais-root .mais-task-row.is-current .mais-task-status {
+  font-weight: 500;
+  color: var(--mais-quiet);
+}
+.mais-root .mais-task-row.is-current .mais-task-progress { color: var(--mais-text-muted); }
 
 .mais-root .mais-task-row.is-waiting {
   padding: 1px 5px;

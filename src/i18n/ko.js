@@ -241,7 +241,7 @@ const dictionaryko = {
   "Add a note, file, or image": "노트, 파일 또는 이미지 추가",
   "Add attachment": "첨부 추가",
   "Stop current task": "현재 작업 중지",
-  "Interrupt and run now (Ctrl+Enter)": "중단하고 지금 실행 (Ctrl+Enter)",
+  "Insert now (Ctrl+Enter). A new context can interrupt this task.": "바로 삽입(Ctrl+Enter). 컨텍스트가 바뀌면 작업이 중단될 수 있습니다.",
   "Run now": "지금 실행",
   "Send": "보내기",
   "Switch workspace": "작업 공간 전환",
@@ -372,7 +372,7 @@ const dictionaryko = {
   "Clear": "지우기",
   "Analyze attachments": "첨부 파일 분석",
   "+{0} attached": "첨부 +{0}",
-  "Interrupt and run now": "중단하고 지금 실행",
+  "Insert now. A new context can interrupt this task.": "바로 삽입. 컨텍스트가 바뀌면 작업이 중단될 수 있습니다.",
   "Run this first": "먼저 실행",
   "Move up one position": "한 칸 위로",
   "Move up": "위로 이동",
@@ -387,7 +387,7 @@ const dictionaryko = {
   "Stopped by user": "사용자가 중지함",
   "Add to queue (Enter)": "대기열에 추가 (Enter)",
   "Add to queue": "대기열에 추가",
-  "Running · Enter to queue, Ctrl+Enter to interrupt…": "실행 중 · Enter로 대기, Ctrl+Enter로 중단 후 실행…",
+  "Enter to queue · Ctrl+Enter to insert": "Enter 대기 · Ctrl+Enter 삽입",
   "The workspace selected when sending is unavailable. Select it again and resend.": "전송 시 선택한 작업 공간을 사용할 수 없습니다. 다시 선택하고 보내세요.",
   "A local CLI may read files. Use API chat-only mode or explicitly select another permission.": "로컬 CLI는 파일을 읽을 수 있습니다. API 채팅 전용 모드 또는 다른 권한을 선택하세요.",
   "Permissions changed. Run canceled.": "권한이 변경되어 실행이 취소되었습니다.",
@@ -1093,7 +1093,8 @@ const dictionaryko = {
   "Restored the previous session": "이전 세션 복원됨",
   "New session": "새 세션",
   "Unchanged note omitted": "변경되지 않은 노트를 다시 보내지 않음",
-  "Could not confirm insertion. Check the paused queue before sending again.": "삽입을 확인할 수 없습니다. 다시 보내기 전에 일시 중지된 대기열을 확인하세요."
+  "Could not confirm insertion. Check the paused queue before sending again.": "삽입을 확인할 수 없습니다. 다시 보내기 전에 일시 중지된 대기열을 확인하세요.",
+  "Added to draft": "초안에 추가됨"
 };
 
 module.exports = { dictionaryko };

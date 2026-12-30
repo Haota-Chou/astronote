@@ -241,7 +241,7 @@ const dictionaryja = {
   "Add a note, file, or image": "ノート、ファイル、画像を追加",
   "Add attachment": "添付を追加",
   "Stop current task": "現在のタスクを停止",
-  "Interrupt and run now (Ctrl+Enter)": "中断して今すぐ実行 (Ctrl+Enter)",
+  "Insert now (Ctrl+Enter). A new context can interrupt this task.": "今すぐ挿入（Ctrl+Enter）。コンテキスト変更時は中断する場合があります。",
   "Run now": "今すぐ実行",
   "Send": "送信",
   "Switch workspace": "ワークスペースを切り替える",
@@ -372,7 +372,7 @@ const dictionaryja = {
   "Clear": "消去",
   "Analyze attachments": "添付ファイルを分析",
   "+{0} attached": "添付 +{0}",
-  "Interrupt and run now": "中断して今すぐ実行",
+  "Insert now. A new context can interrupt this task.": "今すぐ挿入。コンテキスト変更時は中断する場合があります。",
   "Run this first": "最優先で実行",
   "Move up one position": "1 つ上に移動",
   "Move up": "上へ移動",
@@ -387,7 +387,7 @@ const dictionaryja = {
   "Stopped by user": "ユーザーが停止しました",
   "Add to queue (Enter)": "待ち行列に追加 (Enter)",
   "Add to queue": "待ち行列に追加",
-  "Running · Enter to queue, Ctrl+Enter to interrupt…": "実行中 · Enter で待機、Ctrl+Enter で割り込み…",
+  "Enter to queue · Ctrl+Enter to insert": "Enter で待機 · Ctrl+Enter で挿入",
   "The workspace selected when sending is unavailable. Select it again and resend.": "送信時のワークスペースが利用できません。選び直して再送してください。",
   "A local CLI may read files. Use API chat-only mode or explicitly select another permission.": "ローカル CLI はファイルを読む可能性があります。API のチャット専用モードか別の権限を選択してください。",
   "Permissions changed. Run canceled.": "権限が変わったため実行を中止しました。",
@@ -1093,7 +1093,8 @@ const dictionaryja = {
   "Restored the previous session": "セッションを再開",
   "New session": "新しいセッション",
   "Unchanged note omitted": "未変更のノートは再送していません",
-  "Could not confirm insertion. Check the paused queue before sending again.": "挿入を確認できません。再送前に一時停止中のキューを確認してください。"
+  "Could not confirm insertion. Check the paused queue before sending again.": "挿入を確認できません。再送前に一時停止中のキューを確認してください。",
+  "Added to draft": "下書きに追加"
 };
 
 module.exports = { dictionaryja };

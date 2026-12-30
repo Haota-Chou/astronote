@@ -21,11 +21,11 @@
   .mais-header-sep {
     display: none;
   }
-  .mais-root button.mais-vendor-trigger {
+  .mais-root .mais-header button.mais-vendor-trigger {
     padding-inline: 6px;
     gap: 3px;
   }
-  .mais-root button.mais-thread-trigger {
+  .mais-root .mais-header button.mais-thread-trigger {
     padding-inline: 4px;
   }
   .mais-header-actions {
@@ -41,7 +41,7 @@
   }
   .mais-header .mais-header-left { gap: 2px; }
   .mais-header .mais-header-actions button.mais-icon-btn { width: 25px; }
-  .mais-root button.mais-thread-trigger { gap: 2px; padding-inline: 3px; }
+  .mais-root .mais-header button.mais-thread-trigger { gap: 2px; padding-inline: 3px; }
 }
 
 @container mais-sidebar (max-width: 237.99px) {
@@ -274,9 +274,29 @@
   overflow-wrap: anywhere;
 }
 
-.mais-sources {
-  margin-block: 6px;
+.mais-messages .mais-sources {
+  margin-block: 5px 0;
+  font-size: 12px;
+  line-height: 1.5;
 }
+.mais-root .mais-messages .mais-sources > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  padding: 2px 0 4px;
+  color: var(--mais-quiet);
+}
+.mais-sources > summary::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-block-end: 1px solid;
+  border-inline-end: 1px solid;
+  transform: rotate(-45deg);
+  margin: 0 4px;
+}
+.mais-sources[open] > summary::after { transform: translateY(-1px) rotate(45deg); }
 
 .mais-sources summary,
 .mais-pick-turns summary {
@@ -299,17 +319,18 @@
   flex-wrap: wrap;
 }
 
-.mais-root button.mais-source-link {
+.mais-root .mais-messages button.mais-source-link {
+  --tufte-r-sm: 10px;
   display: inline-flex;
-  gap: 5px;
+  gap: 6px;
   align-items: center;
   max-width: 100%;
-  color: color-mix(in srgb, var(--text-accent) 68%, var(--text-normal));
-  font-size: 12px;
-  background: var(--mais-glass-bg-subtle);
-  border: 1px solid var(--mais-glass-border);
-  border-radius: 6px;
-  padding: 4px 7px;
+  color: var(--mais-text);
+  font: 400 12.5px/1.35 var(--mais-font-ui);
+  background-color: var(--mais-wash);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 5px 9px;
   min-height: 26px;
   height: auto;
   white-space: normal;
@@ -503,8 +524,15 @@
   color: var(--mais-text-muted);
 }
 
-.mais-library-row .mais-library-open:hover,
-.mais-root .mais-source-link:hover {
+.mais-root .mais-messages button.mais-source-link svg {
+  color: var(--mais-tint);
+}
+.mais-root .mais-messages button.mais-source-link:is(:hover,:focus-visible) {
+  background-color: var(--mais-control);
+  border-color: var(--mais-tint-border);
+  color: var(--mais-tint);
+}
+.mais-library-row .mais-library-open:hover {
   background: var(--mais-glass-hover);
   color: var(--mais-text);
 }

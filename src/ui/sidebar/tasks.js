@@ -34,10 +34,12 @@ function status(run, confirming) {
 function formatProgress(run) {
   const elapsed = Math.floor(Math.max(0, (run.task.pausedAt || Date.now()) - run.task.startedAt) / 1000);
   const time = Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2,"0");
-  return tr("{0} steps done", "已完成 {0} 步", taskSteps(run)) + " · " + time;
+  const count=taskSteps(run);
+  return count ? tr("{0} steps done", "已完成 {0} 步", count) + " · " + time : time;
 }
 
 function appendActive(view, row, run) {
+  row.classList.add("is-current");
   const info = row.createDiv({ cls: "mais-task-info" });
   const waiting = decisionLabel(run, view._actionPending);
   row.classList.toggle("is-waiting", !!waiting);

@@ -7,6 +7,17 @@ const { answerSummary, mergeChoice, listedQuestion } = require("../../core/choic
 const drafts = new WeakMap();
 const streamKeys = new WeakMap();
 
+function forget(input) {
+  drafts.get(input)?.reset?.();
+  drafts.delete(input);
+  input.removeEventListener("input",onInput);
+}
+
+function onInput(event) {
+  const input = event.currentTarget;
+  if (drafts.get(input)?.value !== input.value) forget(input);
+}
+
 function replyText(spec, text) {
   return spec.questions?.length > 1
     ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", spec.questions.length, text)
@@ -25,6 +36,7 @@ function offerChoice(view, parent, conv, owner, spec, {summary="", active=()=>tr
     previous.owner=owner;
     previous.live=false;
   }
+  const options = { draft:true };
   function edit(answer) {
     if (answer.skipped || !input || !holder.isConnected || view._closed || !active() ||
         view.inputEl !== input || view.getCurrentConversation() !== conv ||
@@ -35,15 +47,21 @@ function offerChoice(view, parent, conv, owner, spec, {summary="", active=()=>tr
     const next = !summary && conv.messages.at(-1) === owner ? selected : replyText(spec,selected);
     const value = mergeChoice(input.value,prior,next,prior?.conv===conv && prior.owner===owner && prior.key===key);
     const Event = input.ownerDocument.defaultView.Event;
+    if (prior && prior.reset !== options.reset) forget(input);
     input.value = value.value;
-    drafts.set(input,{...value, conv, owner, key, live});
+    drafts.set(input,{...value, conv, owner, key, live, reset:options.reset, selection:answer.selected[0]});
+    input.addEventListener("input",onInput);
     input.dispatchEvent(new Event("input",{bubbles:true}));
     input.focus({preventScroll:true});
     input.setSelectionRange(input.value.length,input.value.length);
   }
   function editor(mount) {
-    const options = { draft:true, initial:!!previous && previous.conv===conv && previous.owner===owner && previous.value===input.value };
-    return view.renderQuestionCardElement(mount,spec,edit,owner,options);
+    const current = drafts.get(input);
+    options.initial = current?.conv===conv && current?.owner===owner && current?.key===key && current.value===input.value;
+    if (options.initial) options.selection = current.selection;
+    const card = view.renderQuestionCardElement(mount,spec,edit,owner,options);
+    if (options.initial) current.reset = options.reset;
+    return card;
   }
   if (!summary) return editor(holder);
   // A history row is a disclosure, never the original submit handler.

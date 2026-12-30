@@ -241,7 +241,7 @@ const dictionaryfr = {
   "Add a note, file, or image": "Ajouter une note, un fichier ou une image",
   "Add attachment": "Ajouter une pièce jointe",
   "Stop current task": "Arrêter la tâche en cours",
-  "Interrupt and run now (Ctrl+Enter)": "Interrompre et lancer maintenant (Ctrl+Entrée)",
+  "Insert now (Ctrl+Enter). A new context can interrupt this task.": "Insérer maintenant (Ctrl+Entrée). Un changement de contexte peut interrompre la tâche.",
   "Run now": "Exécuter maintenant",
   "Send": "Envoyer",
   "Switch workspace": "Changer d’espace de travail",
@@ -372,7 +372,7 @@ const dictionaryfr = {
   "Clear": "Vider",
   "Analyze attachments": "Analyser les pièces jointes",
   "+{0} attached": "+{0} pièces jointes",
-  "Interrupt and run now": "Interrompre et lancer maintenant",
+  "Insert now. A new context can interrupt this task.": "Insérer maintenant. Un changement de contexte peut interrompre la tâche.",
   "Run this first": "Exécuter en premier",
   "Move up one position": "Monter d’un rang",
   "Move up": "Monter",
@@ -387,7 +387,7 @@ const dictionaryfr = {
   "Stopped by user": "Arrêté par l’utilisateur",
   "Add to queue (Enter)": "Mettre en attente (Entrée)",
   "Add to queue": "Mettre en attente",
-  "Running · Enter to queue, Ctrl+Enter to interrupt…": "En cours · Entrée pour attendre, Ctrl+Entrée pour interrompre…",
+  "Enter to queue · Ctrl+Enter to insert": "Entrée pour ajouter à la file · Ctrl+Entrée pour insérer",
   "The workspace selected when sending is unavailable. Select it again and resend.": "L’espace choisi à l’envoi est indisponible. Sélectionnez-le et renvoyez le message.",
   "A local CLI may read files. Use API chat-only mode or explicitly select another permission.": "La CLI locale peut lire des fichiers. Choisissez le mode Chat seul de l’API ou une autre autorisation.",
   "Permissions changed. Run canceled.": "Autorisations modifiées. Exécution annulée.",
@@ -1093,7 +1093,8 @@ const dictionaryfr = {
   "Restored the previous session": "Session restaurée",
   "New session": "Nouvelle session",
   "Unchanged note omitted": "Note inchangée, non renvoyée",
-  "Could not confirm insertion. Check the paused queue before sending again.": "Insertion non confirmée. Vérifiez la file en pause avant tout renvoi."
+  "Could not confirm insertion. Check the paused queue before sending again.": "Insertion non confirmée. Vérifiez la file en pause avant tout renvoi.",
+  "Added to draft": "Ajouté au brouillon"
 };
 
 module.exports = { dictionaryfr };

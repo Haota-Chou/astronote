@@ -38,9 +38,14 @@ function bindChoiceList(pane, buttons, saved) {
 }
 
 function restoreChoiceList(list) {
-  const pane = list.querySelector?.(".mais-q-list");
+  const panes = list.querySelectorAll?.(".mais-q-list") || [list.querySelector?.(".mais-q-list")];
+  for (const pane of panes) restorePane(pane);
+}
+
+function restorePane(pane) {
   const saved = positions.get(pane);
   if (!saved || !pane.clientHeight) return;
+  pane.classList?.toggle("is-scrollable", pane.scrollHeight > pane.clientHeight + 1);
   if (saved.end) {
     pane.scrollTop = pane.scrollHeight;
     saved.top = pane.scrollTop;

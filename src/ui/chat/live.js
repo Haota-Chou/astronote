@@ -34,6 +34,17 @@ const chatLiveMethods = {
 
     const stepsWrap = bodyEl.createDiv({ cls: "mais-live-steps is-hidden" });
 
+    // An empty timeline has no disclosure target. Keep the live text in
+    // the transcript and expose the expander only when details arrive.
+    panelEl.classList.add("is-summary");
+    headBtn.disabled=true;
+    headBtn.setAttribute("aria-expanded","false");
+    const showTimeline=()=>{
+      if (!headBtn.disabled) return;
+      panelEl.classList.remove("is-summary");
+      headBtn.disabled=false;
+      headBtn.setAttribute("aria-expanded","true");
+    };
     headBtn.addEventListener("click", () => {
       const nextOpen = !panelEl.classList.contains("is-open");
       panelEl.classList.toggle("is-open", nextOpen);
@@ -71,6 +82,7 @@ const chatLiveMethods = {
       let step = stepMap.get(key);
       const nowMs = Date.now();
       if (!step) {
+        showTimeline();
         stepsWrap.classList.remove("is-hidden");
         const rowEl = stepsWrap.createDiv({
           cls: "mais-live-step",
@@ -228,6 +240,7 @@ const chatLiveMethods = {
       appendReasoning(delta, { replace = false } = {}) {
         const next = String(delta || "");
         if (!next) return;
+        showTimeline();
         reasoningText = replace ? next : reasoningText + next;
         if (!thinkFlushTimer) {
           thinkFlushTimer = window.setTimeout(flushReasoning, 65);

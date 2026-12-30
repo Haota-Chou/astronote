@@ -58,6 +58,14 @@
   grid-area: 1 / 1;
 }
 
+.mais-root .mais-msg-actions button.mais-action-btn {
+  border-radius: 9px;
+  color: var(--mais-quiet);
+}
+.mais-root .mais-msg-actions button.mais-action-btn:is(:hover,:focus-visible) {
+  color: var(--mais-text);
+  background-color: var(--mais-wash);
+}
 .mais-msg-actions.is-prior .mais-reply-label { display: none; }
 
 @container mais-sidebar (max-width: 280px) {
@@ -96,8 +104,13 @@
   to { transform: scale(1); }
 }
 
+.mais-root .mais-msg-actions.is-question-only button:not(.mais-study-more),
+.mais-root .mais-msg-actions[hidden] { display: none; }
+.mais-q-head .mais-study-more { flex: none; }
+.mais-q-head .mais-q-hint-pill { margin-inline-start: auto; }
 .mais-msg-metrics {
   margin-inline-start: auto;
+  cursor: help;
   font-family: var(--mais-font-mono);
   font-size: 10.5px;
   color: var(--mais-text-muted);
@@ -108,11 +121,10 @@
 }
 
 /* Quiet Live Status & Real-Time Stream */
-.mais-live-stream {
-  padding: 8px 11px;
-  border-radius: 12px;
-  background-color: var(--mais-glass-bg-subtle);
-  border: 1px solid var(--mais-glass-border);
+.mais-root .mais-live-stream {
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .mais-live-stream.is-hidden {
@@ -121,8 +133,8 @@
 
 .mais-live-stream-body {
   white-space: pre-wrap;
-  font-size: 12.8px;
-  line-height: 1.62;
+  font-size: inherit;
+  line-height: inherit;
   color: var(--mais-text);
 }
 
@@ -213,12 +225,36 @@
 .mais-live-exec {
   display: flex;
   flex-direction: column;
-  border-radius: 12px;
-  background-color: var(--mais-glass-bg-subtle);
-  border: 1px solid var(--mais-glass-border);
-  box-shadow: var(--mais-glass-specular);
+  border-radius: 13px;
+  background-color: var(--mais-wash);
+  border: 1px solid transparent;
+  box-shadow: none;
   overflow: hidden;
   min-width: 0;
+}
+
+.mais-root .mais-live-exec.is-summary {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.mais-root .mais-live-exec.is-summary .mais-live-exec-body,
+.mais-root .mais-live-exec.is-summary .mais-live-exec-caret,
+.mais-root.mais-awaiting .mais-live-exec.is-summary {
+  display: none;
+}
+.mais-root .mais-live-exec.is-summary button.mais-live-exec-head:disabled {
+  opacity: 1;
+  cursor: default;
+  pointer-events: none;
+  min-height: 21px;
+  padding: 1px 4px;
+  justify-content: flex-start;
+}
+.mais-live-exec.is-summary .mais-live-exec-meta { display: none; }
+.mais-live-exec.is-summary .mais-live-exec-status {
+  color: var(--mais-quiet);
+  font-weight: 400;
 }
 
 .mais-live-exec.is-aborted {

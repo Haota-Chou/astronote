@@ -241,7 +241,7 @@ const dictionaryes = {
   "Add a note, file, or image": "Añadir nota, archivo o imagen",
   "Add attachment": "Añadir adjunto",
   "Stop current task": "Detener tarea actual",
-  "Interrupt and run now (Ctrl+Enter)": "Interrumpir y ejecutar ahora (Ctrl+Enter)",
+  "Insert now (Ctrl+Enter). A new context can interrupt this task.": "Insertar ahora (Ctrl+Intro). Un cambio de contexto puede interrumpir la tarea.",
   "Run now": "Ejecutar ahora",
   "Send": "Enviar",
   "Switch workspace": "Cambiar espacio de trabajo",
@@ -372,7 +372,7 @@ const dictionaryes = {
   "Clear": "Vaciar",
   "Analyze attachments": "Analizar adjuntos",
   "+{0} attached": "+{0} adjuntos",
-  "Interrupt and run now": "Interrumpir y ejecutar ahora",
+  "Insert now. A new context can interrupt this task.": "Insertar ahora. Un cambio de contexto puede interrumpir la tarea.",
   "Run this first": "Ejecutar primero",
   "Move up one position": "Subir una posición",
   "Move up": "Subir",
@@ -387,7 +387,7 @@ const dictionaryes = {
   "Stopped by user": "Detenido por el usuario",
   "Add to queue (Enter)": "Añadir a la cola (Enter)",
   "Add to queue": "Añadir a la cola",
-  "Running · Enter to queue, Ctrl+Enter to interrupt…": "En curso · Enter para encolar, Ctrl+Enter para interrumpir…",
+  "Enter to queue · Ctrl+Enter to insert": "Intro para encolar · Ctrl+Intro para insertar",
   "The workspace selected when sending is unavailable. Select it again and resend.": "El espacio elegido al enviar no está disponible. Vuelve a elegirlo y envía de nuevo.",
   "A local CLI may read files. Use API chat-only mode or explicitly select another permission.": "La CLI local puede leer archivos. Usa el modo Solo chat de la API o elige otro permiso.",
   "Permissions changed. Run canceled.": "Permisos modificados. Ejecución cancelada.",
@@ -1093,7 +1093,8 @@ const dictionaryes = {
   "Restored the previous session": "Sesión anterior restaurada",
   "New session": "Sesión nueva",
   "Unchanged note omitted": "Nota sin cambios, no reenviada",
-  "Could not confirm insertion. Check the paused queue before sending again.": "Inserción sin confirmar. Revisa la cola pausada antes de reenviar."
+  "Could not confirm insertion. Check the paused queue before sending again.": "Inserción sin confirmar. Revisa la cola pausada antes de reenviar.",
+  "Added to draft": "Añadido al borrador"
 };
 
 module.exports = { dictionaryes };

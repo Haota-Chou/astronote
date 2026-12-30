@@ -415,7 +415,7 @@ const sidebarShellMethods = {
 
     this.steerBtnEl = composerRight.createEl("button", {
       cls: "mais-send-circle mais-steer-circle is-empty is-hidden",
-      attr: { type: "button", "aria-disabled": "true", title: tr("Interrupt and run now (Ctrl+Enter)", "打断当前并立即插入执行（Ctrl+Enter）"), "aria-label": tr("Run now", "立即插入执行") }
+      attr: { type: "button", "aria-disabled": "true", title: tr("Insert now (Ctrl+Enter). A new context can interrupt this task.", "立即插入（Ctrl+Enter），切换上下文可能中断本轮。"), "aria-label": tr("Run now", "立即插入执行") }
     });
     setIcon(this.steerBtnEl, "zap");
     this.steerBtnEl.addEventListener("click", () => {

@@ -106,7 +106,7 @@ const sidebarQueueMethods = {
         cls: "mais-queue-act-btn is-steer",
         attr: {
           type: "button",
-          title: convBusy ? tr("Interrupt and run now", "打断当前并立即插入执行") : tr("Run this first", "立即优先执行此条"),
+          title: convBusy ? tr("Insert now. A new context can interrupt this task.", "立即插入，切换上下文可能中断本轮。") : tr("Run this first", "立即优先执行此条"),
           "aria-label": tr("Run now", "立即插入执行")
         }
       });

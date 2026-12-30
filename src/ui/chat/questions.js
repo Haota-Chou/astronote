@@ -34,6 +34,7 @@ const chatQuestionsMethods = {
       attr: { role: "group", tabindex: "-1", "aria-label": questionList[0]?.question || tr("Your reply", "你的回答") }
     });
     const quick = mode.draft && !isMultiGroup && !singleMulti && !freeText;
+    if (!isMultiGroup && !singleMulti && !freeText) card.addClass("is-single");
     if (mode.draft) card.addClass("is-draft-choice");
     const head = card.createDiv({ cls: "mais-q-head" });
     const headLeft = head.createDiv({ cls: "mais-q-head-left" });
@@ -49,9 +50,18 @@ const chatQuestionsMethods = {
     const noteFields = [];
     const selectionsByGroup = questionList.map((_, i) => new Set(previous?.groups[i]));
     const content = card.createDiv({ cls: "mais-q-content" });
-    if (!isMultiGroup) content.createDiv({
-      cls: "mais-q-title", text: questionList[0]?.question || tr("Choose one to continue", "请选择一项以继续：")
-    });
+    if (!isMultiGroup) {
+      const title = content.createDiv({ cls:"mais-q-title" });
+      const line = questionList[0]?.question || tr("Choose one to continue", "请选择一项以继续：");
+      // Only adjust emphasis. Keep the exact wording and the submitted value.
+      const q = quick ? line.search(/[?？]/u) : -1;
+      const boundary = q > 0 ? Math.max(line.lastIndexOf("。",q),line.lastIndexOf(". ",q)) + 1 : 0;
+      if (boundary) {
+        title.createSpan({cls:"mais-q-lead",text:line.slice(0,boundary)});
+        title.createSpan({text:line.slice(boundary,q+1)});
+        if (q+1<line.length) title.createSpan({cls:"mais-q-lead",text:line.slice(q+1)});
+      } else title.setText(line);
+    }
     const optionsPane = content.createDiv({ cls: "mais-q-list" });
     const buttons = [];
     let customInput = null;
@@ -131,13 +141,31 @@ const chatQuestionsMethods = {
       }
       if (!options.length) return;
       const optsWrap = hostWrap.createDiv({ cls: "mais-q-opts", attr: { role: "group", "aria-label": qItem.question } });
+      if (quick && mode.selection) selectedSet.add(mode.selection);
       const groupButtons = [];
       const toggle = multi || isMultiGroup || quick;
       const mark = (button, selected) => {
         if (selected) button.addClass("is-selected");
         else button.removeClass("is-selected");
         if (toggle) button.setAttribute?.("aria-pressed", String(selected));
+        if (quick) {
+          const indicator=button.querySelector?.(".mais-q-trail");
+          if (indicator) setIcon(indicator,selected ? "check" : "arrow-down-left");
+        }
       };
+
+      function feedback(added) {
+        hintPill.setText(added ? tr("Added to draft","已填入草稿") : tr("Click to fill reply","点选填入回复"));
+        hintPill.classList.toggle("is-active",added);
+      }
+      if (quick) {
+        feedback(!!selectedSet.size);
+        mode.reset = () => {
+          selectedSet.clear();
+          for (const sibling of groupButtons) mark(sibling,false);
+          feedback(false);
+        };
+      }
 
       options.forEach((opt, idx) => {
         const label = typeof opt === "string" ? opt : opt && opt.label ? String(opt.label) : tr("Option {0}", "选项 {0}", idx + 1);
@@ -169,31 +197,31 @@ const chatQuestionsMethods = {
           if (!isMultiGroup && !multi) {
             selectedSet.clear();
             selectedSet.add(label);
-            if (quick) for (const sibling of groupButtons) mark(sibling, sibling===btn);
+            if (quick) {
+              for (const sibling of groupButtons) mark(sibling, sibling===btn);
+              feedback(true);
+            }
             doSubmit();
             return;
           }
           if (!multi) {
-          selectedSet.clear();
-          for (const sibling of groupButtons) mark(sibling, false);
-          selectedSet.add(label);
-        } else if (selectedSet.has(label)) {
-          selectedSet.delete(label);
-        } else {
-          selectedSet.add(label);
-        }
-        mark(btn, selectedSet.has(label));
-        syncSubmitState();
-        remember();
+            selectedSet.clear();
+            for (const sibling of groupButtons) mark(sibling, false);
+            selectedSet.add(label);
+          } else if (selectedSet.has(label)) {
+            selectedSet.delete(label);
+          } else {
+            selectedSet.add(label);
+          }
+          mark(btn, selectedSet.has(label));
+          syncSubmitState();
+          remember();
         });
       });
     });
 
     const position = bindChoiceList(optionsPane, buttons, previous?.position);
-    if (quick) {
-      hintPill.setText(tr("Click to fill reply","点选填入回复"));
-      return card;
-    }
+    if (quick) return card;
     const footer = card.createDiv({ cls: "mais-q-footer" });
     const inputWrap = footer.createDiv({ cls: "mais-q-input-wrap" });
     const editIcon = inputWrap.createSpan({ cls: "mais-q-input-icon" });

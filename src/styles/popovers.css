@@ -1,5 +1,5 @@
 /* Native surfaces keep small labels readable over dense notes. */
-body .mais-popover {
+body > .mais-popover:is(.is-open, .is-closing) {
   border-radius: var(--mais-radius-panel);
 }
 .mais-popover {
@@ -10,11 +10,11 @@ body .mais-popover {
   max-height: 380px;
   display: flex;
   flex-direction: column;
-  --mais-menu-accent: color-mix(in srgb, var(--text-accent) 70%, var(--text-normal));
-  --mais-menu-selected: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
+  --mais-menu-accent: var(--mais-tint);
+  --mais-menu-selected: var(--mais-control);
   background-color: var(--background-primary);
   border: 1px solid var(--mais-edge);
-  box-shadow: var(--shadow-s);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 4%), 0 14px 36px -13px rgb(0 0 0 / 23%);
   font: 13px/1.4 var(--font-interface);
   padding: 0;
   overflow: visible;
@@ -68,7 +68,7 @@ body .mais-popover {
   display: flex;
   position: relative;
   align-items: center;
-  margin: 2px 2px 6px;
+  margin: 3px 3px 7px;
   flex-shrink: 0;
 }
 
@@ -81,9 +81,9 @@ body .mais-popover {
 }
 .mais-pop-search-icon svg { width: 14px; height: 14px; }
 
-.mais-popover input.mais-pop-search {
+.mais-popover .mais-pop-search-wrap input.mais-pop-search {
   width: 100%;
-  height: 31px;
+  height: 34px;
   padding: 0 9px;
   padding-inline-start: 29px;
   border-radius: var(--mais-radius-item);
@@ -94,9 +94,9 @@ body .mais-popover {
   font: inherit;
 }
 
-.mais-popover input.mais-pop-search:focus {
+.mais-popover .mais-pop-search-wrap input.mais-pop-search:focus {
   outline: none;
-  border-color: var(--interactive-accent);
+  border-color: var(--mais-focus);
   box-shadow: 0 0 0 1px var(--mais-menu-selected);
   background-color: var(--background-primary);
 }

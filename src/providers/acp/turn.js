@@ -86,7 +86,10 @@ async function runAcpTurn(view, conv, prompt, images, hooks, stream, audio=[], u
   const one = fn => async params => {
     if (!current() || run.pendingQuestionReject || view._actionPending) return;
     run.nativeChoice=true;
-    try { return await fn(params); } finally { run.nativeChoice=false; }
+    try { return await fn(params); } finally {
+      run.nativeChoice=false;
+      if (current()) view.syncHeaderSyncIndicators?.();
+    }
   };
   client.turn={
     current, update,

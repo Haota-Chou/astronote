@@ -1,4 +1,4 @@
-/* Multi-AI Unified Sidebar · Apple Liquid Glass × Optical Bilingual Typography */
+/* Sidebar surfaces inherit the host palette and type scale. */
 
 .mais-root,
 .mais-popover,
@@ -6,9 +6,15 @@
 .mais-sel-ask-box,
 .mais-box-tip,
 .modal.mais-dialog {
-  --mais-radius-panel: clamp(15px, calc(var(--radius-l, 12px) + 4px), 18px);
+  --mais-radius-panel: clamp(17px, calc(var(--radius-l, 12px) + 5px), 20px);
   --mais-radius-item: clamp(9px, calc(var(--radius-m, 8px) + 2px), 12px);
-  --mais-edge: color-mix(in srgb, var(--background-modifier-border) 70%, transparent);
+  --mais-edge: color-mix(in srgb, var(--mais-text) 11%, transparent);
+  --mais-rule: color-mix(in srgb, var(--mais-text) 7%, transparent);
+  --mais-wash: color-mix(in srgb, var(--mais-text) 5%, transparent);
+  --mais-control: color-mix(in srgb, var(--mais-tint) 8%, var(--background-primary));
+  --mais-highlight: color-mix(in srgb, var(--mais-tint) 14%, var(--background-primary));
+  --mais-focus: color-mix(in srgb, var(--mais-tint) 57%, var(--mais-edge));
+  --mais-quiet: color-mix(in srgb, var(--mais-text) 72%, var(--background-primary));
   --mais-font-ui: "SF Pro Text", "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif;
   --mais-font-display: "SF Pro Display", "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", -apple-system, sans-serif;
   --mais-font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", var(--font-monospace, ui-monospace, monospace);
@@ -192,12 +198,12 @@
 }
 .mais-header {
   height: 44px;
-  margin: 0 10px 4px;
+  margin: 0 11px 2px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  border-bottom: 1px solid var(--mais-edge);
+  border-bottom: 1px solid var(--mais-rule);
   flex-shrink: 0;
   z-index: 2;
 }
@@ -250,20 +256,20 @@
   outline-offset: 1px;
 }
 
-.mais-root button.mais-vendor-trigger {
-  height: 28px;
-  padding: 0 9px 0 8px;
-  border-radius: 999px;
-  background-color: var(--mais-glass-bg-subtle);
-  border: 1px solid var(--mais-glass-border);
-  box-shadow: var(--mais-glass-specular);
+.mais-root .mais-header button.mais-vendor-trigger {
+  height: 29px;
+  padding: 0 9px;
+  border-radius: 10px;
+  background: var(--mais-wash);
+  border: 0;
+  box-shadow: none;
   font-weight: 600;
   flex: 0 0 auto;
   gap: 6px;
   letter-spacing: -0.015em;
 }
 
-.mais-root button.mais-vendor-trigger:hover {
+.mais-root .mais-header button.mais-vendor-trigger:hover {
   background-color: var(--mais-glass-hover);
   border-color: var(--mais-glass-border-strong);
 }
@@ -309,30 +315,31 @@
   margin: 0 3px;
 }
 
-.mais-root button.mais-thread-trigger {
-  height: 28px;
-  padding: 0 9px;
-  border-radius: 999px;
-  font-weight: 500;
+.mais-root .mais-header button.mais-thread-trigger {
+  height: 29px;
+  padding-inline: 7px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 550;
   flex: 0 1 auto;
   min-width: 0;
-  color: var(--mais-text-muted);
+  color: var(--mais-text);
 }
 
 .mais-root button.mais-thread-trigger:hover {
   color: var(--mais-text);
 }
 
-.mais-root button.mais-sync-pill {
+.mais-root .mais-header button.mais-sync-pill {
   width: 22px;
-  height: 22px;
+  height: 23px;
   padding: 0;
-  border-radius: 999px;
-  border: 1px solid var(--mais-glass-border);
-  background-color: var(--mais-glass-bg-subtle);
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
   justify-content: center;
   flex: 0 0 auto;
-  box-shadow: var(--mais-glass-specular);
+  box-shadow: none;
   transition: background-color 140ms ease, border-color 140ms ease, transform 90ms ease;
 }
 
@@ -340,7 +347,7 @@
   display: none;
 }
 
-.mais-root button.mais-sync-pill:hover {
+.mais-root .mais-header button.mais-sync-pill:hover {
   background-color: var(--mais-glass-hover);
   border-color: var(--mais-glass-border-strong);
   color: var(--mais-text);

@@ -89,6 +89,7 @@ function turnEvents(client,view,hooks,status,stream,startMs,current) {
           ctrl.signal.removeEventListener("abort",abort);
           run.nativeChoice=false;
           requests.delete(requestId);
+          if (current()) view.syncHeaderSyncIndicators?.();
         }
       });
       decisions=task.catch(()=>{});

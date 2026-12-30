@@ -6,13 +6,26 @@
 
 .mais-root .mais-messages .mais-question-card {
   border-radius: var(--mais-radius-panel);
+  background: var(--background-primary);
+  border-color: var(--mais-edge);
+}
+.mais-root .mais-messages .mais-question-card.is-draft-choice {
+  background: transparent;
+  padding-inline: 0;
+  padding-block: 0;
+  border: 0;
+  gap: 6px;
+}
+.mais-root .mais-messages .mais-question-card.is-live-question {
+  border-color: color-mix(in srgb, var(--mais-tint) 18%, transparent);
+  box-shadow: 0 4px 14px -9px var(--mais-edge);
 }
 .mais-question-card {
   box-sizing: border-box;
   flex: none;
   min-width: 0;
   margin-top: 4px;
-  padding: 11px;
+  padding: 12px;
   border: 1px solid var(--mais-edge);
   background: var(--background-primary);
   display: flex;
@@ -28,8 +41,15 @@
   max-block-size: max(144px, 100cqh);
 }
 
-.mais-question-card.is-live-question {
-  border-color: var(--mais-tint-border);
+.mais-q-head-left {
+  color: var(--mais-tint);
+  font-weight: 550;
+}
+.mais-question-card.is-draft-choice .mais-q-head {
+  color: var(--mais-quiet);
+}
+.mais-question-card.is-draft-choice .mais-q-head-left {
+  color: var(--mais-quiet);
 }
 
 .mais-q-head,
@@ -91,16 +111,28 @@
 .mais-q-group-title {
   color: var(--mais-text);
   font-size: 14px;
-  line-height: 1.5;
-  font-weight: 600;
+  line-height: 1.58;
+  font-weight: 550;
   text-wrap: pretty;
   user-select: text;
   -webkit-user-select: text;
 }
 
+/* A draft suggestion is part of the transcript. Let its prompt and all
+   rows flow together, even with a short split and a multiline composer. */
+.mais-messages .mais-question-card.is-draft-choice.is-single { max-block-size: none; }
+.mais-question-card.is-draft-choice.is-single .mais-q-title { max-height: none; }
+.mais-question-card.is-draft-choice.is-single :is(.mais-q-list, .mais-q-content) { overflow: visible; }
+
+.mais-q-title .mais-q-lead {
+  font-weight: 400;
+}
+
 .mais-q-title {
   flex: none;
-  max-height: clamp(42px, 25cqh, 9em);
+  max-height: clamp(45px, 35cqh, 9em);
+  max-height: clamp(2lh, round(down, 35cqh, 1lh), 6lh);
+  margin-bottom: 3px;
   overflow: auto;
   white-space: pre-wrap;
 }
@@ -121,6 +153,7 @@
 }
 
 .mais-q-list:empty { display: none; }
+.is-draft-choice .mais-q-list:not(.is-scrollable) { background: none; }
 
 .mais-q-list::-webkit-scrollbar,
 .mais-q-title::-webkit-scrollbar {
@@ -145,7 +178,7 @@
 .mais-q-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 5px;
 }
 
 .mais-async-choices,
@@ -193,48 +226,53 @@
 
 /* Use the row itself as the target. Obsidian's default button height and
    nowrap must not clip prose, code, or long filenames. */
-.mais-root button.mais-q-opt {
+.mais-root .mais-question-card button.mais-q-opt {
+  --tufte-r-sm: 12px;
   display: flex;
   flex: none;
   align-items: center;
   gap: 8px;
   width: 100%;
   height: auto;
-  min-height: 34px;
-  padding: 6px 7px;
-  border: 0;
-  border-radius: var(--radius-m, 8px);
+  min-height: 39px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   box-shadow: none;
   text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
   font: 400 13px/1.48 var(--mais-font-ui);
   color: var(--mais-text);
-  background: transparent;
+  background: var(--mais-wash);
   cursor: pointer;
 }
 
-.mais-root button.mais-q-opt:is(:hover, :focus-visible) {
-  background: var(--background-modifier-hover);
+.mais-root .mais-question-card button.mais-q-opt:is(:hover, :focus-visible) {
+  background: var(--mais-control);
+  border-color: color-mix(in srgb, var(--mais-tint) 23%, transparent);
 }
-
-.mais-root button.mais-q-opt.is-selected {
-  background: var(--mais-tint-bg);
-  box-shadow: inset 0 0 0 1px var(--mais-tint-border);
+.mais-root .mais-question-card button.mais-q-opt:focus-visible {
+  outline: 2px solid var(--mais-tint);
+  outline-offset: -2px;
+}
+.mais-root .mais-question-card button.mais-q-opt.is-selected {
+  background: var(--mais-highlight);
+  border-color: var(--mais-tint-border);
 }
 
 .mais-q-num {
   flex: none;
   display: inline-grid;
   place-items: center;
-  align-self: flex-start;
   min-width: 20px;
   height: 20px;
   padding-inline: 2px;
-  font: 500 11px/1 var(--mais-font-mono);
-  color: var(--mais-text-muted);
-  background: var(--background-secondary);
-  border-radius: var(--radius-s, 5px);
+  font: 550 11px/1 var(--mais-font-ui);
+  color: var(--mais-quiet);
+  background: var(--background-primary);
+  border-radius: 7px;
+  box-shadow: 0 1px 2px var(--mais-rule), inset 0 0 0 1px var(--mais-rule);
 }
 
 .mais-q-opt.is-selected :is(.mais-q-num, .mais-q-trail) {
@@ -250,7 +288,8 @@
 
 .mais-q-opt-label {
   white-space: pre-wrap;
-  font-weight: 500;
+  text-wrap: pretty;
+  font-weight: 400;
 }
 
 .mais-q-rec-badge {
@@ -273,6 +312,11 @@
   color: var(--mais-text-muted);
 }
 
+.is-draft-choice.is-single .mais-q-opt[aria-pressed=false]:is(:hover,:focus-visible) .mais-q-trail {
+  opacity: 1;
+  transform: none;
+  color: var(--mais-tint);
+}
 .mais-q-opt.is-selected .mais-q-trail,
 .mais-q-opt:not([aria-pressed]):is(:hover, :focus-visible) .mais-q-trail {
   opacity: 1;
@@ -283,8 +327,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 1px;
+  border: none;
 }
 
 .mais-q-input-wrap {
@@ -295,15 +339,14 @@
   height: 31px;
   padding: 0 8px;
   color: var(--mais-text-muted);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m, 8px);
-  background-color: var(--background-primary);
+  border: 1px solid var(--mais-rule);
+  border-radius: 11px;
+  background-color: transparent;
 }
 
 .mais-q-input-wrap:focus-within {
-  color: var(--text-accent);
-  border-color: var(--interactive-accent);
-  box-shadow: 0 0 0 1px var(--interactive-accent);
+  color: var(--mais-tint);
+  border-color: var(--mais-focus);
 }
 
 .mais-root input.mais-q-input {
@@ -324,6 +367,15 @@
   box-shadow: none;
 }
 
+.mais-question-card.is-single .mais-q-footer {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 5px;
+}
+.mais-question-card.is-single .mais-q-input-wrap { flex: 1 1 92px; }
+.mais-question-card.is-single .mais-q-actions { margin-inline-start: auto; gap: 3px; }
+.mais-question-card.is-single .mais-q-btn { padding-inline: 8px; }
+.mais-question-card.is-single button.mais-q-btn-primary:disabled { display: none; }
 .mais-q-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -352,7 +404,8 @@
 .mais-root button.mais-q-btn-primary {
   background-color: var(--mais-cta-bg);
   color: var(--mais-cta-fg);
-  font-weight: 600;
+  border-radius: 10px;
+  font-weight: 550;
 }
 
 .mais-root button.mais-q-btn-primary:disabled {
@@ -435,13 +488,15 @@
 @container mais-transcript (max-width: 258px) {
   .mais-question-card { padding: 8px; }
   .mais-q-head, .mais-q-head-left { gap: 4px; }
-  .mais-root button.mais-q-opt { padding-inline: 4px; gap: 5px; }
+  .mais-root .mais-question-card button.mais-q-opt { padding-inline: 4px; gap: 5px; }
   .mais-root button.mais-q-btn { padding-inline: 8px; }
 }
 
 @container mais-transcript (max-height: 285px) {
   .mais-question-card { gap: 4px; padding-block: 7px; }
-  .mais-q-title { font-size: 13px; max-height: 39px; }
+  .mais-q-title { font-size: 13px; max-height: 2lh; }
+  .mais-q-opts { gap: 3px; }
+  .mais-root .mais-question-card button.mais-q-opt { min-height: 33px; padding-block: 5px; }
   .mais-q-footer { padding-top: 4px; gap: 4px; }
   .mais-q-input-wrap { height: 28px; }
   .mais-q-list:not(:empty) { min-height: 38px; }
@@ -450,8 +505,7 @@
 
 @container mais-transcript (max-height: 200px) {
   .mais-q-content { flex: 1 1 auto; overflow-y: auto; }
-  .mais-root button.mais-q-opt { min-height: 32px; padding-block: 5px; }
-  .mais-q-title { max-height: 39px; }
+  .mais-root .mais-question-card button.mais-q-opt { min-height: 32px; padding-block: 5px; }
   .mais-q-head { line-height: 1.24; }
   .mais-q-footer { flex-flow: row wrap; gap: 4px; }
   .mais-q-input-wrap { flex: 1 1 76px; padding-inline: 6px; }
@@ -461,10 +515,14 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .mais-root button.mais-q-opt {
+    transition: background-color 140ms ease, border-color 120ms ease, transform 115ms ease-out;
+  }
+  .mais-root button.mais-q-opt:active { transform: scale(.987); }
   .mais-q-trail { transition: opacity 110ms ease-out, transform 145ms ease-out; }
   .mais-q-opt:not([aria-pressed]) .mais-q-trail { transform: translateX(-3px); }
   .mais-q-opt:not([aria-pressed]):is(:hover, :focus-visible) .mais-q-trail { transform: translateX(0); }
-  .mais-q-opt[aria-pressed=false] .mais-q-trail { transform: scale(.6); }
+  .mais-q-opt[aria-pressed=false] .mais-q-trail { transform: translate(2px,-2px); }
   .mais-root button.mais-q-btn { transition: transform 100ms ease-out; }
   .mais-root button.mais-q-btn:active:not(:disabled) { transform: scale(.97); }
 }
