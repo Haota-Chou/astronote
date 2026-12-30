@@ -171,7 +171,7 @@
   background: linear-gradient(180deg, #ffffff 0%, #f1f2f6 100%);
   border: 1.5px solid rgba(255, 255, 255, 0.98);
   box-shadow: 0 2px 7px rgba(0, 0, 0, 0.36), inset 0 1px 0 #ffffff;
-  transition: left 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms ease, transform 100ms ease, box-shadow 180ms ease;
+  transition: left 145ms var(--mais-ease-out), border-color 140ms ease, transform 100ms ease, box-shadow 180ms ease;
   pointer-events: none;
   z-index: 3;
 }
@@ -268,7 +268,7 @@
   background-color: var(--mais-text-muted);
   transform: translate3d(0, 0, 0);
   transition:
-    transform 220ms cubic-bezier(0.22, 1.18, 0.36, 1),
+    transform 200ms var(--mais-ease-out),
     background-color 140ms ease;
 }
 

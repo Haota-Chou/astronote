@@ -286,3 +286,36 @@ test("a delayed entrance stays readable, has a bounded fallback and yields to in
   moveSurface(el, entry, 0, 1);
   assert.equal(animations.at(-1).opts.delay, undefined);
 });
+
+test("a window follows a smooth bend with no midpoint speed jump or launch flash", () => {
+  const items=frames(path,0,1);
+  const ys=items.map(f=>Number(f.transform.split(", ")[1].split("px")[0]));
+  const slopes=ys.slice(1).map((y,i)=>(y-ys[i])/(items[i+1].offset-items[i].offset));
+  assert.ok(items.length>=15&&items.length<=25);
+  for (let i=1;i<slopes.length;i++) {
+    assert.ok(Math.abs(slopes[i]-slopes[i-1]) < Math.abs(path.y)*.04);
+    assert.ok(items[i].opacity<=items[i-1].opacity);
+  }
+  assert.ok(items.at(-2).opacity<.04);
+  assert.ok(Math.abs(ys[8]/path.y-.445)<.001);
+});
+
+test("menus, selections and panels ease into rest on both paths with no overshoot", t => {
+  for(const track of [menuPath(true),selectionPath("top"),path]) {
+    if (track!==path) {
+      assert.ok(track.scale>=.93 && track.scale<1);
+      assert.ok(track.open>=175 && track.open<=215);
+    }
+    const s=sample(t);
+    for (const to of [0,1]) {
+      moveSurface(s.el,track,1-to,to);
+      const {duration,easing}=s.animations.at(-1).opts;
+      const [x0,y0,x1,y1]=easing.slice(13,-1).split(",").map(Number);
+      assert.ok(x0>0&&x1<1&&x0<x1);
+      assert.ok(y0>=0 && y0/x0<2.3);
+      assert.equal(y1,1);
+      assert.equal(duration,to?track.close:track.open);
+      assert.ok(track.close<track.open&&track.close>=125);
+    }
+  }
+});

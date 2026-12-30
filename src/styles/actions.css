@@ -134,7 +134,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .mais-action-check {
-    animation: mais-confirm-in 150ms cubic-bezier(.22,.68,.32,1);
+    animation: mais-confirm-in 165ms var(--mais-ease-out);
   }
 }
 

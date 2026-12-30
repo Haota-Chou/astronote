@@ -57,11 +57,11 @@
   -webkit-backdrop-filter: var(--mais-glass-blur);
   border: 1px solid var(--mais-glass-border-strong);
   box-shadow: var(--mais-glass-shadow), var(--mais-glass-specular);
-  border-radius: 16px;
+  border-radius: var(--mais-radius-panel);
 }
 
 .modal.mais-dialog:not(.mais-window) {
-  animation: mais-modal-in 210ms cubic-bezier(0.22, 1.12, 0.36, 1);
+  animation: mais-modal-in 230ms var(--mais-ease-out);
 }
 
 .modal.mais-folder-modal-dialog {
@@ -301,6 +301,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mais-root button.mais-trigger,
+  .mais-root button.mais-icon-btn,
+  .mais-popover .mais-switch-knob,
+  .mais-popover .mais-slider-thumb,
+  .mais-popover .mais-slider-fill,
   .mais-stage-forward,
   .mais-stage-back,
   .mais-question-card,

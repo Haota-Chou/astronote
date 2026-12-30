@@ -56,7 +56,7 @@ function bindMessageScroll(view, bar, controls = bar) {
     button.hidden = hide;
     bar.classList.toggle("is-reading", !hide);
     if (hide) stopMotion(button);
-    else moveSurface(button, { x: 0, y: 5, scale: 0.8, open: 155 }, 1, 0);
+    else moveSurface(button, { x: 0, y: 4, scale: 0.93, open: 180 }, 1, 0);
   };
   const read = () => {
     if (rebuilding || !list.clientHeight) return;

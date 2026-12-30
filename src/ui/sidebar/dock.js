@@ -15,7 +15,7 @@ function watchDock(view) {
     const from = stopMotion(root, folded ? 0 : 1);
     if (!motionEnabled(root) || !dock.contains(root) || !root.offsetWidth ||
         !dock.getAnimations?.().some(a => a.playState === "running")) return;
-    const path = { x: 0, y: -12, scale: 0.91, opacity: 0.58, open: 205, close: 105 };
+    const path = { x: 0, y: -7, scale: 0.96, opacity: 0.72, open: 228, close: 138 };
     moveSurface(root, path, from, folded ? 1 : 0);
   });
   const bind = () => {

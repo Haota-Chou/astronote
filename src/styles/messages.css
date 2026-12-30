@@ -186,7 +186,7 @@
   align-self: flex-end;
   max-width: 88%;
   padding: 10px 14px;
-  border-radius: 18px 18px 8px 18px;
+  border-radius: 19px 19px 12px 19px;
   background-color: color-mix(in srgb, var(--mais-tint) 7%, var(--background-primary));
   border: 0;
   box-shadow: none;

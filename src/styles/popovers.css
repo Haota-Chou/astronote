@@ -57,11 +57,11 @@ body > .mais-popover:is(.is-open, .is-closing) {
 }
 
 .mais-stage-forward {
-  animation: mais-stage-forward 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: mais-stage-forward 215ms var(--mais-ease-out);
 }
 
 .mais-stage-back {
-  animation: mais-stage-back 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: mais-stage-back 215ms var(--mais-ease-out);
 }
 
 .mais-pop-search-wrap {

@@ -6,8 +6,9 @@
 .mais-sel-ask-box,
 .mais-box-tip,
 .modal.mais-dialog {
-  --mais-radius-panel: clamp(17px, calc(var(--radius-l, 12px) + 5px), 20px);
-  --mais-radius-item: clamp(9px, calc(var(--radius-m, 8px) + 2px), 12px);
+  --mais-radius-panel: clamp(19px, calc(var(--radius-l, 12px) + 7px), 22px);
+  --mais-radius-item: clamp(11px, calc(var(--radius-m, 8px) + 3px), 13px);
+  --mais-ease-out: cubic-bezier(.24,.51,.25,1);
   --mais-edge: color-mix(in srgb, var(--mais-text) 11%, transparent);
   --mais-rule: color-mix(in srgb, var(--mais-text) 7%, transparent);
   --mais-wash: color-mix(in srgb, var(--mais-text) 5%, transparent);
@@ -132,6 +133,22 @@
   box-sizing: border-box;
 }
 
+/* Continuous corners only on nested panels. Keep badges, focus rings and
+   circular controls round. Older engines retain the same radius fallback. */
+@supports (corner-shape: superellipse(1.35)) {
+  .mais-root :is(.mais-composer-card,.mais-drop-overlay,.mais-question-card,.mais-window),
+  .hover-popover.mais-peek.is-mais-bound,
+  .mais-popover,
+  .mais-popover .mais-popover-viewport,
+  .mais-sel-bar,
+  .mais-sel-ask-box,
+  .modal.mais-dialog { corner-shape: superellipse(1.45); }
+  .mais-root :is(.mais-msg-user,.mais-q-opt,.mais-starter-chip,.mais-starter,
+    .mais-live-exec,.mais-source-link,.mais-trigger:not(.mais-sync-pill)),
+  .mais-popover .mais-pop-item,
+  .mais-sel-bar .mais-sel-bar-btn { corner-shape: superellipse(1.35); }
+}
+
 @keyframes mais-glass-in {
   from {
     opacity: 0;
@@ -146,7 +163,7 @@
 @keyframes mais-stage-forward {
   from {
     opacity: 0;
-    transform: translate3d(14px, 0, 0) scale(0.985);
+    transform: translate3d(10px, 0, 0) scale(0.99);
   }
   to {
     opacity: 1;
@@ -157,7 +174,7 @@
 @keyframes mais-stage-back {
   from {
     opacity: 0;
-    transform: translate3d(-14px, 0, 0) scale(0.985);
+    transform: translate3d(-10px, 0, 0) scale(0.99);
   }
   to {
     opacity: 1;
@@ -168,7 +185,7 @@
 @keyframes mais-modal-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.95);
+    transform: translate3d(0, 6px, 0) scale(0.965);
   }
   to {
     opacity: 1;
@@ -231,7 +248,7 @@
   cursor: pointer;
   min-width: 0;
   box-shadow: none;
-  transition: background-color 120ms ease, color 120ms ease, transform 90ms ease;
+  transition: background-color 150ms ease, color 145ms ease, transform 135ms var(--mais-ease-out);
 }
 
 .mais-root button.mais-trigger:hover {
@@ -244,7 +261,8 @@
 
 .mais-root button.mais-trigger:active,
 .mais-root button.mais-icon-btn:active {
-  transform: scale(0.97);
+  transform: scale(0.978);
+  transition-duration: 90ms;
 }
 
 .mais-root button.mais-trigger:focus-visible,
@@ -318,7 +336,7 @@
 .mais-root .mais-header button.mais-thread-trigger {
   height: 29px;
   padding-inline: 7px;
-  border-radius: 9px;
+  border-radius: var(--mais-radius-item);
   font-size: 13.5px;
   font-weight: 550;
   flex: 0 1 auto;
@@ -412,7 +430,7 @@
   justify-content: center;
   cursor: pointer;
   box-shadow: none;
-  transition: background-color 120ms ease, color 120ms ease, transform 90ms ease;
+  transition: background-color 150ms ease, color 145ms ease, transform 135ms var(--mais-ease-out);
 }
 
 .mais-header-actions button.mais-icon-btn {

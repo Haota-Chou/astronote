@@ -286,9 +286,10 @@
   flex: 1 1 auto;
 }
 
+/* Balance the block that owns the inline layout to avoid orphan characters. */
+.mais-q-opt-label-row { text-wrap: balance; }
 .mais-q-opt-label {
   white-space: pre-wrap;
-  text-wrap: pretty;
   font-weight: 400;
 }
 
@@ -516,13 +517,13 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .mais-root button.mais-q-opt {
-    transition: background-color 140ms ease, border-color 120ms ease, transform 115ms ease-out;
+    transition: background-color 155ms ease, border-color 140ms ease, transform 145ms var(--mais-ease-out);
   }
-  .mais-root button.mais-q-opt:active { transform: scale(.987); }
-  .mais-q-trail { transition: opacity 110ms ease-out, transform 145ms ease-out; }
+  .mais-root button.mais-q-opt:active { transform: scale(.991); transition-duration: 90ms; }
+  .mais-q-trail { transition: opacity 140ms ease-out, transform 168ms var(--mais-ease-out); }
   .mais-q-opt:not([aria-pressed]) .mais-q-trail { transform: translateX(-3px); }
   .mais-q-opt:not([aria-pressed]):is(:hover, :focus-visible) .mais-q-trail { transform: translateX(0); }
   .mais-q-opt[aria-pressed=false] .mais-q-trail { transform: translate(2px,-2px); }
-  .mais-root button.mais-q-btn { transition: transform 100ms ease-out; }
+  .mais-root button.mais-q-btn { transition: transform 130ms var(--mais-ease-out); }
   .mais-root button.mais-q-btn:active:not(:disabled) { transform: scale(.97); }
 }

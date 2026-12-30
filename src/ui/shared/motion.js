@@ -3,7 +3,11 @@
 // One scalar describes a surface on its path. Zero is fully open, one is
 // folded. Reversing samples the eased position, not the elapsed wall time.
 const running = new Map();
-const bend = 0.52;
+// Use one gentle launch and a settled landing in each direction. WAAPI
+// applies timing on the compositor, including on a partially reversed path.
+const reveal = "cubic-bezier(.24,.51,.25,1)";
+const settle = "cubic-bezier(.33,.09,.36,1)";
+const samples = 16;
 
 function motionEnabled(el) {
   const doc = el?.ownerDocument;
@@ -13,7 +17,7 @@ function motionEnabled(el) {
 
 function windowPath(rect, trigger, bounds) {
   if (!trigger || trigger.width <= 0 || trigger.height <= 0 || !rect.width || !rect.height) {
-    return { x: 0, y: 12, scale: 0.92, open: 185, close: 130 };
+    return { x: 0, y: 8, scale: 0.95, open: 215, close: 155 };
   }
   const cx = trigger.left + trigger.width / 2, cy = trigger.top + trigger.height / 2;
   let scale = Math.min(0.32, Math.max(0.12, 88 / Math.max(rect.width, rect.height)));
@@ -22,25 +26,25 @@ function windowPath(rect, trigger, bounds) {
     const dx = Math.min(cx - bounds.left, bounds.right - cx);
     const dy = Math.min(cy - bounds.top, bounds.bottom - cy);
     // A source can scroll out of view while a response is streaming.
-    if (dx <= 0 || dy <= 0) return { x: 0, y: 0, scale: 0.92, open: 185, close: 130 };
+    if (dx <= 0 || dy <= 0) return { x: 0, y: 0, scale: 0.95, open: 215, close: 155 };
     scale = Math.min(scale, 2 * dx / rect.width, 2 * dy / rect.height);
   }
   return {
     x: cx - (rect.left + rect.width / 2),
     y: cy - (rect.top + rect.height / 2),
     scale,
-    open: 275, close: 195, easing: "cubic-bezier(.24,.76,.23,1)"
+    open: 295, close: 218, easing: "cubic-bezier(.25,.38,.27,1)"
   };
 }
 
 function menuPath(above) {
-  return { x: 0, y: above ? 4 : -4, scale: 0.8, open: 165, close: 115 };
+  return { x: 0, y: above ? 3 : -3, scale: 0.935, open: 205, close: 148 };
 }
 
 function selectionPath(placement) {
-  const x = placement === "side-right" ? -5 : placement === "side-left" ? 5 : 0;
-  const y = placement === "top" ? 5 : placement === "bottom" ? -5 : 0;
-  return { x, y, scale: 0.89, open: 155, close: 110 };
+  const x = placement === "side-right" ? -3 : placement === "side-left" ? 3 : 0;
+  const y = placement === "top" ? 3 : placement === "bottom" ? -3 : 0;
+  return { x, y, scale: 0.95, open: 185, close: 135 };
 }
 
 function dismissSurface(el, path, immediate, after) {
@@ -58,17 +62,24 @@ function dismissSurface(el, path, immediate, after) {
 
 function frames(path, from, to) {
   // The centre moves on a shallow arc. Uniform scaling keeps type undistorted.
+  // Sample the same curve in both directions. The old piecewise-linear
+  // arc changed velocity abruptly at its midpoint, even during reversal.
   const points = [from];
-  if (Math.min(from, to) < bend && Math.max(from, to) > bend) points.push(bend);
+  const sign = to > from ? 1 : -1;
+  for (let n = 1; n < samples; n++) {
+    const step = sign > 0 ? n / samples : 1 - n / samples;
+    if (sign * (step - from) > 0 && sign * (to - step) > 0) points.push(step);
+  }
   points.push(to);
   return points.map(f => {
-    const lift = Math.min(f / bend, (1 - f) / (1 - bend)) * 0.072;
+    const lift = 0.22 * f * (1 - f);
+    const visible = Math.min(1, (1 - f) / .72);
     const x = path.x * f, y = path.y * (f - lift);
     const scale = 1 - (1 - path.scale) * f;
     return {
       offset: (f - from) / (to - from),
       transform: `translate3d(${x}px, ${y}px, 0) scale(${scale})`,
-      opacity: path.opacity == null ? Math.min(1, (1 - f) / (1 - bend)) : 1 - (1 - path.opacity) * f
+      opacity: path.opacity == null ? visible * visible * (3 - 2 * visible) : 1 - (1 - path.opacity) * f
     };
   });
 }
@@ -92,7 +103,7 @@ function moveSurface(el, path, from, to, done, shade) {
   const reduce = win.matchMedia?.("(prefers-reduced-motion: reduce)");
   const options = {
     duration: Math.round((to ? path.close : path.open) * Math.sqrt(distance)),
-    easing: to ? "cubic-bezier(.44,0,.72,.44)" : path.easing || "cubic-bezier(.17,.78,.23,1)",
+    easing: to ? settle : path.easing || reveal,
     fill: "both"
   };
   if (!to && path.delay > 0) options.delay = path.delay;

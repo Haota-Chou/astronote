@@ -47,7 +47,7 @@
   stroke: var(--mais-ok);
   stroke-width: 2.1;
   stroke-linecap: round;
-  transition: stroke-dashoffset 280ms cubic-bezier(0.23, 1, 0.32, 1), stroke 200ms ease;
+  transition: stroke-dashoffset 280ms var(--mais-ease-out), stroke 200ms ease;
 }
 
 .mais-tele-ctx[data-level="warn"] .mais-ctx-ring-arc {
@@ -300,7 +300,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  transition: border-color 165ms ease, box-shadow 165ms ease;
+  transition: border-color 190ms var(--mais-ease-out), box-shadow 190ms var(--mais-ease-out);
 }
 
 .mais-root .mais-dock .mais-composer-card:focus-within {
@@ -318,7 +318,7 @@
   position: absolute;
   inset: 0;
   z-index: 7;
-  border-radius: 17px;
+  border-radius: inherit;
   background-color: var(--mais-glass-bg-elevated);
   backdrop-filter: blur(16px);
   border: 1.5px dashed var(--mais-tint);
@@ -825,7 +825,7 @@
   background-color: var(--mais-cta-bg);
   color: var(--mais-cta-fg);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
-  transition: opacity 120ms ease, transform 100ms ease, background-color 120ms ease;
+  transition: opacity 140ms ease, transform 145ms var(--mais-ease-out), background-color 145ms ease;
 }
 
 .mais-root .mais-composer-card button.mais-send-circle:not(.is-empty, .mais-stop-circle, .mais-steer-circle, .is-queue):hover {
@@ -834,7 +834,7 @@
 }
 
 .mais-root button.mais-send-circle:active:not(:disabled, .is-empty) {
-  transform: scale(0.94);
+  transform: scale(0.964);
 }
 
 .mais-root button.mais-send-circle.is-empty {

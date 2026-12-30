@@ -135,7 +135,7 @@
   min-height: 0;
   transform-origin: 50% 0%;
   --peek-rise: -4px;
-  --peek-radius: var(--radius-l, 12px);
+  --peek-radius: clamp(17px, calc(var(--radius-l, 12px) + 5px), 20px);
   border-radius: var(--peek-radius);
   box-shadow: 0 7px 19px -6px rgb(0 0 0 / 14%), 0 2px 6px -2px rgb(0 0 0 / 7%);
 }
@@ -182,7 +182,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .hover-popover.mais-peek.is-mais-bound[data-mais-side] {
-    animation: mais-peek-arrive 135ms cubic-bezier(.2,.72,.2,1);
+    animation: mais-peek-arrive 175ms cubic-bezier(.24,.51,.25,1);
   }
 }
 

@@ -94,7 +94,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .mais-root .mais-msg-actions .mais-reply-copy.is-copied .mais-reply-icon {
-    animation: mais-reply-confirm 180ms cubic-bezier(.18, .78, .28, 1);
+    animation: mais-reply-confirm 185ms var(--mais-ease-out);
   }
 }
 

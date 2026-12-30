@@ -5,11 +5,11 @@
   z-index: 1200;
   margin: 0;
   max-width: calc(100vw - 16px);
-  border: 1px solid var(--background-modifier-border);
+  border: 1px solid var(--mais-edge);
   background-color: var(--background-primary);
   color: var(--text-normal);
   font: 13px/1.45 var(--font-interface);
-  box-shadow: var(--shadow-s);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 5%), 0 12px 32px -12px rgb(0 0 0 / 22%);
 }
 .mais-sel-bar.is-closing,
 .mais-sel-ask-box.is-closing {
@@ -21,7 +21,7 @@
   padding: 3px;
   display: inline-flex;
   align-items: center;
-  border-radius: 9px;
+  border-radius: 14px;
 }
 .mais-sel-bar button.mais-sel-bar-btn,
 .mais-sel-ask-box button:is(.mais-sel-ask-cancel, .mais-sel-ask-send) {
@@ -30,10 +30,11 @@
   justify-content: center;
   flex: none;
   gap: 6px;
+  --tufte-r-sm: 10px;
   height: 26px;
   padding: 0 8px;
   font: 500 12px/1.25 var(--font-interface);
-  border-radius: 6px;
+  border-radius: 10px;
   border: none;
   color: inherit;
   background: transparent;
@@ -60,7 +61,7 @@
   height: 14px;
 }
 .mais-sel-bar-btn:first-child .mais-sel-bar-icon {
-  color: var(--text-accent);
+  color: var(--mais-tint);
 }
 .mais-sel-bar-btn:first-child .mais-sel-bar-icon svg {
   width: 16px;
@@ -68,18 +69,18 @@
 }
 .mais-sel-bar-sep {
   width: 1px;
-  height: 14px;
-  background-color: var(--background-modifier-border);
+  height: 13px;
+  background-color: var(--mais-edge);
   margin: 0 2px;
 }
 .mais-sel-bar.is-compact button.mais-sel-bar-btn > span:last-child { display: none; }
 .mais-sel-ask-box {
   width: 342px;
-  border-radius: 12px;
+  border-radius: var(--mais-radius-panel);
   overflow: hidden;
 }
 .mais-sel-ask-box:focus-within {
-  border-color: color-mix(in srgb, var(--interactive-accent) 36%, var(--background-modifier-border));
+  border-color: color-mix(in srgb, var(--mais-tint) 30%, var(--mais-edge));
 }
 .mais-sel-ask-snippet,
 .mais-sel-ask-footer {
@@ -92,10 +93,10 @@
   padding-block: 4px;
   color: var(--text-muted);
   font-size: 12px;
-  background-color: color-mix(in srgb, var(--interactive-accent) 4%, var(--background-primary));
-  border-bottom: 1px solid color-mix(in srgb, var(--text-normal) 8%, transparent);
+  background-color: color-mix(in srgb, var(--mais-tint) 4%, var(--background-primary));
+  border-bottom: 1px solid var(--mais-rule);
 }
-.mais-sel-ask-snippet .mais-sel-bar-icon { color: var(--text-accent); }
+.mais-sel-ask-snippet .mais-sel-bar-icon { color: var(--mais-tint); }
 .mais-sel-ask-text {
   min-width: 0;
   flex: 1;
@@ -124,15 +125,24 @@
   color: var(--text-muted);
 }
 .mais-sel-ask-box button.mais-sel-ask-send {
+  --tufte-r-sm: 50%;
   width: 28px;
   height: 28px;
   padding: 0;
-  color: var(--text-on-accent);
-  background-color: var(--interactive-accent);
-  border-radius: 8px;
+  color: var(--mais-cta-fg);
+  background-color: var(--mais-cta-bg);
+  border-radius: 50%;
 }
 .mais-sel-ask-box button.mais-sel-ask-send svg { width: 17px; height: 17px; }
-.mais-sel-ask-box button.mais-sel-ask-send:hover { background-color: var(--interactive-accent-hover); }
+.mais-sel-ask-box button.mais-sel-ask-send:hover { background-color: var(--mais-cta-hover); }
+@media (prefers-reduced-motion: no-preference) {
+  .mais-sel-bar button.mais-sel-bar-btn,
+  .mais-sel-ask-box button {
+    transition: background-color 150ms ease, color 150ms ease, transform 135ms var(--mais-ease-out);
+  }
+  .mais-sel-bar button.mais-sel-bar-btn:active,
+  .mais-sel-ask-box button:active { transform: scale(.973); }
+}
 .mais-sel-bar button.mais-sel-bar-btn:focus-visible,
 .mais-sel-ask-box button:focus-visible {
   outline: 2px solid var(--text-accent);
