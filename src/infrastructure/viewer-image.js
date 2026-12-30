@@ -20,6 +20,8 @@ function locateImage(tree,a) {
   if (a.node) {
     const item = tree.entries.find(i => i.f.id === a.frameId && tree.id(i.el) === a.node);
     if (!item || !tree.visible(item.el)) return {code:"stale_element"};
+    if (a.video && item.el.localName!=="video") return {code:"stale_element"};
+    if (a.video && (item.el.mediaKeys || item.el.webkitKeys)) return {code:"protected_media"};
     if (tree.privateNode(item.el)) return {code:"protected"};
     region = tree.rect(item.el,item.f);
   } else if (a.frameId && a.frameId !== "f0") {
@@ -141,4 +143,4 @@ async function captureViewer(view,page,signal,arg,target) {
   }
 }
 
-module.exports = { captureViewer, imageCrop };
+module.exports = { captureViewer, imageCrop, locateSurface };

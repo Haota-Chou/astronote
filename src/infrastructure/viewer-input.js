@@ -41,6 +41,29 @@ function inputFor(guest,wc,valid,signal) {
     if (!await delay(signal,32) || !live()) return false;
     if (a.action==="hover") return true;
     if (recheck && !await recheck()) return false;
+    if (a.action==="drag") {
+      let released=false;
+      try {
+        if (cdp ? !await route("mousePressed",{button:"left",buttons:1,clickCount:1}) :
+          !send({type:"mouseDown",...point(x,y),button:"left",clickCount:1})) return false;
+        for (let i=1;i<=16;i++) {
+          x=a.x+(a.toX-a.x)*i/16;
+          y=a.y+(a.toY-a.y)*i/16;
+          const moved=cdp ? await route("mouseMoved",{button:"left",buttons:1}):move(x,y,true);
+          if (!moved || !await delay(signal,12)) return false;
+        }
+        released=cdp ? await route("mouseReleased",{button:"left",buttons:0,clickCount:1}) :
+          send({type:"mouseUp",...point(x,y),button:"left",clickCount:1});
+        return released;
+      } finally {
+        // Cancel a drag first, never complete a drop on a changed document.
+        if (!released && !wc.isDestroyed() && wc.id===guest.getWebContentsId()) {
+          wc.sendInputEvent({type:"keyDown",keyCode:"Escape"});
+          wc.sendInputEvent({type:"keyUp",keyCode:"Escape"});
+          wc.sendInputEvent({type:"mouseUp",x:0,y:0,button:"left",clickCount:1});
+        }
+      }
+    }
     if (cdp) {
       if (a.action==="scroll") return route("mouseWheel",{deltaX:(a.dx||0)*zoom,deltaY:(a.dy||0)*zoom});
       for (let n=1;n<=(a.action==="double_click" ? 2 : 1);n++) {
@@ -56,25 +79,6 @@ function inputFor(guest,wc,valid,signal) {
     }
     const press=(type,count)=>send({type,...point(x,y),button:"left",clickCount:count});
     if (!press("mouseDown",1)) return false;
-    if (a.action==="drag") {
-      let released=false;
-      try {
-        for (let i=1;i<=16;i++) {
-          x=a.x+(a.toX-a.x)*i/16;
-          y=a.y+(a.toY-a.y)*i/16;
-          if (!move(x,y,true) || !await delay(signal,12)) return false;
-        }
-        released=press("mouseUp",1);
-        return released;
-      } finally {
-        // Cancel a drag first, never complete a drop on a changed document.
-        if (!released && !wc.isDestroyed() && wc.id===guest.getWebContentsId()) {
-          wc.sendInputEvent({type:"keyDown",keyCode:"Escape"});
-          wc.sendInputEvent({type:"keyUp",keyCode:"Escape"});
-          wc.sendInputEvent({type:"mouseUp",x:0,y:0,button:"left",clickCount:1});
-        }
-      }
-    }
     if (!press("mouseUp",1)) return false;
     if (a.action==="double_click") {
       if (!await delay(signal,42) || !live() || recheck && !await recheck()) return false;

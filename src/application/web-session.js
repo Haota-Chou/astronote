@@ -70,7 +70,7 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     !ticket.valid() ? "disabled" : reader?.navigationProblem || "changed_tab"));
   const { vendorId, context } = hooks.runCtx;
   let textOnly = false;
-  let attempted = false, expired = false, refused = false, sawImage = false, actionCount = 0;
+  let attempted = false, expired = false, refused = false, sawImage = false, heardAudio = false, actionCount = 0;
   let pageImages = 0;
   function guidance() {
     const guide = webGuidance(true);
@@ -85,11 +85,14 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
   const session = {
     visual:extended && !textOnly, webEnhanced:enhanced,
     vaultLocalOnly:localOnly || !enhanced,
-    reserveImage:() => !textOnly && toolFlow(session).imageAvailable && ++pageImages <= imageLimit,
+    imageCapacity:()=>textOnly ? 0 : Math.max(0,Math.min(toolFlow(session).remainingImages,imageLimit-pageImages)),
+    reserveImage:(count=1) => Number.isSafeInteger(count) && count>0 && count<=session.imageCapacity() && (pageImages+=count)>0,
+    markAudio() { heardAudio=true; },
+    audioTarget:[vendorId,context?.profile?.modelId].filter(Boolean).join(" · "),
     auto: true, enhanced:extended, localOnly, tool: enhanced ? enhancedBrowserTool(!textOnly) : autoTool, signal: controller.signal, trace: budget.trace,
     rules: extended ? "" : webGuidance(),
     // A lookup, an empty page or a failed call never counts as a body read.
-    get noPageText() { return (attempted || budget.trace.length > 0) && budget.chars === 0 && !sawImage; },
+    get noPageText() { return (attempted || budget.trace.length > 0) && budget.chars === 0 && !sawImage && !heardAudio; },
     packet: "", engaged: false, moving: null, owned: null, unsafeHistory:new WeakSet(),
     get anchor() { return active; },
     get targetLeaf() { return source; },
@@ -534,7 +537,15 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       if (blocked) return problem("restricted");
       const page = boundPage();
       if (!page) return problem("disconnected");
+      const playlist=arg.action==="video_playlist" && media ? await media.call(arg) : null;
+      if (playlist?.code && !["no_video","no_chapters","select_video"].includes(playlist.code)) return playlist;
       const {rows,...info} = await viewerLinks(page,session.signal,arg);
+      if (playlist?.chapters) {
+        info.chapters=playlist.chapters;
+        info.source=playlist.source;
+        if (playlist.partial) info.partialChapters=true;
+        if (playlist.next) info.nextChapters=playlist.next;
+      }
       if (!session.current() || !samePage(page,boundPage())) return problem("disconnected");
       return rows ? {...choices(rows,"links"),...info} : info;
     }

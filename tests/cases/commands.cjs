@@ -9,12 +9,13 @@ test("settings cover all providers using the same searchable rows and legacy fal
   const groups = tab.getSettingDefinitions();
   assert.equal(groups.length, 13);
   const all = groups.flatMap(g => g.items);
-  assert.equal(all.length,45);
+  assert.equal(all.length,46);
+  assert.equal(groups[0].items[5].name,"Audio and video");
   assert.equal(groups[0].items[4].name,"Course and source tracking");
   assert.equal(plugin.settings.studyMode,false);
   assert.equal(groups[0].items[3].name,"Obsidian window");
   assert.equal(plugin.settings.windowActions,false);
-  const controls = all.filter(c => !["Obsidian window","Course and source tracking"].includes(c.name));
+  const controls = all.filter(c => !["Obsidian window","Course and source tracking","Audio and video"].includes(c.name));
   const existing = controls.filter(c => c.name !== "Web and vault actions");
   assert.equal(existing.filter(c => c.name !== "Automatic web browsing").length, 41);
   assert.equal(existing.length, 42);

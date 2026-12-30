@@ -61,11 +61,12 @@ function interactivePage(view,session,report,navigate,open,boundPage = () => cur
       ...(offset < result.total ? {next:{...arg,offset}} : {}),contentType:"controls_only",hint};
   }
 
-  async function actionResult(page,action) {
+  async function actionResult(page,action,guard) {
     const current = currentPage(view);
     const state = current && await session.tabs?.state({action:"status"});
     return {status:"dispatched",action,host:page.host,...(state && !state.error ? {after:state} : {}),
-      hint:"Dispatch is not acceptance. Verify relevant changes. Never repeat a submission."};
+      hint:guard?.networkGuard===false ? "Inspector unavailable. Native forms guarded, script traffic unverified. Verify state. Never repeat submissions." :
+        "Dispatch is not acceptance. Verify relevant changes. Never repeat a submission."};
   }
 
   async function gesture(page,arg) {
@@ -102,8 +103,14 @@ function interactivePage(view,session,report,navigate,open,boundPage = () => cur
     }
     shot=null;
     if (!valid() || target && (await identity())?.stamp!==initial.stamp) return stale();
-    const result=await guardInput(session,page,{label:check.label,approved:risk,destination:target?.destination,
-      unsafe:target?.unsafeForm,embedded:check.frameId!=="f0"},()=>navigate(page,()=>dispatchGesture(view,page,session.signal,data,check)));
+    const result=await guardInput(session,page,{label:check.label,approved:risk,form:submits ? target.form:0,destination:target?.destination,
+      passive:scroll || arg.action==="hover",unsafe:target?.unsafeForm,embedded:check.frameId!=="f0"},permit=>navigate(page,()=>dispatchGesture(view,page,session.signal,data,check,async()=>{
+        if (target) {
+          const current=await identity();
+          if (!current?.ok || current.shape!==initial.shape) return false;
+        }
+        return valid() && permit();
+      })));
     if (result.error) return result;
     if (result.submitted) attempts.add(key);
     if (!result.sent) return stale();
@@ -114,7 +121,7 @@ function interactivePage(view,session,report,navigate,open,boundPage = () => cur
         changed:after.top!==check.top || after.left!==check.left};
     }
     report(title);
-    return actionResult(page,arg.action);
+    return actionResult(page,arg.action,result);
   }
 
   async function call(arg) {
@@ -189,15 +196,16 @@ function interactivePage(view,session,report,navigate,open,boundPage = () => cur
     if (!valid()) return stale();
     const fresh=await controlProbe(view,page,session.signal,"check",args);
     if (!fresh?.ok || before.stamp!==fresh.stamp || !valid()) return stale();
+    if (needsConfirmation) args.shape=before.shape;
     if (once) { attempts.add(key); session.unsafeHistory.add(mainLeaf(view)); }
-    const result=await guardInput(session,page,{label,approved:once,destination:target.destination,unsafe:target.unsafeForm,embedded:target.frameId!=="f0"},
-      ()=>navigate(page,()=>controlDispatch(view,page,session.signal,args)));
+    const result=await guardInput(session,page,{label,approved:once,form:submitting ? target.form:0,destination:target.destination,unsafe:target.unsafeForm,embedded:target.frameId!=="f0"},
+      permit=>navigate(page,()=>controlDispatch(view,page,session.signal,args,permit)));
     if (result.error) return result;
     if (result.submitted) attempts.add(key);
     const dispatched=result.sent;
     if (!dispatched) return {error:"Cannot verify dispatch. Do not repeat the action. Check the visible state."};
     report(title);
-    return actionResult(page,action);
+    return actionResult(page,action,result);
   }
 
   return {call,clear};

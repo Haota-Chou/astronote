@@ -1,3 +1,55 @@
+/* Media options expand inside the Obsidian settings column. */
+.setting-item.mais-media-expanded {
+  flex-wrap: wrap;
+  row-gap: 12px;
+}
+.mais-media-fields {
+  flex: 1 0 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  padding: 4px clamp(12px, 3%, 20px) 6px;
+  background: color-mix(in srgb, var(--background-secondary) 55%, transparent);
+  border-radius: clamp(14px, calc(var(--radius-l, 12px) + 4px), 18px);
+  container-type: inline-size;
+}
+.mais-media-fields h4 {
+  margin: 14px 0 4px;
+  scroll-margin-block: 72px 160px;
+  font-size: var(--font-ui-medium);
+  color: var(--text-normal);
+  letter-spacing: normal;
+}
+.mais-media-fields .setting-item {
+  flex-wrap: wrap;
+  padding-block: 7px;
+  row-gap: 6px;
+  border: none;
+}
+.mais-media-fields .setting-item-control {
+  min-width: 0;
+  max-width: 100%;
+}
+.mais-media-fields input[type="text"] {
+  max-width: 100%;
+  width: min(245px, 63cqw);
+  border-radius: max(8px, var(--radius-m));
+}
+.mais-media-fields .setting-item-description + .setting-item {
+  margin-top: 6px;
+}
+.mais-media-fields .mais-media-error:not(:empty) {
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+  margin: 0 0 8px;
+}
+@container (max-width: 330px) {
+  .mais-media-fields .mais-media-text .setting-item-control {
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .mais-media-fields input[type="text"] { width: 100%; }
+}
+
 /* Frosted Modals & Visual Folder Picker */
 .modal.mais-dialog {
   background-color: var(--mais-glass-bg-elevated);

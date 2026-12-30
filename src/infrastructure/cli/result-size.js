@@ -5,7 +5,7 @@ const { rememberOrigin, originOf } = require("../../core/study/trace.js");
 // The CLI handles images separately. Fit the JSON actually sent as text,
 // including escaped quotes, control characters, and multibyte sequences.
 function size(value) {
-  const {image,...body}=value;
+  const {image,images,audio,...body}=value;
   return Buffer.byteLength(JSON.stringify(body),"utf8");
 }
 function fitRead(row, limit, args, vault=false) {

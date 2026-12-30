@@ -1,205 +1,175 @@
 "use strict";
 
-const path = require("path");
-const { spawn } = require("child_process");
+const { audioWindow } = require("../core/media-policy.js");
 
-// Decode a strictly bounded piece in the viewer. No microphone, system audio,
-// arbitrary URL input, cloud transcription or original file leaves the page.
+// Runs in the selected player's isolated document. Only an existing player's
+// audio track is considered. Never request a microphone, tab or system stream.
 async function audioSegment(video,a,signal,until,fresh) {
-  const rate = 16000;
-  function encode(samples,start,end,source) {
-    const pcm = new Int16Array(samples.length);
-    let power = 0;
-    for (let i=0;i<samples.length;i++) {
-      const f = Math.max(-1,Math.min(1,samples[i]));
-      power += f*f;
-      pcm[i] = Math.round(f*32767);
+  const rate=16000;
+  if (!Number.isFinite(a.start) || !Number.isFinite(a.end) || a.start<0 || a.start>=a.end || a.end-a.start>a.window+.001)
+    return {code:"out_of_range"};
+  const doc=video.ownerDocument,win=doc.defaultView;
+  function encode(decoded,first,last,start,source) {
+    const from=Math.round(first*rate),to=Math.min(Math.round(last*rate),decoded.length);
+    if (decoded.sampleRate!==rate || !decoded.numberOfChannels || to<=from || to-from>rate*a.window)
+      return {code:"audio_discontinuous"};
+    const samples=new Float32Array(to-from);
+    for (let c=0;c<decoded.numberOfChannels;c++) {
+      const data=decoded.getChannelData(c);
+      for(let i=0;i<samples.length;i++) samples[i]+=data[from+i]/decoded.numberOfChannels;
     }
-    const bytes = new Uint8Array(pcm.buffer);
-    let raw = "";
-    for (let i=0;i<bytes.length;i+=16000) raw += String.fromCharCode(...bytes.subarray(i,i+16000));
-    return {pcm:btoa(raw),start,end,source,rms:Math.round(Math.sqrt(power/samples.length)*100000)/100000};
-  }
-  async function live() {
-    if (typeof video.captureStream !== "function" || video.paused || video.playbackRate !== 1 ||
-      Math.abs(video.currentTime-a.start) > .75) return {code:"needs_live_playback"};
-    let stream, input, node, audio, timer;
-    function close() {
-      if (node) { node.onaudioprocess = null; node.disconnect(); }
-      input?.disconnect();
-      stream?.getTracks().forEach(t => t.stop());
-      if (audio && audio.state !== "closed") void audio.close().catch(() => {});
-      clearTimeout(timer);
+    const pcm=new Int16Array(samples.length);
+    let power=0;
+    for(let i=0;i<samples.length;i++) {
+      const f=Math.max(-1,Math.min(1,samples[i]));
+      power+=f*f;pcm[i]=Math.round(f*32767);
     }
-    signal.addEventListener("abort",close,{once:true});
-    try {
-      stream = video.captureStream();
-      const track = stream.getAudioTracks()[0];
-      if (!track || track.muted) return {code:"audio_restricted"};
-      audio = new AudioContext({sampleRate:rate});
-      if (audio.state !== "running") {
-        void audio.resume().catch(() => {});
-        if (!await until(() => audio.state === "running" || video.paused || video.currentTime >= a.end)) return {code:"playback_denied"};
-      }
-      if (audio.state !== "running" || !fresh() || video.paused || video.currentTime >= a.end) return {code:"playback_denied"};
-      input = audio.createMediaStreamSource(stream);
-      node = audio.createScriptProcessor(2048,1,1);
-      const start = video.currentTime, chunks = [];
-      let size = 0, drift = false;
-      node.onaudioprocess = e => {
-        if (signal.aborted || video.paused || drift || video.seeking || track.muted || !fresh() || video.playbackRate !== 1 ||
-            Math.abs(video.currentTime-start-size/rate) > .6) { drift = true; return; }
-        const part = e.inputBuffer.getChannelData(0).slice();
-        chunks.push(part); size += part.length;
-      };
-      input.connect(node); node.connect(audio.destination);
-      if (!await until(() => drift || video.paused || video.currentTime >= a.end || size >= 45*rate) || drift || size < .2*rate)
-        return {code:"audio_discontinuous"};
-      const end = Math.min(start+size/rate,video.currentTime,a.end);
-      const samples = new Float32Array(size);
-      let at = 0;
-      for (const part of chunks) { samples.set(part,at); at += part.length; }
-      return encode(samples.subarray(0,Math.round((end-start)*rate)),start,end,"live_player_clock");
-    } catch (_) { return {code:"audio_restricted"}; }
-    finally { signal.removeEventListener("abort",close); close(); }
+    const bytes=new Uint8Array(pcm.buffer);
+    let raw="";
+    for(let i=0;i<bytes.length;i+=16000) raw+=String.fromCharCode(...bytes.subarray(i,i+16000));
+    return {pcm:btoa(raw),start,end:start+samples.length/rate,source,rms:Math.round(Math.sqrt(power/samples.length)*1e5)/1e5};
   }
-  const url = video.currentSrc;
-  if (!url || video.readyState < 1 || !fresh()) return {code:"audio_restricted"};
-  if (!Number.isFinite(video.duration) || video.duration > 240 || !/^https?:/.test(url) || new URL(url).origin !== location.origin)
-    return live();
-  const max = 32*1024*1024;
-  try {
-    const response = await fetch(url,{mode:"same-origin",credentials:"same-origin",redirect:"error",signal,referrerPolicy:"no-referrer"});
-    if (!response.ok || !response.body || !/^(?:audio|video)\//i.test(response.headers.get("content-type") || ""))
-      return {code:"audio_restricted"};
-    const reader = response.body.getReader(), blocks = [];
-    if (Number(response.headers.get("content-length")) > max) { await reader.cancel(); return live(); }
-    let n = 0;
-    while (!signal.aborted && fresh()) {
-      const {value,done} = await reader.read();
+  const decode=bytes=>new win.OfflineAudioContext(1,rate,rate).decodeAudioData(bytes);
+  // Decode public, bounded, same-origin files at once, regardless of the
+  // requested position. Never reissue a credential-bearing player URL.
+  async function decodeFile() {
+    if (!video.currentSrc || !Number.isFinite(video.duration) || video.duration*rate*4*2>185000000) return;
+    const url=new URL(video.currentSrc);
+    if (!/^https?:$/.test(url.protocol) || url.origin!==win.location.origin || url.search || url.hash ||
+        url.username || url.password || !/\.(?:m4[av]|mp[34]|webm|og[agv]|wav|flac|mov)$/i.test(url.pathname)) return;
+    const max=32*1024*1024;
+    const response=await win.fetch(url,{mode:"same-origin",credentials:"omit",redirect:"error",signal,referrerPolicy:"no-referrer"});
+    if (!response.ok || !response.body || !/^(?:audio|video)\//i.test(response.headers.get("content-type") || "")) {
+      await response.body?.cancel();
+      return {code:[401,403].includes(response.status) ? "login_required":"audio_restricted"};
+    }
+    const reader=response.body.getReader(),blocks=[];
+    if (Number(response.headers.get("content-length"))>max) {await reader.cancel();return;}
+    let n=0;
+    while(!signal.aborted && fresh()) {
+      const {value,done}=await reader.read();
       if (done) break;
-      n += value.byteLength;
-      if (n > max) { await reader.cancel(); return live(); }
+      n+=value.byteLength;
+      if (n>max) {await reader.cancel();return;}
       blocks.push(value);
     }
     if (!n || !fresh() || signal.aborted) return {code:"audio_restricted"};
-    const buf = new Uint8Array(n);
-    let off = 0;
-    for (const b of blocks) { buf.set(b,off); off += b.byteLength; }
-    const offline = new OfflineAudioContext(1,rate,rate);
-    const decoded = await offline.decodeAudioData(buf.buffer);
-    if (Math.abs(decoded.duration-video.duration) > 1.5 || !fresh() || signal.aborted) return {code:"audio_discontinuous"};
-    const first = Math.round(a.start*rate), last = Math.min(Math.round(a.end*rate),decoded.length);
-    if (first >= last || last-first > rate*45) return {code:"out_of_range"};
-    const mix = new Float32Array(last-first);
-    for (let c=0;c<decoded.numberOfChannels;c++) {
-      const samples = decoded.getChannelData(c);
-      for (let i=first;i<last;i++) mix[i-first] += samples[i]/decoded.numberOfChannels;
+    const buf=new Uint8Array(n);
+    let off=0;
+    for(const b of blocks) {buf.set(b,off);off+=b.byteLength;}
+    const decoded=await decode(buf.buffer);
+    if (Math.abs(decoded.duration-video.duration)>1.5 || !fresh() || signal.aborted) return {code:"audio_discontinuous"};
+    return encode(decoded,a.start,a.end,a.start,"decoded_samples");
+  }
+  if (!fresh() || video.readyState<1) return {code:"audio_restricted"};
+  try {
+    const result=await decodeFile();
+    if (result) return result;
+  } catch (_) {if (!fresh() || signal.aborted) return {code:"stopped"};}
+  // MSE and live sources have no transferable file. Use only the audio from
+  // the selected video, seek if possible and restore playback on every exit.
+  if (!fresh() || signal.aborted || typeof video.captureStream!=="function" ||
+      !win.MediaRecorder?.isTypeSupported("audio/webm;codecs=opus")) return {code:"audio_restricted"};
+  const original=video.currentTime,paused=video.paused,muted=video.muted,speed=video.playbackRate;
+  const seekable=Number.isFinite(video.duration) && video.seekable.length>0;
+  let recorder,stream,manual=false,hidden=false,changed=false,clock=original,failed=false;
+  const choose=e=>{if(e.isTrusted) manual=true;};
+  const hide=()=>{hidden=doc.hidden;};
+  const stop=()=>{
+    try {if (recorder?.state==="recording") recorder.stop();} catch (_) {}
+    for (const track of stream?.getTracks() || []) track.stop();
+  };
+  const events=["keydown","pointerdown","wheel","touchstart"];
+  for (const k of events) win.addEventListener(k,choose,{capture:true,passive:true});
+  doc.addEventListener("visibilitychange",hide);
+  signal.addEventListener("abort",stop,{once:true});
+  try {
+    if (!seekable && (Math.abs(original-a.start)>.65 || paused || speed!==1)) return {code:"needs_live_playback"};
+    if (seekable) {
+      let ok=false;
+      for(let i=0;i<video.seekable.length;i++) if (video.seekable.start(i)<=a.start && video.seekable.end(i)>=a.start) ok=true;
+      if (!ok) return {code:"not_seekable"};
+      changed=true;
+      video.pause();video.muted=true;video.playbackRate=1;video.currentTime=a.start;
+      if (!await until(()=>!video.seeking && video.readyState>=2) || Math.abs(video.currentTime-a.start)>.3)
+        return {code:"seek_unverified"};
     }
-    return encode(mix,first/rate,last/rate,"decoded_samples");
-  } catch (_) { return {code:signal.aborted ? "network_timeout" : "audio_restricted"}; }
+    if (manual || hidden || signal.aborted) return {code:"stopped"};
+    stream=video.captureStream();
+    const track=stream.getAudioTracks()[0];
+    if (!track) return {code:"audio_restricted"};
+    recorder=new win.MediaRecorder(new win.MediaStream([track]),{mimeType:"audio/webm;codecs=opus",audioBitsPerSecond:48000});
+    const chunks=[];
+    let bytes=0;
+    recorder.ondataavailable=e=>{
+      bytes+=e.data.size;
+      if(bytes>3000000) failed=true;
+      else if(e.data.size) chunks.push(e.data);
+    };
+    recorder.onerror=()=>{failed=true;};
+    const closed=new Promise(resolve=>{recorder.onstop=resolve;});
+    if (seekable) {
+      if (!fresh() || signal.aborted) return {code:"stopped"};
+      try {await Promise.race([video.play(),new Promise(r=>setTimeout(r,2200))]);}
+      catch (_) {return {code:"playback_denied"};}
+    }
+    if (video.paused || !await until(()=>!track.muted || video.paused || manual) || track.muted) return {code:"audio_restricted"};
+    const start=video.currentTime,stamp=performance.now();
+    if (Math.abs(start-a.start)>.65 || video.paused || manual || hidden || signal.aborted) return {code:"audio_discontinuous"};
+    recorder.start(450);
+    const done=await until(()=>{
+      clock=video.currentTime;
+      failed ||= Math.abs(clock-start-(performance.now()-stamp)/1000)>.85 || video.seeking ||
+        video.playbackRate!==1 || track.muted && !video.ended || !track.enabled;
+      return hidden || manual || failed || clock>=a.end || video.paused;
+    });
+    stop();
+    await Promise.race([closed,new Promise(resolve=>setTimeout(resolve,1200))]);
+    if (!done || signal.aborted || !fresh() || hidden || manual || failed || !chunks.length || clock<Math.min(a.end-.25,start+.15))
+      return {code:"audio_discontinuous"};
+    const decoded=await decode(await new win.Blob(chunks,{type:"audio/webm"}).arrayBuffer());
+    if (!fresh() || signal.aborted || Math.abs(decoded.duration-(clock-start))>.85) return {code:"audio_discontinuous"};
+    const clip=encode(decoded,0,Math.min(clock,a.end)-start,start,"player_audio");
+    if (!clip.code && !clip.rms) return {code:"audio_restricted"};
+    return clip;
+  } catch (_) {return {code:signal.aborted ? "stopped":"audio_restricted"};}
+  finally {
+    stop();signal.removeEventListener("abort",stop);
+    for (const k of events) win.removeEventListener(k,choose,true);
+    doc.removeEventListener("visibilitychange",hide);
+    if (changed && video.isConnected) {
+      if (!manual && fresh()) {
+        video.pause();
+        video.currentTime=original;
+      }
+      if (video.playbackRate===1) video.playbackRate=speed;
+      if (video.muted) video.muted=muted;
+      if (!manual && !paused && fresh()) void video.play().catch(()=>{});
+    }
+  }
 }
 
 function wavFromSegment(data) {
-  if (typeof data !== "string" || data.length > 1920004 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
-  const pcm = Buffer.from(data,"base64");
-  if (pcm.length < 2 || pcm.length % 2 || pcm.length > 1440000) return null;
-  const h = Buffer.alloc(44);
-  h.write("RIFF",0); h.writeUInt32LE(36+pcm.length,4); h.write("WAVEfmt ",8); h.writeUInt32LE(16,16);
-  h.writeUInt16LE(1,20); h.writeUInt16LE(1,22); h.writeUInt32LE(16000,24); h.writeUInt32LE(32000,28);
-  h.writeUInt16LE(2,32); h.writeUInt16LE(16,34); h.write("data",36); h.writeUInt32LE(pcm.length,40);
-  return Buffer.concat([h,pcm]);
+  if (typeof data!=="string" || data.length>audioWindow*32000*4/3+4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
+  const pcm=Buffer.from(data,"base64");
+  if (pcm.length<2 || pcm.length%2 || pcm.length>audioWindow*32000) return null;
+  const h=Buffer.alloc(44);
+  h.write("RIFF",0);h.writeUInt32LE(36+pcm.length,4);h.write("WAVEfmt ",8);h.writeUInt32LE(16,16);
+  h.writeUInt16LE(1,20);h.writeUInt16LE(1,22);h.writeUInt32LE(16000,24);h.writeUInt32LE(32000,28);
+  h.writeUInt16LE(2,32);h.writeUInt16LE(16,34);h.write("data",36);h.writeUInt32LE(pcm.length,40);
+  const buffer=Buffer.concat([h,pcm]);
+  pcm.fill(0);
+  return buffer;
 }
 
-// Fixed offline recognizer. No data is interpolated into executable code.
-// WAV bytes are piped via stdin and never saved in settings or a temp file.
-const recognizer = [
-  "$ErrorActionPreference='Stop'",
-  "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)",
-  "Add-Type -AssemblyName System.Speech",
-  "$list=[System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()",
-  "$lang=$env:ASTRONOTE_LANGUAGE",
-  "$pick=$list | Where-Object {$_.Culture.Name -eq $lang} | Select-Object -First 1",
-  "if(!$lang){$pick=$list | Select-Object -First 1}",
-  "$stream=[IO.MemoryStream]::new()",
-  "[Console]::OpenStandardInput().CopyTo($stream)",
-  "$stream.Position=0",
-  "if(!$pick){[Console]::WriteLine((@{languages=@($list | ForEach-Object {$_.Culture.Name})} | ConvertTo-Json -Compress));exit 0}",
-  "$engine=[System.Speech.Recognition.SpeechRecognitionEngine]::new($pick)",
-  "try {",
-  " $engine.LoadGrammar([System.Speech.Recognition.DictationGrammar]::new())",
-  " $engine.SetInputToWaveStream($stream)",
-  " $rows=@()",
-  " $null=Register-ObjectEvent -InputObject $engine -EventName SpeechRecognized -SourceIdentifier asrResult",
-  " $null=Register-ObjectEvent -InputObject $engine -EventName RecognizeCompleted -SourceIdentifier asrDone",
-  " $engine.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)",
-  " $done=Wait-Event -SourceIdentifier asrDone -Timeout 40",
-  " if(!$done -or $done.SourceEventArgs.Error){exit 1}",
-  " foreach($e in @(Get-Event -SourceIdentifier asrResult -ErrorAction SilentlyContinue | Select-Object -First 100)){",
-  "   $r=$e.SourceEventArgs.Result",
-  "   $rows+=@{start=$r.Audio.AudioPosition.TotalSeconds;duration=$r.Audio.Duration.TotalSeconds;text=$r.Text;confidence=$r.Confidence}",
-  " }",
-  " [Console]::WriteLine((@{language=$pick.Culture.Name;results=$rows} | ConvertTo-Json -Depth 4 -Compress))",
-  "} finally { $engine.Dispose();$stream.Dispose() }"
-].join("\n");
-
-function recognizeSpeech(wave,language,signal) {
-  if (process.platform !== "win32" || !wave || !wave.length || signal.aborted ||
-      language && !/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}$/.test(language)) return Promise.resolve({code:"speech_unavailable"});
-  return new Promise(resolve => {
-    let stdout = "", child, settled = false;
-    const timer = setTimeout(() => finish({code:"speech_timeout"}),45000);
-    const stop = () => finish({code:"stopped"});
-    function finish(result) {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      signal.removeEventListener("abort",stop);
-      if (child && child.exitCode === null && !child.signalCode) {
-        // Never return audio, raw errors or late recognition on cancellation.
-        let sent;
-        try { sent = child.kill(); } catch (_) { sent = false; }
-        if (!sent) result = {code:result.code || "speech_unavailable",cleanup:"unconfirmed"};
-      }
-      stdout = "";
-      resolve(result);
-    }
-    try {
-      const exe = path.join(process.env.SystemRoot || "C:\\Windows","System32","WindowsPowerShell","v1.0","powershell.exe");
-      const env = {ASTRONOTE_LANGUAGE:language || ""};
-      for (const key of ["SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","LOCALAPPDATA","APPDATA","ProgramData","ProgramFiles","SystemDrive"]) {
-        if (process.env[key]) env[key] = process.env[key];
-      }
-      child = spawn(exe,["-NoLogo","-NoProfile","-NonInteractive","-Command",recognizer],{
-        windowsHide:true,shell:false,stdio:["pipe","pipe","ignore"],env
-      });
-      signal.addEventListener("abort",stop,{once:true});
-      child.once("error",() => finish({code:"speech_unavailable"}));
-      child.stdin.on("error",() => finish({code:"speech_unavailable"}));
-      child.stdout.on("error",() => finish({code:"speech_unavailable"}));
-      child.stdout.setEncoding("utf8");
-      child.stdout.on("data",chunk => {
-        if (settled) return;
-        stdout += chunk;
-        if (stdout.length > 48000) finish({code:"speech_unavailable"});
-      });
-      child.once("close",code => {
-        if (settled) return;
-        if (code === 0) {
-          try {
-            const data = JSON.parse(stdout.trim());
-            if (Array.isArray(data.results)) return finish(data);
-            if (Array.isArray(data.languages)) return finish({code:"speech_language",languages:data.languages});
-          } catch (_) {
-            return finish({code:"speech_unavailable",reason:"invalid_response"});
-          }
-          return finish({code:"speech_unavailable",reason:"invalid_response"});
-        }
-        finish({code:"speech_unavailable"});
-      });
-      child.stdin.end(wave);
-    } catch (_) { finish({code:"speech_unavailable"}); }
-  });
+async function playerAudio(run,start,end) {
+  const b=await run("audio",{start,end,window:audioWindow},audioSegment,18000+(end-start)*1000);
+  if (b.code) return b;
+  const wave=wavFromSegment(b.pcm);
+  if (!wave) return {code:"audio_restricted"};
+  try {
+    return {audio:{data:wave.toString("base64"),mimeType:"audio/wav",start:b.start,end:b.end},source:b.source,rms:b.rms};
+  } finally {wave.fill(0);}
 }
 
-module.exports = { audioSegment, wavFromSegment, recognizeSpeech };
+module.exports={playerAudio,audioSegment,wavFromSegment};

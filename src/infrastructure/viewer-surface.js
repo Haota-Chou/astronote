@@ -115,7 +115,7 @@ function gesture(tree,a) {
   }
   if (a.action!=="press") {
     const local=el.getRootNode().elementFromPoint((x-f.x)/f.sx,(y-f.y)/f.sy);
-    if (!local || !el.contains(local) || f.element && document.elementFromPoint(x,y)!==f.element ||
+    if (!tree.receiverMatches(el,local) || f.element && document.elementFromPoint(x,y)!==f.element ||
         tree.embedded && !tree.embedded.box.clear) return {code:"stale_element"};
   }
   if (a.action==="press" && a.focus) {
@@ -124,14 +124,14 @@ function gesture(tree,a) {
       el.focus({preventScroll:true});
       active=el.getRootNode().activeElement;
     }
-    if (!active || !el.ownerDocument.hasFocus() || a.target && active!==el && !el.contains(active) ||
+    if (!active || !el.ownerDocument.hasFocus() || a.target && !tree.receiverMatches(el,active) ||
         tree.sensitiveField(active)) return {code:"protected"};
   }
   return {node,label,version:tree.version,frameId:f.id,role:recipient.getAttribute("role") || recipient.localName,
     ...tree.absolute({x,y}),expanded:recipient.hasAttribute("aria-expanded")};
 }
 
-async function dispatchGesture(view,page,signal,arg,before) {
+async function dispatchGesture(view,page,signal,arg,before,permit) {
   const valid=()=>samePage(page,currentPage(view));
   const input=nativeInput(page,signal,valid);
   if (!input?.focus()) return false;
@@ -140,9 +140,9 @@ async function dispatchGesture(view,page,signal,arg,before) {
     return !probe.error && probe.node===before.node && probe.label===before.label &&
       probe.x===before.x && probe.y===before.y && (!arg.version || probe.version===arg.version);
   };
-  if (arg.action==="press") return await check(true) && input.key(arg.key);
+  if (arg.action==="press") return await check(true) && await permit() && input.key(arg.key);
   if (!await check(false)) return false;
-  return input.pointer({...arg,...before,embedded:before.frameId!=="f0"},()=>check(false));
+  return input.pointer({...arg,...before,embedded:before.frameId!=="f0"},async()=>await check(false) && permit());
 }
 
 async function surfaceProbe(view,page,signal,arg,boundPage) {

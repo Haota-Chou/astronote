@@ -1,5 +1,6 @@
 "use strict";
 
+const { mediaSettings } = require("./media-policy.js");
 const { UI_LANGUAGES } = require("../i18n/index.js");
 const { PERMISSION_MODES, VENDORS } = require("./models/vendors.js");
 const { deduplicateLocalConversations } = require("./sessions/identity.js");
@@ -8,6 +9,7 @@ const DEFAULT_SETTINGS = {
   language: "auto",
   autoBrowseWeb: false,
   enhancedActions: false,
+  media: mediaSettings(),
   windowActions: false,
   studyMode: false,
   favoriteSessions: [],
@@ -204,6 +206,7 @@ function isolateUnconfirmed(conv) {
 function mergeSettings(saved, exists, retain) {
   const base = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
   if (!saved || typeof saved !== "object") return base;
+  base.media=mediaSettings(saved.media);
   base.autoBrowseWeb = saved.autoBrowseWeb === true;
   base.enhancedActions = base.autoBrowseWeb && saved.enhancedActions === true;
   base.windowActions = saved.windowActions === true;

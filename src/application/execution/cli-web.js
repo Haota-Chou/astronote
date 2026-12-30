@@ -1,5 +1,6 @@
 "use strict";
 
+const { mediaBlocks } = require("../../core/media-blocks.js");
 const { randomBytes } = require("crypto");
 const { callActionTool } = require("../../core/action-channel.js");
 const { webCommand } = require("../../core/web-command.js");
@@ -55,13 +56,12 @@ async function runWithWeb(view, conv, prompt, images, stream, hooks, invoke, sto
     if (terminal || round === limit || !alive()) throw new Error(stopped?.() || "Attachment access ended.");
     trace.push(...(reply.toolTrace || []));
     const {tool = "obsidian_browser",...args} = command.input;
-    const result = filesOnly && tool !== "read_attachment" ? {error:"Tool unavailable."} :
+    const raw = filesOnly && tool !== "read_attachment" ? {error:"Tool unavailable."} :
       browser.enhanced || tool === "read_attachment" ? await callActionTool(browser,tool,args) : await browser.call(command.input);
     if (!alive()) throw new Error(stopped?.() || "Attachment access ended.");
-    if (result.image) {
-      const {image}=result;
-      delete result.image;
-      if (saveImage) inputs=[saveImage(image)];
+    const {body:result,pictures}=mediaBlocks(raw);
+    if (pictures.length) {
+      if (saveImage) inputs=pictures.map(image=>saveImage(image));
       else result.imageUnavailable="No visual attachment channel.";
     }
     const evidence = JSON.stringify(result).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");

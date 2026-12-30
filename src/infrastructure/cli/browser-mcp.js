@@ -1,5 +1,7 @@
 "use strict";
 
+const { mediaBlocks,pictureLabel } = require("../../core/media-blocks.js");
+
 const http = require("http");
 const { randomBytes, timingSafeEqual } = require("crypto");
 const { fitMcpResult } = require("./result-size.js");
@@ -10,6 +12,9 @@ const { actionTools, callActionTool } = require("../../core/action-channel.js");
 const protocols = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const tokenEnv = "ASTRONOTE_WEB_TOKEN";
 const service = "astronote_web";
+// A confirmed media call may capture a live segment and then wait
+// for transcription. Only a valid, fully received RPC gets this window.
+const enhancedSeconds = 420;
 
 function authorized(value, token) {
   const left = Buffer.from(value || ""), right = Buffer.from("Bearer " + token);
@@ -34,10 +39,15 @@ async function dispatch(browser, method, params) {
     case "prompts/list": return { prompts: [] };
     case "tools/call": {
       if (browser.negotiating) return {isError:true,content:[{type:"text",text:"No active prompt."}]};
-      const {image,...result} = await callActionTool(browser,params?.name,params?.arguments,
+      const raw=await callActionTool(browser,params?.name,params?.arguments,
         value => fitMcpResult(value,browser.transport?.outputBytes,params?.name,params?.arguments));
+      const {body:result,pictures}=mediaBlocks(raw);
       const content = [{type:"text",text:JSON.stringify(result)}];
-      if (image) content.push({type:"image",data:image.data,mimeType:image.mimeType});
+      for (const [i,image] of pictures.entries()) {
+        const label=pictureLabel(result,i);
+        if (label) content.push({type:"text",text:label});
+        content.push({type:"image",data:image.data,mimeType:image.mimeType});
+      }
       return {content,isError:!!result.error};
     }
     default: return null;
@@ -58,6 +68,7 @@ async function processRequest(browser, req, res) {
   const { id, method, params } = message;
   if (id === undefined && method.startsWith("notifications/")) return res.writeHead(202).end();
   if (typeof id !== "string" && !Number.isSafeInteger(id)) return res.writeHead(400).end();
+  if (browser.enhanced && method==="tools/call") res.setTimeout((enhancedSeconds+5)*1000);
   const result = await dispatch(browser, method, params);
   if (res.destroyed) return;
   const reply = result === null ? { error: { code: -32601, message: "Method not found" } } : { result };
@@ -125,7 +136,7 @@ function startBrowserTransport(browser) {
         // exec has no interactive approvals. The sidebar's affirmative grant
         // covers only the tools exposed for this turn, on this ephemeral server.
         get config() { return 'mcp_servers.' + service + '={url="' + url + '",bearer_token_env_var="' + tokenEnv +
-          '",enabled=true,startup_timeout_sec=5,tool_timeout_sec=' + (browser.enhanced ? 135 : 20) + ',tools={' + grants() + '}}'; },
+          '",enabled=true,startup_timeout_sec=5,tool_timeout_sec=' + (browser.enhanced ? enhancedSeconds : 20) + ',tools={' + grants() + '}}'; },
         grant(env) { if (!closed) env[tokenEnv] = token; }
       });
     });

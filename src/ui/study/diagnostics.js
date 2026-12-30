@@ -2,6 +2,7 @@
 
 const { apiVersion } = require("obsidian");
 const { tr, getCurrentLanguage } = require("../../i18n/index.js");
+const { discoverMediaTools } = require("../../infrastructure/media-tools.js");
 const { features, installedCli } = require("../../infrastructure/cli/diagnostics.js");
 const { resolveCodexBinary } = require("../../infrastructure/cli/launch.js");
 const { saveFeedback } = require("../../infrastructure/storage/local-records.js");
@@ -95,6 +96,18 @@ function showDiagnostics(ui,tests) {
     if(ui.current() && !ui.signal.aborted)show("update",result);
   });
   hint(body,tr("Checks the active view locally. Nothing is sent to the model.","只在本机检查活动视图，不发送给模型。"));
+  const tools=details(body,tr("Audio and video","音频与视频"));
+  tools.addClass("mais-study-pairs","mais-media-tools");
+  const found=tr("Found on disk","已找到文件"),missing=tr("Not detected","未检测到");
+  void discoverMediaTools(now.media || {},ui.signal).then(state=>{
+    if (!tools.isConnected || !ui.current() || ui.signal.aborted) return;
+    for (const [key,title] of [["ytDlp","yt-dlp"],["ffmpeg","ffmpeg"],["ffprobe","ffprobe"]]) {
+      const present=!!state[key]?.available;
+      line(tools,title,present ? found : missing,present ? "file-check" : "minus");
+    }
+    line(tools,tr("Transcribe audio","转写音频"),now.media?.asrBase ? tr("Configured","当前配置") : missing);
+    hint(tools,tr("Files are checked without running commands. Missing tools use the built-in player.","这里只检查文件。执行命令前会确认，工具缺失时使用内置播放器。"));
+  }).catch(()=>{if (tools.isConnected) hint(tools,unverified);});
   if(tests) {
     const results=details(body,tr("Local checks","本机自检结果"),true);
     results.addClass("mais-study-pairs");

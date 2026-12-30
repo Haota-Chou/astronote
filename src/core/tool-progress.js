@@ -1,5 +1,6 @@
 "use strict";
 
+const { mediaBlocks } = require("./media-blocks.js");
 const { estimateTokensFromText } = require("./token-estimate.js");
 const { originOf, rememberOrigin } = require("./study/trace.js");
 
@@ -20,7 +21,18 @@ const automaticReadLimit = 768000;
 // Compare complete JSON input and delivered output, not selected parameters or
 // fragments of long pages. Hold only the immediately preceding call in memory.
 function signature(name,args,result) {
-  return JSON.stringify([name,args,result]);
+  if (!(result?.image || result?.images || result?.audio)) return JSON.stringify([name,args,result]);
+  // Do not hold or stringify base64 recordings and every HD frame twice.
+  const {pictures,audio,body}=mediaBlocks(result);
+  const digest=item=>{
+    if (!item || typeof item!=="object") return item;
+    const {data,...meta}=item;
+    if (typeof data!=="string") return item;
+    let code=2166136261;
+    for (let i=0;i<data.length;i++) code=Math.imul(code^data.charCodeAt(i),16777619);
+    return [meta,data.length,code];
+  };
+  return JSON.stringify([name,args,body,pictures.map(digest),digest(audio)]);
 }
 
 function toolFlow(owner) {
@@ -44,8 +56,8 @@ function toolFlow(owner) {
     },
     record(name,args,result) {
       calls++;
-      const {image,...data} = result || {};
-      if (image) pictures++;
+      const {pictures:images,body:data}=mediaBlocks(result);
+      pictures+=images.length;
       const id = signature(name,args,result);
       size += JSON.stringify(data).length;
       if (id === previous) repeats++;
@@ -61,6 +73,7 @@ function toolFlow(owner) {
       catch (_) {state.observationIncomplete=true;}
       return result;
     },
+    get remainingImages() { return Math.max(0,imageLimit-pictures); },
     get imageAvailable() { return pictures<imageLimit; }
   };
   if (owner) turns.set(owner,state);

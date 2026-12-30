@@ -15,7 +15,7 @@ function whenDelivered(run,value,receive) {
 }
 
 function withoutImage(value) {
-  const {image,...rest}=value;
+  const {image,images,...rest}=value;
   return rememberOrigin({...rest,imageRejected:true},originOf(value));
 }
 

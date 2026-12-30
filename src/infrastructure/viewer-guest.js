@@ -8,7 +8,11 @@ const { externalFrame, inFrame, enrichFrames, framePolicy } = require("./viewer-
 async function runGuest(page,signal,fn,args = {},ms = 5000,extra = null) {
   const guest=page.guest;
   if (signal.aborted || !guest?.isConnected || guest.getURL() !== page.url || guest.isLoadingMainFrame?.()) return null;
+  // Cancellation has no read path. It must also run when a new challenge
+  // prevents indexing the document or when reading it would take too long.
+  const interrupt=op=>"("+fn.toString()+")(null,"+JSON.stringify({abort:op})+")";
   const source=(url,frame=null)=>{
+    if (args.abort) return interrupt(args.abort);
     const input=frame && args.url ? {...args,url} : args;
     return "(" + fn.toString() + ")(" + viewerSource(guestTree) + "(" + JSON.stringify(url) +
       "," + JSON.stringify(frame) + ")," + JSON.stringify(input) + "," + (extra ? extra.toString() : "null") + ")";
@@ -16,7 +20,8 @@ async function runGuest(page,signal,fn,args = {},ms = 5000,extra = null) {
   const id=args.frameId || args.target?.frameId || args.match?.frameId;
   if (externalFrame(id)) {
     // Approval time is not a runtime timeout. Recheck before evaluating.
-    try { return await inFrame(page,signal,id,source,ms); }
+    try { return await inFrame(page,signal,id,source,ms,!!args.abort || !!args.cleanup,
+      args.action==="audio" && args.op ? interrupt(args.op) : null); }
     catch (_) { return {code:signal.aborted ? "stopped" : "stale_element"}; }
   }
   return within(signal,ms,async () => {
@@ -73,6 +78,23 @@ function guestTree(expected,embedded) {
     }
     return labels.some(label => label !== el && (label.matches("[data-private],[data-sensitive],[data-redact],[data-confidential]") ||
       secret.test(label.innerText || label.textContent || "") || secret.test(label.getAttribute("aria-label") || "")));
+  };
+  // Decoration may receive the pointer on behalf of a button. A nested
+  // control has its own activation, so it must not borrow an outer label.
+  const receiverMatches=(owner,el)=>{
+    if (!owner || !el || !owner.contains(el)) return false;
+    const interactive='a[href],button,summary,input,select,textarea,[role=button],[role=link],[role=menuitem],'+
+      '[role=checkbox],[role=radio],[role=option],[role=switch],[role=tab],[aria-expanded],[tabindex],[onclick],[contenteditable]';
+    const field='input:not([type]),input:is([type=text],[type=search],[type=email],[type=url],[type=tel],[type=number]),textarea,[contenteditable]:not([contenteditable=false])';
+    const container=owner.matches('[role=textbox],[role=searchbox],[role=combobox]');
+    for (let p=el;p && p!==owner;p=p.parentElement) {
+      if (p.matches('[hidden],[inert],[data-private],[data-sensitive],[data-redact],[data-confidential],[aria-disabled=true]') ||
+          sensitiveField(p)) return false;
+      if (!p.matches(interactive)) continue;
+      if (!container || !p.matches(field) || p.matches('a[href],button,[role=button],[onclick],:disabled,[readonly]') ||
+          owner.querySelectorAll(field).length!==1) return false;
+    }
+    return true;
   };
   const auth = privacy.challenge;
   const error = auth(document);
@@ -160,7 +182,7 @@ function guestTree(expected,embedded) {
     pageHeight:document.scrollingElement.scrollHeight,pageWidth:document.scrollingElement.scrollWidth};
   const epoch = performance.timeOrigin;
   const version = [epoch,revision(),viewport.width,viewport.height,scrollX,scrollY,devicePixelRatio].join("/");
-  return {sourceView:privacy.sourceView,epoch,version,revision,viewport,embedded,absolute,frames,entries,masks,partial,frame,rect,id,clean,visible,privateNode,secret,sensitiveField,confidential,aggregatesPrivate,blockedForm};
+  return {receiverMatches,challenge:auth,sourceView:privacy.sourceView,epoch,version,revision,viewport,embedded,absolute,frames,entries,masks,partial,frame,rect,id,clean,visible,privateNode,secret,sensitiveField,confidential,aggregatesPrivate,blockedForm};
 }
 
 module.exports = { contentsFor, runGuest, guestTree, framePolicy };

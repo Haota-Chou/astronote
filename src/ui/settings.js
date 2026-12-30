@@ -1,5 +1,6 @@
 "use strict";
 
+const { mediaRow } = require("./media-settings.js");
 const { saveViewState } = require("../infrastructure/storage/settings.js");
 const { studyName, studyDescription, changeStudyMode } = require("../application/study/options.js");
 const { accessName, accessScope, changeWebAccess } = require("../application/web-access.js");
@@ -95,6 +96,8 @@ class MultiAISettingTab extends PluginSettingTab {
         toggle.onChange(value => changeStudyMode(this.plugin,value,sync));
       });
     });
+
+    add(tr("Audio and video","音频与视频"),setting=>mediaRow(this.plugin,setting));
 
     // 1. Codex (OpenAI)
     group("1. Codex (OpenAI)");
@@ -257,6 +260,7 @@ class MultiAISettingTab extends PluginSettingTab {
           t
             .setValue(vcfg.baseUrl || "")
             .onChange(async (v) => {
+              if (vcfg.baseUrl!==v.trim() && vcfg.supportsAudio) vcfg.supportsAudio=false;
               vcfg.baseUrl = v.trim();
               await saveViewState(this.plugin);
             })

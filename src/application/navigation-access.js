@@ -47,7 +47,7 @@ function navigationAccess(session) {
     }
     return session.current() ? null : problem("stopped");
   }
-  return {authorize,blocked,granted:origin=>allowed.has(origin)};
+  return {authorize,blocked,deny:raw=>denied.add(key(new URL(raw))),granted:origin=>allowed.has(origin)};
 }
 
 module.exports = { navigationAccess };

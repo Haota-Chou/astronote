@@ -98,7 +98,7 @@ const mocks = {
   fs: mockFs,
   path,
   os: { tmpdir: () => "X:\\Temp", homedir: () => "X:\\FakeHome" },
-  child_process: {spawn:legacyHandshake}, http: {}, crypto: { createHash: require("node:crypto").createHash },
+  child_process: {spawn:legacyHandshake}, http: {}, https: {}, dns: {}, crypto: { createHash: require("node:crypto").createHash },
   string_decoder: require("node:string_decoder"),
 };
 const ctx = {

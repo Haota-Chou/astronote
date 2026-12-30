@@ -1,5 +1,6 @@
 "use strict";
 
+const maxSamples=20;
 const visualMedia = ["video_frame","video_frames"];
 const mediaActions = ["video_list","video_info","video_play","video_pause","video_seek","video_set_speed",
   ...visualMedia,"video_subtitles","video_transcript","video_audio_segment","video_playlist","video_watch","video_resume","video_forget"];
@@ -8,10 +9,11 @@ const mediaFields = {
   videoId:{type:"string",description:"Use a player ID returned by video_list. Optional with a single video."},
   start:seconds,end:seconds,time:seconds,interval:{type:"number",minimum:.1,maximum:3600},
   rate:{type:"number",minimum:.25,maximum:4},duration:{type:"number",minimum:.5,maximum:30},
-  track:{type:"integer",minimum:1,maximum:512},language:{type:"string",description:"BCP 47 language of an available local recognizer, e.g. zh-CN."}
+  layout:{type:"string",enum:["sequence","grid"]},engine:{type:"string",enum:["auto","player","local"]},
+  track:{type:"integer",minimum:1,maximum:512},language:{type:"string",description:"Preferred caption or transcription language, e.g. zh-CN."}
 };
-const mediaGuide = "video_list or video_info(videoId?) returns metadata. video_play, video_pause, video_seek(time), video_set_speed(rate), video_watch(duration) for actual playback, video_resume for a saved position, video_forget to clear it. video_playlist for accessible lessons. video_subtitles(track?), video_transcript or video_audio_segment(start,end,language?) for timed cues or local speech recognition. All times in seconds. Distinguish metadata, captions, playback and sampling. Never claim unwatched intervals.";
-const frameGuide = " video_frame(time?) or video_frames(start,end,interval) samples frames without seeking the original. Cite frame timestamps and use next. A sampled change is only an estimate.";
+const mediaGuide = "video_list or video_info(videoId?) returns metadata. video_play, video_pause, video_seek(time), video_set_speed(rate), video_watch(duration) for actual playback, video_resume for a saved position, video_forget to clear it. video_playlist for accessible chapters. video_subtitles(track?), video_transcript or video_audio_segment(start,end,language?) for timed cues or authorized audio. Follow next for longer intervals. engine:auto, player, or local (optional installed tools on public media only). All times in seconds. Distinguish metadata, captions, playback and sampling. Never claim unwatched intervals.";
+const frameGuide = " video_frame(time?) or video_frames(start,end,interval) returns separate time-labelled keyframes (optional layout:grid). Player sampling seeks then restores. Use next. Report sampled times only.";
 
 function mediaArguments(a,visual) {
   const only = (...fields) => Object.keys(a).every(k => ["action","frameId","videoId",...fields].includes(k));
@@ -20,6 +22,7 @@ function mediaArguments(a,visual) {
   if (has("frameId") && (typeof a.frameId !== "string" || !/^f(?:0|[1-9]\d{0,8})$/.test(a.frameId))) return false;
   if (has("offset") && (!Number.isSafeInteger(a.offset) || a.offset < 0 || a.offset > 10000000)) return false;
   if (has("language") && (typeof a.language !== "string" || !/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}$/.test(a.language))) return false;
+  if (has("layout") && !mediaFields.layout.enum.includes(a.layout) || has("engine") && !mediaFields.engine.enum.includes(a.engine)) return false;
   if (has("track") && !Number.isSafeInteger(a.track)) return false;
   for (const k of ["time","start","end","interval","rate","duration","track"]) {
     if (has(k) && (!Number.isFinite(a[k]) || a[k] < mediaFields[k].minimum || a[k] > mediaFields[k].maximum)) return false;
@@ -27,16 +30,16 @@ function mediaArguments(a,visual) {
   if (has("end") && a.end <= (a.start || 0)) return false;
   switch (a.action) {
     case "video_list": return !has("videoId") && only();
-    case "video_playlist": return only("offset");
+    case "video_playlist": return only("offset","engine");
     case "video_info": case "video_play": case "video_pause": case "video_resume": case "video_forget": return only();
     case "video_watch": return only("duration");
     case "video_seek": return has("time") && only("time");
     case "video_set_speed": return has("rate") && only("rate");
     case "video_frame": return visual && only("time");
-    case "video_frames": return visual && only("start","end","interval");
-    case "video_subtitles": return only("track","start","end","offset");
-    case "video_transcript": return only("track","start","end","offset","language");
-    case "video_audio_segment": return only("start","end","language") && has("start") && has("end") && a.end-a.start <= 45;
+    case "video_frames": return visual && only("start","end","interval","layout","engine");
+    case "video_subtitles":
+    case "video_transcript": return only("track","start","end","offset","language","engine");
+    case "video_audio_segment": return only("start","end","language","engine") && has("start") && has("end");
     default: return false;
   }
 }
@@ -45,10 +48,10 @@ function mediaPlan(a,duration,position) {
   const single = a.action === "video_frame";
   const start = single ? a.time ?? position : a.start ?? position;
   const end = Math.min(a.end ?? (duration || start+60),duration || Infinity);
-  const step = a.interval || (end-start < 90 ? 5 : 30);
+  const step = a.interval || Math.min(3600,Math.max(.5,Math.ceil((end-start)*1000/maxSamples)/1000));
   if (!Number.isFinite(start) || start < 0 || start >= end) return {code:"out_of_range"};
   const times = [];
-  for (let i=0;i<(single ? 1 : 8);i++) {
+  for (let i=0;i<(single ? 1 : maxSamples);i++) {
     const t = Math.round((start+i*step)*1000)/1000;
     if (t >= end) break;
     times.push(t);
@@ -69,4 +72,4 @@ function normalizeCues(cues) {
     .map(c => ({start:c.start,end:c.end,text:c.text.replace(/<[^>\n]{1,120}>/g,"").replace(/\u0000/g,"").trim()})).filter(c=>c.text);
 }
 
-module.exports = { mediaActions, mediaFields, mediaGuide, frameGuide, visualMedia, mediaArguments, mediaPlan, frameDelta, normalizeCues };
+module.exports = { maxSamples, mediaActions, mediaFields, mediaGuide, frameGuide, visualMedia, mediaArguments, mediaPlan, frameDelta, normalizeCues };

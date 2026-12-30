@@ -1,11 +1,11 @@
 "use strict";
 
+const { cleanupSignal } = require("./viewer-frames.js");
 const { runGuest } = require("./viewer-guest.js");
 
 // Runs only over visible, permitted HTMLMediaElements in the bound Web viewer.
 // The caller never receives stream locations, page markup, cookies or DRM data.
 async function playerTask(tree,a,task) {
-  if (tree.error) return {code:tree.error};
   const key = Symbol.for("astronote.media.state.10");
   if (!document[key]) Object.defineProperty(document,key,{value:{sources:new WeakMap(),next:0,work:new Map()}});
   const {sources,work} = document[key];
@@ -13,19 +13,26 @@ async function playerTask(tree,a,task) {
     work.get(a.abort)?.abort();
     return {};
   }
+  if (tree.error) return {code:tree.error};
   const visible = tree.entries.filter(({el}) => el.localName === "video" &&
     tree.visible(el) && !el.closest("[data-private],[data-sensitive],[hidden]") && !el.parentElement?.closest("form:has(input[type=password])") &&
-    (!tree.privateNode(el) || (el.mediaKeys || el.webkitKeys || el.srcObject || el.controlsList?.contains("nodownload")) && !tree.privateNode(el.parentElement)));
+    (!tree.privateNode(el) || (el.mediaKeys || el.webkitKeys) && !tree.privateNode(el.parentElement)));
   const players = a.frameId ? visible.filter(row => row.f.id === a.frameId) : visible;
   const times = t => Number.isFinite(t) && t >= 0 ? t : null;
   const title = t => tree.secret.test(t) ? "" : tree.clean(t);
-  const protectedPlayer = v => !!(v.mediaKeys || v.webkitKeys || v.srcObject || v.controlsList?.contains("nodownload"));
+  const protectedPlayer = v => !!(v.mediaKeys || v.webkitKeys);
   function describe({el:v,f},index) {
     const src = v.currentSrc || v.src || "";
     const previous = sources.get(v);
-    if (previous?.src !== src) sources.set(v,{src,id:++document[key].next});
+    if (previous?.src !== src || previous?.stream!==v.srcObject) {
+      sources.set(v,{src,stream:v.srcObject,id:++document[key].next});
+      // Resource timing is relative to this player's own window. An MSE
+      // stream has no HTTP media URL against which to match stale captions.
+      const since=v.ownerDocument.defaultView.performance.now();
+      Object.defineProperty(v,Symbol.for("astronote.media.load.17"),{configurable:true,value:since});
+    }
     const token = [tree.epoch,f.id,tree.id(v),sources.get(v).id].join("-");
-    return {token,frameId:f.id,ordinal:index,
+    return {token,node:tree.id(v),epoch:tree.epoch,frameId:f.id,ordinal:index,
       title:title(v.getAttribute("aria-label") || v.title || f.doc.title),
       currentTime:times(v.currentTime),duration:times(v.duration),rate:v.playbackRate,paused:v.paused,ended:v.ended,
       width:v.videoWidth,height:v.videoHeight,readyState:v.readyState,protected:protectedPlayer(v),
@@ -73,6 +80,21 @@ async function playerTask(tree,a,task) {
   const controller = new AbortController(), signal = controller.signal;
   if (a.op) work.set(a.op,controller);
   const timer = setTimeout(() => controller.abort(),a.ms || 4000);
+  // A challenge can appear while recording a long clip. Abort the work
+  // but keep the player identity valid so the recorder can restore it.
+  let challenge = "", watch;
+  function check() {
+    if (signal.aborted) return;
+    try {
+      for (const f of tree.frames) {
+        if (!f.allowed || !f.doc) continue;
+        challenge=tree.challenge(f.doc);
+        if (challenge) break;
+      }
+    } catch (_) {challenge="stale_element";}
+    if (challenge) controller.abort();
+  }
+  if (a.action==="audio") watch=setInterval(check,200);
   function until(condition) {
     return new Promise(resolve => {
       function poll() {
@@ -84,7 +106,11 @@ async function playerTask(tree,a,task) {
     });
   }
   try {
-    if (task) return await task(v,a,signal,until,fresh);
+    if (task) {
+      const value=await task(v,a,signal,until,fresh,tree,row);
+      if (watch) check();
+      return challenge ? {code:challenge} : value;
+    }
     if (a.action === "video_pause") v.pause();
     else if (a.action === "video_play") {
       const paused = v.paused;
@@ -103,32 +129,10 @@ async function playerTask(tree,a,task) {
     } else if (a.action === "video_set_speed") {
       v.playbackRate = a.rate;
       if (Math.abs(v.playbackRate - a.rate) > .01) return {code:"restricted"};
-    } else if (a.action === "video_subtitles") {
-      const tracks = Array.from(v.textTracks);
-      const t = a.track ? tracks[a.track-1] : tracks.find(t => /^(subtitles|captions)$/.test(t.kind) && t.mode === "showing")
-        || tracks.find(t => /^(subtitles|captions)$/.test(t.kind));
-      if (!t || !["subtitles","captions","chapters","descriptions"].includes(t.kind)) return {code:"no_captions"};
-      const mode = t.mode;
-      try {
-        if (mode === "disabled") t.mode = "hidden";
-        if (!await until(() => !!t.cues?.length)) return {code:"no_captions"};
-        const cues = [], track = tracks.indexOf(t)+1;
-        let chars = 0, pos = a.offset || 0;
-        for (;pos < t.cues.length;pos++) {
-          const c = t.cues[pos], start = c.startTime, end = c.endTime;
-          if (end <= (a.start || 0) || start >= (a.end ?? Infinity) || typeof c.text !== "string") continue;
-          if (cues.length && (chars+c.text.length > 12000 || cues.length >= 160)) break;
-          if (c.text.length > 24000) return {code:"cue_too_long",track,offset:pos};
-          const text = tree.confidential(c.text) ? "[private]" : c.text;
-          chars += text.length;
-          cues.push({start,end,text});
-        }
-        return {track,kind:t.kind,cues,language:tree.clean(t.language,22),...(pos < t.cues.length ? {next:pos} : {})};
-      } finally { if (mode === "disabled" && t.mode === "hidden") t.mode = mode; }
     } else return {code:"unavailable"};
     return fresh() ? {player:info()} : {code:"stale_element"};
-  } catch (_) { return {code:signal.aborted ? "network_timeout" : "media_error"}; }
-  finally { clearTimeout(timer); if (a.op) work.delete(a.op); }
+  } catch (_) { return {code:challenge || (signal.aborted ? "network_timeout" : "media_error")}; }
+  finally { if (watch) clearInterval(watch); clearTimeout(timer); if (a.op) work.delete(a.op); }
 }
 
 let serial = 0;
@@ -136,7 +140,7 @@ async function runPlayer(page,signal,a,task = null,ms = 4500) {
   if (signal.aborted) return {code:"stopped"};
   const op = ++serial;
   function cancel() {
-    void runGuest(page,new AbortController().signal,playerTask,{abort:op},1200);
+    void runGuest(page,cleanupSignal(signal),playerTask,{abort:op,frameId:a.frameId},1200);
   }
   signal.addEventListener("abort",cancel,{once:true});
   try {
@@ -145,4 +149,29 @@ async function runPlayer(page,signal,a,task = null,ms = 4500) {
   } finally { signal.removeEventListener("abort",cancel); }
 }
 
-module.exports = { runPlayer };
+function frameList(tree) {
+  if (tree.error) return {code:tree.error};
+  return {frames:tree.frames.filter(f=>!f.allowed).map(f=>({reason:f.reason,rect:f.rect,parent:f.parent}))};
+}
+
+async function findPlayers(page,signal,frameId,all=false) {
+  const top=await runPlayer(page,signal,{frameId});
+  if (frameId || top.code || top.players.length && !all) return top;
+  const frames=await runGuest(page,signal,frameList,{action:"frames"});
+  if (frames?.code) return frames;
+  // IPC wrappers may return a fresh array on each property read. Merge
+  // into host-owned data and never mutate the renderer result in place.
+  const extras=[];
+  const children=frames?.frames?.filter(f=>f.embedded && f.accessible) || [];
+  if (children.length>16 || frames?.frames?.some(f=>!f.accessible)) top.partial=true;
+  for (const child of children.slice(0,16)) {
+    if (signal.aborted) return {code:"stopped"};
+    const sub=await runPlayer(page,signal,{frameId:child.frameId});
+    if (sub.code==="captcha") return sub;
+    if (!sub?.players || sub.partial) top.partial=true;
+    if (sub?.players) extras.push(...sub.players);
+  }
+  return {...top,players:[...top.players,...extras],partial:!!top.partial};
+}
+
+module.exports = { runPlayer,findPlayers };

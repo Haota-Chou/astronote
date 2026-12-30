@@ -109,3 +109,54 @@ test("ACP tool audio is delivered as a second prompt with no replay of the user 
  assert.doesNotMatch(JSON.stringify(f.inputs[1]),/first-content/);
  assert.equal(f.inputs[1][2].data,audio.base64);assert.ok(!f.run.browser.acpAudio);
 });
+
+test("ACP without HTTP puts the authorized clip in the one next result prompt",async t=>{
+ let prompts=0;
+ const f=client(t,"kimi",{onMessage({frame,caps,result,push}){
+   caps.promptCapabilities.audio=true;
+   caps.mcpCapabilities.http=false;
+   if(frame.method==="session/prompt" && !prompts++){
+     const tag=frame.params.prompt[0].text.match(/\[web-[0-9a-f]+\]/)[0];
+     push(tag+' {"action":"video_audio_segment","start":12,"end":14}');
+     result({stopReason:"end_turn"});return true;
+   }
+ }});
+ f.view.getCurrentConversation=()=>f.conv;
+ f.browser.call=async args=>{
+   assert.equal(args.action,"video_audio_segment");
+   assert.ok(f.browser.acpAudio({mimeType:"audio/wav",data:audio.base64,start:12,end:14}));
+   return {evidence:"audio",delivery:"queued_for_same_session"};
+ };
+ const reply=await f.invoke([],"check-clip");
+ assert.equal(reply.content,"任务完成");
+ assert.equal(prompts,2);assert.equal(f.dispatched(),1);assert.equal(f.legacy(),0);
+ assert.deepEqual(f.inputs[0].map(p=>p.type),["text","text","audio"]);
+ assert.match(f.inputs[0][1].text,/12–14/);
+ assert.doesNotMatch(f.inputs[0][0].text,/check-clip|YXVkaW8=/);
+ assert.equal(f.inputs[0][2].data,audio.base64);
+});
+
+test("ACP never acknowledges a queued clip lost to a length stop or cancellation",async t=>{
+ for (const reason of ["end_turn","max_tokens","cancelled"]){
+  let prompts=0, receipts=0;
+  const f=client(t,"antigravity",{onMessage({frame,caps,push,result,run}){
+   caps.promptCapabilities.audio=true;
+   if(frame.method==="session/prompt" && !prompts++){
+    const clip={mimeType:"audio/wav",data:audio.base64,start:22,end:26};
+    f.api["core/media-blocks.js"].onAudioAccepted(clip,()=>receipts++);
+    assert.match(run.browser.audioTarget,/antigravity · ACP · new\/custom-2029/);
+    assert.ok(run.browser.acpAudio(clip));
+    assert.equal(receipts,0);
+    push("interim");result({stopReason:reason});return true;
+   }
+  }});
+  if (reason==="end_turn") {
+    assert.equal((await f.invoke()).content,"任务完成");
+    assert.equal(receipts,1);assert.equal(prompts,2);
+  } else {
+    await assert.rejects(f.invoke(),reason==="cancelled"?/Stopped|已停止/:/audio|音频/);
+    assert.equal(receipts,0);assert.equal(prompts,1);
+  }
+  assert.equal(f.legacy(),0);
+ }
+});

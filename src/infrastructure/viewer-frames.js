@@ -1,5 +1,6 @@
 "use strict";
 
+const { viewerSource } = require("./viewer-runtime.js");
 const { withInspector } = require("./viewer-bridge.js");
 const { webAddress, loopbackOrigin, sideEffectUrl } = require("../core/web-address.js");
 const { delay, within } = require("./viewer-time.js");
@@ -7,6 +8,12 @@ const { delay, within } = require("./viewer-time.js");
 const policies=new WeakMap(), ids=new WeakMap();
 const worldName="astronote-embedded-17";
 function framePolicy(signal,policy) { policies.set(signal,policy); }
+function cleanupSignal(signal) {
+  const fresh=new AbortController().signal;
+  const access=policies.get(signal);
+  if (access) framePolicy(fresh,{blocked:access.blocked,granted:access.granted,authorize:async()=>({code:"denied"})});
+  return fresh;
+}
 function externalFrame(id) { return typeof id==="string" && /^f9\d{8}$/.test(id); }
 
 function identifier(guest,frame,rootId) {
@@ -156,29 +163,84 @@ async function allowed(frame,page,signal,prompt) {
   return "";
 }
 
-async function inFrame(page,signal,id,source,ms) {
+// Neither an old frame ID nor an old grant is a challenge exemption.
+function inspectParent(url) {
+  if (location.href!==url || !document.body || document.readyState==="loading") return "stale_element";
+  return privacy.challenge(document);
+}
+
+async function ancestors(bridge,frame,signal) {
+  const parents=[];
+  for (let f=frame.parent;f;f=f.parent) parents.unshift(f);
+  for (const f of parents) {
+    if (signal.aborted) return "stopped";
+    const reply=await within(signal,1500,async()=>bridge.command("Runtime.evaluate",{
+      contextId:await isolatedContext(bridge,f),
+      expression:viewerSource(inspectParent)+"("+JSON.stringify(f.url+f.urlFragment)+")",
+      returnByValue:true,awaitPromise:false,userGesture:false,includeCommandLineAPI:false
+    },f.sid));
+    if (reply?.exceptionDetails || typeof reply?.result?.value!=="string") return "stale_element";
+    if (reply.result.value) return reply.result.value;
+  }
+  return "";
+}
+
+// Monitor only during a long-running capture. A parent challenge must
+// stop the recorder in the already-bound, isolated child context.
+async function evaluateChild(bridge,f,signal,contextId,expression,ms,interrupt) {
+  const evaluate=code=>bridge.command("Runtime.evaluate",{
+    contextId,expression:code,returnByValue:true,awaitPromise:true,userGesture:false,
+    includeCommandLineAPI:false
+  },f.sid);
+  let finished=false, timer, stopped="";
+  async function guard() {
+    if (finished || signal.aborted) return;
+    const reason=await ancestors(bridge,f,signal).catch(()=>"stale_element");
+    if (finished || signal.aborted) return;
+    if (!reason) {timer=setTimeout(guard,200);return;}
+    stopped=reason;
+    await within(signal,1200,()=>evaluate(interrupt));
+  }
+  if (interrupt) timer=setTimeout(guard,200);
+  try {
+    const reply=await within(signal,ms,()=>evaluate(expression));
+    return {reply,stopped};
+  } finally {finished=true;clearTimeout(timer);}
+}
+
+async function inFrame(page,signal,id,source,ms,cleanup=false,interrupt=null) {
   return withInspector(page.guest,async bridge=>{
     if (!bridge || signal.aborted) return {code:"restricted"};
     const items=await catalog(bridge,page,signal);
     const f=items.find(f=>f.frameId===id);
     if (!f) return {code:"stale_element"};
-    const problem=await allowed(f,page,signal,true);
+    if (!cleanup && await allowed(f,page,signal,false)==="address") {
+      // Check the already-authorized top document before asking for a
+      // new origin. No child document is read to obtain that permission.
+      let root=f;
+      while (root.parent) root=root.parent;
+      const blocked=await ancestors(bridge,{parent:root},signal);
+      if (blocked) return {code:blocked};
+    }
+    const problem=await allowed(f,page,signal,!cleanup);
     if (problem) return {code:problem};
     if (signal.aborted || page.guest.getURL()!==page.url) return {code:"stopped"};
+    const challenge=!cleanup && await ancestors(bridge,f,signal);
+    if (challenge) return {code:challenge};
     const current=await owner(bridge,f,ownerInfo);
     if (!current || Math.abs(current.x+f.parent.box.x-f.box.x)>.1 ||
         Math.abs(current.y+f.parent.box.y-f.box.y)>.1) return {code:"stale_element"};
     const contextId=await isolatedContext(bridge,f);
     const expression=source(f.url+f.urlFragment,{id:f.frameId,box:f.box});
-    const reply=await within(signal,ms,()=>bridge.command("Runtime.evaluate",{
-      contextId,expression,returnByValue:true,awaitPromise:true,userGesture:false,
-      includeCommandLineAPI:false
-    },f.sid));
+    const {reply,stopped}=await evaluateChild(bridge,f,signal,contextId,expression,ms,interrupt);
+    if (stopped) return {code:stopped};
     if (!reply) return {code:signal.aborted ? "stopped":"network_timeout"};
     const {result,exceptionDetails}=reply;
     if (exceptionDetails || signal.aborted || page.guest.getURL()!==page.url) return {code:"stale_element"};
     // The parent can cover only the target while leaving the iframe centre
     // exposed. Recheck that exact projected point up the frame chain.
+    const after=!cleanup && await ancestors(bridge,f,signal);
+    if (after) return {code:after};
     const value=result?.value;
     if (Number.isFinite(value?.x) && Number.isFinite(value.y)) {
       for (let node=f;node?.parent;node=node.parent) {
@@ -194,6 +256,7 @@ async function inFrame(page,signal,id,source,ms) {
 const near=(a,b)=>a && b && ["x","y","width","height"].every(k=>Math.abs(a[k]-b[k])<1);
 async function enrichFrames(page,signal,value) {
   if (!value?.frames?.some(f=>f.reason==="cross_origin")) return value;
+  value={...value,frames:value.frames.map(row=>({...row}))};
   try {
     await withInspector(page.guest,async bridge=>{
       if (!bridge) return;
@@ -215,4 +278,4 @@ async function enrichFrames(page,signal,value) {
   return value;
 }
 
-module.exports={ externalFrame, framePolicy, inFrame, enrichFrames, near };
+module.exports={ cleanupSignal, externalFrame, framePolicy, inFrame, enrichFrames, near };

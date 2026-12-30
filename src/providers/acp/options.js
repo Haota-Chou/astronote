@@ -62,10 +62,11 @@ async function configure(send, sessionId, session, opts, status = () => {}) {
     return true;
   }
   const model = get("model");
+  const current=()=>get("model")?.currentValue || session.models?.currentModelId;
+  let selected=current();
   if (opts.model) {
     const values = available(model?.options);
     const id = idMatch(values.length ? values : available(session.models?.availableModels), [opts.model]);
-    const current = () => get("model")?.currentValue || session.models?.currentModelId;
     let applied = !!idMatch([current()].filter(Boolean), [opts.model]);
     if (id && current() !== id) {
       try {
@@ -81,12 +82,15 @@ async function configure(send, sessionId, session, opts, status = () => {}) {
         applied=false;
       }
     }
+    selected=applied && id ? id : current();
     if (!applied) {
       const value=current();
       const name=typeof value==="string" && !unsafeTransmission(value) && /^[a-z\d./:_ -]{1,100}$/i.test(value) ? value : tr("current","当前模型");
       status(tr("The saved model is unavailable. Using the CLI selection ({0}).","保存的模型不在可选列表中，沿用 CLI 当前模型（{0}）。", name));
     }
   }
+  const display=typeof selected==="string" && !unsafeTransmission(selected) && /^[a-z\d./:_ -]{1,100}$/i.test(selected) ?
+    selected:tr("current","当前模型");
   const level = get("thought_level","thinking","effort","reasoning_effort");
   if (level && opts.effort && opts.effort !== "default") {
     const value = idMatch(available(level.options),[opts.effort]);
@@ -98,10 +102,11 @@ async function configure(send, sessionId, session, opts, status = () => {}) {
   const id = idMatch(values,choices);
   if (!id) {
     if (opts.plan || mode || legacy) throw Error(tr("The CLI did not offer the requested permission mode.", "该 CLI 没有提供所需的权限模式。"));
-    return;
+    return display;
   }
   if (mode) await set(mode,id);
   else if (legacy.currentModeId!==id) await send("session/set_mode",{sessionId,modeId:id});
+  return display;
 }
 
 module.exports = { initialize, nativeOptions, configure, restricted };

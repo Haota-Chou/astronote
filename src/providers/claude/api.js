@@ -1,5 +1,7 @@
 "use strict";
 
+const { mediaBlocks,pictureLabel } = require("../../core/media-blocks.js");
+
 const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { planRequest } = require("../../core/request-history.js");
@@ -210,13 +212,18 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
       }
       if (tu.name === "read_attachment" || tu.name === "obsidian_browser" || tu.name === "obsidian_computer" || tu.name === "obsidian_vault") {
         const raw = await callActionTool(runCtx?.browser,tu.name,tu.input || {});
-        const {image,...result} = raw;
+        const {body:result,pictures}=mediaBlocks(raw);
         runCtx?.task?.recordTool(tu.name,result);
         const text = JSON.stringify(result);
-        const content = image ? [{type:"text",text},{type:"image",source:{type:"base64",media_type:image.mimeType,data:image.data}}] : text;
+        const content=pictures.length ? [{type:"text",text}] : text;
+        for (const [i,image] of pictures.entries()) {
+          const label=pictureLabel(result,i);
+          if (label) content.push({type:"text",text:label});
+          content.push({type:"image",source:{type:"base64",media_type:image.mimeType,data:image.data}});
+        }
         const message = {type:"tool_result",tool_use_id:tu.id,content};
         delivery?.bind(raw,message);
-        if (image) images.record(message,result);
+        if (pictures.length) images.record(message,result);
         toolResults.push(message);
         continue;
       }

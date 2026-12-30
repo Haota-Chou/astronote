@@ -8,9 +8,12 @@ const { mediaPlan, normalizeCues } = require("../core/media.js");
 const { problem, publicLocation } = require("../core/viewer.js");
 const { currentPage, samePage } = require("../infrastructure/web-viewer.js");
 const { delay } = require("../infrastructure/viewer-time.js");
-const { runPlayer } = require("../infrastructure/viewer-player.js");
-const { sampleFrames, composeFrames } = require("../infrastructure/media-frames.js");
-const { audioSegment, wavFromSegment, recognizeSpeech } = require("../infrastructure/media-audio.js");
+const { cleanupSignal } = require("../infrastructure/viewer-frames.js");
+const { runPlayer,findPlayers } = require("../infrastructure/viewer-player.js");
+const { captureFrames,composeFrames } = require("../infrastructure/media-frames.js");
+const { readCaptions } = require("../infrastructure/media-captions.js");
+const { accelerate } = require("./web-accelerator.js");
+const { requestAudio } = require("./web-audio.js");
 const { tr } = require("../i18n/index.js");
 
 const errors = {
@@ -20,7 +23,7 @@ const errors = {
   playback_denied:"The player requires a local user gesture. Do not bypass autoplay restrictions.",
   media_error:"The player reported a media or decoder error.",
   no_captions:"No readable subtitle track. Check tracks, or use permitted audio.",
-  sampling_unavailable:"No permitted separate decoder or canvas pixels. Check subtitles or visible player controls.",
+  sampling_unavailable:"The visible player could not be captured safely. Keep the video in view or check the available captions.",
   cue_too_long:"An individual cue exceeds the safe message budget.",
   out_of_range:"Use a time within the available media.",
   not_seekable:"The requested time is not seekable.",
@@ -30,9 +33,16 @@ const errors = {
   needs_live_playback:"For this stream use normal 1x playback at the requested start. Capture is local and time-limited.",
   audio_restricted:"No permitted decodable audio in this player.",
   audio_discontinuous:"Audio and player clocks diverged, so no timeline was inferred.",
-  speech_language:"No matching local language. Use a listed recognizer or the subtitle track.",
-  speech_unavailable:"Local speech recognition is unavailable. No audio was uploaded.",
-  speech_timeout:"Local speech recognition timed out.",
+  tools_unavailable:"No verified local accelerator. Check Audio and video settings or use the player.",
+  local_unsupported:"This source is not available for public local decoding. Use an authorized player.",
+  local_limit:"Local processing reached a resource limit. Use the player or reduce the interval.",
+  no_chapters:"No accessible chapter list.",
+  audio_unavailable:"No native audio input or configured transcription service. Choose an audio-capable model or configure transcription in Astronote. Nothing was captured.",
+  audio_pending:"Audio delivery is pending in the current session. Finish the current prompt before requesting more.",
+  asr_unavailable:"Transcription service unavailable. Check the endpoint. The request will not be replayed.",
+  asr_invalid:"The transcription service returned incomplete or invalid timing. No transcript was inferred.",
+  asr_rejected:"The configured transcription service rejected this request. Check the endpoint and model.",
+  asr_secret:"The selected transcription credential is unavailable for this address. Select the secret again in settings.",
   frame_budget:"Image limit reached. Narrow the sample or continue in a new segment.",
   playback_interrupted:"No verified playback interval. Playback stalled or the position changed."
 };
@@ -42,17 +52,18 @@ function issue(code) {
 
 function mediaController(view,session,report) {
   const signal = session.signal, saved = checkpoints(view.app);
-  const ids = new Map(), started = new Map();
+  const ids = new Map(), started = new Map(),byId=new Map(),receipts=new Map();
   function clear(complete) {
-    ids.clear();
-    if (!complete) for (const [token,page] of started) {
-      void runPlayer(page,new AbortController().signal,{action:"video_pause",token,cleanup:true});
+    ids.clear();byId.clear();receipts.clear();
+    if (!complete) for (const [token,{page,frameId}] of started) {
+      void runPlayer(page,cleanupSignal(signal),{action:"video_pause",frameId,token,cleanup:true});
     }
     started.clear();
   }
   function expose(page,info,key = saved.key(page,info)) {
-    const {token,ordinal,sourceDigest,...player} = info;
+    const {token,node,epoch,ordinal,sourceDigest,...player} = info;
     if (!ids.has(token)) ids.set(token,"v"+(ids.size+1));
+    byId.set(ids.get(token),info.frameId);
     return rememberOrigin({videoId:ids.get(token),...player,...saved.state(key)},{mediaKey:key,slot:ordinal+1});
   }
   function current(page) {
@@ -62,13 +73,14 @@ function mediaController(view,session,report) {
     if (evidence === "sampled_frames") return tr("Sample video frames","抽取视频帧");
     if (evidence === "playback") return tr("Verify playback","核对播放片段");
     if (evidence === "captions") return tr("Read captions","读取字幕");
-    if (evidence === "speech") return tr("Transcribe locally","本机转写");
+    if (evidence === "speech") return tr("Transcribe audio","转写音频");
+    if (evidence === "audio") return tr("Audio segment","音频片段");
     return tr("Video information","视频信息");
   }
   async function call(a) {
     const page = currentPage(view);
     if (!page || !current(page)) return problem("disconnected");
-    const found = await runPlayer(page,signal,{frameId:a.frameId});
+    const found = await findPlayers(page,signal,a.frameId || byId.get(a.videoId),a.action==="video_list");
     if (!current(page)) return issue("changed_tab");
     if (found.code) return issue(found.code);
     const players = found.players.map(p => expose(page,p));
@@ -85,7 +97,7 @@ function mediaController(view,session,report) {
     const base = {videoId,frameId,url:location,title:player.title};
     const key = saved.key(page,player);
     const run = (action,fields = {},task,ms) => current(page) ?
-      runPlayer(page,signal,{action,token,...fields},task,ms) : Promise.resolve({code:"changed_tab"});
+      runPlayer(page,signal,{action,token,frameId,...fields},task,ms) : Promise.resolve({code:"changed_tab"});
     const finish = (evidence,result,chars,mark) => {
       if (!current(page)) return issue("changed_tab");
       report(label(evidence),!!result.image,chars);
@@ -94,67 +106,73 @@ function mediaController(view,session,report) {
     };
     if (a.action === "video_info") return finish("metadata",players[idx]);
     if (a.action === "video_forget") {
+      receipts.delete(key);
       const scope = saved.set(key,null);
       return scope === "vault_local" ? {videoId,status:"cleared",scope} :
         {...issue("checkpoint_unavailable"),videoId,status:"task_cleared",scope};
     }
     if (player.protected) return issue("protected_media");
-    if (a.action === "video_subtitles" || a.action === "video_transcript") {
-      const c = await run("video_subtitles",{track:a.track,start:a.start,end:a.end,offset:a.offset});
+    const refused=session.refusedMedia?.get(token);
+    if (refused && refused.includes(a.action)) return issue("denied");
+    const ctx={doc:view.rootEl?.ownerDocument,page,signal,player,current:()=>current(page),run,view,session,count:players.length};
+    if (["video_subtitles","video_transcript","video_playlist"].includes(a.action)) {
+      let c=a.engine==="local" ? await accelerate(ctx,a):await readCaptions(run,a,session.navigation);
+      if (a.engine!=="local" && ["no_captions","no_chapters"].includes(c.code) && !a.track)
+        c=await accelerate(ctx,a) || c;
       if (!c.code) {
-        const cues = normalizeCues(c.cues);
+        const {next,...details}=c;
+        const more=next!=null ? {next:{...a,...(c.method==="yt-dlp" ? {engine:"local"}:{}),...(c.track ? {track:c.track}:{}),offset:next,videoId}}:{};
+        if (a.action==="video_playlist") {
+          if (privateText(c.chapters.map(q=>q.title).join("\n"))) return problem("protected");
+          return finish("chapters",{...details,...more});
+        }
+        const cues=normalizeCues(c.cues);
         if (privateText(cues.map(v=>v.text).join("\n"))) return problem("protected");
-        return finish("captions",{cues,track:c.track,kind:c.kind,language:c.language,
-          ...(c.next != null ? {next:{...a,track:c.track,offset:c.next,videoId}} : {})},
-          cues.reduce((n,q) => n+q.text.length,0),{nextCue:c.next ?? null});
+        return finish("captions",{...details,cues,...more},cues.reduce((n,q)=>n+q.text.length,0),{nextCue:next ?? null});
       }
-      if (a.action !== "video_transcript" || c.code !== "no_captions" || a.track) return issue(c.code);
+      if (a.action!=="video_transcript" || c.code!=="no_captions" || a.track) return issue(c.code);
     }
-    if (a.action === "video_audio_segment" || a.action === "video_transcript") {
-      const start = a.start ?? player.currentTime, end = Math.min(a.end ?? Infinity,player.duration ?? Infinity,start+45);
-      if (!Number.isFinite(start) || !(end > start)) return issue("out_of_range");
-      const b = await run("audio",{start,end},audioSegment,Math.max(15000,(end-start+6)*1000));
-      if (b.code) return issue(b.code);
-      if (!current(page)) return issue("changed_tab");
-      const wave = wavFromSegment(b.pcm);
-      if (!wave) return issue("audio_restricted");
-      let speech;
-      try {
-        speech = await recognizeSpeech(wave,a.language,signal);
-      } finally {
-        wave.fill(0);
-      }
-      if (!current(page)) return issue("changed_tab");
-      if (speech.code) return {...issue(speech.code),languages:speech.languages,sampled:[b.start,b.end],
-        ...(speech.cleanup ? {cleanup:speech.cleanup} : {}),...(speech.reason ? {reason:speech.reason} : {})};
-      const cues = speech.results.filter(c => c && Number.isFinite(c.start) && Number.isFinite(c.duration) && c.duration > 0 &&
-        typeof c.text === "string" && c.start >= 0 && c.start+b.start < b.end)
-        .map(c => ({start:b.start+c.start,end:Math.min(b.end,b.start+c.start+c.duration),text:privateText(c.text) ? "[private]" : c.text,confidence:c.confidence}));
-      const more = b.end+.1 < Math.min(a.end ?? Infinity,player.duration ?? Infinity);
-      return finish("speech",{method:"Windows offline dictation",start:b.start,end:b.end,source:b.source,language:speech.language,
-        rms:b.rms,cues,approximate:true,...(more ? {next:{...a,videoId,start:b.end}} : {})},
-        cues.reduce((n,q) => n+q.text.length,0),{nextAudio:more ? b.end : null});
+    if (a.action==="video_audio_segment" || a.action==="video_transcript") {
+      const sequence={};
+      ctx.acknowledge=next=>{
+        if (receipts.get(key)!==sequence || signal.aborted || !session.current()) return;
+        receipts.delete(key);
+        saved.set(key,{nextAudio:next});
+        session.markAudio?.();
+      };
+      const result=await requestAudio(ctx,{...a,videoId},args=>accelerate(ctx,args));
+      if (result.code) return issue(result.code);
+      if (result.cues) receipts.delete(key);
+      else receipts.set(key,sequence);
+      return finish(result.cues ? "speech":"audio",result,result.cues?.reduce((n,c)=>n+c.text.length,0) || 0,
+        result.cues ? {nextAudio:result.next?.start ?? null}:null);
     }
-    const retain = (img,time) => session.rememberImage?.(img,{...base,time,kind:"video_frame"});
-    const compose = frames => composeFrames(view.rootEl.ownerDocument,frames,retain);
-    if (a.action === "video_frame" || a.action === "video_frames") {
-      const plan = mediaPlan(a,player.duration,player.currentTime);
+    const retain=(img,time)=>session.rememberImage?.(img,{...base,time,kind:"video_frame"});
+    const compose=async(frames,layout)=>{
+      const result=await composeFrames(ctx.doc,frames,retain,layout,session.imageCapacity());
+      return result.image && session.reserveImage(result.images?.length || 1) ? result : {};
+    };
+    if (a.action==="video_frame" || a.action==="video_frames") {
+      const plan=mediaPlan(a,player.duration,player.currentTime);
       if (plan.code) return issue(plan.code);
-      if (!session.reserveImage()) return issue("frame_budget");
-      const frames = await run("frames",{times:plan.times,live:a.action === "video_frame" && a.time == null},sampleFrames,22000);
-      if (frames.code) return issue(frames.code);
+      if (!session.imageCapacity()) return issue("frame_budget");
+      const accelerated=a.action==="video_frames" && await accelerate(ctx,{...a,start:plan.times[0],end:a.end ?? player.duration ?? undefined});
+      const sampled=accelerated || await captureFrames(ctx,plan.times,a.action==="video_frame" && a.time==null);
+      if (sampled.code) return {...issue(sampled.code),restoration:sampled.restoration};
       if (!current(page)) return issue("changed_tab");
-      const result = await compose(frames.frames);
+      const {more,...result}=await compose(sampled.frames,a.layout);
       if (!result.image) return issue("frame_budget");
-      return finish("sampled_frames",{...result,...(plan.next ? {next:{...plan.next,videoId}} : {})},0,
-        a.action === "video_frames" ? {nextSample:plan.next?.start ?? null} : null);
+      const cursor=more ?? sampled.next;
+      const next=cursor!=null ? {...a,start:cursor} : accelerated ? null : plan.next;
+      return finish("sampled_frames",{...result,method:sampled.method || "compositor",restoration:sampled.restoration,
+        ...(next ? {next:{...next,videoId}}:{})},0,a.action==="video_frames" ? {nextSample:next?.start ?? null}:null);
     }
-    if (a.action === "video_watch") {
-      const played = await watch(run,player,a.duration || 6,session.visual && session.reserveImage(),page,started,signal);
+    if (a.action==="video_watch") {
+      const played=await watch(ctx,a.duration || 6,session.visual && session.imageCapacity(),started);
       if (played.code) return issue(played.code);
       if (!current(page)) return issue("changed_tab");
-      const {samples,...result} = played;
-      const visuals = samples.length ? await compose(samples) : {};
+      const {samples,...result}=played;
+      const visuals=samples.length ? await compose(samples):{};
       return finish("playback",{...result,...visuals,visualEvidence:!!visuals.image},0,{position:played.end});
     }
     const resume = a.action === "video_resume";
@@ -163,7 +181,7 @@ function mediaController(view,session,report) {
     if (resume && !Number.isFinite(time)) return issue("no_checkpoint");
     const v = await run(resume ? "video_seek" : a.action,{time,rate:a.rate});
     if (v.code) return issue(v.code);
-    if (a.action === "video_play" && player.paused) started.set(token,page);
+    if (a.action === "video_play" && player.paused) started.set(token,{page,frameId});
     if (a.action === "video_pause") started.delete(token);
     const result = expose(page,v.player,key);
     const save = ["video_seek","video_pause"].includes(a.action);
@@ -175,14 +193,15 @@ function mediaController(view,session,report) {
 
 // Observe real playback. A seek or an unexplained jump invalidates the
 // interval. Keep the user's own already-running playback running.
-async function watch(run,player,duration,visual,page,started,signal) {
+async function watch(ctx,duration,visual,started) {
+  const {run,player,page,signal}=ctx;
   const samples = [], start = player.currentTime;
   const end = Math.min(start+duration,player.duration ?? Infinity);
   if (end <= start) return {code:"out_of_range"};
   if (player.paused) {
     const play = await run("video_play");
     if (play.code) return play;
-    started.set(player.token,page);
+    started.set(player.token,{page,frameId:player.frameId});
   }
   let last = player, previous = Date.now(), next = start;
   const began = previous, deadline = began + Math.min(50000,8000+duration*1000/Math.max(.25,player.rate));
@@ -195,7 +214,7 @@ async function watch(run,player,duration,visual,page,started,signal) {
         (p.paused && !p.ended && p.currentTime < end)) return {code:"playback_interrupted"};
       last = p; previous = now;
       if (visual && samples.length < 5 && p.currentTime >= next) {
-        const result = await run("frames",{times:[p.currentTime],live:true},sampleFrames,2500);
+        const result = await captureFrames(ctx,[p.currentTime],true);
         if (result.frames?.length === 1) samples.push(result.frames[0]);
         else visual = false;
         next += Math.max(.3,duration/5);
@@ -207,7 +226,7 @@ async function watch(run,player,duration,visual,page,started,signal) {
       const result = await run("video_pause");
       if (result.player) { last = result.player; started.delete(player.token); }
       else if (started.has(player.token)) {
-        void runPlayer(page,new AbortController().signal,{token:player.token,action:"video_pause",cleanup:true});
+        void runPlayer(page,cleanupSignal(signal),{token:player.token,frameId:player.frameId,action:"video_pause",cleanup:true});
       }
     }
   }

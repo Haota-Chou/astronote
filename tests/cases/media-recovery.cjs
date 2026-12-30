@@ -2,7 +2,6 @@
 
 const { test, assert } = require("../fixture.cjs");
 const { createRequire } = require("node:module");
-const { EventEmitter } = require("node:events");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
@@ -29,10 +28,11 @@ function session(storage={}) {
     "../core/viewer.js":{mediaLocation:s=>s,publicLocation:s=>s,problem:code=>({code})},
     "../i18n/index.js":{tr:s=>s},
     "../infrastructure/web-viewer.js":{currentPage:()=>page,samePage:(a,b)=>a===b},
-    "../infrastructure/web-navigation.js":{},
+    "../infrastructure/viewer-time.js":{},
     "../infrastructure/media-frames.js":{},
-    "../infrastructure/viewer-player.js":{async runPlayer(p,signal,args){
-      if (!args.action) { op.before(); return {players:[{...player}]}; }
+    "./web-audio.js":{},
+    "./web-accelerator.js":{},
+    "../infrastructure/viewer-player.js":{async findPlayers(){ op.before();return {players:[{...player}]}; },async runPlayer(p,signal,args){
       assert.equal(args.action,"video_seek");
       op.position=player.currentTime=args.time;
       return {player:{...player}};
@@ -140,61 +140,6 @@ test("progress keys and stored fields exclude titles and unknown data",async ()=
   assert.doesNotMatch(JSON.stringify(store.state),/private|secret|example.org|chapter|media-1/);
 });
 
-function speech(terminate) {
-  const ctl=new AbortController();
-  const child=new EventEmitter();
-  let kills=0;let spawnArgs;
-  child.exitCode=null;
-  child.kill=()=>{kills++;return terminate();};
-  child.stdout=Object.assign(new EventEmitter(),{setEncoding(){}});
-  child.stdin=Object.assign(new EventEmitter(),{end(){}});
-  const api=load("infrastructure/media-audio.js",{
-    child_process:{spawn(...args){spawnArgs=args;return child;}}
-  },{process:{platform:"win32",env:{SystemRoot:"C:\\Windows",ASTRONOTE_WEB_TOKEN:"never-copy",TEMP:"C:\\Tmp"}}});
-  const answer=api.recognizeSpeech(Buffer.from([7,8]),"en-US",ctl.signal);
-  return {answer,child,ctl,kills:()=>kills,options:()=>spawnArgs[2]};
-}
-
-test("an unconfirmed speech process stop never publishes output or exception details",async ()=>{
-  for(const terminate of [()=>false,()=>{throw Error("mock secret");}]) {
-    const s=speech(terminate);
-    s.ctl.abort();
-    s.child.stdout.emit("data",'{"results":[{"text":"mock secret"}]}');
-    s.child.emit("close",0);
-    const result=await s.answer;
-    assert.equal(result.code,"stopped");
-    assert.equal(result.cleanup,"unconfirmed");
-    assert.equal(s.kills(),1);
-    assert.doesNotMatch(JSON.stringify(result),/mock secret/);
-  }
-});
-
-test("speech accepts well-formed local results without forwarding unrelated credentials",async ()=>{
-  const s=speech(()=>true);
-  s.child.stdout.emit("data",'{"results":[{"text":"red"}]}');
-  s.child.exitCode=0;
-  s.child.emit("close",0);
-  const result=await s.answer;
-  assert.equal(result.results[0].text,"red");
-  assert.equal(s.kills(),0);
-  assert.equal(s.options().env.ASTRONOTE_LANGUAGE,"en-US");
-  assert.equal(s.options().env.ASTRONOTE_WEB_TOKEN,undefined);
-  assert.equal(s.options().shell,false);
-  assert.equal(s.options().windowsHide,true);
-});
-
-test("malformed speech output is marked unavailable and never replayed",async ()=>{
-  const s=speech(()=>true);
-  s.child.stdout.emit("data","not json: mock secret");
-  s.child.exitCode=0;
-  s.child.emit("close",0);
-  const result=await s.answer;
-  assert.equal(result.code,"speech_unavailable");
-  assert.equal(result.reason,"invalid_response");
-  assert.equal(s.kills(),0);
-  assert.doesNotMatch(JSON.stringify(result),/mock secret/);
-});
-
 test("a failed worksheet graphic falls back to its caption and marks the missing drawing",async ()=>{
   const labels=[];
   const canvas={save(){},restore(){},clearRect(){},fillRect(){}};
@@ -229,29 +174,4 @@ test("a full vault retains this checkpoint, removes expired items and stays boun
   assert.equal((await call("seek",15)).checkpointScope,"vault_local");
   assert.equal(Object.keys(store.state).length,200);
   assert.equal((await session(store).call("resume")).currentTime,15);
-});
-
-test("a matching local language error is safe to display",async ()=>{
-  const s=speech(()=>true);
-  s.child.stdout.emit("data",'{"languages":["en-US","zh-CN"]}');
-  s.child.exitCode=0;
-  s.child.emit("close",0);
-  const result=await s.answer;
-  assert.equal(result.code,"speech_language");
-  assert.equal(Array.isArray(result.languages),true);
-  assert.deepEqual([...result.languages],["en-US","zh-CN"]);
-  assert.equal(s.kills(),0);
-});
-
-test("a healthy recognizer stops exactly once and discards late output",async ()=>{
-  const s=speech(()=>true);
-  s.ctl.abort();
-  s.ctl.abort();
-  s.child.stdout.emit("data",'{"results":[{"text":"mock secret"}]}');
-  s.child.emit("close",0);
-  const result=await s.answer;
-  assert.equal(result.code,"stopped");
-  assert.equal(result.cleanup,undefined);
-  assert.equal(s.kills(),1);
-  assert.doesNotMatch(JSON.stringify(result),/mock secret/);
 });

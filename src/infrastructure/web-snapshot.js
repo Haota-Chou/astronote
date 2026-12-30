@@ -14,17 +14,25 @@ function pageProbe(command) {
   if (document.readyState==="loading") return null;
   if (document.documentElement?.localName==="svg" && command.kind==="read") {
     const parts=[];
-    for (const item of document.querySelectorAll("title,desc,text")) {
-      if (item.closest("[data-private],[data-sensitive],[data-redact],defs,script,foreignObject,[hidden]") ||
-          item.localName==="text" && !item.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) continue;
-      const fragment=privacy.text(item.textContent,6000);
-      if (fragment) parts.push(fragment);
-      if (parts.length>=10000) break;
+    const excluded="[data-private],[data-sensitive],[data-redact],[data-confidential],defs,script,style,foreignObject,[hidden],[inert],[aria-hidden=true]";
+    let count=0,title="";
+    const walker=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_TEXT);
+    let node;
+    while (count<60000 && parts.length<10000 && (node=walker.nextNode())) {
+      count++;
+      const parent=node.parentElement,owner=parent?.closest("title,desc,text");
+      if (!owner || parent.closest(excluded)) continue;
+      if (owner.localName==="text" && !parent.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) continue;
+      if (owner.localName!=="text" && (parent!==owner || owner.parentElement!==document.documentElement)) continue;
+      const fragment=privacy.text(node.data,768000);
+      if (!fragment) continue;
+      if (owner.localName==="title" && !title) title=fragment.slice(0,160);
+      parts.push(fragment);
     }
     const all=parts.join("\n"),offset=command.offset || 0, end=Math.min(offset+6000,all.length);
     if (privacy.unsafe(all)) return null;
-    return {title:privacy.text(document.title),text:all.slice(offset,end),controls:[],epoch:performance.timeOrigin,
-      offset,nextOffset:end<all.length ? end : 0,truncated:end<all.length || parts.length>=10000};
+    return {title,text:all.slice(offset,end),controls:[],epoch:performance.timeOrigin,
+      offset,nextOffset:end<all.length ? end : 0,truncated:end<all.length || parts.length>=10000 || count>=60000};
   }
   if (!document.body) return null;
   const privateArea = "[data-private],[data-sensitive],[data-redact],[data-confidential],input,textarea,select,option,[contenteditable]:not([contenteditable=false]),[role=textbox]," +

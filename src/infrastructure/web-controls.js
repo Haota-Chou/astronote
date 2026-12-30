@@ -122,9 +122,20 @@ function guestControls(tree,command) {
     }
     edits.push({el,text:entry.text,option});
   }
-  const fingerprint=()=>[revision(),tree.revision(),target.form &&
-    Array.from(target.form.elements,f=>[identify(f),f.name,f.type,f.disabled])];
-  if (command.op==="check") return {ok:true,stamp:JSON.stringify(fingerprint())};
+  // Compare the same form membership throughout an approved multi-field
+  // operation. Only opaque identities leave this world, never field values.
+  const owner=target.form || target.closest("form");
+  let shape=0;
+  if (owner) {
+    const marker=Symbol.for("astronote.viewer.form.17");
+    const members=JSON.stringify(Array.from(owner.elements,f=>[identify(f),f.name,f.type,
+      !!f.disabled,f.matches(":disabled"),f.getAttribute("formaction"),f.getAttribute("formmethod"),f.getAttribute("formtarget")]));
+    if (!owner[marker] || owner[marker].members!==members) Object.defineProperty(owner,marker,
+      {configurable:true,value:{members,id:identify({})}});
+    shape=owner[marker].id;
+  }
+  if (command.shape!=null && shape!==command.shape) return null;
+  if (command.op==="check") return {ok:true,shape,stamp:JSON.stringify([revision(),tree.revision(),shape])};
   const edit=edits[command.index];
   const el=edit?.el || target;
   const frame=tree.frame(row.frameId);
@@ -132,7 +143,7 @@ function guestControls(tree,command) {
   const focused=()=>{
     let active=root.activeElement;
     while (active?.shadowRoot?.activeElement) active=active.shadowRoot.activeElement;
-    if (active!==el && !el.contains(active) && el.shadowRoot?.activeElement!==active) return;
+    if (!tree.receiverMatches(el,active)) return;
     if (!usable(active,el) || !active.ownerDocument.hasFocus() || active.matches("[type=file],[type=password]")) return;
     return active;
   };
@@ -141,15 +152,10 @@ function guestControls(tree,command) {
     const x=r.x+r.width/2, y=r.y+r.height/2;
     if (x<0 || y<0 || x>=innerWidth || y>=innerHeight || tree.embedded && !tree.embedded.box.clear) return;
     const hit=root.elementFromPoint((x-frame.x)/frame.sx,(y-frame.y)/frame.sy);
-    if (!hit || el!==hit && !el.contains(hit) || protect(hit) ||
-        hit.closest("a,button,input,textarea,select,summary,[role=button]") && !fieldHit(hit)) return;
+    if (!tree.receiverMatches(el,hit) || protect(hit)) return;
     if (frame.element && document.elementFromPoint(x,y)!==frame.element) return;
     return tree.absolute({x,y});
   };
-  function fieldHit(hit) {
-    const button=hit.closest("a,button,input,textarea,select,summary,[role=button]");
-    return button===el || el.matches(rich) && el.contains(button) && usable(button,el);
-  }
   if (command.op==="reveal") {
     if (!point()) el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
     return {ok:true};
@@ -159,7 +165,7 @@ function guestControls(tree,command) {
     const location=point();
     if (!location) return null;
     const inner=el.matches(rich) && !el.isContentEditable && el.querySelector(editable);
-    if (inner && !usable(inner,el)) return null;
+    if (inner && (!usable(inner,el) || !tree.receiverMatches(el,inner))) return null;
     (inner || el).focus({preventScroll:true});
     return {ok:true,...location};
   }
@@ -204,7 +210,7 @@ async function controlProbe(view,page,signal,op,args,boundPage) {
   return result;
 }
 
-async function controlDispatch(view,page,signal,args) {
+async function controlDispatch(view,page,signal,args,permit) {
   const valid=()=>samePage(page,currentPage(view));
   const input=nativeInput(page,signal,valid);
   if (!input?.focus()) return false;
@@ -227,7 +233,7 @@ async function controlDispatch(view,page,signal,args) {
   }
   if (args.action==="fill" || args.action==="select") return true;
   if (args.action==="submit" && args.target.kind==="search") {
-    return !!(await focus())?.ok && input.key("Enter");
+    return !!(await focus())?.ok && permit() && input.key("Enter");
   }
   for (const [i] of args.fields.entries()) {
     if (!(await ask("match",i))?.ok) return false;
@@ -237,7 +243,7 @@ async function controlDispatch(view,page,signal,args) {
   if (!point || point.code) return false;
   return input.pointer({...point,action:"click",embedded:args.target.frameId!=="f0"},async()=>{
     const current=await ask("point");
-    return current?.x===point.x && current.y===point.y;
+    return current?.x===point.x && current.y===point.y && permit();
   });
 }
 

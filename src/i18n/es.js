@@ -654,7 +654,6 @@ const dictionaryes = {
   "Sample video frames": "Extraer fotogramas",
   "Verify playback": "Comprobar la reproducción",
   "Read captions": "Leer subtítulos",
-  "Transcribe locally": "Transcribir en el dispositivo",
   "Video information": "Información del vídeo",
   "Page materials": "Materiales de la página",
   "Save material": "Guardar material",
