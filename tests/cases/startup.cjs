@@ -59,7 +59,12 @@ function verifyTriplet() {
       return encoding ? bytes.toString(encoding) : bytes;
     }
   };
-  const runtime = vm.createContext({ ...ctx, module: { exports: {} }, require: n => n === "fs" ? disk : mocks[n] });
+  // The shared sidebar fixture emulates Windows. This test uses the path
+  // semantics of the clean checkout that actually provided the three files.
+  const runtime = vm.createContext({
+    ...ctx, module: { exports: {} },
+    require: n => n === "fs" ? disk : n === "path" ? path : mocks[n]
+  });
   vm.runInContext(src.replace("module.exports = loaded[", "globalThis.bundle = loaded; module.exports = loaded["), runtime, { timeout: 1800 });
   const info = runtime.bundle["infrastructure/storage/build-info.js"];
   return { check: () => info.checkBuild(plugin), files, buffers, manifest, disk };
