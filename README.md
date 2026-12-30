@@ -10,6 +10,8 @@ Astronote brings your command-line sessions and model conversations into the sid
 - **Model APIs** — Connect Claude, Gemini, DeepSeek, Qwen, OpenRouter or another supported provider. Models with tool support can search, read and edit files within the permissions you grant.
 - **Local models** — Connect to Ollama and choose a model you have downloaded.
 
+**New in 3.7** · [Check a source from a reply](#check-a-reference-without-leaving-the-chat), [ask about a page or video in Web viewer](#ask-about-a-page-in-obsidian), or leave a task running while you start a new chat.
+
 ## Pick up a project in the session library
 
 Suppose you analyzed two field trials with Codex. A few days later, while writing the report, you need to check which samples were excluded. Open the **Session library**, find the project and resume the original conversation with its context intact.
@@ -18,13 +20,14 @@ The library opens inside the Astronote sidebar. Start typing immediately or cont
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/en-sessions-dark.png">
-  <img src="docs/images/en-sessions-light.png" alt="Five sample conversations with Codex, DeepSeek, Ollama, Kimi and Qwen grouped under Field trials and Literature review." width="680">
+  <img src="docs/images/en-sessions-light.png" alt="Four sample conversations with Codex, DeepSeek, Ollama and Kimi grouped under Field trials and Literature review." width="420">
 </picture>
 
-*Sample sessions. Use the folder button to group them by project and the star to mark favorites. Each conversation keeps its own context.*
+*Sample sessions in the Tufte theme. Use the folder button to group them by project and the star to mark favorites. Each conversation keeps its own context.*
 
 - **Find and resume a session.** Combine keywords from project paths, providers, titles and saved messages. Sessions you have yet to import are searchable by metadata only. Astronote asks before switching workspaces or entering CLI mode. Opening a session sends no prompt.
 - **Work in parallel.** Several sessions can run at once. Press `Enter` during a task to queue a follow-up in the same session. The message keeps the note context, model and workspace you selected, even if you switch notes.
+- **Long tasks.** When available, choose **Background** to start a new chat. Keep the sidebar open. API runs pause after the current request or tool finishes. Pausing a supported CLI stops the process and saves a checkpoint. **Resume read-only** starts a new request without replaying approvals or resending attachments. Reattach any material you still need.
 - **Local session history.** Resume conversations from Codex, Claude Code, Antigravity, or Kimi CLI. The library indexes up to 40 recent sessions per CLI.
 
 ## Turn a discussion into a research note
@@ -73,6 +76,7 @@ The demo uses simulated data and a sample reply. Selections across pages, embedd
 - **Model API or Ollama.** Astronote checks permissions before running file tools. A model can ask a question, present one or many options or accept a written response. The API loop allows up to 128 rounds within the available context, time and tool budgets.
 - **Local CLI.** Astronote passes the prompt and selected context to the CLI and displays its progress. The CLI uses its own permissions and may contact a cloud service.
 - **Sources.** Links reflect manual quotes, the attached active note and successful API file tool results. Use them to verify claims against the original material. External files open as previews in the matching workspace.
+- **Obsidian window.** To check the layout of a rendered note, enable **Settings → Astronote → Obsidian window**. This allows masked screenshots and operations on tabs and splits. File permissions still apply. Automatic browsing and CLI permissions are separate.
 
 ## Cost and support
 
@@ -84,7 +88,7 @@ You can also [report a problem](https://github.com/Haota-Chou/astronote/issues) 
 
 ## Install or update
 
-Astronote runs on **Obsidian desktop**. The manifest declares 1.5.0 as the minimum version. Tested on Windows 11 with Obsidian 1.15.1. macOS and Linux have not been tested on hardware.
+Astronote runs on **Obsidian desktop**. Tested on Windows 11 with Obsidian 1.15.1 and 1.16.2. The minimum declared version (1.5.0), macOS and Linux have not been tested on hardware.
 
 1. Choose **Add to Obsidian** on the [community page](https://community.obsidian.md/plugins/multi-ai-sidebar) or find Astronote in **Settings → Community plugins → Browse**. If the listing is missing, download the three files shown below from the [latest release](https://github.com/Haota-Chou/astronote/releases/latest) into `.obsidian/plugins/multi-ai-sidebar/` in your vault.
 2. Refresh **Settings → Community plugins** and enable **Astronote**. If it doesn't appear, restart Obsidian and check the directory structure below.
@@ -109,6 +113,8 @@ By default, Astronote follows Obsidian. Traditional Chinese is selected for Taiw
 To choose a language for this vault, open **Settings → Astronote → Interface language**. Finish active tasks and save any drafts, then disable and re-enable Astronote or restart Obsidian. Your notes and conversation history keep their original text. The selected model or CLI controls the language of its own output.
 
 **Upgrading?** Let active tasks finish, back up `data.json` and check for updates under Community plugins. For a manual update, disable the plugin, replace only the three files above and enable it again. Keep the directory name `multi-ai-sidebar` to retain your settings and conversations.
+
+If an update seems to have had no effect, click the usage indicator above the composer. In **Context and sources → Runtime → Update check**, compare the loaded build with the installed version and check for unsaved work.
 
 ## Connect one provider
 
@@ -144,6 +150,20 @@ Select “Why are some star trails shorter?” in a scratch note. Click **Ask AI
 
 Check whether the answer distinguishes the angle of rotation from the distance traveled. Try “What if I double the exposure time?” as a follow-up. Move your cursor to where you want the explanation, then choose **Insert into note**.
 
+<details>
+<summary>What changes when the exposure doubles? Follow the example in 3.7</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/3.7/en-ask-dark.png">
+  <img src="docs/images/3.7/en-ask.png" alt="The question about the longer star trail is selected in the note. Ask AI and Quote appear beside it." width="100%">
+</picture>
+
+The gold ticks mark the same star. [Check the two angles in the PDF](docs/images/3.7/en-pdf.png), [review the revised caption](docs/images/3.7/en-review.png), then [save a research note](docs/images/3.7/en-save.png). [Find the session again](docs/images/3.7/en-sessions.png) before your next outing.
+
+*Sample observations and prepared replies. The selection is shown in the Tufte theme.*
+
+</details>
+
 ### Check a reference without leaving the chat
 
 Follow `[[Note#Section]]` or `[Diagram](Report.pdf#page=2)` in a reply to open the relevant heading or page. Use `Ctrl`-click (`Cmd`-click on macOS) or middle-click for a new tab. For a quick look at a note, enable Obsidian’s **Page preview** core plugin and hover using your usual modifier. Right-click to open a document side by side or copy an internal link in your vault’s link format.
@@ -152,6 +172,8 @@ Follow `[[Note#Section]]` or `[Diagram](Report.pdf#page=2)` in a reply to open t
 - The sources below a reply reflect material attached or retrieved for the turn. Check links written by the model against the original. Scroll up while a reply streams, then jump to the bottom to follow new text again.
 - Document links open existing notes, PDFs, canvases and supported images in this vault. Local absolute paths and `file:///` links must point inside the vault. Plain text stays plain text. A missing link never creates a note.
 - Each chat keeps its unsent text and attachments while you switch chats in the same sidebar. Save important drafts before closing the view, reloading the plugin or restarting. In session search, use the arrow keys to move, `Enter` to open and `Esc` to leave.
+
+**Before you send.** Click the usage indicator to see what will accompany the question. **Skip context once** keeps the attachments you selected. Your chat history returns on the following turn. Expand **Last message** to check the previous turn’s recorded sources.
 
 **Find a passage in a long chat** The quick menu filters titles and folders. If nothing matches, choose **Search saved messages in the library** to carry your query into saved messages. Open an excerpt to jump to the passage. Use the arrows to move between matches and **Results** to return to the list.
 
@@ -231,6 +253,15 @@ In the main window's foreground Web Viewer, **Ask AI** and **Quote** read just t
 
 **Quote once.** Select text, then choose **Quote current page**. With no selection, the plugin extracts readable page text. Check the attachment and use × to remove it. A manual quote includes up to 6,000 characters and is saved in the conversation. Pause automatic tools first to share only the excerpt.
 
+<details>
+<summary>See the page and the unsent question side by side</summary>
+
+<img src="docs/images/3.7/en-web.png" alt="The night shoot plan is open in Web viewer. A quote from the page is attached to an unsent question about the two time windows." width="100%">
+
+*Example page. Open the attachment to check the times before sending.*
+
+</details>
+
 ### Composer shortcuts
 
 | Action | Shortcut |
@@ -270,7 +301,9 @@ New installations start in **read-only mode** with automatic note attachment off
 - **Requests.** Prompts go to the configured service or CLI. A local CLI can still contact a cloud service. API history fits the model context, with priority for the initial goal and recent exchanges. Outside chat-only mode, tools may receive the workspace path, file contents or search results. Use the explicit one-turn exclusion to start without prior context.
 - **Attachments.** When enabled, the active note includes its path and up to 48,000 characters, even when you ask about the web. Check the cutoff and use range reads for longer notes. Manual quotes include up to 6,000 characters. Text attachments are limited to 512 KiB and 16,000 characters. Image files are limited to 10 MiB. Check all attachments before sending.
 - **Study tracking.** Course and material tracking starts off. Enable it for study plans, coverage, citation checks and review tools. You can turn it off again without deleting your previous records.
+- **Reading progress.** With tracking on, open **Context and sources → Sources** to distinguish an opened document from one you have read. Use **Tasks** to plan a review. Switching tracking off stops tasks that use it and keeps existing records.
 - **Local state.** The plugin’s `data.json` contains settings, workspace paths, favorites, source locations and conversations. It may contain excerpts, tool arguments, and small images. Where supported, select a key from [Obsidian SecretStorage](https://docs.obsidian.md/plugins/guides/secret-storage). Legacy keys stay in place until you select a valid secret. Older versions of Obsidian may store keys in plain text.
+- **Draft recovery.** On systems with secure storage, **Privacy and scope → Recover unsent drafts** saves encrypted drafts and attachments under `.astronote-private` in the local Obsidian profile, separate from the vault. Recovered queued messages open for editing and are never sent automatically.
 - **Claude Code (3.6.0+).** Opening the library reads excerpts from main transcripts in `~/.claude/projects/` for project paths and titles. An absolute `CLAUDE_CONFIG_DIR` overrides the parent directory. Selecting a session saves up to 28 recent text messages from the last 4 MiB in the plugin’s `data.json`. Sending a follow-up uses `claude --resume` and appends to the original session. Other providers do not require Claude Code. Claude web chats are outside the scope of this feature.
 - **Outside the vault.** To discover models and resume sessions, Astronote can read relevant configuration and logs under `.codex`, `.gemini`, and `.kimi-code` in your home directory. It can also access your selected external workspace. CLI image attachments and some output pass through the system temp directory. Opening the session library refreshes the local indexes supported by your version.
 - **Search and clipboard.** The search tool accepts a relative folder. Otherwise it starts at the workspace root and stops after 20 matches. Copy writes the selected reply to the clipboard on click. Pasting attachments only handles files you paste into the composer.
@@ -285,6 +318,7 @@ Before upgrading, back up the plugin files and its private data together. Before
 | Symptom | What to check |
 | --- | --- |
 | A document in a reply won't open | Check that the file still exists in this vault. Include the folder when names repeat. In Markdown addresses, `%20` means a space. For a literal `%20` in a filename, use a wikilink or write `%2520`. PDF page numbers start at 1. For hover previews, check your **Page preview** settings and modifier. |
+| A web result has a title but no text | Expand **Web · No page text**. Check whether the original opened and returned readable text. For a passage you can see, select it in Web viewer and choose **Quote**. |
 | CLI not found | Run it in a terminal, set its absolute executable path in Astronote, and restart Obsidian. |
 | Model not found or HTTP 404 | Check the base URL and model ID. Try **Sync account models** or **Custom model ID**. |
 | Missing local history | Refresh the conversation menu for the relevant provider. The list caches up to 40 recent local sessions for 30 seconds. |
@@ -321,3 +355,5 @@ npm test
 [Report a reproducible issue](https://github.com/Haota-Chou/astronote/issues) with your OS, Obsidian version, plugin version, connection type, and expected behavior.
 
 Released under the [MIT license](LICENSE). Provider names and logos belong to their respective owners. Astronote is an independent project unaffiliated with Obsidian or any model provider.
+
+For the adapted parts of Codex and the Antigravity SDK, see [third-party licenses and notices](THIRD_PARTY_NOTICES.md).
