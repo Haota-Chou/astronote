@@ -86,7 +86,41 @@ function privacyRules(pattern, adjacentPattern = adjacentSecret.source) {
     }
     return false;
   };
-  return {unsafe,text,protectedBlock,aggregatesPrivate,blockedForm};
+  // Decide from the rendered document. Auth and OAuth are also common
+  // documentation topics. Never inspect the current value of a field.
+  const challenge = doc => {
+    const shown = el => el.getClientRects().length &&
+      !el.closest?.("[inert],[hidden],[aria-hidden=true]") &&
+      (!el.checkVisibility || el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));
+    const find = selector => Array.from(doc.querySelectorAll(selector)).find(shown);
+    if (/^(?:captcha|人机验证|安全验证|verify you are human|just a moment)[… .-]*$/i.test(doc.title) ||
+        find('.g-recaptcha,.h-captcha,.cf-turnstile,[data-sitekey][class*=captcha i],#challenge-running,'+
+          'iframe[src*="/recaptcha/"],iframe[src*="challenges.cloudflare.com/"],iframe[src*="hcaptcha.com/"],'+
+          'input[name*=captcha i],input[id*=captcha i],img[alt*=captcha i]')) return "captcha";
+    const field = find('input[type="password"],input[autocomplete~=one-time-code],input[autocomplete~=current-password],'+
+      'input[name="otp" i],input[id="otp" i],input[placeholder*="验证码"]');
+    const area = field?.closest?.("form,dialog,[role=dialog],[aria-modal=true]") || field;
+    const login = find('[role=dialog][aria-label*="sign in" i],[aria-modal=true][aria-label*="登录"],'+
+      'form[action*="/login"] input[autocomplete=username],form[action*="/signin"] input[type=email]');
+    if (login || area?.matches?.('dialog,[aria-modal=true],[role=dialog]')) return "login_required";
+    if (!area) return "";
+    const normal=Array.from(doc.querySelectorAll('article,main p,[role=main] p,video,canvas,iframe,input[type=search],main li,h2,[role=tab],main button[type=button]'))
+      .some(el=>shown(el) && !area.contains(el) && !el.closest("dialog,[role=dialog],[aria-modal=true]"));
+    return normal ? "" : "login_required";
+  };
+  // GitHub paints source lines in an aria-hidden layer. The accessible
+  // duplicate is the initial TEXT NODE of a standalone cursor surface.
+  // Never inspect .value, an editable draft, a form, or a clone on another site.
+  const sourceView = doc => {
+    if (doc.location?.origin!=="https://github.com" ||
+        !/^\/[^/]+\/[^/]+\/blob\/.+/.test(doc.location.pathname)) return null;
+    const el=doc.querySelector("main textarea#read-only-cursor-text-area.react-blob-print-hide");
+    if (!el || el.form || el.closest(hidden+",[hidden],[inert],[aria-hidden=true],[contenteditable],form,dialog,[role=dialog]") ||
+        el.getAttribute("aria-readonly")!=="true" || !["","off"].includes(el.autocomplete) || el.hasAttribute("name") || !el.getClientRects().length ||
+        !el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) return null;
+    return el;
+  };
+  return {unsafe,text,protectedBlock,aggregatesPrivate,blockedForm,challenge,sourceView};
 }
 
 const privacyCode = "(" + privacyRules.toString() + ")(" + JSON.stringify(secret.source) + "," + JSON.stringify(adjacentSecret.source) + ")";

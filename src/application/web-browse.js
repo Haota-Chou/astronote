@@ -24,7 +24,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
   let last = null, busy = false;
   const browser = {
     get outputBytes() { return browser.transport?.outputBytes || budget.outputBytes?.(); },
-    acceptMove: budget.acceptMove, navigation:budget.navigation, follow:budget.follow, documents: !!budget.readDocument, signal: controller.signal, origin: link.origin, automatic: link.auto === true, trace,
+    guard:budget.guard, acceptMove: budget.acceptMove, navigation:budget.navigation, follow:budget.follow, documents: !!budget.readDocument, signal: controller.signal, origin: link.origin, automatic: link.auto === true, trace,
     current: () => !controller.signal.aborted && hooks.isCurrent() && link.run === browser ? link.current() : null,
     close() {
       if (controller.signal.aborted) return;
@@ -66,7 +66,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
 
   function publish({ page, data }) {
     if (!samePage(page, browser.current())) return { error: "stopped" };
-    if (data.error) return {error:data.error};
+    if (data.error) return {error:data.error,...(data.code ? {code:data.code} : {})};
     if (!data.text && !data.controls.length) return {error:"no_text",code:"no_text",pageLoaded:true,textAvailable:false,
       ...(data.scanLimit ? {partialText: true, scanLimit: data.scanLimit} : {})};
     budget.sequence++;
@@ -161,7 +161,7 @@ function makeBrowser(view, link, hooks, budget = { calls: 0, chars: 0, sequence:
       if (!target) return { error: "No matching link on this page. Use the latest refs." };
     }
     if (target.kind === "document") return browser.readDocument({action,ref});
-    if (target.kind === "control") return {error:"Use inspect and a confirmed control action for this button."};
+    if (target.kind === "control") return {error:"Use inspect and the matching control action for this button."};
     if (target.kind === "download") return {error:"File transfer requires a supported document and a separate save action."};
     const changed = await navigate(view, browser, last, target);
     if (changed.followed) return changed.followed;

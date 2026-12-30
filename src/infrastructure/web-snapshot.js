@@ -3,6 +3,7 @@
 const { isolated, viewerSource } = require("./viewer-runtime.js");
 
 const { labelText, pickControls } = require("../core/web-browse.js");
+const { problem } = require("../core/viewer.js");
 const { guardedRead } = require("./web-viewer.js");
 const { automaticReadLimit, outputLimit } = require("../core/tool-progress.js");
 
@@ -10,7 +11,22 @@ const { automaticReadLimit, outputLimit } = require("../core/tool-progress.js");
 // code. Commands use JSON data. A search term is matched as plain text,
 // never as a selector, expression, script, or URL.
 function pageProbe(command) {
-  if (!document.body || document.readyState === "loading") return null;
+  if (document.readyState==="loading") return null;
+  if (document.documentElement?.localName==="svg" && command.kind==="read") {
+    const parts=[];
+    for (const item of document.querySelectorAll("title,desc,text")) {
+      if (item.closest("[data-private],[data-sensitive],[data-redact],defs,script,foreignObject,[hidden]") ||
+          item.localName==="text" && !item.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) continue;
+      const fragment=privacy.text(item.textContent,6000);
+      if (fragment) parts.push(fragment);
+      if (parts.length>=10000) break;
+    }
+    const all=parts.join("\n"),offset=command.offset || 0, end=Math.min(offset+6000,all.length);
+    if (privacy.unsafe(all)) return null;
+    return {title:privacy.text(document.title),text:all.slice(offset,end),controls:[],epoch:performance.timeOrigin,
+      offset,nextOffset:end<all.length ? end : 0,truncated:end<all.length || parts.length>=10000};
+  }
+  if (!document.body) return null;
   const privateArea = "[data-private],[data-sensitive],[data-redact],[data-confidential],input,textarea,select,option,[contenteditable]:not([contenteditable=false]),[role=textbox]," +
     "[hidden],[aria-hidden=true],[inert],dialog:not([open]),[aria-modal=true],details:not([open]) > :not(summary)";
   const ignore = privateArea + ",script,noscript,style,template,object,embed,canvas,audio,video,svg,button,[role=button]";
@@ -23,11 +39,9 @@ function pageProbe(command) {
     for (let p = el; p; p = p.parentElement) if (hidden(p)) return false;
     return true;
   };
-  if (!visible(document.body) || /\/(?:login|signin|payment|checkout|oauth2?|captcha|sso)(?:[/.]|$)/i.test(document.location?.pathname || "")) return null;
-  const password = Array.from(document.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"]'))
-    .find(el => el.getClientRects().length && !hidden(el));
-  if (password && (!command.documents || !Array.from(document.querySelectorAll("main p,article,iframe,video,canvas,main li,nav a,h2,[role=tab],input[type=search]"))
-    .some(el => el.getClientRects().length && !hidden(el) && !el.closest("dialog,[aria-modal=true]") && !password.form?.contains(el)))) return null;
+  const challenge=privacy.challenge(document);
+  if (challenge) return command.kind==="read" ? {challenge} : null;
+  if (!visible(document.body)) return null;
 
   const labelFor = el => (el.innerText?.trim() || el.getAttribute("aria-label") || el.title || "")
     .replace(/[\s\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g, " ").trim();
@@ -57,9 +71,14 @@ function pageProbe(command) {
       }
       if (command.kind === "activate" && label === command.label && ordinal === command.ordinal &&
           command.epoch === performance.timeOrigin && section === command.section) {
-        if (section === "details") el.parentElement.open = true;
-        else el.click();
-        return true;
+        if (command.reveal) el.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+        const box=el.getBoundingClientRect(),x=box.x+box.width/2,y=box.y+box.height/2;
+        const hit=document.elementFromPoint(x,y);
+        if (!hit || !el.contains(hit) || hit.closest("a,input,select,textarea,form,[contenteditable]") ||
+            window.visualViewport?.scale!==1) return false;
+        const stamp=Symbol.for("astronote.activation.17");
+        if (command.reveal) document[stamp]=el;
+        return document[stamp]===el ? {x,y} : false;
       }
       controls.push({ label, button: true, ordinal, ...(section ? { section } : {}) });
     }
@@ -86,9 +105,8 @@ function pageProbe(command) {
   };
   const scroll = scroller();
   if (command.kind === "scroll") {
-    const before = scroll.scrollTop;
-    scroll.scrollBy({ top: command.direction * Math.max(60, scroll.clientHeight * 0.8), behavior: "instant" });
-    return { before, after: scroll.scrollTop };
+    const box=scroll===document.scrollingElement ? {x:0,y:0,width:innerWidth,height:innerHeight} : scroll.getBoundingClientRect();
+    return {x:box.x+box.width/2,y:box.y+box.height/2,dy:command.direction*Math.max(60,scroll.clientHeight*.8)};
   }
 
   const needle = command.automatic && command.query;
@@ -134,8 +152,9 @@ function pageProbe(command) {
       }
       return expanded.has(el);
     };
+    const code=privacy.sourceView(doc);
     const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => {
-      if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+      if (node===code || node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
       if (node.localName === "form" && privacy.blockedForm(node) || node.matches(ignore + ",nav,footer,[role=navigation],[role=banner]") ||
           hidden(node) || node.localName === "aside" && !articleAside(node)) return NodeFilter.FILTER_REJECT;
       // Standalone navigation labels belong to the host-filtered links section,
@@ -172,11 +191,12 @@ function pageProbe(command) {
       if (!length || length > 8 && !source.trim()) continue;
       range.selectNodeContents(n);
       if (clipped) range.setEnd(n, length);
-      const rects = range.getClientRects();
+      const inSource=n.parentElement===code;
+      const rects = inSource ? code.getClientRects() : range.getClientRects();
       if (!rects.length) continue;
       const row = n.parentElement.closest("p,li,div,tr,td,th,h1,h2,h3,h4,h5,h6,pre,section,article,aside,blockquote,dt,dd");
       const br = line || row !== block;
-      const value = source.replace(/\s+/g, " ");
+      const value = inSource ? source : source.replace(/\s+/g, " ");
       let fragment = br ? value.trimStart() : value;
       if (!fragment) continue;
       if ((needle || extended && !command.viewport) && size >= cap) { clipped = true; break; }
@@ -319,6 +339,7 @@ async function scanPage(view, page, signal, options = {}) {
   }),3500,options.current);
   if (read.error) return { error: read.error };
   const data = read.result;
+  if (["captcha","login_required"].includes(data?.challenge)) return problem(data.challenge);
   if (options.query && data?.missing) return { error: data.limited ? "not_found_in_scanned_text" : "not_found_on_page" };
   if (data?.loading === true || typeof data?.text === "string" &&
       /^(?:正在加载|加载中|请稍候|请稍等|loading|please wait)[.。\s…]*$/i.test(data.text)) return { error: "loading" };

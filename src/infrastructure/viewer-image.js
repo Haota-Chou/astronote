@@ -4,7 +4,8 @@ const { surfaceCanvas, decodeRaster, encodeCanvas, drawMasked } = require("./pix
 const { currentPage, mainLeaf, samePage } = require("./web-viewer.js");
 const { tabId } = require("./viewer-tabs.js");
 const { runGuest } = require("./viewer-guest.js");
-const { delay, within } = require("./web-navigation.js");
+const { externalFrame, near } = require("./viewer-frames.js");
+const { delay, within } = require("./viewer-time.js");
 const { problem } = require("../core/viewer.js");
 
 function locateImage(tree,a) {
@@ -26,7 +27,7 @@ function locateImage(tree,a) {
     if (!frame) return {code:"restricted"};
     region = frame.rect;
   }
-  return {viewport:tree.viewport,epoch:tree.epoch,version:tree.version,region,masks:tree.masks};
+  return {viewport:tree.viewport,epoch:tree.epoch,version:tree.version,region,masks:tree.masks,box:tree.embedded?.box};
 }
 
 function imageCrop(info,requested) {
@@ -38,10 +39,28 @@ function imageCrop(info,requested) {
   return {x:left,y:top,width:w,height:h,clipped:h < r.height || w < r.width};
 }
 
+async function locateSurface(page,signal,args) {
+  const data=await runGuest(page,signal,locateImage,args);
+  if (!externalFrame(args.frameId) || !data || data.code) return data;
+  const outer=await runGuest(page,signal,locateImage,{});
+  const box=data.box;
+  if (!box?.clear || !outer?.masks || !near({x:0,y:0,width:box.width,height:box.height},
+      {x:0,y:0,width:data.viewport.width,height:data.viewport.height})) return {code:"protected"};
+  const match=outer.masks.filter(m=>m.reason==="cross_origin" && near(m,box.outer));
+  if (match.length!==1) return {code:"protected"};
+  const project=r=>({...r,x:r.x+box.x,y:r.y+box.y});
+  const local=data.region || {x:0,y:0,width:box.width,height:box.height};
+  const region=project({x:Math.max(0,local.x),y:Math.max(0,local.y),
+    width:Math.min(local.x+local.width,box.width)-Math.max(0,local.x),
+    height:Math.min(local.y+local.height,box.height)-Math.max(0,local.y)});
+  return {...data,region,viewport:outer.viewport,
+    masks:outer.masks.filter(m=>m!==match[0]).concat(data.masks.map(project))};
+}
+
 async function captureViewer(view,page,signal,arg,target) {
   const valid = () => !signal.aborted && samePage(page,currentPage(view));
   const doc = view.rootEl.ownerDocument, guest = page.guest;
-  const locate = args => runGuest(page,signal,locateImage,args);
+  const locate = args => locateSurface(page,signal,args);
   const request = target ? {node:target.node,frameId:target.frameId,epoch:target.epoch} : {frameId:arg.frameId};
   let initial = await locate(request);
   if (!valid() || !initial || initial.code) return problem(initial?.code || "stale_element");

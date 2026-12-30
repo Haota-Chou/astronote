@@ -6,7 +6,7 @@ const { labelText } = require("../core/web-browse.js");
 const { publicLocation, problem } = require("../core/viewer.js");
 const { mainLeaf, samePage } = require("./web-viewer.js");
 const { contentsFor, runGuest } = require("./viewer-guest.js");
-const { delay, within } = require("./web-navigation.js");
+const { delay, within } = require("./viewer-time.js");
 
 const handles = new WeakMap();
 let issued = 0;
@@ -53,13 +53,13 @@ function examineTab(tree,a) {
   const start = a.offset || 0;
   let text = "", cut = false, offset = 0, match = !query;
   const ignore = "script,style,noscript,template,input,textarea,select,button,svg,canvas,video,object,iframe,[hidden],[role=textbox],[aria-hidden=true],[contenteditable],[inert]";
-  const roots = f.roots;
+  const roots = f.roots,code=tree.sourceView(f.doc);
   for (const root of roots) {
     const walker = f.doc.createTreeWalker(root,NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const p = walker.currentNode.parentElement;
-      if (!p || p.closest(ignore) || tree.blockedForm(p) || tree.privateNode(p) || !tree.visible(p)) continue;
-      const value = walker.currentNode.data.replace(/\s+/g," ").trim();
+      if (!p || p!==code && (p.closest(ignore) || tree.blockedForm(p) || tree.privateNode(p) || !tree.visible(p))) continue;
+      const value = p===code ? walker.currentNode.data : walker.currentNode.data.replace(/\s+/g," ").trim();
       if (!value || tree.confidential(value)) continue;
       const s = value + "\n";
       if (query && !match && s.toLowerCase().includes(query)) match = true;

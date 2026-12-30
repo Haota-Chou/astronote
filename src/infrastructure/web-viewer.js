@@ -49,9 +49,8 @@ function samePage(a, b) {
 // prompts, URLs or selectors from the caller are interpolated into the script.
 function extractVisibleText(part) {
   if (!document.body || document.readyState === "loading") return null;
+  if (privacy.challenge(document)) return null;
   if (part) {
-    if (document.querySelector('input[type="password"],input[autocomplete="one-time-code"]') ||
-        /(?:^|\/)(?:login|logon|signin|checkout|payment|oauth2?|sso|password|authorize)(?:[/.]|$)/i.test(location.pathname)) return null;
     if (part === "title") return privacy.text(document.title,140);
   }
   const ignore = "script, style, noscript, template, iframe, object, embed, canvas, svg, audio, video, " +

@@ -17,11 +17,13 @@ const { windowActions } = require("./window-actions.js");
 const { interactivePage } = require("./web-interact.js");
 const { webDocuments } = require("./web-documents.js");
 const { canUseVault, vaultActions } = require("./vault-actions.js");
-const { delay, within } = require("../infrastructure/web-navigation.js");
+const { delay, within } = require("../infrastructure/viewer-time.js");
 const { navigationAccess } = require("./navigation-access.js");
 const { searchAddress } = require("../core/web-entry.js");
 const { currentPage, mainLeaf, samePage } = require("../infrastructure/web-viewer.js");
 const { localEntries, openTabs, pageLinks, searchResults, showEntry, viewerReady } = require("../infrastructure/web-open.js");
+const { installBatch } = require("./web-batch.js");
+const { framePolicy } = require("../infrastructure/viewer-guest.js");
 const { connectTab, grantedPage } = require("./web-link.js");
 const { getCurrentLanguage, tr } = require("../i18n/index.js");
 
@@ -127,6 +129,10 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
       }
       if (owner && !view._closed && !view._webSession) view.renderContextRow();
     },
+    confirmRequest(page,label,method,target,danger) {
+      return session.confirm({title:tr("Submit form","提交表单"),target,detail:[label,method,target].filter(Boolean).join(" · "),
+        danger,approve:tr("Allow once","允许一次")},page);
+    },
     async confirm(spec,page = null,kind = "activate") {
       if (!extended || expired || !session.current() || !view.confirmAction) return false;
       if (page ? access.blocked(page,{action:kind === "close" ? "close_tab" : "click"}) : refused) return false;
@@ -210,11 +216,14 @@ function webSession(view, ticket, prompt, hooks, makeBrowser) {
     }
   };
   session.navigation = navigationAccess(session);
+  if (enhanced && !localOnly) framePolicy(session.signal,session.navigation);
+  budget.guard = session;
   budget.navigation = session.navigation;
   budget.follow = go;
   view._webSession?.close();
   view._webSession = session;
   if (enhanced && !localOnly) {
+    installBatch(session,a=>validEnhancedAction(a,prompt,!textOnly,materials?.writable()),boundPage);
     session.tabs = viewerTabs(view,session);
     if (active) session.tabs.select(source,active);
   }

@@ -8,9 +8,9 @@ const { documentKind } = require("./document.js");
 const invalid = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\\]/;
 const localNames = new Set(["localhost","127.0.0.1","[::1]"]);
 const privateName = /(?:^|\.)(?:local|lan|localhost|localdomain|home|internal|intranet|arpa|onion|invalid|nip\.io|sslip\.io)$/i;
-const authHost = /(?:^|\.)(?:login|signin|idp|passport|sso|accounts|auth|wallet|bank)\./i;
-const authRoute = /(?:^|\/)(?:sso|auth|sign[-_]?(?:in|out)|log[-_]?(?:in|on|out|off)|checkout|billing|payment|oauth2?|authorize|captcha|unsubscribe|password|登录|登入|登出|注销)(?:$|[./?#])/i;
-const binary = /\.(?:zip|gz|tar|rar|7z|exe|msi|dmg|apk|js|cmd|bat|ps1|bin|vbs|lnk|scr|svg|xlsm|docm|pptm|mp[34]|mov|webm|mkv|avi)(?:[/?#]|$)/i;
+const authHost = /(?:^|\.)(?:login|signin|idp|passport|sso|accounts|wallet|bank)\./i;
+const authRoute = /(?:^|\/)(?:sso|sign[-_]?(?:in|out)|log[-_]?(?:in|on|out|off)|checkout|billing|payment|captcha|unsubscribe|password|登录|登入|登出|注销)(?:$|[./?#])/i;
+const binary = /\.(?:zip|gz|tar|rar|7z|exe|msi|dmg|apk|bin|vbs|lnk|scr|xlsm|docm|pptm|mp[34]|mov|webm|mkv|avi)(?:[/?#]|$)/i;
 const writeRoute = /^(?:delete|remove|erase|destroy|purchase|buy|pay|transfer|unsubscribe|unenroll|删除|退课|购买|支付|转账)$/i;
 const encoded = /%[a-f\d]{2}/i;
 
@@ -70,6 +70,12 @@ function webAddress(raw, services = false, documents = false, base) {
     if (unsafeTransmission(inspect.replace(/\+/g," ")) ||
         /[?&#](?:ticket|csrf|xsrf|sid|authkey|access_token|refresh_token|sessionid|auth_token|sig|signature|id_token|client_secret)=./i.test(text) ||
         /[?&#]code=/i.test(text) && /[?&#](?:state|redirect_uri|client_id|code_verifier)=/i.test(text)) return null;
+    // A source browser serves ordinary HTML even when the path ends in
+    // an executable script suffix. Direct script downloads stay excluded.
+    const source = /\/(?:blob|tree|src|browse|commit|files?)\//i.test(path) &&
+      /(?:^|\.)(?:github\.com|gitlab\.com|bitbucket\.org|gitee\.com|codeberg\.org|sourceforge\.net|dev\.azure\.com)$/i.test(hostname) ||
+      /\/-\/(?:blob|tree)\//i.test(path);
+    if (!source && /\.(?:js|cmd|bat|ps1)(?:[/?#]|$)/i.test(path)) return null;
     if (binary.test(path) || !documents && /\.(?:pdf|docx?|pptx?|xlsx?|csv)(?:[/?#]|$)/i.test(path) ||
         /\.(?:doc|ppt|xls)$/i.test(path) && !documentKind(href)) return null;
     return href;

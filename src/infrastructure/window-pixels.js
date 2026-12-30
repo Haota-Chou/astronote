@@ -5,7 +5,7 @@ const { intersect } = require("../core/window-tools.js");
 const { problem } = require("../core/viewer.js");
 const { surfaceCanvas, decodeRaster, drawMasked, encodeCanvas } = require("./pixels.js");
 const { boxOf } = require("./window-view.js");
-const { within } = require("./web-navigation.js");
+const { within } = require("./viewer-time.js");
 
 const sensitive = /(?:bearer|password|passwd|passcode|token|session[_-]?id|cookie|api[ _-]?key|private[ _-]?key|secret|验证码|密码|密钥|身份证号|银行卡号)\s*[:=： ]\s*\S+|(?:sk|ghp|gho|github_pat|xoxb|AKIA)[-_][\w-]{9,}|eyJ[a-zA-Z0-9_-]{12,}\.|-----BEGIN [\w ]*PRIVATE KEY-----|\b(?:\d[ -]?){15,19}\b/i;
 const maskSelector = "input,textarea,select,iframe,webview,object,embed,video,[data-private],[data-sensitive],[autocomplete],[role=textbox]:not(.cm-content),[contenteditable=true]:not(.cm-content,.inline-title),.workspace-sidedock,.workspace-ribbon,.popover,.mais-popover,.tooltip,.menu,.suggestion-container,.modal-container,.notice-container,.mais-messages,.mais-composer-card,.mais-context-row,.mais-action-check,.mais-question-card,.workspace-leaf-content:not([data-type=markdown]):not([data-type=multi-ai-sidebar-view]),.workspace-tab-header-status-container";

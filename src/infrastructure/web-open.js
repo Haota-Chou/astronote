@@ -8,7 +8,7 @@ const { readNoteReference } = require("./note-reference.js");
 const { sensitive } = require("../core/web-browse.js");
 const { currentPage, guardedRead, mainLeaf, samePage } = require("./web-viewer.js");
 const { tabPage } = require("./viewer-tabs.js");
-const { delay, within } = require("./web-navigation.js");
+const { delay, within } = require("./viewer-time.js");
 
 function viewerReady(view) {
   const { app } = view, workspace = app.workspace;
@@ -51,7 +51,7 @@ function bookmarks(view, documents = false) {
 // values, surrounding notes, cookies or account information.
 function linksInView(search, documents) {
   if (!document.body || document.readyState === "loading" ||
-      /\/(?:login|signin|payment|checkout|oauth2?|captcha|sso)(?:[/.]|$)/i.test(location.pathname) ||
+      privacy.challenge(document) ||
       !documents && [...document.querySelectorAll("input[type=password]")].some(el => el.getClientRects().length)) return [];
   const results = [];
   const selector = search ? "#b_results .b_algo h2 a[href], #b_results .b_algo .b_title a[href]" : "a[href]";

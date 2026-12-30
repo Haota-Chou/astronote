@@ -81,6 +81,7 @@ require("./cases/associate.cjs");
 require("./cases/study-clips.cjs");
 require("./cases/cms-article.cjs");
 require("./cases/viewer-movement.cjs");
+require("./cases/native-browser.cjs");
 require("./cases/observed-anchors.cjs");
 require("./cases/study-exclusions.cjs");
 require("./cases/table-links.cjs");

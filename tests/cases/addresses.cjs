@@ -26,9 +26,16 @@ test("URL parsing matches balanced documentation paths and accepts normal URL da
   const href="https://docs.example.org/Token_(type)?action=view&code=39&key=java";
   assert.deepEqual(noteEntries("[API]("+href+")"),[{title:"API",url:href}]);
   assert.ok(entryUrl("https://docs.test/endpoint?token=selection&callback=example"));
+  for(const url of ["https://auth.js.org/","https://supabase.com/docs/guides/auth","https://pkg.go.dev/golang.org/x/oauth2",
+      "https://example.edu/oauth/authorize","https://example.edu/image.svg","https://github.com/owner/repo/blob/main/web.js",
+      "https://gitlab.com/public/tools/-/blob/main/cli.ps1","https://github.com/org/hub/tree/master/test.bat"]) {
+    assert.equal(entryUrl(url,true,true),url);
+  }
+  for(const url of ["https://files.example.org/run.cmd","https://files.example.org/x.ps1","https://github.com/public/raw/v1/setup.bat"])
+    assert.equal(entryUrl(url,true,true),null);
   assert.ok(!publicLocation("https://docs.test/endpoint?token=selection").includes("selection"));
   for(const url of ["/api?token=abc09948123918423900219","/docs?id=ghp_123456789abcdef","/callback?code=example&state=private","/secret?url=https://u:p@secret.test",
-    "/url?target=javascript%3Aalert(1)","/search?url=data%3Atext%2Fhtml","/oauth/authorize","/login","/path/%250d%250aevil"])
+    "/url?target=javascript%3Aalert(1)","/search?url=data%3Atext%2Fhtml","/oauth/authorize?code=example&state=private","/login","/path/%250d%250aevil"])
     assert.equal(safeLink(root,url,true),null,url);
 });
 test("search, fill and approved form values handle public technical syntax without semantic guessing",()=>{
@@ -100,7 +107,7 @@ test("a link naming a destructive operation stays visible but navigation require
 });
 test("alternate numeric host encodings, network metadata and internal hosts are not loopback grants",async()=>{
   const a=grants();
-  for(const host of ["127.1","127.000.0.1","0x7f000001","2130706433","[::ffff:127.0.0.1]","169.254.169.254","login.test","10.5.4.3","router.internal","192.168.1.1","localhost.test.internal","auth.example.org"]){
+  for(const host of ["127.1","127.000.0.1","0x7f000001","2130706433","[::ffff:127.0.0.1]","169.254.169.254","login.test","10.5.4.3","router.internal","192.168.1.1","localhost.test.internal","auth.example.internal"]){
     const url="http://"+host+":23119/a";
     assert.equal(entryUrl(url,true,true),null,host);
     assert.equal((await a.authorize(url)).code,"restricted");

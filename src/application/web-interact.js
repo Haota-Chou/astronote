@@ -1,29 +1,32 @@
 "use strict";
 
-const { sensitive, labelText } = require("../core/web-browse.js");
+const { labelText } = require("../core/web-browse.js");
 const { captureViewer } = require("../infrastructure/viewer-image.js");
-const { surfaceProbe } = require("../infrastructure/viewer-surface.js");
+const { surfaceProbe, dispatchGesture } = require("../infrastructure/viewer-surface.js");
 const { entryUrl } = require("../core/web-entry.js");
 const { publicLocation, problem } = require("../core/viewer.js");
 const { mainLeaf } = require("../infrastructure/web-viewer.js");
 const { controlDispatch, controlProbe } = require("../infrastructure/web-controls.js");
 const { currentPage, samePage } = require("../infrastructure/web-viewer.js");
+const { guardInput, consequential } = require("../infrastructure/input-boundary.js");
 const { tr } = require("../i18n/index.js");
 
 function interactivePage(view,session,report,navigate,open,boundPage = () => currentPage(view)) {
   const refs = new Map(), attempts = new Set();
   let shot,serial = 0;
-  let source, epoch, sequence = 0;
+  let source, sequence = 0;
   const clear = () => { shot = source = null; refs.clear(); };
+  const actionKey=(page,target,label,form)=>JSON.stringify([page.url,target?.frameId,target?.epoch,
+    target?.destination,form && target?.form ? "form-"+target.form : label]);
   const stale = () => ({...problem("stale_element"),error:"The page or control changed. Inspect again. Never retry a submission automatically."});
 
   async function inspect(page,arg) {
-    clear();
+    if (!samePage(source,page)) clear();
     const result = await controlProbe(view,page,session.signal,"inspect",arg,boundPage);
     if (!session.current() || !samePage(page,boundPage())) return stale();
     if (!Array.isArray(result?.rows) || !Number.isFinite(result.epoch)) return problem(result?.code || "loading");
     source = page;
-    epoch = result.epoch;
+    const epoch = result.epoch;
     const seq = ++sequence;
     const controls = [];
     let scanned = 0;
@@ -47,17 +50,16 @@ function interactivePage(view,session,report,navigate,open,boundPage = () => cur
         ...(options && (item.optionsPartial || options.length !== item.options?.length) ? {optionsPartial:true} : {}),
         ...(typeof item.checked === "boolean" ? {checked:item.checked} : {})};
       if ((size += JSON.stringify(control).length) > 22000 || controls.length >= 80) { scanned--; break; }
-      refs.set(ref,{id:item.id,node:item.node,frameId:item.frameId,epoch,href,download:item.download,expanded:item.expanded,kind:item.kind,label,form:item.form,destination:item.destination});
+      if (refs.size>=1400) refs.delete(refs.keys().next().value);
+      refs.set(ref,{unsafeForm:item.unsafeForm,method:item.method,id:item.id,node:item.node,frameId:item.frameId,epoch,href,download:item.download,expanded:item.expanded,kind:item.kind,label,form:item.form,destination:item.destination});
       controls.push(control);
     }
     report(tr("Page controls","网页控件"));
     const offset = (arg.offset || 0)+scanned;
-    const hint = "Use the exact ref. For a form, submit once on its button with fields. Inspect again after each action.";
+    const hint = "Use the exact ref. For a form, submit once on its button with fields. Reuse refs while the page and control identity are unchanged.";
     return {host:page.host,controls,version:result.version,partial:result.limited || controls.some(c => c.optionsPartial),
       ...(offset < result.total ? {next:{...arg,offset}} : {}),contentType:"controls_only",hint};
   }
-
-  const simple = /^(?:(?:展开|收起|显示更多|加载更多|上[一个]?页|下[一个]?页|筛选|排序|切换视图|过滤|更多结果|展开目录|目录|章节|课程目录|播放列表|下拉菜单|菜单|关闭弹窗|close|expand|collapse|show more|load more|filter|sort|previous|next)(?:$|[ ·:：])|第[0-9一二三四五六七八九十]+[章节讲页])/i;
 
   async function actionResult(page,action) {
     const current = currentPage(view);
@@ -71,24 +73,46 @@ function interactivePage(view,session,report,navigate,open,boundPage = () => cur
     if (arg.ref && (!target || !samePage(source,page)) ||
         arg.shotId && (!shot || shot.id !== arg.shotId || !samePage(shot.page,page) || performance.now()-shot.at > 30000)) return stale();
     const data = {...arg,target,...(arg.shotId ? {version:shot.version} : {})};
-    const check = await surfaceProbe(view,page,session.signal,data);
-    if (check.error) return check;
-    if (arg.action === "scroll") { clear(); return check; }
-    const safe = arg.action === "hover" || (arg.action === "press" && !["Space","Enter"].includes(arg.key)) ||
-      arg.action === "click" && !sensitive.test(check.label) && (simple.test(check.label) || check.expanded || ["tab","summary"].includes(check.role));
-    const title = tr("Click control","点击控件");
-    if (!safe) {
-      const ok = await session.confirm({title,target:page.host,detail:[arg.action,arg.key,check.label].filter(Boolean).join(" · "),
-        approve:tr("Allow once","允许一次"),danger:sensitive.test(check.label)},page);
+    const valid=()=>session.current() && samePage(page,currentPage(view));
+    const identity=async()=>target && controlProbe(view,page,session.signal,"check",{action:arg.action,epoch:target.epoch,target,fields:[]});
+    const initial=await identity();
+    if (target && !initial?.ok) return stale();
+    const check=await surfaceProbe(view,page,session.signal,data);
+    if (check.error || !valid()) return check.error ? check : stale();
+    const scroll=arg.action==="scroll";
+    const press=arg.action==="press";
+    const activates=press ? ["Space","Enter"].includes(arg.key) : !scroll && arg.action!=="hover";
+    const submits=activates && (target?.kind==="submit" ||
+      press && arg.key==="Enter" && target?.form && ["field","search"].includes(target.kind));
+    if (submits && target.unsafeForm) return problem("protected");
+    const risk=submits || activates && consequential(check.label);
+    const title=submits ? tr("Submit form","提交表单") : tr("Click control","点击控件");
+    const key=actionKey(page,target,check.label,submits);
+    if (activates && attempts.has(key)) return problem("submitted");
+    if (risk) {
+      if (target?.destination && target.destination!==new URL(page.url).origin) {
+        const denied=await session.navigation.authorize(target.destination);
+        if (denied) return denied;
+      }
+      const ok=await session.confirm({title,target:target?.destination || page.host,detail:[arg.action,arg.key,check.label].filter(Boolean).join(" · "),
+        approve:tr("Allow once","允许一次"),danger:consequential(check.label)},page);
       if (!ok) return problem("denied");
+      attempts.add(key);
+      session.unsafeHistory.add(mainLeaf(view));
     }
-    clear();
-    if (!session.current()) return problem("stopped");
-    const dispatched = await navigate(page,async () => {
-      const r = await surfaceProbe(view,page,session.signal,{...data,apply:true,node:check.node,label:check.label,checkedVersion:check.version});
-      return r.status === "dispatched";
-    });
-    if (!dispatched) return stale();
+    shot=null;
+    if (!valid() || target && (await identity())?.stamp!==initial.stamp) return stale();
+    const result=await guardInput(session,page,{label:check.label,approved:risk,destination:target?.destination,
+      unsafe:target?.unsafeForm,embedded:check.frameId!=="f0"},()=>navigate(page,()=>dispatchGesture(view,page,session.signal,data,check)));
+    if (result.error) return result;
+    if (result.submitted) attempts.add(key);
+    if (!result.sent) return stale();
+    if (scroll) {
+      const after=await surfaceProbe(view,page,session.signal,data);
+      if (after.error) return after;
+      return {status:"scrolled",frameId:after.frameId,x:after.left,y:after.top,maxY:after.maxY,
+        changed:after.top!==check.top || after.left!==check.left};
+    }
     report(title);
     return actionResult(page,arg.action);
   }
@@ -123,29 +147,26 @@ function interactivePage(view,session,report,navigate,open,boundPage = () => cur
     const target = refs.get(arg.ref);
     if (!target || !samePage(source,page)) return stale();
     const {kind,label} = target;
-    if (action === "click" && ["select","field","search"].includes(kind) || action === "select" && kind !== "select" ||
+    if (action === "select" && kind !== "select" ||
         action === "fill" && !["link","field","search"].includes(kind) || action === "submit" &&
         (arg.text ? kind !== "search" || !target.form : !["submit","button"].includes(kind))) {
       return {error:"Use a compatible action for this control."};
     }
     const fields = arg.text ? [{target,text:arg.text}] : (arg.fields || []).map(f => ({target:refs.get(f.ref),text:f.text}));
     if (fields.some(f => !f.target || f.target !== target && (!target.form || target.form !== f.target.form))) return stale();
-    const args = {epoch,action,target,fields};
-    clear();
+    if (fields.some(f=>f.target.epoch!==target.epoch || f.target.frameId!==target.frameId)) return stale();
+    const args = {epoch:target.epoch,action,target,fields};
+    shot=null;
     const valid = () => session.current() && samePage(page,currentPage(view));
-    if (await controlProbe(view,page,session.signal,"check",args) !== true || !valid()) return stale();
+    const before=await controlProbe(view,page,session.signal,"check",args);
+    if (!before?.ok || !valid()) return before?.code ? problem(before.code) : stale();
     if (kind === "link") return action === "click" ? open({url:target.href,download:target.download,page}) : problem("restricted");
-    const reversible = !sensitive.test(label) && !fields.some(f => sensitive.test(f.text)) && (
-      !target.form && action === "click" && (kind === "details" || kind === "tab" || target.expanded != null || simple.test(label) ||
-        /^(?:展开|收起|显示更多|加载更多|上[一个]?页|下[一个]?页|筛选|排序|切换视图|过滤|更多结果|expand|collapse|show more|load more|filter|sort|previous|next)(?:$|[ ·:：])/i.test(label)) ||
-      !target.form && action === "select" && /筛选|排序|分类|按.+排|过滤|语言|filter|sort|categor|language|order by/i.test(label)
-    );
-    const draft = action === "fill" && !sensitive.test(label) && arg.text &&
-      (!target.destination || target.destination === new URL(page.url).origin);
-    const needsConfirmation = action === "submit" || kind === "submit" || (!reversible && !draft);
-    const once = needsConfirmation && (action === "submit" || kind === "submit" || action === "click");
-    const key = JSON.stringify([page.host,target.destination,kind,label,fields.map(f => f.text)]);
-    if (once && attempts.has(key)) return problem("submitted");
+    const submitting = action==="submit" || kind==="submit";
+    if (submitting && target.unsafeForm) return problem("protected");
+    const needsConfirmation = submitting || action==="click" && consequential(label);
+    const once = needsConfirmation;
+    const key = actionKey(page,target,label,submitting);
+    if ((once || action==="click") && attempts.has(key)) return problem("submitted");
     const title = action === "submit" || kind === "submit" ? tr("Submit form","提交表单") :
       action === "fill" ? tr("Fill field","填写字段") : action === "select" ? tr("Select option","选择选项") : tr("Click control","点击控件");
     if (needsConfirmation) {
@@ -161,13 +182,19 @@ function interactivePage(view,session,report,navigate,open,boundPage = () => cur
       const ok = await session.confirm({
         title,target:targetOrigin === new URL(page.url).origin ? targetOrigin : page.host + " → " + targetOrigin,
         detail:detail.join("\n"),approve:tr("Allow once","允许一次"),
-        danger:/删除|清空|撤销|退订|移除|delete|erase|remove|unsubscribe|destroy/i.test(label)
+        danger:consequential(label)
       },page);
       if (!ok) return {code:"denied",error:"Not approved. Do not retry or use another tool."};
     }
-    if (!valid() || await controlProbe(view,page,session.signal,"check",args) !== true || !valid()) return stale();
+    if (!valid()) return stale();
+    const fresh=await controlProbe(view,page,session.signal,"check",args);
+    if (!fresh?.ok || before.stamp!==fresh.stamp || !valid()) return stale();
     if (once) { attempts.add(key); session.unsafeHistory.add(mainLeaf(view)); }
-    const dispatched = await navigate(page,() => controlDispatch(view,page,session.signal,args));
+    const result=await guardInput(session,page,{label,approved:once,destination:target.destination,unsafe:target.unsafeForm,embedded:target.frameId!=="f0"},
+      ()=>navigate(page,()=>controlDispatch(view,page,session.signal,args)));
+    if (result.error) return result;
+    if (result.submitted) attempts.add(key);
+    const dispatched=result.sent;
     if (!dispatched) return {error:"Cannot verify dispatch. Do not repeat the action. Check the visible state."};
     report(title);
     return actionResult(page,action);

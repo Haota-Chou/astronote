@@ -1,21 +1,34 @@
 "use strict";
 
-const { within } = require("./web-navigation.js");
+const { within } = require("./viewer-time.js");
 const { contentsFor, isolated, viewerSource } = require("./viewer-runtime.js");
 
-function runGuest(page,signal,fn,args = {},ms = 5000,extra = null) {
-  return within(signal,ms,() => {
-    const guest = page.guest;
-    if (!guest?.isConnected || guest.getURL() !== page.url || guest.isLoadingMainFrame?.()) return null;
-    const code = "(" + fn.toString() + ")(" + viewerSource(guestTree) + "(" + JSON.stringify(page.url) +
-      ")," + JSON.stringify(args) + "," + (extra ? extra.toString() : "null") + ")";
-    return isolated(guest,code);
+const { externalFrame, inFrame, enrichFrames, framePolicy } = require("./viewer-frames.js");
+
+async function runGuest(page,signal,fn,args = {},ms = 5000,extra = null) {
+  const guest=page.guest;
+  if (signal.aborted || !guest?.isConnected || guest.getURL() !== page.url || guest.isLoadingMainFrame?.()) return null;
+  const source=(url,frame=null)=>{
+    const input=frame && args.url ? {...args,url} : args;
+    return "(" + fn.toString() + ")(" + viewerSource(guestTree) + "(" + JSON.stringify(url) +
+      "," + JSON.stringify(frame) + ")," + JSON.stringify(input) + "," + (extra ? extra.toString() : "null") + ")";
+  };
+  const id=args.frameId || args.target?.frameId || args.match?.frameId;
+  if (externalFrame(id)) {
+    // Approval time is not a runtime timeout. Recheck before evaluating.
+    try { return await inFrame(page,signal,id,source,ms); }
+    catch (_) { return {code:signal.aborted ? "stopped" : "stale_element"}; }
+  }
+  return within(signal,ms,async () => {
+    const value=await isolated(guest,source(page.url));
+    if (args.action==="frames" && !signal.aborted) return enrichFrames(page,signal,value);
+    return value;
   });
 }
 
 // This bounded index is built fresh on every operation. Frame IDs denote a
 // particular Document, not a mutable frame index or a CSS selector.
-function guestTree(expected) {
+function guestTree(expected,embedded) {
   if (location.href !== expected || !document.body || document.readyState === "loading") return {error:"loading"};
   const vault = Symbol.for("astronote.viewer.index.10");
   if (!document[vault]) {
@@ -37,8 +50,8 @@ function guestTree(expected) {
   }
   const {id,watch,revision} = document[vault];
   const {text:clean,unsafe:confidential,aggregatesPrivate,protectedBlock,blockedForm} = privacy;
-  const secret = /(?:password|passwd|passcode|secret|security.?code|\b(?:pin|otp|cvv|cvc|token|iban|pwd)\b|credit.?card|card.?number|cc-|payment|one.time.code|captcha|authenticat|verification.?code|wallet|密[码碼]|口令|密[钥鑰]|验证码|驗證碼|校验码|校驗碼|银行卡|銀行卡|身份[证證]|支付|转账|轉帳|助记词|助記詞|动态码|動態碼|扫码登录|付款|结算|結算)/i;
-  const forbidden = "input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=searchbox],object,embed,applet,[data-private],[data-sensitive]";
+  const secret = /(?:password|passwd|passcode|secret|security.?code|\b(?:pin|otp|cvv|cvc|iban|pwd)\b|(?:api|access|refresh|session|bearer|personal|security|auth|secret|private)[ ._-]?(?:key|token)|(?:paste|enter|your|input) (?:a |your )?token|请输入.{0,4}token|credit.?card|card.?number|cc-|payment|one.time.code|captcha|authenticat|verification.?code|wallet|密[码碼]|口令|密[钥鑰]|验证码|驗證碼|校验码|校驗碼|银行卡|銀行卡|身份[证證]|支付|转账|轉帳|助记词|助記詞|动态码|動態碼|扫码登录|付款|结算|結算)/i;
+  const forbidden = "input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=searchbox],[role=combobox],object,embed,applet,[data-private],[data-sensitive]";
   const visible = el => !!el?.getClientRects().length && !el.closest("[hidden],[inert],[aria-hidden=true],details:not([open]) > :not(summary)") &&
     el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
   // A benign accessible name must not override a sensitive associated label.
@@ -46,7 +59,10 @@ function guestTree(expected) {
   const sensitiveField = el => {
     if (["password","file"].includes(el.type)) return true;
     if (!el.matches("input:not([type=button],[type=submit]),textarea,select,[contenteditable],[role=textbox],[role=searchbox],[role=combobox]")) return false;
-    if (secret.test([el.autocomplete,el.name,el.id,el.placeholder,el.getAttribute("aria-label"),el.getAttribute("title")].join(" "))) return true;
+    if (/(?:^|\s)(?:username|current-password|new-password|one-time-code|webauthn|cc-[\w-]+|transaction-[\w-]+)(?:$|\s)/i.test(el.getAttribute("autocomplete") || "")) return true;
+    const hints=[el.name,el.id,el.getAttribute("placeholder"),el.getAttribute("aria-placeholder"),
+      el.getAttribute("aria-label"),el.getAttribute("title"),el.getAttribute("data-placeholder")];
+    if (hints.some(s=>s && secret.test(s))) return true;
     const root = el.getRootNode();
     const refs = (el.getAttribute("aria-labelledby") || "").trim().split(/\s+/).filter(Boolean);
     const labels = Array.from(el.labels || []);
@@ -58,23 +74,11 @@ function guestTree(expected) {
     return labels.some(label => label !== el && (label.matches("[data-private],[data-sensitive],[data-redact],[data-confidential]") ||
       secret.test(label.innerText || label.textContent || "") || secret.test(label.getAttribute("aria-label") || "")));
   };
-  const auth = doc => {
-    const path = doc.location.pathname;
-    if (/\/(?:captcha|verify-human|challenge)(?:[/.]|$)/i.test(path) ||
-        /^(?:captcha|人机验证|安全验证|verify you are human|just a moment)[… .-]*$/i.test(doc.title)) return "captcha";
-    if (/(?:^|\.)(?:passport|sso|accounts|idp|auth|wallet|bank)\./i.test(doc.location.hostname) ||
-        /(?:\/|^)(?:login|signin|logon|signup|checkout|payment|authorize|oauth2?|password|sso|billing|pay)(?:[/.?#]|$)/i.test(path)) return "login_required";
-    const field = Array.from(doc.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"]')).find(visible);
-    if (!field) return "";
-    const area = field.closest("form,dialog,[role=dialog],[aria-modal=true]") || field;
-    const normal = Array.from(doc.querySelectorAll('article,main p,[role=main] p,video,canvas,iframe,input[type=search],nav a,a[href],main li,h2,[role=tab]'))
-      .some(el => visible(el) && !area.contains(el) && !el.closest("dialog,[role=dialog],[aria-modal=true]"));
-    return normal ? "" : "login_required";
-  };
+  const auth = privacy.challenge;
   const error = auth(document);
   if (error) return {error};
   const frames = [], entries = [], masks = [], locked = new Set();
-  let partial = false, count = 0;
+  let partial = false, count = 0, challenge = "";
   const rect = (el,f) => {
     const r = el.getBoundingClientRect();
     return {x:f.x + r.x*f.sx,y:f.y + r.y*f.sy,width:r.width*f.sx,height:r.height*f.sy};
@@ -114,7 +118,7 @@ function guestTree(expected) {
           if (doc?.body && doc.defaultView && (doc.location.protocol === "about:" || doc.location.origin === location.origin)) {
             const style = getComputedStyle(el);
             const why = auth(doc) || (doc.readyState === "loading" ? "loading" : "");
-            if (why) child.reason = why;
+            if (why) { child.reason = why; if (why==="captcha") challenge=why; }
             else if (depth >= 12 || frames.length > 48 || style.transform !== "none" || !el.offsetWidth || !el.offsetHeight ||
               !doc.defaultView.innerWidth || !doc.defaultView.innerHeight || !visible(el)) child.reason = "unreliable_geometry";
             else {
@@ -132,28 +136,31 @@ function guestTree(expected) {
         if (!hidden) {
           const sensitive = sensitiveField(el);
           mask(el,f,sensitive ? "protected_field" : "input");
-          if (sensitive) mask(el.closest("form,dialog,[role=dialog],fieldset,label"),f,"protected_form");
+          if (sensitive) mask(el.closest("label"),f,"protected_field");
         }
-      } else if (el.matches("video") && (el.mediaKeys || el.webkitKeys || el.srcObject || el.controlsList?.contains("nodownload"))) mask(el,f,"protected_media");
+      } else if (el.matches("video") && (el.mediaKeys || el.webkitKeys)) mask(el,f,"protected_media");
       else if (/captcha|qrcode|qr-code|verification-code|password|card.number|otp-code|paycode|验证码|驗證碼|二維碼|二维码/i.test([el.id,el.getAttribute("class"),el.getAttribute("alt")].join(" "))) mask(el,f,"protected_area");
       else if (Array.from(el.childNodes || []).some(n => n.nodeType === 3 && confidential(n.data))) mask(el,f,"private_text");
       entries.push({el,f});
     }
   };
-  const main = {id:"f0",parent:null,allowed:true,x:0,y:0,sx:1,sy:1,roots:[],doc:document};
+  const main = {id:embedded?.id || "f0",parent:null,allowed:true,x:0,y:0,sx:1,sy:1,roots:[],doc:document};
+  if (embedded) main.rect={x:0,y:0,width:innerWidth,height:innerHeight};
+  const absolute = r=>embedded && r ? {...r,x:r.x+embedded.box.x,y:r.y+embedded.box.y} : r;
   frames.push(main);
   walk(document,main,0);
+  if (challenge) return {error:challenge};
   const privateNode = el => {
     for (let p = el; p; p = p.parentElement || p.getRootNode().host) if (locked.has(p) || protectedBlock(p)) return true;
     return false;
   };
-  const frame = key => frames.find(f => f.id === (key || "f0") && f.allowed);
+  const frame = key => frames.find(f => f.id === (key || main.id) && f.allowed);
   const viewport = {width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scrollX,scrollY,
     clientWidth:document.documentElement.clientWidth,clientHeight:document.documentElement.clientHeight,
     pageHeight:document.scrollingElement.scrollHeight,pageWidth:document.scrollingElement.scrollWidth};
   const epoch = performance.timeOrigin;
   const version = [epoch,revision(),viewport.width,viewport.height,scrollX,scrollY,devicePixelRatio].join("/");
-  return {epoch,version,revision,viewport,frames,entries,masks,partial,frame,rect,id,clean,visible,privateNode,secret,sensitiveField,confidential,aggregatesPrivate,blockedForm};
+  return {sourceView:privacy.sourceView,epoch,version,revision,viewport,embedded,absolute,frames,entries,masks,partial,frame,rect,id,clean,visible,privateNode,secret,sensitiveField,confidential,aggregatesPrivate,blockedForm};
 }
 
-module.exports = { contentsFor, runGuest, guestTree };
+module.exports = { contentsFor, runGuest, guestTree, framePolicy };

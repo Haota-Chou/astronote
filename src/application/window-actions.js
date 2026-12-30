@@ -6,7 +6,7 @@ const { tr } = require("../i18n/index.js");
 const { boxOf, ownerWindow, viewEntries, notePosition, noteLayout, scrollArea } = require("../infrastructure/window-view.js");
 const { windowPixels, blockedSurface } = require("../infrastructure/window-pixels.js");
 const { mainLeaf } = require("../infrastructure/web-viewer.js");
-const { delay } = require("../infrastructure/web-navigation.js");
+const { delay } = require("../infrastructure/viewer-time.js");
 
 function windowActions(view,session,vault,move,report) {
   let serial = 0, version = 0, shot = null, last = "", elements = new Map();

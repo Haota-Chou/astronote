@@ -1,164 +1,244 @@
 "use strict";
 
 const { guardedRead, currentPage, samePage } = require("./web-viewer.js");
+const { externalFrame } = require("./viewer-frames.js");
 const { runGuest } = require("./viewer-guest.js");
+const { nativeInput } = require("./viewer-input.js");
+const { delay } = require("./viewer-time.js");
 
-// Fixed code inside the current Web viewer. No model selectors, JS, arbitrary
-// event sequences, field values from the page, cookies or browser history.
+// This fixed isolated program can identify, focus, and recheck a target. It
+// cannot synthesize a click, assign a form value, or dispatch a submission.
 function guestControls(tree,command) {
   if (tree.error) return {code:tree.error};
-  if (!document.body || document.readyState === "loading" || location.href !== command.url) return null;
-  const clean = tree.clean;
-  const visible = el => el.getClientRects().length && !el.closest("[hidden],[inert],[aria-hidden=true],details:not([open]) > :not(summary)") &&
-    el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
-  const privateText = /(?:pass(?:word|code|wd)|\b(?:pass|pin|otp)\b|token|secret|security.?code|credit.?card|cvv|cvc|card.?number|cc-|payment|one-time|authenticat|verification.?code|wallet|pin.?code|密码|口令|密钥|验证码|银行卡|身份证|支付|转账|助记词|登录|登入|注册|付款|结算|购买)/i;
-  const protectedField = el => tree.sensitiveField(el) ||
-    el.matches("input:not([type=button],[type=submit]),textarea,select,[role=textbox]") &&
-    privateText.test([el.autocomplete,el.name,el.id,el.placeholder,el.getAttribute("aria-label")].join(" "));
+  if (!document.body || document.readyState==="loading" || location.href!==command.url) return null;
+  const {clean,visible}=tree;
+  const protect=tree.sensitiveField;
   if (command.frameId && !tree.frame(command.frameId)) return {code:"restricted"};
-  // The weak identities distinguish even a visually identical replacement
-  // control. Only a revision number is recorded on edits, never their text.
-  const key = Symbol.for("astronote.viewer.identities");
+  const key=Symbol.for("astronote.viewer.identities.17");
   if (!document[key]) {
-    const ids = new WeakMap();
-    let last = 0, revision = 0;
-    const identify = el => {
+    const ids=new WeakMap();
+    let last=0,revision=0;
+    const identify=el=>{
       if (!el) return 0;
       if (!ids.has(el)) ids.set(el,++last);
       return ids.get(el);
     };
-    for (const event of ["input","change","reset"]) document.addEventListener(event,() => revision++,true);
-    Object.defineProperty(document,key,{value:Object.freeze({identify,revision:() => revision})});
+    for (const name of ["input","change","reset"]) document.addEventListener(name,()=>revision++,true);
+    Object.defineProperty(document,key,{value:Object.freeze({identify,revision:()=>revision})});
   }
-  const {identify,revision} = document[key];
-  const controls = [], rows = [];
-  const query = "button,[role=button],[role=tab],[role=switch],[role=menuitem],[role=checkbox],[role=radio],[aria-expanded],a[href],details > summary,input:not([type=hidden]),textarea,select";
-  let scanned = 0;
+  const {identify,revision}=document[key];
+  const controls=[], rows=[];
+  const rich='[contenteditable]:not([contenteditable=false]),[role=textbox],[role=searchbox],[role=combobox]';
+  const editable="input:not([type=hidden]),textarea,select,"+rich;
+  const query="button,[role=button],[role=tab],[role=switch],[role=menuitem],[role=option],[role=checkbox],[role=radio],[aria-expanded],a[href],details > summary,"+editable;
+  const usable=(el,owner)=>el && !el.closest('[inert],[aria-disabled=true],[aria-hidden=true],[data-private],[data-sensitive],[data-confidential],[data-redact]') &&
+    !el.matches(':disabled,[readonly],[disabled],[aria-readonly=true]') && !protect(el) && (!tree.privateNode(el.parentElement) ||
+      owner && owner!==el && owner.matches(rich) && !protect(owner) && owner.contains(el) && !tree.privateNode(owner.parentElement));
+  const typeOf=el=>el.matches("input,select,textarea,button") ? el.type : "";
+  const optionsFor=el=>Array.from(el.options).filter(o=>!o.matches(":disabled,[hidden]") && !tree.aggregatesPrivate(o));
+  let scanned=0;
   for (const {el,f} of tree.entries) {
-    if (!el.matches(query) || command.frameId && f.id !== command.frameId) continue;
-    if (++scanned > 4500) break;
-    const anchor = el.matches("a[href]");
-    if (anchor && (el.hasAttribute("ping") || !/^https?:$/.test(el.protocol))) continue;
-    if (!anchor && el.closest("a[href]") || el.closest("[inert],[aria-disabled=true],[contenteditable=true]") || el.matches(":disabled,[readonly],[disabled]") || !visible(el)) continue;
-    const form = el.form, type = el.type, role = el.getAttribute("role");
-    if (tree.privateNode(el.parentElement) || tree.aggregatesPrivate(el) || el.closest("[data-sensitive],[data-private]")) continue;
-    const field = el.matches("input,textarea,select");
-    if (field && !["text","search","textarea","url","email","tel","number","date","checkbox","radio","button","submit","select-one"].includes(type)) continue;
-    if (el.matches("[formtarget]:not([formtarget='_self']),button[type=reset]") || protectedField(el)) continue;
-    if (form && (form.target && form.target !== "_self" || form.querySelector("input[type=password],input[type=file],input[autocomplete=one-time-code]"))) continue;
-    let destination = "";
-    if (form && Array.from(form.elements).some(f => !f.matches("[type=hidden]") && protectedField(f))) continue;
+    if (!el.matches(query) || command.frameId && f.id!==command.frameId) continue;
+    if (++scanned>4500) break;
+    const anchor=el.matches("a[href]");
+    if (anchor && (el.hasAttribute("ping") || !/^https?:$/.test(el.protocol) || tree.confidential(el.href))) continue;
+    if (!anchor && el.closest("a[href]") || !usable(el) || !visible(el)) continue;
+    const form=el.form || el.closest("form"), type=typeOf(el), role=el.getAttribute("role");
+    const field=el.matches(editable) && !["button","submit","radio","checkbox"].includes(type);
+    if (el.matches("input,textarea,select") && !["text","search","textarea","url","email","tel","number","date","checkbox","radio","button","submit","select-one"].includes(type)) continue;
+    if (!field && tree.aggregatesPrivate(el) || el.matches("[formtarget]:not([formtarget='_self']),button[type=reset]")) continue;
+    if (field && el.matches(rich) && [...el.querySelectorAll(editable)].some(protect)) continue;
+    let destination="", fields=[], unsafeForm=false, method="";
     if (form) {
-      const url = new URL(el.hasAttribute("formaction") ? el.formAction : form.action || location.href,location.href);
-      if (!/^https?:$/.test(url.protocol) || url.username || url.password ||
-          /\/(?:login|oauth2?|signin|password|payment|checkout|sso)(?:[/.]|$)/i.test(url.pathname)) continue;
-      destination = url.origin;
+      // A private sibling prevents sending a form, not editing a benign
+      // draft or using its filters. Do not read existing values.
+      if (form.localName!=="form" || form.target && form.target!=="_self" || !form.elements?.item) continue;
+      const url=new URL(el.hasAttribute("formaction") ? el.formAction : form.action || location.href,location.href);
+      if (!/^https?:$/.test(url.protocol) || url.username || url.password) continue;
+      destination=url.origin;
+      fields=Array.from(form.elements);
+      method=String(el.getAttribute("formmethod") || form.method || "get").toLowerCase();
+      unsafeForm=fields.some(e=>!e.matches("[type=hidden]") && protect(e)) ||
+        [...form.querySelectorAll(rich)].some(protect) || tree.confidential(url.href) ||
+        /\/(?:login|signin|password|payment|checkout|sso)(?:[/.]|$)/i.test(url.pathname);
+      if (type==="submit" && unsafeForm) continue;
     }
-    const labels = (el.getAttribute("aria-labelledby") || "").split(/\s+/).map(k => el.getRootNode().getElementById?.(k)).filter(Boolean);
-    if (labels.some(x => tree.privateNode(x) || tree.aggregatesPrivate(x)) || tree.aggregatesPrivate(el.labels?.[0])) continue;
-    const labelled = labels.map(x => x.innerText || "").join(" ").trim();
-    const searchBox = type === "search" || type === "text" && /(?:^|-|_)(?:search|keyword)(?:[-_ ]|$)/i.test(el.className+" "+el.id);
-    const label = clean(el.getAttribute("aria-label") || labelled || el.labels?.[0]?.innerText ||
-      (field ? el.placeholder || el.title || el.name : el.innerText || el.title || el.querySelector("img[alt]")?.alt) || (searchBox && "Search") || el.id);
-    if (!label || tree.confidential(label) || field && !["submit","button"].includes(type) && privateText.test(label)) continue;
-    const search = searchBox || (type === "text" &&
-      (/^(?:q|s|search|keyword|query)$/i.test(el.name) || /搜索|检索|查找|\bsearch\b/i.test(label) || role === "searchbox"));
-    const kind = anchor ? "link" : search ? "search" : type === "select-one" ? "select" : ["checkbox","radio"].includes(type) ? type :
-      field && !["button","submit"].includes(type) ? "field" : type === "submit" && form ? "submit" :
-      el.matches("details > summary") ? "details" : role === "tab" ? "tab" : role === "checkbox" || role === "radio" ? role : "button";
-    const options = kind === "select" ? Array.from(el.options).slice(0,80).filter(o => !o.matches(":disabled,[hidden]") && !tree.aggregatesPrivate(o)).map(o => clean(o.textContent)) : undefined;
-    const fields = form && Array.from(form.elements);
-    const signature = JSON.stringify([f.id,anchor && el.href,identify(el),el.id,el.name,role,type,label,kind,el.checked,el.getAttribute("aria-pressed"),
-      el.getAttribute("aria-expanded"),el.getAttribute("aria-selected"),options,identify(form),form?.method,form?.action,
-      form?.target,el.getAttribute("formaction"),el.getAttribute("formmethod"),el.getAttribute("formtarget"),
-      fields?.map(f => [identify(f),f.name,f.type,f.disabled]),revision()]);
-    // Leave form action paths, query strings and the signature itself inside
-    // the guest. Use a new number for each target configuration.
-    if (signature.length > 30000) continue;
-    const identityKey = Symbol.for("astronote.viewer.state");
-    if (!el[identityKey] || el[identityKey].signature !== signature) {
-      Object.defineProperty(el,identityKey,{configurable:true,value:{signature,id:identify({})}});
+    const labels=(el.getAttribute("aria-labelledby") || "").split(/\s+/).map(k=>el.getRootNode().getElementById?.(k)).filter(Boolean);
+    const labelNode=el.labels?.[0];
+    if (labels.some(x=>tree.privateNode(x) || tree.aggregatesPrivate(x)) || labelNode && tree.aggregatesPrivate(labelNode)) continue;
+    const labelled=labels.map(x=>x.innerText || "").join(" ").trim();
+    const searchBox=type==="search" || role==="searchbox" || type==="text" && /(?:^|-|_)(?:search|keyword)(?:[-_ ]|$)/i.test(el.className+" "+el.id);
+    const label=clean(el.getAttribute("aria-label") || labelled || labelNode?.innerText ||
+      (field ? el.placeholder || el.getAttribute("aria-placeholder") || el.getAttribute("data-placeholder") || el.title || el.name :
+        el.innerText || el.title || el.querySelector("img[alt]")?.alt) || (searchBox && "Search") || el.id || (field && (role || "Editor")));
+    if (!label || tree.confidential(label)) continue;
+    const search=searchBox || type==="text" && (/^(?:q|s|search|keyword|query)$/i.test(el.name) || /搜索|检索|查找|\bsearch\b/i.test(label));
+    const kind=anchor ? "link" : search ? "search" : type==="select-one" ? "select" : ["checkbox","radio"].includes(type) ? type :
+      field ? "field" : type==="submit" && form ? "submit" : el.matches("details > summary") ? "details" :
+      role==="tab" ? "tab" : role==="checkbox" || role==="radio" ? role : "button";
+    const options=kind==="select" ? optionsFor(el).slice(0,80).map(o=>clean(o.textContent)) : undefined;
+    // Structural identity is independent of scroll, caret, input events,
+    // expanded state and DOM mutations outside this control. Replacements,
+    // labels, routing and sensitive fields invalidate the old handle.
+    const signature=JSON.stringify([f.id,anchor && el.href,el.id,el.name,role,type,label,kind,
+      options,identify(form),method,form?.action,form?.target,form?.enctype,unsafeForm,el.getAttribute("formaction"),
+      el.getAttribute("formtarget"),el.getAttribute("contenteditable")]);
+    if (signature.length>30000) continue;
+    const stamp=Symbol.for("astronote.viewer.state.17");
+    if (!el[stamp] || el[stamp].signature!==signature) {
+      Object.defineProperty(el,stamp,{configurable:true,value:{signature,id:identify({})}});
     }
-    const id = el[identityKey].id;
     controls.push(el);
-    rows.push({id,kind,label,options,optionsPartial:kind === "select" && el.options.length > 80,node:tree.id(el),frameId:f.id,rect:tree.rect(el,f),expanded:el.getAttribute("aria-expanded"),
-      ...(anchor ? {href:el.href,download:el.hasAttribute("download")} : {}),destination,form:identify(form),
-      ...(kind === "checkbox" || kind === "radio" ? {checked:el.checked} : {})});
+    rows.push({id:el[stamp].id,kind,label,options,optionsPartial:kind==="select" && el.options.length>80,
+      node:tree.id(el),frameId:f.id,rect:tree.absolute(tree.rect(el,f)),expanded:el.getAttribute("aria-expanded"),
+      ...(anchor ? {href:el.href,download:el.hasAttribute("download")} : {}),destination,method,unsafeForm,form:identify(form),
+      ...(kind==="checkbox" || kind==="radio" ? {checked:el.checked} : {})});
   }
-  if (command.op === "inspect") {
-    const term = command.query?.trim().toLowerCase(), start = command.offset || 0;
-    const matches = term ? rows.filter(r => r.label.toLowerCase().includes(term)) : rows;
-    return {rows:matches.slice(start,start+160),epoch:performance.timeOrigin,version:tree.version,total:matches.length,
-      limited:scanned > 4500 || tree.partial};
+  if (command.op==="inspect") {
+    const term=command.query?.trim().toLowerCase(), start=command.offset || 0;
+    const matches=term ? rows.filter(r=>r.label.toLowerCase().includes(term)) : rows;
+    return {rows:matches.slice(start,start+160),epoch:tree.epoch,version:tree.version,total:matches.length,
+      limited:scanned>4500 || tree.partial};
   }
-  if (command.epoch !== performance.timeOrigin) return null;
-  const match = item => rows.findIndex(r => r.id === item.id && r.kind === item.kind && r.label === item.label &&
-    r.destination === item.destination && r.form === item.form);
-  const index = match(command.target);
-  if (index < 0) return null;
-  const target = controls[index], row = rows[index], action = command.action;
-  if (row.frameId !== command.target.frameId || row.node !== command.target.node) return null;
-  if (row.kind === "link") return command.op === "check" && command.target.href === row.href && row.download === command.target.download;
-  const edits = [];
+  if (command.epoch!==tree.epoch || tree.partial || window.visualViewport?.scale!==1) return null;
+  const match=item=>rows.findIndex(r=>r.id===item.id && r.kind===item.kind && r.label===item.label &&
+    r.destination===item.destination && r.form===item.form && r.frameId===item.frameId && r.node===item.node);
+  const index=match(command.target);
+  if (index<0) return null;
+  const target=controls[index], row=rows[index];
+  if (row.kind==="link" && (command.target.href!==row.href || row.download!==command.target.download)) return null;
+  if (row.unsafeForm && (command.action==="submit" || row.kind==="submit")) return null;
+  const edits=[];
   for (const entry of command.fields) {
-    const i = match(entry.target);
-    const el = controls[i], kind = rows[i]?.kind;
+    const i=match(entry.target);
+    const el=controls[i], kind=rows[i]?.kind;
     if (!el || !["field","select","search"].includes(kind) ||
-        el !== target && (!target.form || el.form !== target.form)) return null;
-    const option = kind === "select" && Array.from(el.options).filter(o => !o.matches(":disabled,[hidden]") && clean(o.textContent) === entry.text);
-    if (option && option.length !== 1) return null;
-    edits.push({el,text:entry.text,option:option && option[0]});
-  }
-  if (command.op === "check") return true;
-  // A reactive field handler may change the form or its destination
-  // synchronously. Bind submission to the exact routing we checked.
-  const route = () => {
-    const form = target.form;
-    return JSON.stringify([location.href,identify(form),form?.action,form?.method,form?.target,form?.enctype,
-      target.formAction,target.formMethod,target.formTarget,target.type,target.name,target.getAttribute("aria-label"),
-      target.tagName === "BUTTON" && clean(target.innerText),
-      form && Array.from(form.elements,f => [identify(f),f.name,f.type,f.disabled])]);
-  };
-  const approvedRoute = route();
-  const accepted = ({el,text,option}) => option ? el.options[el.selectedIndex] === option : el.value === text;
-  for (const edit of edits) {
-    const {el,text,option} = edit;
-    if (route() !== approvedRoute) return null;
-    if (!el.isConnected || !visible(el) || el.disabled || el.readOnly || protectedField(el)) return null;
-    if (option) el.selectedIndex = option.index;
-    else {
-      const win = el.ownerDocument.defaultView;
-      const prototype = el.tagName === "TEXTAREA" ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
-      Object.getOwnPropertyDescriptor(prototype,"value").set.call(el,text);
+        el!==target && (!row.form || rows[i].form!==row.form)) return null;
+    let option;
+    if (kind==="select") {
+      const options=optionsFor(el);
+      if (options.length>80 || options.filter(o=>clean(o.textContent)===entry.text).length!==1) return null;
+      option=options.findIndex(o=>clean(o.textContent)===entry.text);
     }
-    if (!accepted(edit)) return null;
-    el.dispatchEvent(new Event("input",{bubbles:true,composed:true}));
-    el.dispatchEvent(new Event("change",{bubbles:true}));
+    edits.push({el,text:entry.text,option});
   }
-  if (!edits.every(accepted)) return null;
-  if (action === "fill" || action === "select") return true;
-  if (route() !== approvedRoute || target.closest("[inert],[aria-disabled=true]") || target.matches(":disabled")) return null;
-  if (!target.isConnected || !visible(target) || target.disabled || protectedField(target)) return null;
-  if (action === "submit" && row.kind === "search") {
-    if (!target.form || target.form.method.toLowerCase() !== "get" || new URL(target.form.action).origin !== location.origin) return null;
-    target.form.requestSubmit();
-  } else if (action === "submit" && row.kind === "submit") {
-    if (!target.form || new URL(target.hasAttribute("formaction") ? target.formAction : target.form.action).origin !== row.destination) return null;
-    target.form.requestSubmit(target);
-  } else if (action === "click" || action === "submit" && row.kind === "button") target.click();
-  else return null;
-  return true;
+  const fingerprint=()=>[revision(),tree.revision(),target.form &&
+    Array.from(target.form.elements,f=>[identify(f),f.name,f.type,f.disabled])];
+  if (command.op==="check") return {ok:true,stamp:JSON.stringify(fingerprint())};
+  const edit=edits[command.index];
+  const el=edit?.el || target;
+  const frame=tree.frame(row.frameId);
+  const root=el.getRootNode();
+  const focused=()=>{
+    let active=root.activeElement;
+    while (active?.shadowRoot?.activeElement) active=active.shadowRoot.activeElement;
+    if (active!==el && !el.contains(active) && el.shadowRoot?.activeElement!==active) return;
+    if (!usable(active,el) || !active.ownerDocument.hasFocus() || active.matches("[type=file],[type=password]")) return;
+    return active;
+  };
+  const point=()=>{
+    const r=tree.rect(el,frame);
+    const x=r.x+r.width/2, y=r.y+r.height/2;
+    if (x<0 || y<0 || x>=innerWidth || y>=innerHeight || tree.embedded && !tree.embedded.box.clear) return;
+    const hit=root.elementFromPoint((x-frame.x)/frame.sx,(y-frame.y)/frame.sy);
+    if (!hit || el!==hit && !el.contains(hit) || protect(hit) ||
+        hit.closest("a,button,input,textarea,select,summary,[role=button]") && !fieldHit(hit)) return;
+    if (frame.element && document.elementFromPoint(x,y)!==frame.element) return;
+    return tree.absolute({x,y});
+  };
+  function fieldHit(hit) {
+    const button=hit.closest("a,button,input,textarea,select,summary,[role=button]");
+    return button===el || el.matches(rich) && el.contains(button) && usable(button,el);
+  }
+  if (command.op==="reveal") {
+    if (!point()) el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+    return {ok:true};
+  }
+  if (command.op==="point") return point();
+  if (command.op==="focus") {
+    const location=point();
+    if (!location) return null;
+    const inner=el.matches(rich) && !el.isContentEditable && el.querySelector(editable);
+    if (inner && !usable(inner,el)) return null;
+    (inner || el).focus({preventScroll:true});
+    return {ok:true,...location};
+  }
+  if (edit && command.op==="match") {
+    const node=el.matches(rich) && !el.isContentEditable && el.querySelector(editable) || el;
+    if (!usable(node,el)) return null;
+    return {ok:edit.option!=null ? optionsFor(el)[edit.option]===el.selectedOptions[0] :
+      node.matches("input,textarea") ? node.value===edit.text : node.isContentEditable && node.innerText.trim()===edit.text.trim()};
+  }
+  const receiver=focused();
+  if (!receiver) return null;
+  if (command.op==="key") return {ok:true};
+  if (!edit) return null;
+  if (edit.option!=null) return {ok:command.op!=="verify" || optionsFor(el)[edit.option]===el.selectedOptions[0],option:edit.option};
+  if (command.op==="prepare") {
+    if (receiver.matches("input,textarea")) receiver.select();
+    else if (receiver.isContentEditable) {
+      const range=receiver.ownerDocument.createRange(),sel=receiver.ownerDocument.getSelection();
+      range.selectNodeContents(receiver);
+      sel.removeAllRanges();sel.addRange(range);
+    } else if (!receiver.matches(rich)) return null;
+    return {ok:true};
+  }
+  if (command.op==="verify") {
+    // Compare only the new text. Never return old contents to the host.
+    const accepted=receiver.matches("input,textarea") ? receiver.value===edit.text :
+      receiver.isContentEditable ? receiver.innerText.trim()===edit.text.trim() : false;
+    return {ok:accepted};
+  }
+  return null;
 }
 
 async function controlProbe(view,page,signal,op,args,boundPage) {
-  const command = {op,url:page.url,...args};
-  const {result} = await guardedRead(view,page,signal,() => runGuest(page,signal,guestControls,command,4200),3500,op==="inspect" ? boundPage : undefined);
+  const command={op,url:page.url,...args};
+  if (op!=="inspect" && args.target?.frameId || externalFrame(args.frameId)) {
+    const current=op==="inspect" && boundPage ? boundPage : ()=>currentPage(view);
+    if (!samePage(page,current())) return null;
+    const value=await runGuest(page,signal,guestControls,command,4200);
+    return samePage(page,current()) ? value : null;
+  }
+  const {result}=await guardedRead(view,page,signal,()=>runGuest(page,signal,guestControls,command,4200),4500,boundPage);
   return result;
 }
 
 async function controlDispatch(view,page,signal,args) {
-  if (!samePage(page,currentPage(view)) || page.guest.isLoadingMainFrame?.()) return null;
-  return runGuest(page,signal,guestControls,{op:"apply",url:page.url,...args},4000);
+  const valid=()=>samePage(page,currentPage(view));
+  const input=nativeInput(page,signal,valid);
+  if (!input?.focus()) return false;
+  const ask=(op,index)=>controlProbe(view,page,signal,op,{...args,index});
+  async function focus(index) {
+    if (!(await ask("reveal",index))?.ok || !await delay(signal,30) || !(await ask("focus",index))?.ok) return null;
+    if (!await delay(signal,30)) return null;
+    return ask(index===undefined ? "key" : "prepare",index);
+  }
+  for (const [i,edit] of args.fields.entries()) {
+    const ready=await focus(i);
+    if (!ready?.ok || !input.live()) return false;
+    if (ready.option!=null) {
+      if (!input.key("Home")) return false;
+      for (let n=0;n<ready.option;n++) {
+        if (!await delay(signal,12) || !(await ask("key",i))?.ok || !input.key("ArrowDown")) return false;
+      }
+    } else if (!await input.insert(edit.text,args.target.frameId!=="f0")) return false;
+    if (!await delay(signal,60) || !(await ask("verify",i))?.ok) return false;
+  }
+  if (args.action==="fill" || args.action==="select") return true;
+  if (args.action==="submit" && args.target.kind==="search") {
+    return !!(await focus())?.ok && input.key("Enter");
+  }
+  for (const [i] of args.fields.entries()) {
+    if (!(await ask("match",i))?.ok) return false;
+  }
+  if (!(await ask("reveal"))?.ok || !await delay(signal,32)) return false;
+  const point=await ask("point");
+  if (!point || point.code) return false;
+  return input.pointer({...point,action:"click",embedded:args.target.frameId!=="f0"},async()=>{
+    const current=await ask("point");
+    return current?.x===point.x && current.y===point.y;
+  });
 }
 
-module.exports = { controlDispatch, controlProbe };
+module.exports={ controlDispatch, controlProbe };

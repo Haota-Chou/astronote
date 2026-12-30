@@ -17,11 +17,11 @@ test("document entries work only after opt-in and retain destination checks", ()
     assert.equal(noteEntries("[report](" + url + ")",true)[0].url, url);
     assert.equal(searchEntry({url,title:"report"},true).url, url);
   }
-  for (const path of ["a.pdf?url=b","post/action.csv"]) {
+  for (const path of ["a.pdf?url=b","post/action.csv","auth/a.xlsx","img.svg#x.pdf"]) {
     const url="https://archive.example.org/"+path;
     assert.equal(entryUrl(url,true,true),url);
   }
-  for (const suffix of ["signin/t.pdf","auth/a.xlsx","a.docm","a.pdf.exe","a.pdf?token=aaa","test.xlsm","e.doc","x.zip/foo.pdf","app.exe?x=a.pdf","img.svg#x.pdf"]) {
+  for (const suffix of ["signin/t.pdf","auth/a.xlsx?access_token=blocked","a.docm","a.pdf.exe","a.pdf?token=aaa","test.xlsm","e.doc","x.zip/foo.pdf","app.exe?x=a.pdf","img.svg?signature=blocked"]) {
     assert.equal(entryUrl("https://archive.example.org/" + suffix,true,true),null, suffix);
   }
 });
