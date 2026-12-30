@@ -12,11 +12,27 @@ const { runWithWeb } = require("./cli-web.js");
 const os = require("os");
 const path = require("path");
 
+function temporaryImages() {
+  const tempImageFiles = [];
+  const cleanupTempImages = () => {
+    while (tempImageFiles.length > 0) {
+      const f = tempImageFiles.pop();
+      try {
+        if (f && fs.existsSync(f)) fs.unlinkSync(f);
+      } catch (_) { /* Temporary files may already have been removed. */ }
+    }
+  };
+  return { files: tempImageFiles, clear: cleanupTempImages };
+}
+
 async function dispatchTurn(view, {
   conv, vendorId, context, attachmentsToSend, effectivePrompt, activeCtx,
   runToken, tempImageFiles, setLiveStatus, onStreamDelta, turnStartMs, liveHooks
 }) {
   if (attachmentsToSend.some(a=>a.kind==="file")) await view.bindAttachmentTools?.(attachmentsToSend,liveHooks);
+  // A file binding can finish after cancellation has disposed temporary images.
+  const stopped = () => liveHooks?.isCurrent && !liveHooks.isCurrent();
+  if (stopped()) return;
   const current = liveHooks?.runCtx;
   const study = current?.collectEvidence && studyEnabled(view.plugin) && current.study;
   if (study) {
@@ -24,6 +40,7 @@ async function dispatchTurn(view, {
     connectTask(view,current);
   }
   const saveImage = ({mimeType,data}) => {
+    if (stopped()) throw Error("Stopped.");
     const ext={"image/jpeg":"jpg","image/png":"png","image/gif":"gif","image/webp":"webp"}[mimeType];
     if (!ext || !data) throw Error("Unsupported image format.");
     const file=path.join(os.tmpdir(),"obsidian-image-"+randomBytes(16).toString("hex")+"."+ext);
@@ -70,4 +87,4 @@ async function dispatchTurn(view, {
   return view.runOpenAICompatibleTurn(vendorId,conv,activeCtx,attachmentsToSend,setLiveStatus,turnStartMs,liveHooks);
 }
 
-module.exports = { dispatchTurn };
+module.exports = { dispatchTurn, temporaryImages };

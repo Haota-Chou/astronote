@@ -30,6 +30,7 @@ function releaseRun(view, id, run, reason) {
 
   dispose(() => run.browser?.close(reason === "complete" ? "complete" : "stopped"));
   dispose(() => run.cleanupTimers?.());
+  dispose(() => run.cleanupFiles?.());
   dispose(() => run.approvalModal?.close());
   if (reason === "cancel") dispose(() => run.liveController?.markAborted());
   if (reason === "interrupt") dispose(() => run.liveController?.finishAllRunning("error"));

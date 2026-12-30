@@ -114,3 +114,4 @@ require("./cases/captions-global.cjs");
 require("./cases/transcript-rows.cjs");
 require("./cases/async-history.cjs");
 require("./cases/save-snapshots.cjs");
+require("./cases/turn-boundaries.cjs");

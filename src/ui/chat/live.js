@@ -3,11 +3,39 @@
 const { tr } = require("../../i18n/index.js");
 const { setIcon } = require("obsidian");
 const { getLiveStepKindIcon } = require("../../core/tools/format.js");
+const { renderPlainChatText } = require("./text.js");
+
+function detachedHost(container) {
+  const owner = container?.ownerDocument;
+  return (typeof owner?.createElement === "function" ? owner : activeDocument).createElement("div");
+}
+
+function openTurnDisplay(view, run, started) {
+  const visible = () => view.isViewingConv(run.conv.id, run.vendorId);
+  const controller = view.createLiveExecutionController(view.messagesEl, started, { detached: !visible() });
+  const host = detachedHost(view.messagesEl);
+  const stream = host.createDiv({ cls: "mais-msg-assistant mais-live-stream is-hidden" });
+  const body = stream.createDiv({ cls: "mais-msg-body mais-live-stream-body" });
+  return {
+    controller, stream, visible,
+    catalog: () => view.codexModels,
+    telemetry: usage => view.updateTelemetryDisplay(usage),
+    render(text, spec) {
+      if (!text && !spec) {
+        stream.classList.add("is-hidden");
+        return;
+      }
+      stream.classList.remove("is-hidden");
+      view.renderLiveChoice(run, body, text, renderPlainChatText, spec);
+      if (stream.isConnected) view.messageScroll?.refresh();
+    }
+  };
+}
 
 const chatLiveMethods = {
   createLiveExecutionController(messagesContainer, turnStartMs = Date.now(), { detached = false } = {}) {
     const hostEl = messagesContainer || this.messagesEl;
-    const scratchHost = activeDocument.createElement("div");
+    const scratchHost = detachedHost(hostEl);
     const panelEl = scratchHost.createDiv({ cls: "mais-live-exec is-open" });
     if (!detached && hostEl) {
       hostEl.appendChild(panelEl);
@@ -326,4 +354,4 @@ const chatLiveMethods = {
   }
 };
 
-module.exports = { chatLiveMethods };
+module.exports = { chatLiveMethods, openTurnDisplay };

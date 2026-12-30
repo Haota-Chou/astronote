@@ -13,7 +13,6 @@ const { closeWindows } = require("./modal/window.js");
 const { SessionLibraryModal } = require("./modal/sessions.js");
 const { retireClient } = require("../infrastructure/cli/session.js");
 const { renderLiveText } = require("./chat/choice-reply.js");
-const { renderPlainChatText } = require("./chat/text.js");
 const { resetTranscript } = require("./chat/position.js");
 const { ASTRAL_ICON, VIEW_TYPE_MULTI_AI } = require("../constants.js");
 const os = require("os");
@@ -85,7 +84,7 @@ const { chatMessagesMethods } = require("./chat/messages.js");
 const { releaseDraftNotice } = require("../infrastructure/storage/settings.js");
 const { sidebarQueueMethods } = require("./sidebar/queue.js");
 const { sidebarTaskMethods } = require("./sidebar/tasks.js");
-const { chatLiveMethods } = require("./chat/live.js");
+const { chatLiveMethods, openTurnDisplay } = require("./chat/live.js");
 const { reviewApprovalMethods } = require("./review/approval.js");
 
 class MultiAISidebarView extends ItemView {
@@ -329,7 +328,7 @@ class MultiAISidebarView extends ItemView {
   getActiveNoteContext(...args) { return getActiveNoteContext(this, ...args); }
   formatAttachmentsAsText(...args) { return formatAttachmentsAsText(this, ...args); }
   renderLiveChoice(...args) { return renderLiveText(this,...args); }
-  executeTurnPayload(payload) { return executeTurnPayload(this, payload, renderPlainChatText); }
+  executeTurnPayload(payload) { return executeTurnPayload(this, payload, openTurnDisplay); }
   spawnCliCommand(...args) { return spawnCliCommand(this, ...args); }
   runCodexTurn(...args) { return runCodexTurn(this, ...args); }
   runAgyTurn(...args) { return runAgyTurn(this, ...args); }
