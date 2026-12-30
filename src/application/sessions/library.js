@@ -1,7 +1,7 @@
 "use strict";
 
 const { saveViewState } = require("../../infrastructure/storage/settings.js");
-const { readCodexSessionSnapshot } = require("../../providers/codex/history.js");
+const { readCodexSessionSnapshotAsync } = require("../../providers/codex/history.js");
 const { readAgySessionSnapshot } = require("../../providers/antigravity/history.js");
 const { bodyMatch } = require("../../core/sessions/find.js");
 const { CHAT_PAGE_SIZE } = require("../../constants.js");
@@ -23,8 +23,8 @@ function historyPrefix(vendor) {
   return (vendor === "antigravity" ? "agy" : vendor) + "_hist:";
 }
 
-function nativeSnapshot(view, vendor, filePath, sid) {
-  if (vendor === "codex") return readCodexSessionSnapshot(filePath, Infinity, view.codexModels, view._codexLog);
+function nativeSnapshot(view, vendor, filePath, sid, current) {
+  if (vendor === "codex") return readCodexSessionSnapshotAsync(filePath, Infinity, view.codexModels, view._codexLog, current);
   if (vendor === "antigravity") return readAgySessionSnapshot(filePath, CHAT_PAGE_SIZE, view.codexModels);
   if (vendor === "kimi") return readKimiSessionSnapshot(filePath, CHAT_PAGE_SIZE, view.codexModels);
   if (vendor === "claude") return readClaudeSessionSnapshot(filePath, sid);

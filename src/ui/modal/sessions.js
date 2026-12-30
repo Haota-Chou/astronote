@@ -7,14 +7,13 @@ const { markChoice, navigateChoices, rememberChoice } = require("../menus/naviga
 const { astralButton, styleModal } = require("../shared/controls.js");
 const { tr } = require("../../i18n/index.js");
 const { matchingMessages } = require("../../core/sessions/find.js");
-const { NATIVE_HISTORY, historyIsFresh, historyPrefix, searchSessions, sessionLibrary, toggleFavorite } = require("../../application/sessions/library.js");
+const { NATIVE_HISTORY, historyIsFresh, historyPrefix, nativeSnapshot, searchSessions, sessionLibrary, toggleFavorite } = require("../../application/sessions/library.js");
 const { getVendorMeta } = require("../../core/models/vendors.js");
 const path = require("path");
 const { groupSessionsByProject } = require("../../core/sessions/identity.js");
 const fs = require("fs");
 const { usesCli } = require("../../core/permissions.js");
 const { normalizePathForCompare } = require("../../core/paths.js");
-const { readClaudeSessionSnapshot } = require("../../providers/claude/history.js");
 
 class SessionLibraryModal extends WindowModal {
   constructor(view, filters = {}) {
@@ -196,9 +195,16 @@ class SessionLibraryModal extends WindowModal {
     }
     if (library?.closed || view._closed) return;
     let snapshot;
-    if (item.vendor === "claude" && !item.local) {
-      snapshot = readClaudeSessionSnapshot(item.meta.filePath, item.sid);
-      if (!snapshot.messages.length) throw new Error(tr("Source unavailable", "来源不可用"));
+    if (!item.local && (item.vendor === "codex" || item.vendor === "claude")) {
+      const seq = view._refreshSeq = (view._refreshSeq || 0) + 1;
+      const { activeVendor, activeWorkspace } = settings;
+      const current = () => !library?.closed && !view._closed && view._refreshSeq === seq &&
+        settings === plugin.settings && settings.activeVendor === activeVendor && settings.activeWorkspace === activeWorkspace;
+      snapshot = await nativeSnapshot(view, item.vendor, item.meta.filePath, item.sid, current);
+      if (!current()) return;
+      if (!snapshot || item.vendor === "claude" && !snapshot.messages.length) {
+        throw new Error(tr("Source unavailable", "来源不可用"));
+      }
     }
     if (!item.local && !view[field].some(m => m.id === item.sid)) view[field].push(item.meta);
     if (useCli) settings.vendors[item.vendor].mode = "cli";

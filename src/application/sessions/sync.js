@@ -42,29 +42,40 @@ function resolveConversationDiskTarget(view, vendorId, conv) {
 
 function reconcileMessagesFromSnapshot(view, conv, snapshotMessages) {
   const messages = Array.isArray(conv.messages) ? conv.messages : [];
-  const prevMsgs = messages.filter(m=>!m?._contextFree);
+  if (!snapshotMessages.length) return;
+  // The incremental reader shares unchanged records. A native import often
+  // has an identical prefix, so an idle poll need not copy or compare its text.
+  if (messages.length <= snapshotMessages.length &&
+      messages.every((msg, i) => msg === snapshotMessages[i] && !msg?._contextFree)) {
+    if (messages.length < snapshotMessages.length) {
+      const extra = snapshotMessages.slice(messages.length).map(msg => ({ ...msg }));
+      conv.messages = messages.concat(extra);
+    }
+    return;
+  }
+  const prevMsgs = messages.filter(m => !m?._contextFree);
   // Native logs may lag, rotate or consist of a trailing page. Only extend a
   // known sequence. Unmatched history must never delete plugin-only messages.
-  const key = m => m?.role + "\n" + String(m?.content || "").trim();
-  const before = prevMsgs.map(key);
-  const incoming = snapshotMessages.map(key);
-  if (!incoming.length) return;
+  const same = (a, b) => a === b || a?.role === b?.role &&
+    String(a?.content || "").trim() === String(b?.content || "").trim();
   let offset = 0;
-  const matches = start => incoming.every((value, i) =>
-    start + i >= before.length || before[start + i] === value);
-  if (before.length && !matches(0)) {
+  const matches = start => snapshotMessages.every((m, i) =>
+    start + i >= prevMsgs.length || same(prevMsgs[start + i], m));
+  if (prevMsgs.length && !matches(0)) {
     // Require a unique turn boundary, not a repeated one-word assistant reply.
-    const candidates = [];
-    for (let i = Math.max(1, before.length - incoming.length + 1); i < before.length - 1; i++) {
-      if (before[i] === incoming[0] && matches(i)) candidates.push(i);
+    const start = Math.max(1, prevMsgs.length - snapshotMessages.length + 1);
+    for (let i = start; i < prevMsgs.length - 1; i++) {
+      if (!matches(i)) continue;
+      if (offset) return;
+      offset = i;
     }
-    if (candidates.length !== 1) return;
-    offset = candidates[0];
+    if (!offset) return;
   }
-  if (offset + incoming.length < before.length) return;
+  if (offset + snapshotMessages.length < prevMsgs.length) return;
   const aligned = snapshotMessages.map((sm, i) => {
     const previous = prevMsgs[offset + i];
     if (!previous) return { ...sm };
+    if (previous === sm) return previous;
     const copy = { ...previous, ...sm };
     if (previous.toolTrace?.length && (conv.cliProtocol==="acp" || !sm.toolTrace?.length)) {
       copy.toolTrace = previous.toolTrace;
@@ -142,9 +153,16 @@ async function syncActiveConversationFromDisk(view, { force = false, notify = fa
     return false;
   }
 
-  view._liveSyncInFlight = true;
+  const request = {};
+  const sid = conv.sessionId;
+  const current = () => !view._closed && view._liveSyncInFlight === request &&
+    view.plugin.settings.activeVendor === vendorId && conv.sessionId === sid &&
+    view.plugin.settings.activeConversationByVendor[vendorId] === conv.id && !view.isConvBusy(conv.id);
+  view._liveSyncInFlight = request;
   try {
-    const snapshot = nativeSnapshot(view, vendorId, targetPath, conv.sessionId);
+    const snapshot = await nativeSnapshot(view, vendorId, targetPath, sid, current);
+    if (!snapshot || !current() || view.getCurrentConversation() !== conv ||
+        view.resolveConversationDiskTarget(vendorId, conv) !== targetPath) return false;
 
     view._lastDiskMtimeMs = snapshot.mtimeMs || st.mtimeMs;
     view._lastDiskSize = snapshot.size || st.size;
@@ -171,11 +189,9 @@ async function syncActiveConversationFromDisk(view, { force = false, notify = fa
           tailMsg.questionSpec &&
           !tailMsg.questionAnswered
       );
-      const snapUserCount = snapshot.messages.filter((m) => m && m.role === "user").length;
-      const localUserCount = curMsgs.filter((m) => m && !m._contextFree && m.role === "user").length;
-      const protectPendingQuestion = Boolean(
-        hasPendingLocalQuestion && !force && snapUserCount <= localUserCount
-      );
+      const protectPendingQuestion = hasPendingLocalQuestion && !force &&
+        snapshot.messages.filter(m => m?.role === "user").length <=
+        curMsgs.filter(m => !m?._contextFree && m?.role === "user").length;
 
       if (!hasFreshLocalErr && !protectPendingQuestion) {
         const prevFp = computeConversationFingerprint(curMsgs);
@@ -216,6 +232,7 @@ async function syncActiveConversationFromDisk(view, { force = false, notify = fa
         preserveScroll: true,
         animateLastAssistant: shouldAnimateAssistant
       });
+      if (!current()) return false;
       const now = Date.now();
       if (force || !view.externalLiveState || now - view._lastSyncSaveAt > 3000) {
         view._lastSyncSaveAt = now;
@@ -225,6 +242,7 @@ async function syncActiveConversationFromDisk(view, { force = false, notify = fa
       view.renderExternalLiveRow();
     }
 
+    if (!current()) return false;
     view.updateTelemetryDisplay();
     view.syncHeaderSyncIndicators();
 
@@ -239,11 +257,12 @@ async function syncActiveConversationFromDisk(view, { force = false, notify = fa
     }
     return didChangeMessages;
   } finally {
-    view._liveSyncInFlight = false;
+    if (view._liveSyncInFlight === request) view._liveSyncInFlight = null;
   }
 }
 
 function stopLiveSessionSync(view) {
+  view._liveSyncInFlight = null;
   view.cancelProgressiveReveal();
   if (view._liveSyncTimer) {
     window.clearInterval(view._liveSyncTimer);

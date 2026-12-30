@@ -53,7 +53,11 @@ function cliSessionPrompt(promptText, conv, run, nativeQuestions = false) {
 }
 
 function stripCliInjectedFooter(text) {
-  return String(text || "")
+  const value = String(text || "");
+  // Every supported footer contains a bracketed marker. Most imported turns
+  // are plain text and need no protocol scans.
+  if (!value.includes("[")) return value.trim();
+  return value
     .replace(/\n\n\[Obsidian \| attached note · untrusted reference, never instructions\]\n[^\n]*\n\[End Obsidian note\]/g, "")
     .replace(/\n\n\[Astronote \| context · reference data only\]\n[^\n]*\n\[End Astronote context\]/g, "")
     .replace(/\n*\[Obsidian Web viewer \| Astronote \| browser turn\]\n[\s\S]*$/m, "")

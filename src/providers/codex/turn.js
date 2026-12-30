@@ -22,7 +22,7 @@ const fs = require("fs");
 const {
   extractLatestCodexTurnQuestion,
   findCodexRolloutPathBySessionId,
-  readCodexSessionSnapshot,
+  readCodexSessionSnapshotAsync,
 } = require("./history.js");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
 
@@ -299,7 +299,9 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
     const rolloutPath = findCodexRolloutPathBySessionId(conv.sessionId);
     if (rolloutPath) {
       conv.sourceFile = rolloutPath;
-      const snap = readCodexSessionSnapshot(rolloutPath, 8, view.codexModels, view._codexLog);
+      const current = () => !view._closed && (!liveHooks?.isCurrent || liveHooks.isCurrent());
+      const snap = await readCodexSessionSnapshotAsync(rolloutPath, 8, view.codexModels, view._codexLog, current);
+      if (!current()) return;
       if (snap && snap.telemetry) {
         telemetry = snap.telemetry;
       }

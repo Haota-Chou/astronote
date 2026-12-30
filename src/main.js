@@ -22,6 +22,7 @@ const {
   readCodexSessionIndex,
   readCodexSessionMessages,
   readCodexSessionSnapshot,
+  readCodexSessionSnapshotAsync,
   scanCodexSessions,
 } = require("./providers/codex/history.js");
 const { getVendorCatalog, resolveActiveModelProfile, resolveModelContextWindow } = require("./core/models/profiles.js");
@@ -127,6 +128,7 @@ module.exports._internals = {
   readKimiSessionMessages,
   readAgySessionSnapshot,
   readCodexSessionSnapshot,
+  readCodexSessionSnapshotAsync,
   readKimiSessionSnapshot,
   findAgyTranscriptPathBySessionId,
   resolveModelContextWindow,

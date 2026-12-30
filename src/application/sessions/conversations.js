@@ -122,59 +122,67 @@ async function openThread(view, rawVal, resumeSession) {
   return view.selectConversation(rawVal);
 }
 
+// A native import can span many frames. Do not switch the composer or stop
+// the current watcher until the selected history is ready and still wanted.
 async function selectConversation(view, rawVal, snapshot = null, find = null) {
   if (!view._composerOwner) switchComposer(view);
-  const vendorId = view.plugin.settings.activeVendor;
-  view.stopLiveSessionSync();
-  view.externalLiveState = null;
-  view._lastDiskMtimeMs = 0;
-  view._lastDiskSize = 0;
+  const { settings } = view.plugin;
+  const vendorId = settings.activeVendor;
+  const list = settings.conversationsByVendor[vendorId];
+  const previous = settings.activeConversationByVendor[vendorId];
+  const seq = view._refreshSeq = (view._refreshSeq || 0) + 1;
+  const current = id => !view._closed && view._refreshSeq === seq &&
+    view.plugin.settings === settings && settings.activeVendor === vendorId &&
+    settings.activeConversationByVendor[vendorId] === id;
+  let id, imported;
   if (rawVal.startsWith("local:")) {
-    const id = rawVal.slice("local:".length);
-    view.plugin.settings.activeConversationByVendor[vendorId] = id;
-    switchComposer(view);
-    await saveViewState(view.plugin);
-    if (view._closed || view.plugin.settings.activeVendor !== vendorId ||
-        view.plugin.settings.activeConversationByVendor[vendorId] !== id) return;
-    view.updateControlsDisplay();
-    await view.renderMessages(find ? { find } : {});
-    await view.syncActiveConversationFromDisk({ force: true, animateNew: false });
-    view.startLiveSessionSync();
-    return;
-  }
-
-  const prefix = historyPrefix(vendorId);
-  if (NATIVE_HISTORY[vendorId] && rawVal.startsWith(prefix)) {
+    id = rawVal.slice("local:".length);
+  } else {
+    const prefix = historyPrefix(vendorId);
+    if (!NATIVE_HISTORY[vendorId] || !rawVal.startsWith(prefix)) return;
     const sid = rawVal.slice(prefix.length);
-    const list = view.plugin.settings.conversationsByVendor[vendorId];
-    let existing = list.find((c) => c.sessionId === sid);
+    let existing = list.find(c => c.sessionId === sid);
     if (!existing) {
       const meta = view[NATIVE_HISTORY[vendorId]].find(s => s.id === sid);
       if (!meta) throw new Error(tr("Source unavailable", "来源不可用"));
-      const snap = snapshot || nativeSnapshot(view, vendorId, meta.filePath, sid);
-      if (vendorId === "claude" && !snap.messages.length) throw new Error(tr("Source unavailable", "来源不可用"));
+      const available = () => current(previous) && settings.conversationsByVendor[vendorId] === list;
+      imported = snapshot || await nativeSnapshot(view, vendorId, meta.filePath, sid, available);
+      if (!available()) return;
+      if (!imported || vendorId === "claude" && !imported.messages.length) {
+        throw new Error(tr("Source unavailable", "来源不可用"));
+      }
       existing = {
         id: (vendorId === "antigravity" ? "agy" : vendorId) + "-hist-" + sid,
         title: meta.title,
         sessionId: sid,
         sourceFile: meta.filePath,
         sourceCwd: meta.cwd,
-        telemetry: snap.telemetry || null,
-        messages: snap.messages || []
+        telemetry: imported.telemetry || null,
+        messages: imported.messages || []
       };
       list.unshift(existing);
     }
-    view.plugin.settings.activeConversationByVendor[vendorId] = existing.id;
-    switchComposer(view);
-    await saveViewState(view.plugin);
-    view.updateControlsDisplay();
-    await view.renderMessages();
-    await view.syncActiveConversationFromDisk({ force: true, animateNew: false });
-    view.startLiveSessionSync();
+    id = existing.id;
   }
+  view.stopLiveSessionSync();
+  view.externalLiveState = imported?.liveActivity || null;
+  view._lastDiskMtimeMs = imported?.mtimeMs || 0;
+  view._lastDiskSize = imported?.size || 0;
+  settings.activeConversationByVendor[vendorId] = id;
+  switchComposer(view);
+  await saveViewState(view.plugin);
+  if (!current(id)) return;
+  view.updateControlsDisplay();
+  await view.renderMessages(find ? { find } : {});
+  if (!current(id)) return;
+  // The watcher will pick up new bytes after an import. A second full merge
+  // of the exact same snapshot wastes time and risks replacing draft owners.
+  if (!imported) await view.syncActiveConversationFromDisk({ force: true, animateNew: false });
+  if (current(id)) view.startLiveSessionSync();
 }
 
 async function createNewConversation(view,options={}) {
+  const seq = view._refreshSeq = (view._refreshSeq || 0) + 1;
   if (!view._composerOwner) switchComposer(view);
   view.stopLiveSessionSync();
   view.externalLiveState = null;
@@ -195,9 +203,10 @@ async function createNewConversation(view,options={}) {
   view.plugin.settings.activeConversationByVendor[vendorId] = conv.id;
   switchComposer(view);
   await saveViewState(view.plugin);
+  if (view._closed || seq !== view._refreshSeq) return;
   view.updateControlsDisplay();
   await view.renderMessages();
-  view.startLiveSessionSync();
+  if (!view._closed && seq === view._refreshSeq) view.startLiveSessionSync();
 }
 
 async function deleteConversationById(view, targetId) {

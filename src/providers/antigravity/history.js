@@ -10,7 +10,6 @@ const { tr } = require("../../i18n/index.js");
 const { extractQuestionFromToolCall, normalizeQuestionSpec } = require("../../core/questions.js");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
 const { formatAgyToolLabel } = require("../../core/tools/format.js");
-const { StringDecoder } = require("string_decoder");
 const { cleanSessionTitle, stripCliInjectedFooter } = require("../../core/sessions/protocol.js");
 
 function findAgyTranscriptPathBySessionId(sessionId) {
@@ -260,28 +259,6 @@ function readAgySessionSnapshot(filePath, maxMessages = 28, codexCatalog = []) {
   };
 }
 
-function* readCodexLines(filePath, start, end) {
-  if (start >= end) return;
-  const buffer = Buffer.allocUnsafe(Math.min(end - start, 256 * 1024));
-  const decoder = new StringDecoder("utf8");
-  const fd = fs.openSync(filePath, "r");
-  try {
-    let rest = "";
-    let offset = start;
-    while (offset < end) {
-      const count = fs.readSync(fd, buffer, 0, Math.min(buffer.length, end - offset), offset);
-      if (!count) throw new Error(tr("The session file changed while it was being read", "会话文件在读取期间已发生变化"));
-      offset += count;
-      const lines = (rest + decoder.write(buffer.subarray(0, count))).split("\n");
-      rest = lines.pop();
-      yield* lines;
-    }
-    if (rest) yield rest + decoder.end();
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-
 function readAgySessionMessages(filePath, maxMessages = 16) {
   return readAgySessionSnapshot(filePath, maxMessages).messages;
 }
@@ -446,6 +423,5 @@ module.exports = {
   findAgyTranscriptPathBySessionId,
   readAgySessionMessages,
   readAgySessionSnapshot,
-  readCodexLines,
   scanAgySessions,
 };

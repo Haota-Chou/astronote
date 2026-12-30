@@ -182,7 +182,7 @@ class MultiAISidebarView extends ItemView {
     this._liveSyncTimer = null;
     this._liveWatcher = null;
     this._liveWatchDebounce = null;
-    this._liveSyncInFlight = false;
+    this._liveSyncInFlight = null;
     this._lastSyncSaveAt = 0;
     this._lastDiskMtimeMs = 0;
     this._lastDiskSize = 0;
@@ -257,6 +257,7 @@ class MultiAISidebarView extends ItemView {
     this._webChoice = null;
     this._renderSeq++;
     this._markdownOwner = null;
+    this._codexLog = {};
     this._composerDrafts = null;
     this._composerOwner = null;
     resetTranscript(this);

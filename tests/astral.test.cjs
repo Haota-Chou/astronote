@@ -112,3 +112,4 @@ require("./cases/accelerator-global.cjs");
 
 require("./cases/captions-global.cjs");
 require("./cases/transcript-rows.cjs");
+require("./cases/async-history.cjs");

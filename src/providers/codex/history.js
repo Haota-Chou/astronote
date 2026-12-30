@@ -3,14 +3,13 @@
 const path = require("path");
 const os = require("os");
 const fs = require("fs");
-const { CHAT_PAGE_SIZE, MAX_CODEX_SESSIONS } = require("../../constants.js");
+const { MAX_CODEX_SESSIONS } = require("../../constants.js");
 const { forEachSessionFile, readSessionLines } = require("../../infrastructure/history.js");
 const { stripWindowsExtendedPrefix } = require("../../core/paths.js");
-const { cleanSessionTitle, isSystemInjectedText, stripCliInjectedFooter } = require("../../core/sessions/protocol.js");
+const { cleanSessionTitle, isSystemInjectedText } = require("../../core/sessions/protocol.js");
 const { tr } = require("../../i18n/index.js");
 const { questionLog } = require("./history-choices.js");
-const { readCodexLines } = require("../antigravity/history.js");
-const { buildTurnTelemetry } = require("../../core/telemetry.js");
+const { extractTextFromCodexContent, readCodexSessionSnapshot, readCodexSessionSnapshotAsync } = require("./snapshot.js");
 
 async function readCodexSessionIndex() {
   const idxPath = path.join(os.homedir(), ".codex", "session_index.jsonl");
@@ -32,16 +31,6 @@ async function readCodexSessionIndex() {
     }
   } catch (_) { /* An absent index still permits scanning session files. */ }
   return map;
-}
-
-function extractTextFromCodexContent(content) {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  const parts = [];
-  for (const item of content) {
-    if (item && typeof item.text === "string") parts.push(item.text);
-  }
-  return parts.join("\n").trim();
 }
 
 const rolloutCache = new Map();
@@ -187,144 +176,6 @@ async function scanCodexSessions(limit = MAX_CODEX_SESSIONS) {
   return results;
 }
 
-function readCodexSessionSnapshot(filePath, maxMessages = CHAT_PAGE_SIZE, codexCatalog = [], cache = {}) {
-  if (!filePath || !fs.existsSync(filePath)) {
-    return { messages: [], telemetry: null, liveActivity: null, mtimeMs: 0, size: 0 };
-  }
-  let stat = null;
-  try {
-    stat = fs.statSync(filePath);
-  } catch (_) {
-    return { messages: [], telemetry: null, liveActivity: null, mtimeMs: 0, size: 0 };
-  }
-  const reuse = cache.filePath === filePath && cache.ino === stat.ino &&
-    (stat.size > cache.size || (stat.size === cache.size && stat.mtimeMs === cache.mtimeMs));
-  const prior = reuse ? cache : {};
-  const msgs = prior.messages ? prior.messages.slice() : [];
-  let { modelId = "", latestTokenInfo = null, lastTurnStartMs = 0, lastTokenMs = 0,
-    lastEventKind = "" } = prior;
-  const questions=questionLog(prior.questions);
-  let complete = true;
-
-  const pushDedup = (role, content, extra) => {
-    const txt = String(content || "").trim();
-    if (!txt) return;
-    const prev = msgs[msgs.length - 1];
-    if (prev && prev.role === role && prev.content === txt) return;
-    const next={role,content:txt,...(extra || {})};
-    msgs.push(role==="assistant" ? questions.attach(next) : next);
-  };
-
-  const onUser=(text,evMs)=>{
-    if (questions.reply(text) || isSystemInjectedText(text)) return;
-    if (questions.items.length) {
-      const last=msgs.at(-1);
-      if (last?.role==="assistant") msgs[msgs.length-1]=questions.attach(last,true);
-      else msgs.push(questions.attach({role:"assistant",content:""},true));
-    }
-    pushDedup("user",stripCliInjectedFooter(text));
-    lastTurnStartMs = evMs || lastTurnStartMs;
-    lastEventKind = "user";
-  };
-
-  const consume = (obj) => {
-    const p = obj.payload || {};
-    const evMs = obj.timestamp ? Date.parse(obj.timestamp) || 0 : 0;
-
-    questions.observe(obj.type,p);
-    if (obj.type === "turn_context" && p.model) {
-      modelId = String(p.model);
-    }
-    if (obj.type === "response_item" && (p.role === "user" || p.role === "assistant")) {
-      const txt = extractTextFromCodexContent(p.content);
-      if (p.role === "user") {
-        onUser(txt,evMs);
-      } else if (txt) {
-        pushDedup("assistant", txt);
-        lastEventKind = "assistant";
-      }
-    } else if (obj.type === "event_msg" && p.type === "user_message" && p.message) {
-      onUser(p.message,evMs);
-    } else if (obj.type === "event_msg" && p.type === "agent_message" && p.message) {
-      if (questions.isEcho(p.message)) return;
-      pushDedup("assistant", String(p.message));
-      lastEventKind = "assistant";
-    } else if (obj.type === "event_msg" && p.type === "token_count" && p.info) {
-      latestTokenInfo = p.info;
-      if (evMs > 0) lastTokenMs = evMs;
-    } else if (obj.type === "event_msg" && (p.type === "task_started" || p.type === "turn.started")) {
-      lastTurnStartMs = evMs || lastTurnStartMs;
-      lastEventKind = "working";
-    } else if (obj.type === "event_msg" && (p.type === "task_complete" || p.type === "turn.completed")) {
-      lastEventKind = "done";
-    }
-  };
-
-  try {
-    for (const line of readCodexLines(filePath, prior.size || 0, stat.size)) {
-      if (!line.trim()) continue;
-      let obj;
-      try {
-        obj = JSON.parse(line);
-      } catch (_) {
-        complete = false;
-        continue;
-      }
-      if (obj) consume(obj);
-    }
-  } catch (_) {
-    return { messages: [], telemetry: null, liveActivity: null, mtimeMs: 0, size: 0 };
-  }
-
-  if (complete) {
-    Object.assign(cache, {
-      filePath, ino: stat.ino, size: stat.size, mtimeMs: stat.mtimeMs, messages: msgs,
-      modelId, latestTokenInfo, lastTurnStartMs, lastTokenMs, lastEventKind, questions:questions.items
-    });
-  }
-  const messages = msgs.slice(-maxMessages);
-  // On-disk items have no outstanding UI callback. They can be edited and
-  // sent as a new message but must never revive a native tool request.
-  if (questions.items.length && messages.length) {
-    const tail=questionLog(questions.items);
-    if (messages.at(-1).role==="assistant") messages[messages.length-1]=tail.attach(messages.at(-1),true);
-    else messages.push(tail.attach({role:"assistant",content:""},true));
-  }
-
-  let telemetry = null;
-  if (latestTokenInfo) {
-    const lastUsage = latestTokenInfo.last_token_usage || latestTokenInfo.total_token_usage || {};
-    telemetry = buildTurnTelemetry({
-      vendorId: "codex",
-      modelId,
-      codexCatalog,
-      inputTokens: Number(lastUsage.input_tokens || 0),
-      cacheReadTokens: Number(lastUsage.cached_input_tokens || 0),
-      cacheIncludedInInput: true,
-      outputTokens: Number(lastUsage.output_tokens || 0),
-      reasoningTokens: Number(lastUsage.reasoning_output_tokens || 0),
-      contextWindow: Number(latestTokenInfo.model_context_window || 0),
-      startMs: lastTurnStartMs,
-      endMs: lastTokenMs || stat.mtimeMs || 0,
-      estimated: false
-    });
-  }
-
-  const ageMs = Date.now() - (stat.mtimeMs || 0);
-  const liveActivity =
-    ageMs < 25000 && (lastEventKind === "user" || lastEventKind === "working")
-      ? { active: true, statusText: tr("Codex is working…", "Codex 正在处理中…"), thinking: "", tools: [] }
-      : null;
-
-  return {
-    messages,
-    telemetry,
-    liveActivity,
-    mtimeMs: stat.mtimeMs || 0,
-    size: stat.size || 0
-  };
-}
-
 function readCodexSessionMessages(filePath, maxMessages = 16) {
   return readCodexSessionSnapshot(filePath, maxMessages).messages;
 }
@@ -420,5 +271,6 @@ module.exports = {
   readCodexSessionIndex,
   readCodexSessionMessages,
   readCodexSessionSnapshot,
+  readCodexSessionSnapshotAsync,
   scanCodexSessions,
 };
