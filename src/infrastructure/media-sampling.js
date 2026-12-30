@@ -26,11 +26,41 @@ async function frameStep(video,a,signal,until,fresh,tree) {
       }
       try { el=win.frameElement; } catch (_) { break; }
     }
-    let timer;
-    const changed=event=>{ if (event.isTrusted) state.manual=true; };
+    // Hide only Chromium's native progress bar during an explicit seek.
+    // Leave page controls, subtitles, styles and media attributes untouched.
+    // Never obscure a hovered/focused or live player. Restore on takeover,
+    // release or an independent short watchdog if the host disappears.
+    let timer,panelTimer,sheet;
+    const showPanel=()=>{
+      clearTimeout(panelTimer);
+      if (!sheet) return;
+      try {
+        sheet.replaceSync("");
+        const list=doc.adoptedStyleSheets;
+        const i=list.indexOf(sheet);
+        if (i>=0) list.splice(i,1);
+      } catch (_) { /* Unloaded guest. */ }
+      sheet=null;
+    };
+    const preparePanel=()=>{
+      try {
+        if (a.live || !video.controls || !video.paused || video.matches(":hover,:focus-within") ||
+            video.getRootNode()!==doc || doc.querySelectorAll("video").length!==1 ||
+            doc.pictureInPictureElement || doc.fullscreenElement || !doc.adoptedStyleSheets) return showPanel();
+        if (!sheet) {
+          sheet=new doc.defaultView.CSSStyleSheet();
+          sheet.replaceSync("video:not(:hover):not(:focus-within)::-webkit-media-controls-panel {transition:none;opacity:0}");
+          doc.adoptedStyleSheets.push(sheet);
+        }
+        clearTimeout(panelTimer);
+        panelTimer=setTimeout(showPanel,1200);
+      } catch (_) { showPanel(); }
+    };
+    const changed=event=>{ if (event.isTrusted) { showPanel(); state.manual=true; } };
     const names=["pointerdown","keydown","wheel","touchstart"];
     const restore=async()=>{
       if (video[mark]!==state) return {restored:false};
+      showPanel();
       delete video[mark];
       clearTimeout(timer);
       for (const win of windows) for (const name of names) win.removeEventListener(name,changed,true);
@@ -52,7 +82,7 @@ async function frameStep(video,a,signal,until,fresh,tree) {
           item.node.scrollTo({left:item.x,top:item.y,behavior:"instant"});
       }
     };
-    state={id:a.sample,rate,target:original,restore,renew(){
+    state={id:a.sample,rate,target:original,restore,preparePanel,renew(){
       clearTimeout(timer);
       timer=setTimeout(()=>void restore(),14000);
     }};
@@ -105,6 +135,7 @@ async function frameStep(video,a,signal,until,fresh,tree) {
       await until(()=>presentation!=null || Date.now()>untilPaint);
     }
     if (!fresh() || signal.aborted || state.manual || !a.live && Math.abs(video.currentTime-a.time)>.25) return {code:"seek_unverified"};
+    state.preparePanel();
     const pts=Number.isFinite(presentation) && Math.abs(presentation-video.currentTime)<.5;
     return {time:pts ? presentation : video.currentTime,clock:pts ? "presentation":"player",overlay:overlay()};
   } finally { if (callback!==undefined) video.cancelVideoFrameCallback(callback); }

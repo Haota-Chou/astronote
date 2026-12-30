@@ -171,3 +171,53 @@ test("compositor crops round inward at fractional zoom and detect small localize
   assert.equal(localChange(flat,flat),0);
   assert.ok(localChange(flat,small)>.068);
 });
+
+test("only a single unattended paused player may hide its native bar, with immediate cleanup on takeover",async()=>{
+  const {compileFunction}=require("node:vm");
+  const {readFileSync}=require("node:fs");
+  const source=readFileSync(require.resolve("../../src/infrastructure/media-sampling.js"),"utf8");
+  const module={exports:{}};
+  const handlers={}, placeholder={};
+  const win={
+    CSSStyleSheet:class {replaceSync(s){this.content=s;}},
+    addEventListener:(type,fn)=>{handlers[type]=fn;}, removeEventListener:type=>{delete handlers[type];}
+  };
+  let count=1,focus=false,expected;
+  const doc={defaultView:win,adoptedStyleSheets:[placeholder],querySelectorAll:()=>({length:count})};
+  const video={ownerDocument:doc,getRootNode:()=>doc,matches:()=>focus,controls:true,
+    readyState:4,videoWidth:640,videoHeight:360,currentTime:4,paused:true,playbackRate:1,
+    seekable:{length:1,start:()=>0,end:()=>30},textTracks:[],getBoundingClientRect:()=>({x:0,y:0})};
+  const signal=new AbortController().signal;
+  const invoke=(a,step)=>step(video,a,signal,fn=>fn(),()=>true,{});
+  const deps={"./viewer-frames.js":{cleanupSignal:()=>signal},
+    "./viewer-player.js":{runPlayer:(page,signal,a,step)=>invoke(a,step)}};
+  compileFunction(source,["module","require"])(module,name=>deps[name]);
+  const context={player:{},signal,current:()=>true,run:(action,data,step)=>invoke({...data,action},step)};
+  for (const mode of ["plain","focus","several","live","failed","takeover"]) {
+    count=mode==="several" ? 2 : 1;
+    focus=mode==="focus";
+    let visible,after,rule;
+    expected=["plain","failed","takeover"].includes(mode);
+    const result=await module.exports.sampleFrames(context,[4],mode==="live",async()=>{
+      visible=doc.adoptedStyleSheets.length;
+      rule=doc.adoptedStyleSheets[1]?.content;
+      if (mode==="failed") throw Error("capture unavailable");
+      if (mode==="takeover") {
+        handlers.pointerdown({isTrusted:true});
+        after=doc.adoptedStyleSheets.length;
+      }
+      return {url:"image"};
+    });
+    assert.equal(visible,expected?2:1,mode);
+    if (expected) assert.match(rule,/::-webkit-media-controls-panel/);
+    if (mode==="takeover") {
+      assert.equal(after,1);
+      assert.equal(result.code,"playback_interrupted");
+      assert.equal(result.restoration.manual,true);
+    } else if (mode==="failed") assert.equal(result.code,"sampling_unavailable");
+    else assert.ok(result.restoration.restored);
+    assert.equal(video.controls,true);
+    assert.deepEqual(doc.adoptedStyleSheets,[placeholder]);
+    assert.deepEqual(handlers,{});
+  }
+});
