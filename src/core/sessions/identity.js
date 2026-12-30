@@ -7,7 +7,7 @@ const path = require("path");
 function computeConversationFingerprint(messages) {
   if (!Array.isArray(messages) || messages.length === 0) return "0";
   const tail = messages.slice(-4).map((m) => {
-    const q = m.questionSpec ? m.questionSpec.question : "";
+    const q = m.questionSpec || m.choices ? JSON.stringify([m.questionSpec,m.choices]) : "";
     const qa = m.questionAnswered ? "1" : "0";
     const c = typeof m.content === "string" ? m.content : "";
     return `${m.role}:${c.length}:${c.slice(-48)}:${q}:${qa}`;

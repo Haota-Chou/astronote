@@ -1087,7 +1087,13 @@ const dictionaryde = {
   "Choose again": "Neu wählen",
   "Use reply": "Einfügen",
   "Edit before sending": "Vor dem Senden bearbeitbar",
-  "Click to fill reply": "Zum Einfügen auswählen"
+  "Click to fill reply": "Zum Einfügen auswählen",
+  "Search": "Suchen",
+  "Continuing in the same process": "Gleicher Prozess",
+  "Restored the previous session": "Sitzung wiederhergestellt",
+  "New session": "Neue Sitzung",
+  "Unchanged note omitted": "Unveränderte Notiz nicht erneut gesendet",
+  "Could not confirm insertion. Check the paused queue before sending again.": "Einfügen nicht bestätigt. Vor erneutem Senden die pausierte Warteschlange prüfen."
 };
 
 module.exports = { dictionaryde };

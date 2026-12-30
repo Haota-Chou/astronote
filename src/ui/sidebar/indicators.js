@@ -10,6 +10,8 @@ const { setIcon } = require("obsidian");
 const { buildTurnTelemetry, estimateTokensFromText, formatCompactCount, formatTokenSpeed } = require("../../core/telemetry.js");
 const { resolveModelContextWindow } = require("../../core/models/profiles.js");
 
+const { sessionInfo } = require("../shared/session-info.js");
+const { retireIfChanged } = require("../../infrastructure/cli/session.js");
 const { decisionLabel } = require("./tasks.js");
 
 const sidebarIndicatorsMethods = {
@@ -19,6 +21,7 @@ const sidebarIndicatorsMethods = {
     const cfg = this.plugin.settings.vendors[vendorId] || {};
     const conv = this.getCurrentConversation();
 
+    retireIfChanged(this,conv);
     const profile = this.getActiveModelProfile(vendorId);
     if (this.rootEl) {
       this.rootEl.setAttribute("data-vendor", vendorId);
@@ -240,6 +243,7 @@ const sidebarIndicatorsMethods = {
       this.teleCtxGroupEl.setAttribute("data-level", level);
       const estMark = tele.estimated ? tr(" (estimated)", "（估算）") : "";
       const tipLines = [
+        sessionInfo(tele),
         tr("Context{0}: {1} / {2} ({3}%)", "上下文占用{0}: {1} / {2} ({3}%)", estMark, ctxUsed.toLocaleString(), ctxMax.toLocaleString(), ctxPct.toFixed(1)),
         tele.cacheReadTokens > 0 ? tr("Cache hits: {0} tokens", "缓存命中: {0} tokens", tele.cacheReadTokens.toLocaleString()) : "",
         tr("Input: {0} · Output: {1}", "输入吞吐: {0} · 输出速度: {1}", formatTokenSpeed(tele.inTokPerSec), formatTokenSpeed(tele.outTokPerSec)),

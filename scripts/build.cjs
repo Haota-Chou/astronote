@@ -9,7 +9,7 @@ const { createHash } = require("node:crypto");
 const { Script } = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const src = path.join(root, "src");
-const hosts = new Set(["obsidian", "electron", "fs", "path", "os", "child_process", "string_decoder", "crypto", "http", "https", "dns"]);
+const hosts = new Set(["obsidian", "electron", "fs", "path", "os", "child_process", "string_decoder", "crypto", "http", "https", "dns", "net", "tls"]);
 const read = name => fs.readFileSync(path.join(src, name), "utf8").replace(/\r\n/g, "\n");
 
 // This repository uses a small CommonJS subset. Only declarations in the
@@ -29,7 +29,8 @@ function declarations(code, id) {
   }
   // Optional host functionality stays lazy. No local require outside the header.
   let body = code.slice(offset);
-  const lazy = id === "infrastructure/documents/remote.js" ? ["https","dns"] :
+  const lazy = /^infrastructure\/net-[a-z-]+\.js$/.test(id) ? ["electron","http","https","net","tls","dns"] :
+    id === "infrastructure/documents/remote.js" ? ["https","dns"] :
     id === "infrastructure/media-local-access.js" ? ["http","https","dns"] :
     id === "infrastructure/media-request.js" ? ["http","https"] : ["electron"];
   for (const spec of lazy) {
@@ -111,6 +112,9 @@ function compile() {
     chunks.push("define(" + JSON.stringify(id) + ", " + JSON.stringify(imports) + ", function (module, require) {", code, "});");
   }
   chunks.push('module.exports = loaded["main.js"];', "})(require);", "");
+  const notices = fs.readFileSync(path.join(root,"THIRD_PARTY_NOTICES.md"),"utf8").replace(/\r\n/g,"\n").trim();
+  assert(notices.includes("Apache License") && !notices.includes("*/"),"Invalid third-party notices");
+  chunks.push("/*",notices,"*/","");
   const js = chunks.join("\n");
   new Script(js, { filename: "main.js" });
   const order = JSON.parse(read("styles/order.json")).map(name => "styles/" + name);

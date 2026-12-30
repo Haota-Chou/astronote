@@ -1,5 +1,7 @@
 "use strict";
 
+const { nativeTurn } = require("./session.js");
+const { toolTransport } = require("../../infrastructure/cli/channel.js");
 const { toolBudget } = require("./tool-budget.js");
 const { installedCli } = require("../../infrastructure/cli/diagnostics.js");
 const { resolveCodexBinary } = require("../../infrastructure/cli/launch.js");
@@ -26,8 +28,14 @@ const { buildTurnTelemetry } = require("../../core/telemetry.js");
 
 async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, onStreamDelta, turnStartMs = Date.now(), liveHooks = null) {
   const { cfg, workspacePath, profile, permissionMode } = liveHooks.runCtx.context;
-  const protocol = cliSessionPrompt(promptText, conv, liveHooks.runCtx);
   const bin = resolveCodexBinary(cfg.cliPath);
+  if (view.nativeSessions) {
+    const result = await nativeTurn(view,conv,bin,promptText,imagePaths,setLiveStatus,onStreamDelta,turnStartMs,liveHooks);
+    if (result) return result;
+    await toolTransport(liveHooks);
+  }
+  const continuing = !!conv.sessionId;
+  const protocol = cliSessionPrompt(promptText, conv, liveHooks.runCtx);
   const tmpOut = path.join(os.tmpdir(), `obsidian-codex-${Date.now()}-${liveHooks.runCtx.runToken}-${Math.random().toString(36).slice(2)}.txt`);
 
   const args = buildCodexArgs({
@@ -99,7 +107,7 @@ async function runCodexTurn(view, conv, promptText, imagePaths, setLiveStatus, o
     } else if (ev.type === "thread.started" && ev.thread_id) {
       conv.sessionId = ev.thread_id;
       conv.sourceCwd = workspacePath;
-      if (liveHooks) {
+      if (liveHooks && !continuing) {
         liveHooks.addStep({
           id: "codex-thread",
           kind: "plan",

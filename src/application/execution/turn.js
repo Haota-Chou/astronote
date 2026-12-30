@@ -149,7 +149,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     context,
     conv,
     runToken,
-    question, contextFree,
+    question, contextFree, capturedContext:context, webTicket:payload.webTicket,
     decisionAnswer:payload.answerTo ? {question:payload.answerTo.questionSpec?.question,answer:payload.answerTo.questionAnswerSummary}:undefined,
     markDispatched() {
       if (runCtx.runToken === -1) return;
@@ -246,7 +246,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   const { liveQuestionState, presentLiveQuestion } = createQuestionPresenter(view, runCtx, isRunCurrent, persist);
 
   const checkDiskPendingQuestion = () => {
-    if (contextFree || !isRunCurrent() || !runCtx.child || liveQuestionState.spec || !conv.sessionId) return;
+    if (runCtx.duplex || contextFree || !isRunCurrent() || !runCtx.child || liveQuestionState.spec || !conv.sessionId) return;
     try {
       if (vendorId === "codex") {
         const polledSpec = extractLatestCodexTurnQuestion(conv.sessionId, turnStartMs);
@@ -269,7 +269,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
   };
 
   const ensureDiskQuestionWatcher = () => {
-    if (contextFree || !isRunCurrent() || !runCtx.child || !conv.sessionId || liveTranscriptWatcher) return;
+    if (runCtx.duplex || contextFree || !isRunCurrent() || !runCtx.child || !conv.sessionId || liveTranscriptWatcher) return;
     let targetPath = "";
     if (vendorId === "codex") {
       targetPath = findCodexRolloutPathBySessionId(conv.sessionId);
@@ -329,7 +329,9 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     const now = Date.now();
     if (view.isViewingConv(conv.id, vendorId)) {
       const outEst = latestStreamText ? estimateTokensFromText(latestStreamText) : 0;
-      const baseCtxIn = runCtx.inputEstimate ?? (prevTelemetry?.ctxUsed || estInputTok);
+      const priorSize = runCtx.sessionAction && runCtx.sessionAction!=="start" ?
+        (prevTelemetry?.ctxUsed || 0)+(prevTelemetry?.outputTokens || 0) : 0;
+      const baseCtxIn = runCtx.reportedContext ?? (priorSize+(runCtx.inputEstimate ?? (prevTelemetry?.ctxUsed || estInputTok)));
       view.updateTelemetryDisplay(
         buildTurnTelemetry({
           vendorId,
@@ -441,7 +443,8 @@ async function executeTurnPayload(view, payload, renderStreamText) {
         vendorId,
         modelId: profile.modelId,
         codexCatalog: view.codexModels,
-        inputTokens: runCtx.inputEstimate ?? estInputTok,
+        inputTokens: (runCtx.inputEstimate ?? estInputTok) + (runCtx.sessionAction && runCtx.sessionAction!=="start"
+          ? (prevTelemetry?.ctxUsed || 0)+(prevTelemetry?.outputTokens || 0) : 0),
         cacheReadTokens: 0,
         cacheIncludedInInput: false,
         outputTokens: outTok,
@@ -464,11 +467,15 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       if(runCtx.studyStatus==="awaiting")runCtx.pendingTopic=finalQuestionSpec.question;
       runCtx.diagnosticUsage = reply.telemetry;
     }
+    if (runCtx.sessionAction && reply.telemetry) {
+      reply.telemetry.sessionAction=runCtx.sessionAction;
+      reply.telemetry.reusedNote=runCtx.reusedNote;
+    }
     conv.telemetry = reply.telemetry;
     conv.updatedAt = turnEndMs;
     conv.messages.push({
       ...marker, role: "assistant",
-      content: parsed.cleanText || (finalQuestionSpec ? tr("Choose an option below.", "请在下方选项卡片中确认：") : tr("(No text output)", "(无文本输出)")),
+      content: parsed.cleanText || (runCtx.choices?.length ? "" : finalQuestionSpec ? tr("Choose an option below.", "请在下方选项卡片中确认：") : tr("(No text output)", "(无文本输出)")),
       reasoning: reply.reasoning || "",
       sources: uniqueSources(runCtx.sources || []),
       ...webTraceFields(runCtx.browser, reply.toolTrace, tr("Page unavailable", "网页不可用")),

@@ -101,5 +101,6 @@ require("./cases/context-press.cjs");
 require("./cases/media-recovery.cjs");
 require("./cases/choice-experience.cjs");
 require("./cases/choice-history.cjs");
+require("./cases/native-session.cjs");
 require("./cases/preview-layout.cjs");
 require("./cases/reply-feedback.cjs");

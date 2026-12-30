@@ -1087,7 +1087,13 @@ const dictionaryja = {
   "Choose again": "選び直す",
   "Use reply": "回答を挿入",
   "Edit before sending": "送信前に編集できます",
-  "Click to fill reply": "選ぶと入力欄に挿入"
+  "Click to fill reply": "選ぶと入力欄に挿入",
+  "Search": "検索",
+  "Continuing in the same process": "同一プロセスで継続",
+  "Restored the previous session": "セッションを再開",
+  "New session": "新しいセッション",
+  "Unchanged note omitted": "未変更のノートは再送していません",
+  "Could not confirm insertion. Check the paused queue before sending again.": "挿入を確認できません。再送前に一時停止中のキューを確認してください。"
 };
 
 module.exports = { dictionaryja };

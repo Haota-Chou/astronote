@@ -1087,7 +1087,13 @@ const dictionaryko = {
   "Choose again": "다시 선택",
   "Use reply": "답변 넣기",
   "Edit before sending": "보내기 전에 수정 가능",
-  "Click to fill reply": "선택하면 입력란에 삽입"
+  "Click to fill reply": "선택하면 입력란에 삽입",
+  "Search": "검색",
+  "Continuing in the same process": "같은 프로세스에서 계속",
+  "Restored the previous session": "이전 세션 복원됨",
+  "New session": "새 세션",
+  "Unchanged note omitted": "변경되지 않은 노트를 다시 보내지 않음",
+  "Could not confirm insertion. Check the paused queue before sending again.": "삽입을 확인할 수 없습니다. 다시 보내기 전에 일시 중지된 대기열을 확인하세요."
 };
 
 module.exports = { dictionaryko };

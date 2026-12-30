@@ -56,7 +56,7 @@ function pendingChoice(run) {
 }
 
 function canPause(run) {
-  return !!run?.task && !run.task.finished && !run.question._pendingDispatch && !pendingChoice(run) &&
+  return !!run?.task && !run.task.finished && !run.question._pendingDispatch && !run.steering && !pendingChoice(run) &&
     run.conv.messages.at(-1) === run.question && (!run.task.cli || !run.contextFree && !!(run.child && run.conv.sessionId));
 }
 
@@ -64,7 +64,7 @@ function canBackground(run) {
   // Switching chats revokes a bound tab or an Obsidian window grant.
   // Do not offer to move that capability to another conversation.
   const browser = run?.browser;
-  return !!run?.task && !run.task.finished && !run.question._pendingDispatch && !pendingChoice(run) &&
+  return !!run?.task && !run.task.finished && !run.question._pendingDispatch && !run.steering && !pendingChoice(run) &&
     (!browser || browser.auto && !browser.engaged && !browser.packet && !browser.transport);
 }
 

@@ -1,10 +1,12 @@
 "use strict";
 
-const { tr } = require("../../i18n/index.js");
+const { getCurrentLanguage, tr } = require("../../i18n/index.js");
 const { cliSessionPrompt } = require("../../core/sessions/protocol.js");
 const { startChild } = require("../../infrastructure/cli/process.js");
 const { acpClient } = require("../../infrastructure/cli/acp.js");
-const { toolTransport } = require("../../infrastructure/cli/channel.js");
+const { takeClient, clientScope } = require("../../infrastructure/cli/session.js");
+const { nativeContext } = require("../../infrastructure/cli/native-context.js");
+const { estimateTokensFromText } = require("../../core/token-estimate.js");
 const { initialize, nativeOptions, configure } = require("./options.js");
 const { askForm, askPermission } = require("./forms.js");
 
@@ -17,6 +19,22 @@ function shouldUseAcp(conv,run) {
   return !!run && (!conv.sessionId || conv.cliProtocol==="acp");
 }
 
+// As in the Antigravity SDK interactive loop, one agent instance owns
+// a conversation. Only callbacks for the active prompt can answer a request.
+function connect(client,opts,cwd) {
+  const child=client.child=startChild(opts.bin,opts.args,cwd);
+  client.rpc=acpClient(child,{
+    signal:client.signal,
+    current:()=>!!client.turn?.current(),
+    update:event=>client.turn?.update(event),
+    permission:params=>client.turn?.permission(params),
+    form:params=>client.turn?.form(params),
+    redact:value=>client.channel?.redact(value) ?? client.turn?.redact(value) ?? value,
+    dispatched:()=>client.turn?.dispatched()
+  });
+  child.once("close",()=>client.close());
+}
+
 async function runAcpTurn(view, conv, prompt, images, hooks, stream, audio=[], useWeb) {
   const run = hooks.runCtx, {browser,context,vendorId}=run;
   const {workspacePath:cwd} = context;
@@ -26,9 +44,13 @@ async function runAcpTurn(view, conv, prompt, images, hooks, stream, audio=[], u
     !run.userAborted && run.runToken!==-1 && (!browser || !!browser.current());
   const ensure = () => { if (!current()) throw Error(tr("Stopped","已停止")); };
   ensure();
-  const protocol = cliSessionPrompt(prompt,conv,run);
-  const child = startChild(opts.bin,opts.args,cwd);
+  const client=takeClient(view,conv,run,clientScope(run,[opts,getCurrentLanguage()]));
+  if (!client.reused) connect(client,opts,cwd);
+  const {child,rpc}=client;
   run.child = child;
+  run.duplex=true;
+  const end=()=>client.close();
+  ctrl.signal.addEventListener("abort",end,{once:true});
   run.abortController = ctrl;
   browser?.signal.addEventListener("abort",stop,{once:true});
   let text="", reasoning="", sent=false, done=false, legacy=false;
@@ -66,25 +88,26 @@ async function runAcpTurn(view, conv, prompt, images, hooks, stream, audio=[], u
     run.nativeChoice=true;
     try { return await fn(params); } finally { run.nativeChoice=false; }
   };
-  const rpc = acpClient(child,{
-    current, update, signal:ctrl.signal,
+  client.turn={
+    current, update,
     permission:one(params=>askPermission(view,hooks,params,ctrl.signal,current,opts.plan)),
     form:one(params=>askForm(view,hooks,params,current)),
     redact:str=>browser?.transport?.redact(str) ?? str,
     dispatched() {
+      client.prompting=true;
       if (browser) browser.negotiating=false;
       if (!sent) run.markDispatched?.();
       sent=true;
     }
-  });
+  };
   try {
-    hooks.startStep?.({id:step,kind:"command",title:tr("Run {0} CLI", "运行 {0} CLI", opts.bin),detail:cwd});
-    const hello=await rpc.send("initialize",initialize);
+    if (!client.reused) hooks.startStep?.({id:step,kind:"command",title:tr("Run {0} CLI", "运行 {0} CLI", opts.bin),detail:cwd});
+    const hello=client.hello ||= await rpc.send("initialize",initialize);
     ensure();
     const caps=hello?.agentCapabilities;
     if (hello?.protocolVersion!==1 || !caps) throw Error("Invalid ACP handshake.");
     const prior=conv.sessionId;
-    if (prior && !caps.loadSession && !caps.sessionCapabilities?.resume) {
+    if (prior && !client.reused && !caps.loadSession && !caps.sessionCapabilities?.resume) {
       throw Error(tr("This CLI cannot resume the current ACP session.","该 CLI 无法续接当前 ACP 会话。"));
     }
     const acceptsImage=caps.promptCapabilities?.image===true;
@@ -102,14 +125,18 @@ async function runAcpTurn(view, conv, prompt, images, hooks, stream, audio=[], u
         return true;
       };
     }
-    const transport=http ? await toolTransport(hooks) : undefined;
+    const transport=http ? await client.attach(browser) : undefined;
     ensure();
     const method=!prior ? "session/new" : caps.sessionCapabilities?.resume ? "session/resume" : "session/load";
-    const session=await rpc.send(method,{cwd,mcpServers:transport?.acp() || [],...(prior ? {sessionId:prior}:{})});
+    const session=client.reused ? {sessionId:client.id} :
+      await rpc.send(method,{cwd,mcpServers:transport?.acp() || [],...(prior ? {sessionId:prior}:{})});
     const sessionId=session?.sessionId || prior;
     if (typeof sessionId!=="string" || !sessionId || prior && prior!==sessionId) throw Error("ACP session mismatch.");
     ensure();
-    const applied=await configure(rpc.send,sessionId,session,opts,status);
+    client.id=sessionId;
+    run.sessionAction=client.reused ? "reuse" : prior ? "resume" : "start";
+    const applied=client.reused ? client.applied : await configure(rpc.send,sessionId,session,opts,status);
+    client.applied=applied;
     if (browser && acceptsAudio) browser.audioTarget=vendorId+" · ACP · "+applied;
     ensure();
     const invoke=async (value,pictures,forward)=>{
@@ -130,6 +157,7 @@ async function runAcpTurn(view, conv, prompt, images, hooks, stream, audio=[], u
           conv.cliProtocol="acp";
         }
         const result=await task;
+        client.prompting=false;
         if (browser) browser.negotiating=http;
         ensure();
         if (result?.stopReason==="cancelled") throw Error(tr("Stopped","已停止"));
@@ -146,9 +174,15 @@ async function runAcpTurn(view, conv, prompt, images, hooks, stream, audio=[], u
       if (!text.trim()) throw Error(tr("The provider returned an empty response","接口返回内容为空"));
       return {content:text.trim()};
     };
+    const request=nativeContext(client,prompt,run,http);
+    const protocol=cliSessionPrompt(request.text,conv,run);
+    run.inputEstimate=estimateTokensFromText(protocol.text);
+    run.reusedNote=!!request.reusedNote;
+    run.inspectProtocol?.(protocol.text.slice(request.text.length),!!prior,{protocol:"acp",action:run.sessionAction},request);
     const reply=browser && !http
       ? await useWeb(view,conv,protocol.text,images,stream,hooks,invoke,browser.stopped,acceptsImage ? img=>img : undefined)
       : await invoke(protocol.text,images,stream);
+    request.delivered();
     protocol.accepted();
     done=true;
     return {...reply,reasoning,toolTrace:notices.concat(trace.rows())};
@@ -162,10 +196,12 @@ async function runAcpTurn(view, conv, prompt, images, hooks, stream, audio=[], u
     }
     pendingAudio.length=inFlight.length=0;
     browser?.signal.removeEventListener("abort",stop);
-    rpc.close();
+    ctrl.signal.removeEventListener("abort",end);
+    client.release(done);
+    if (legacy) run.duplex=false;
     if (run.child===child) run.child=null;
     if (run.abortController===ctrl) run.abortController=null;
-    hooks.finishStep?.(step,{status:done ? "done" : legacy ? "skipped" : "error"});
+    if (!client.reused) hooks.finishStep?.(step,{status:done ? "done" : legacy ? "skipped" : "error"});
   }
 }
 

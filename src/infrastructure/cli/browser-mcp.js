@@ -54,7 +54,7 @@ async function dispatch(browser, method, params) {
   }
 }
 
-async function processRequest(browser, req, res) {
+async function processRequest(browser, req, res, lease) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -69,6 +69,8 @@ async function processRequest(browser, req, res) {
   if (id === undefined && method.startsWith("notifications/")) return res.writeHead(202).end();
   if (typeof id !== "string" && !Number.isSafeInteger(id)) return res.writeHead(400).end();
   if (browser.enhanced && method==="tools/call") res.setTimeout((enhancedSeconds+5)*1000);
+  if (lease && (lease.current() !== browser || !browser.current() ||
+      method === "tools/call" && !lease.enabled())) return res.writeHead(403).end();
   const result = await dispatch(browser, method, params);
   if (res.destroyed) return;
   const reply = result === null ? { error: { code: -32601, message: "Method not found" } } : { result };
@@ -76,7 +78,10 @@ async function processRequest(browser, req, res) {
   res.end(JSON.stringify({ jsonrpc: "2.0", id, ...reply }));
 }
 
-function startBrowserTransport(browser) {
+function startBrowserTransport(initial, lease) {
+  const signal = lease?.signal || initial.signal;
+  const enhanced = initial.enhanced;
+  const current = lease ? lease.current : () => initial;
   return new Promise((resolve, reject) => {
     const token = randomBytes(32).toString("hex");
     const sockets = new Set();
@@ -87,15 +92,17 @@ function startBrowserTransport(browser) {
       if (!authorized(req.headers.authorization, token)) return res.writeHead(401).end();
       if (req.method !== "POST") return res.writeHead(405, { Allow: "POST" }).end();
       if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")) return res.writeHead(415).end();
-      if (Number(req.headers["content-length"]) > (browser.enhanced ? 262144 : 16384)) return res.writeHead(413).end();
-      processRequest(browser, req, res).catch(() => {
+      if (Number(req.headers["content-length"]) > (enhanced ? 262144 : 16384)) return res.writeHead(413).end();
+      const browser = current();
+      if (!browser || lease && !browser.current()) return res.writeHead(403).end();
+      processRequest(browser, req, res, lease).catch(() => {
         if (!res.destroyed && !res.headersSent) res.writeHead(400).end();
       });
     });
     function close() {
       if (closed) return;
       closed = true;
-      browser.signal.removeEventListener("abort", close);
+      signal.removeEventListener("abort", close);
       server.close();
       for (const socket of sockets) socket.destroy();
       sockets.clear();
@@ -109,16 +116,18 @@ function startBrowserTransport(browser) {
     server.on("error", close);
     server.requestTimeout = 10000;
     server.headersTimeout = 6000;
-    server.setTimeout(browser.enhanced ? 140000 : 23000);
-    if (browser.signal.aborted) return close();
-    browser.signal.addEventListener("abort", close, { once: true });
+    server.setTimeout(enhanced ? 140000 : 23000);
+    if (signal.aborted) return close();
+    signal.addEventListener("abort", close, { once: true });
     server.listen({ host: "127.0.0.1", port: 0, exclusive: true }, () => {
       if (closed) { server.close(); return; }
       host = "127.0.0.1:" + server.address().port;
       const url = "http://" + host + "/mcp";
-      const grants = () => actionTools(browser).map(t => t.name + '={approval_mode="approve"}').join(",");
+      const grants = () => actionTools(current()).map(t => t.name + '={approval_mode="approve"}').join(",");
+      if (lease) initial = null;
       resolve({
         url, close,
+        disconnect() { for (const socket of sockets) socket.destroy(); sockets.clear(); },
       // These descriptors are only handed to the requested local child.
       // ACP takes the secret in a private stdin frame, never in argv.
       acp() {
@@ -129,14 +138,14 @@ function startBrowserTransport(browser) {
         if (closed) throw Error("Browser channel closed.");
         const headers = {Authorization:"Bearer ${"+tokenEnv+"}"};
         const config = JSON.stringify({mcpServers:{[service]:{type:"http",url,headers}}});
-        const tools = actionTools(browser).map(t => "mcp__"+service+"__"+t.name);
+        const tools = actionTools(current()).map(t => "mcp__"+service+"__"+t.name);
         return {config,tools};
       },
       redact(value) { return String(value).replaceAll(token,"[redacted]"); },
         // exec has no interactive approvals. The sidebar's affirmative grant
         // covers only the tools exposed for this turn, on this ephemeral server.
         get config() { return 'mcp_servers.' + service + '={url="' + url + '",bearer_token_env_var="' + tokenEnv +
-          '",enabled=true,startup_timeout_sec=5,tool_timeout_sec=' + (browser.enhanced ? enhancedSeconds : 20) + ',tools={' + grants() + '}}'; },
+          '",enabled=true,startup_timeout_sec=5,tool_timeout_sec=' + (enhanced ? enhancedSeconds : 20) + ',tools={' + grants() + '}}'; },
         grant(env) { if (!closed) env[tokenEnv] = token; }
       });
     });

@@ -41,6 +41,7 @@ async function dispatchTurn(view, {
   // the plugin transcript retains this local island of messages.
   const native = liveHooks?.runCtx?.contextFree ? {id:conv.id} : conv;
   const prompt = effectivePrompt + extraAttachText + activeCtx;
+  if (current) current.autoNote=activeCtx;
   if (vendorId === "codex" || context.cfg.mode === "cli" && ["antigravity","kimi","claude"].includes(vendorId)) {
     if (liveHooks?.runCtx) liveHooks.runCtx.inputEstimate=estimateTokensFromText(prompt);
     const images=attachmentsToSend.filter(a=>a.kind==="image" && a.base64).map(a=>({

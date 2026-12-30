@@ -1,9 +1,10 @@
 "use strict";
 
-const { setIcon } = require("obsidian");
+const { setIcon, Notice } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
 const { privateOutbound } = require("../../core/private-text.js");
 const { answerSummary, listedQuestion } = require("../../core/choice-text.js");
+const { offerChoice } = require("./choice-reply.js");
 const { bindChoiceList } = require("./choice-list.js");
 const chatQuestionsMethods = {
   createTraceBlock(container, iconName, summaryText, renderBodyFn) {
@@ -45,6 +46,7 @@ const chatQuestionsMethods = {
         : singleMulti ? tr("Select multiple", "多选") : tr("Choose one", "单选")
     });
     const hintPill = head.createSpan({ cls: "mais-q-hint-pill", attr: { role: "status" } });
+    const noteFields = [];
     const selectionsByGroup = questionList.map((_, i) => new Set(previous?.groups[i]));
     const content = card.createDiv({ cls: "mais-q-content" });
     if (!isMultiGroup) content.createDiv({
@@ -91,7 +93,7 @@ const chatQuestionsMethods = {
     const syncSubmitState = () => {
       const note = (customInput?.value || "").trim();
       const count = isMultiGroup
-        ? selectionsByGroup.filter(s => s.size > 0).length
+        ? selectionsByGroup.filter((s,i) => s.size > 0 || noteFields[i]?.value.trim()).length
         : selectionsByGroup[0]?.size || 0;
       if (!submitBtn) return;
       submitBtn.disabled = !count && !note;
@@ -120,6 +122,13 @@ const chatQuestionsMethods = {
         hostWrap = groupEl;
       }
 
+      if (isMultiGroup && mode.native) {
+        const field=hostWrap.createEl("input",{cls:"mais-q-group-note",attr:{
+          type:"text","aria-label":qItem.question,placeholder:tr("Your answer…","补充回答…")
+        }});
+        field.addEventListener("input",syncSubmitState);
+        noteFields[qIdx]=field;
+      }
       if (!options.length) return;
       const optsWrap = hostWrap.createDiv({ cls: "mais-q-opts", attr: { role: "group", "aria-label": qItem.question } });
       const groupButtons = [];
@@ -198,6 +207,7 @@ const chatQuestionsMethods = {
       }
     });
 
+    if (isMultiGroup && mode.native) inputWrap.remove();
     if (previous) customInput.value = previous.note;
     if (draftKey) remember();
     const actions = footer.createDiv({ cls: "mais-q-actions" });
@@ -224,7 +234,8 @@ const chatQuestionsMethods = {
         chosen = questionList
           .map((_qItem, qIdx) => {
             const arr = Array.from(selectionsByGroup[qIdx]);
-            return arr.length > 0 ? `Q${qIdx + 1}：${arr.join("、")}` : "";
+            const text = [arr.join("、"),noteFields[qIdx]?.value.trim()].filter(Boolean).join(" · ");
+            return text ? `Q${qIdx+1}：${text}` : "";
           })
           .filter(Boolean);
         if (chosen.length === 0 && !note) return;
@@ -235,7 +246,10 @@ const chatQuestionsMethods = {
         summary = [chosen.length > 0 ? chosen.join("、") : "", note].filter(Boolean).join(" · ");
       }
       const answer = {skipped:false,selected:chosen,note};
-      if (mode.native) answer.groups = selectionsByGroup.map(selected=>Array.from(selected));
+      if (mode.native) {
+        answer.groups = selectionsByGroup.map(selected=>Array.from(selected));
+        answer.notes = noteFields.map(input=>input.value.trim());
+      }
       finishCard(summary,answer);
     }
     submitBtn.addEventListener("click", doSubmit);
@@ -255,6 +269,29 @@ const chatQuestionsMethods = {
     return card;
   },
 
+  showAsyncChoice(run, choice, send) {
+    const current = () => !this._closed && this.getRunForConv(run.convId) === run;
+    if (!current()) return;
+    const root = run.asyncChoicesEl ||= this.messagesEl.ownerDocument.createElement("div");
+    root.classList.add("mais-async-choices");
+    if (this.isViewingConv(run.convId,run.vendorId) && !root.isConnected) {
+      this.messagesEl.appendChild(root);
+    }
+    const holder = root.createDiv();
+    const card = this.renderQuestionCardElement(holder,choice.spec,async answer=>{
+      let accepted=false;
+      try { accepted = await send(answer); }
+      catch (_) { /* A stopped or completed turn won't accept a steer. */ }
+      if (!current()) return;
+      if (!accepted) new Notice(tr("Delivery unconfirmed. Copy the text before closing.", "发送状态未确认，关闭前请复制原文。"));
+      holder.empty();
+      offerChoice(this,holder,run.conv,choice,choice.spec,{summary:choice.summary,active:current});
+      this.messageScroll?.refresh();
+    },choice,{native:true});
+    card.addClass("is-live-question");
+    this.messageScroll?.refresh();
+  },
+
   promptUserQuestionCard(spec, setLiveStatus, runCtx = null, mode = {}) {
     // A form may encode its available answers in the field label.
     if (!mode.native && !spec.questions && !spec.options?.length) {
@@ -268,6 +305,7 @@ const chatQuestionsMethods = {
 
       const rejectHandler = () => {
         if (settled) return;
+        mode.signal?.removeEventListener("abort", rejectHandler);
         settled = true;
         if (runCtx) {
           if (runCtx.pendingQuestionReject === rejectHandler) runCtx.pendingQuestionReject = null;
@@ -280,6 +318,8 @@ const chatQuestionsMethods = {
         reject(new Error(tr("Run canceled", "已中止运行")));
       };
 
+      if (mode.signal?.aborted) { rejectHandler(); return; }
+      mode.signal?.addEventListener("abort",rejectHandler,{once:true});
       if (runCtx) {
         runCtx.pendingQuestionReject = rejectHandler;
       } else {
@@ -293,6 +333,7 @@ const chatQuestionsMethods = {
 
       cardEl = this.renderQuestionCardElement(mountHost, spec, (result) => {
         if (settled) return;
+        mode.signal?.removeEventListener("abort", rejectHandler);
         settled = true;
         if (runCtx) {
           if (runCtx.pendingQuestionReject === rejectHandler) runCtx.pendingQuestionReject = null;

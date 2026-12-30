@@ -1087,7 +1087,13 @@ const dictionaryfr = {
   "Choose again": "Modifier",
   "Use reply": "Insérer",
   "Edit before sending": "Modifiable avant envoi",
-  "Click to fill reply": "Choisir pour insérer"
+  "Click to fill reply": "Choisir pour insérer",
+  "Search": "Recherche",
+  "Continuing in the same process": "Même processus",
+  "Restored the previous session": "Session restaurée",
+  "New session": "Nouvelle session",
+  "Unchanged note omitted": "Note inchangée, non renvoyée",
+  "Could not confirm insertion. Check the paused queue before sending again.": "Insertion non confirmée. Vérifiez la file en pause avant tout renvoi."
 };
 
 module.exports = { dictionaryfr };

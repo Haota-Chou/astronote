@@ -1,5 +1,6 @@
 "use strict";
 
+const { tryNativeSteer } = require("./steer.js");
 const { browserTicket } = require("../web-link.js");
 const { feedbackIntent } = require("../../core/study/feedback.js");
 const { composerReady } = require("../sessions/drafts.js");
@@ -188,6 +189,8 @@ async function interruptAndRunPayload(view, payload) {
 
   const runCtx = view.getRunForConv(targetConvId);
   if (runCtx) {
+    const pending=tryNativeSteer(view,runCtx,payload);
+    if (pending && await pending) return;
     const unsent = Boolean(runCtx.restoreDraft);
     const snap = runCtx.liveController
       ? runCtx.liveController.getSnapshot()

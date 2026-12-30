@@ -8,7 +8,7 @@ const { forEachSessionFile, readSessionLines } = require("../../infrastructure/h
 const { stripWindowsExtendedPrefix } = require("../../core/paths.js");
 const { cleanSessionTitle, isSystemInjectedText, stripCliInjectedFooter } = require("../../core/sessions/protocol.js");
 const { tr } = require("../../i18n/index.js");
-const { normalizeQuestionSpec } = require("../../core/questions.js");
+const { questionLog } = require("./history-choices.js");
 const { readCodexLines } = require("../antigravity/history.js");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
 
@@ -202,7 +202,8 @@ function readCodexSessionSnapshot(filePath, maxMessages = CHAT_PAGE_SIZE, codexC
   const prior = reuse ? cache : {};
   const msgs = prior.messages ? prior.messages.slice() : [];
   let { modelId = "", latestTokenInfo = null, lastTurnStartMs = 0, lastTokenMs = 0,
-    lastEventKind = "", pendingQuestion = null } = prior;
+    lastEventKind = "" } = prior;
+  const questions=questionLog(prior.questions);
   let complete = true;
 
   const pushDedup = (role, content, extra) => {
@@ -210,48 +211,42 @@ function readCodexSessionSnapshot(filePath, maxMessages = CHAT_PAGE_SIZE, codexC
     if (!txt) return;
     const prev = msgs[msgs.length - 1];
     if (prev && prev.role === role && prev.content === txt) return;
-    msgs.push({ role, content: txt, ...(extra || {}) });
+    const next={role,content:txt,...(extra || {})};
+    msgs.push(role==="assistant" ? questions.attach(next) : next);
+  };
+
+  const onUser=(text,evMs)=>{
+    if (questions.reply(text) || isSystemInjectedText(text)) return;
+    if (questions.items.length) {
+      const last=msgs.at(-1);
+      if (last?.role==="assistant") msgs[msgs.length-1]=questions.attach(last,true);
+      else msgs.push(questions.attach({role:"assistant",content:""},true));
+    }
+    pushDedup("user",stripCliInjectedFooter(text));
+    lastTurnStartMs = evMs || lastTurnStartMs;
+    lastEventKind = "user";
   };
 
   const consume = (obj) => {
     const p = obj.payload || {};
     const evMs = obj.timestamp ? Date.parse(obj.timestamp) || 0 : 0;
 
+    questions.observe(obj.type,p);
     if (obj.type === "turn_context" && p.model) {
       modelId = String(p.model);
     }
     if (obj.type === "response_item" && (p.role === "user" || p.role === "assistant")) {
       const txt = extractTextFromCodexContent(p.content);
       if (p.role === "user") {
-        if (!isSystemInjectedText(txt)) {
-          pushDedup("user", stripCliInjectedFooter(txt));
-          pendingQuestion = null;
-          lastTurnStartMs = evMs || lastTurnStartMs;
-          lastEventKind = "user";
-        }
+        onUser(txt,evMs);
       } else if (txt) {
         pushDedup("assistant", txt);
         lastEventKind = "assistant";
       }
-    } else if (
-      obj.type === "response_item" &&
-      p.type === "function_call" &&
-      (p.name === "request_user_input_async" || p.name === "request_user_input" || p.name === "ask_user_question") &&
-      p.arguments
-    ) {
-      try {
-        const argObj = typeof p.arguments === "string" ? JSON.parse(p.arguments) : p.arguments;
-        const spec = normalizeQuestionSpec(argObj);
-        if (spec) pendingQuestion = spec;
-      } catch (_) { /* Ignore an incomplete question payload. */ }
     } else if (obj.type === "event_msg" && p.type === "user_message" && p.message) {
-      if (!isSystemInjectedText(p.message)) {
-        pushDedup("user", stripCliInjectedFooter(p.message));
-        pendingQuestion = null;
-        lastTurnStartMs = evMs || lastTurnStartMs;
-        lastEventKind = "user";
-      }
+      onUser(p.message,evMs);
     } else if (obj.type === "event_msg" && p.type === "agent_message" && p.message) {
+      if (questions.isEcho(p.message)) return;
       pushDedup("assistant", String(p.message));
       lastEventKind = "assistant";
     } else if (obj.type === "event_msg" && p.type === "token_count" && p.info) {
@@ -284,10 +279,16 @@ function readCodexSessionSnapshot(filePath, maxMessages = CHAT_PAGE_SIZE, codexC
   if (complete) {
     Object.assign(cache, {
       filePath, ino: stat.ino, size: stat.size, mtimeMs: stat.mtimeMs, messages: msgs,
-      modelId, latestTokenInfo, lastTurnStartMs, lastTokenMs, lastEventKind, pendingQuestion
+      modelId, latestTokenInfo, lastTurnStartMs, lastTokenMs, lastEventKind, questions:questions.items
     });
   }
   const messages = msgs.slice(-maxMessages);
+  const pendingQuestion=questions.pending();
+  if (questions.items.some(r=>r.summary) && messages.length) {
+    const tail=questionLog(questions.items);
+    if (messages.at(-1).role==="assistant") messages[messages.length-1]=tail.attach(messages.at(-1));
+    else messages.push(tail.attach({role:"assistant",content:""}));
+  }
   if (pendingQuestion && messages.length > 0) {
     const lastMsg = messages[messages.length - 1];
     if (lastMsg.role === "assistant") {
@@ -414,33 +415,9 @@ function extractLatestCodexTurnQuestion(sessionId, since = 0) {
   // A resumed CLI can expose the previous turn while its new request is
   // still flushing. Only current, time-stamped requests may stop a live run.
   if (since && !(Date.parse(parsedEvents[lastUserIdx]?.timestamp) >= since)) return null;
-  let latestSpec = null;
-  for (let i = Math.max(0, lastUserIdx + 1); i < parsedEvents.length; i++) {
-    const obj = parsedEvents[i];
-    const p = obj && obj.payload ? obj.payload : {};
-    if (
-      obj.type === "response_item" &&
-      p.type === "function_call" &&
-      (p.name === "request_user_input_async" || p.name === "request_user_input" || p.name === "ask_user_question") &&
-      p.arguments
-    ) {
-      try {
-        const argObj = typeof p.arguments === "string" ? JSON.parse(p.arguments) : p.arguments;
-        const spec = normalizeQuestionSpec(argObj);
-        if (spec) latestSpec = spec;
-      } catch (_) { /* Keep the last complete question. */ }
-    } else if (
-      obj.type === "event_msg" &&
-      p.type === "item_completed" &&
-      p.item &&
-      Array.isArray(p.item.questions) &&
-      p.item.questions.length > 0
-    ) {
-      const spec = normalizeQuestionSpec({ questions: p.item.questions });
-      if (spec) latestSpec = spec;
-    }
-  }
-  return latestSpec;
+  const questions=questionLog();
+  for (const obj of parsedEvents.slice(lastUserIdx+1)) questions.observe(obj.type,obj.payload || {});
+  return questions.pending() || null;
 }
 
 module.exports = {

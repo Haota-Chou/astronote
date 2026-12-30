@@ -3,6 +3,7 @@
 const { apiVersion } = require("obsidian");
 const { tr, getCurrentLanguage } = require("../../i18n/index.js");
 const { discoverMediaTools } = require("../../infrastructure/media-tools.js");
+const { sessionInfo } = require("../shared/session-info.js");
 const { features, installedCli } = require("../../infrastructure/cli/diagnostics.js");
 const { resolveCodexBinary } = require("../../infrastructure/cli/launch.js");
 const { saveFeedback } = require("../../infrastructure/storage/local-records.js");
@@ -139,8 +140,10 @@ function showDiagnostics(ui,tests) {
     line(tools,tr("Skills","技能"),row.skills.join(" · ") || unknown);
     if(row.cli)hint(tools,tr("Only reported events are visible.","仅显示运行时回报的事件。"));
     const policy=details(body,tr("Active protocol","生效协议"));
-    line(policy,"mais-question",row.decisionProtocol==="session"?tr("Session","会话"):row.decisionProtocol==="api"?
+    line(policy,row.decisionProtocol==="native"?"App Server":"mais-question",row.decisionProtocol==="native"?"request_user_input":row.decisionProtocol==="session"?tr("Session","会话"):row.decisionProtocol==="api"?
       tr("Tool definitions","工具定义"):row.decisionProtocol==="new"?tr("Session start","会话初始化"):unknown);
+    const channel=row.cliInfo;
+    if (channel?.action) line(policy,channel.protocol==="acp"?"ACP":"App Server",sessionInfo({sessionAction:channel.action}));
     line(policy,tr("Tool guide","工具说明"),flag(row.guide));
     line(policy,tr("Context","上下文"),flag(row.study));
     if(row.incomplete)hint(policy,tr("Partial record","记录不完整"),true);

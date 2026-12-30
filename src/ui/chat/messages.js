@@ -1,6 +1,7 @@
 "use strict";
 
 const { replyToQuestion } = require("../../application/execution/present-question.js");
+const { sessionInfo } = require("../shared/session-info.js");
 const { offerChoice, replyText } = require("./choice-reply.js");
 const { listedQuestion, answerSummary } = require("../../core/choice-text.js");
 const { reportSaveFailure } = require("../../infrastructure/storage/settings.js");
@@ -331,7 +332,8 @@ const chatMessagesMethods = {
             cls: "mais-msg-metrics",
             text: metricParts.join(" · "),
             attr: {
-              title: tr("Context: {0} / {1} ({2}%)\nInput: {3} · Output: {4}", "上下文: {0} / {1} ({2}%)\n输入速度: {3} · 输出速度: {4}", Number(tm.ctxUsed || 0).toLocaleString(), Number(tm.ctxMax || 0).toLocaleString(), Number(tm.ctxPct || 0).toFixed(1), formatTokenSpeed(tm.inTokPerSec), formatTokenSpeed(tm.outTokPerSec))
+              title: [sessionInfo(tm),tm.cacheReadTokens>0 ? tr("Cache hits: {0} tokens", "缓存命中: {0} tokens", tm.cacheReadTokens.toLocaleString()) : "",
+                tr("Context: {0} / {1} ({2}%)\nInput: {3} · Output: {4}", "上下文: {0} / {1} ({2}%)\n输入速度: {3} · 输出速度: {4}", Number(tm.ctxUsed || 0).toLocaleString(), Number(tm.ctxMax || 0).toLocaleString(), Number(tm.ctxPct || 0).toFixed(1), formatTokenSpeed(tm.inTokPerSec), formatTokenSpeed(tm.outTokPerSec))].filter(Boolean).join("\n")
             }
           });
         }
@@ -376,6 +378,7 @@ const chatMessagesMethods = {
       if (runCtx.liveStreamEl) {
         container.appendChild(runCtx.liveStreamEl);
       }
+      if (runCtx.asyncChoicesEl) container.appendChild(runCtx.asyncChoicesEl);
       if (runCtx.questionCardEl) {
         container.appendChild(runCtx.questionCardEl);
       }

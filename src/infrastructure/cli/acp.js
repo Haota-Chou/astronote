@@ -1,13 +1,15 @@
 "use strict";
 
+const { consumeLines, closeChild } = require("./stdio.js");
 const { tr } = require("../../i18n/index.js");
 
 // ACP v1 JSON-RPC over the stdio of a single local child. The transport is
 // bidirectional; neither stdout nor stderr from the client is a user prompt.
 
 function acpClient(child, { current, signal, update, permission, form, redact, dispatched }) {
-  let seq = 0, failure, received = false, errors = "", buffer = "", active = "";
+  let seq = 0, failure, received = false, errors = "", active = "";
   const pending = new Map();
+  let epoch = 0;
   let decisions = Promise.resolve();
   const stopped = () => Error(tr("Stopped","已停止"));
   function write(value) {
@@ -23,17 +25,7 @@ function acpClient(child, { current, signal, update, permission, form, redact, d
       item.reject(error);
     }
     pending.clear();
-    try { child.stdin.end(); }
-    catch (e) {
-      if (e?.code!=="EPIPE" && !child.stdin.destroyed) console.warn("Astronote: unable to close ACP input.");
-    }
-    if (child.exitCode == null && !child.killed) {
-      try {
-        if (child.kill()===false && child.exitCode==null) console.warn("Astronote: ACP client did not acknowledge stop.");
-      } catch (e) {
-        if (e?.code!=="ESRCH") console.warn("Astronote: ACP client stop failed.");
-      }
-    }
+    closeChild(child);
   }
   function cancel() {
     if (active && !failure) {
@@ -49,7 +41,7 @@ function acpClient(child, { current, signal, update, permission, form, redact, d
     const timer = timeout ? setTimeout(()=>finish(Error("ACP "+method+" timeout.")),timeout) : null;
     pending.set(id,{method,timer,resolve,reject});
     try {
-      if (method === "session/prompt") active = params.sessionId;
+      if (method === "session/prompt") { active = params.sessionId; epoch++; }
       write({jsonrpc:"2.0",id,method,params});
       if (active) dispatched();
     } catch (err) { finish(err); }
@@ -85,7 +77,8 @@ function acpClient(child, { current, signal, update, permission, form, redact, d
         // Concurrent requests require distinct cards and answers. Reject historic
         // requests immediately so they cannot become eligible on a later prompt.
         if (decision && active && frame.params?.sessionId===active && current()) {
-          decisions = decisions.then(()=>failure ? undefined : respond(frame)).catch(()=>finish(stopped()));
+          const owner = epoch;
+          decisions = decisions.then(()=>failure || owner !== epoch ? undefined : respond(frame)).catch(()=>finish(stopped()));
         } else respond(frame).catch(()=>finish(stopped()));
       }
       else if (active && frame.method === "session/update" && frame.params?.sessionId === active && current()) {
@@ -97,7 +90,7 @@ function acpClient(child, { current, signal, update, permission, form, redact, d
     if (!req) return;
     pending.delete(frame.id);
     clearTimeout(req.timer);
-    if (req.method === "session/prompt") active = "";
+    if (req.method === "session/prompt") { active = ""; epoch++; }
     if (frame.error) {
       const {code} = frame.error;
       const error = Error(code === -32000 ? tr("Sign in to the local CLI first.", "请先在本机 CLI 登录。") :
@@ -109,30 +102,9 @@ function acpClient(child, { current, signal, update, permission, form, redact, d
     } else if ("result" in frame) req.resolve(frame.result);
     else req.reject(Error("Invalid ACP response."));
   }
-  child.stdout.setEncoding("utf8");
-  child.stderr.setEncoding("utf8");
-  child.stdout.on("data", chunk => {
-    if (failure) return;
-    try {
-      buffer += chunk;
-      const lines = buffer.split("\n");
-      buffer = lines.pop();
-      if (buffer.length > 32*1024*1024) throw Error("Oversized ACP frame.");
-      for (const text of lines) {
-        if (text.length > 32*1024*1024) throw Error("Oversized ACP frame.");
-        if (text.trim()) line(text);
-      }
-    } catch (err) { finish(err); }
-  });
   child.stderr.on("data", chunk => { if (errors.length<4096) errors += chunk.slice(0,4096-errors.length); });
-  child.stdin.on("error",finish);
-  child.on("error",finish);
-  child.on("close", code => {
+  consumeLines(child,line,finish,code=>{
     if (failure) return;
-    if (buffer.trim()) {
-      try { line(buffer); }
-      catch (_) { return finish(Error("Invalid final ACP frame.")); }
-    }
     const err=Error("ACP process closed ("+code+").");
     if (!received && code && pending.get(1)?.method === "initialize" &&
         /(?:unknown (?:sub)?command|unrecognized (?:sub)?command|invalid choice|no such command)[^\r\n]{0,32}\bacp\b/i.test(errors)) {

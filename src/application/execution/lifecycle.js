@@ -42,6 +42,8 @@ function releaseRun(view, id, run, reason) {
   dispose(() => {
     if (run.questionCardEl?.isConnected) run.questionCardEl.remove();
   });
+  dispose(() => run.asyncChoicesEl?.remove());
+  run.asyncChoicesEl = null;
   run.pendingQuestionReject = null;
   run.abortController = null;
   run.child = null;

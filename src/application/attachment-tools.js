@@ -146,7 +146,7 @@ async function bindAttachmentTools(files,hooks) {
       hooks.finishStep?.(id,{status:ok?"done":"error"});
     }
   };
-  if (run.vendorId==="codex" && !channel.transport) {
+  if (run.vendorId==="codex" && !view.nativeSessions && !channel.transport) {
     channel.transport=await startBrowserTransport(channel);
     if (!valid()) {channel.transport.close();throw Error(channel.stopped());}
   }

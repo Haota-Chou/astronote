@@ -70,6 +70,12 @@ function reconcileMessagesFromSnapshot(view, conv, snapshotMessages) {
       copy.toolTrace = previous.toolTrace;
       if (previous.webSteps) copy.webSteps = previous.webSteps;
     }
+    // The warm client may have resolved a request before the rollout flushed
+    // its matching output. Preserve the user's receipt across both appends.
+    if (previous.choices?.length && !sm.choices?.length) copy.choices=previous.choices;
+    if (copy.questionSpec && copy.choices?.some(c=>c.summary &&
+        JSON.stringify(c.spec)===JSON.stringify(copy.questionSpec)) && !previous.questionSpec)
+      delete copy.questionSpec;
     if (previous.sources?.length && !sm.sources?.length) copy.sources = previous.sources;
     if (previous.attachments?.length && !sm.attachments?.length) copy.attachments = previous.attachments;
     if (previous.questionAnswered && previous.questionSpec?.question === copy.questionSpec?.question) {
@@ -184,7 +190,9 @@ async function syncActiveConversationFromDisk(view, { force = false, notify = fa
     }
 
     if (snapshot.telemetry) {
-      conv.telemetry = snapshot.telemetry;
+      const last=conv.messages?.at(-1);
+      const state=last?.role==="assistant" && last.content===snapshot.messages?.at(-1)?.content && last.telemetry;
+      conv.telemetry = state?.sessionAction ? {...snapshot.telemetry,sessionAction:state.sessionAction,reusedNote:state.reusedNote} : snapshot.telemetry;
     }
     view.externalLiveState = snapshot.liveActivity || null;
 

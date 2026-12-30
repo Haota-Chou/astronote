@@ -1087,7 +1087,13 @@ const dictionaryes = {
   "Choose again": "Cambiar",
   "Use reply": "Insertar",
   "Edit before sending": "Editable antes de enviar",
-  "Click to fill reply": "Elegir para insertar"
+  "Click to fill reply": "Elegir para insertar",
+  "Search": "Buscar",
+  "Continuing in the same process": "Mismo proceso",
+  "Restored the previous session": "Sesión anterior restaurada",
+  "New session": "Sesión nueva",
+  "Unchanged note omitted": "Nota sin cambios, no reenviada",
+  "Could not confirm insertion. Check the paused queue before sending again.": "Inserción sin confirmar. Revisa la cola pausada antes de reenviar."
 };
 
 module.exports = { dictionaryes };

@@ -13,11 +13,18 @@ function replyText(spec, text) {
     : tr("For “{0}”, my choice is {1}", "针对「{0}」，我的选择是：{1}", spec.question, text);
 }
 
-function offerChoice(view, parent, conv, owner, spec, {summary="", active=()=>true}={}) {
+function offerChoice(view, parent, conv, owner, spec, {summary="", active=()=>true, live=false}={}) {
   const input = view.inputEl;
   const holder = parent.createDiv({ cls:"mais-choice-reply" });
   const key = JSON.stringify(spec);
   const previous = drafts.get(input);
+  // The final assistant message takes over the exact live draft. Adjacent
+  // identical questions in later messages retain independent ownership.
+  if (!live && previous?.live && previous.conv===conv && previous.key===key &&
+      conv.messages.at(-2)===previous.owner && conv.messages.at(-1)===owner && owner.role==="assistant") {
+    previous.owner=owner;
+    previous.live=false;
+  }
   function edit(answer) {
     if (answer.skipped || !input || !holder.isConnected || view._closed || !active() ||
         view.inputEl !== input || view.getCurrentConversation() !== conv ||
@@ -29,7 +36,7 @@ function offerChoice(view, parent, conv, owner, spec, {summary="", active=()=>tr
     const value = mergeChoice(input.value,prior,next,prior?.conv===conv && prior.owner===owner && prior.key===key);
     const Event = input.ownerDocument.defaultView.Event;
     input.value = value.value;
-    drafts.set(input,{...value, conv, owner, key});
+    drafts.set(input,{...value, conv, owner, key, live});
     input.dispatchEvent(new Event("input",{bubbles:true}));
     input.focus({preventScroll:true});
     input.setSelectionRange(input.value.length,input.value.length);
@@ -67,7 +74,7 @@ function renderLiveText(view, run, el, raw, render, spec) {
   void render(el,parsed ? parsed.introduction : raw);
   if (parsed && el.parentElement) {
     offerChoice(view,el.parentElement,run.conv,run.question,parsed.spec,{
-      active:()=>view.getRunForConv(run.convId)===run
+      live:true,active:()=>view.getRunForConv(run.convId)===run
     });
     streamKeys.set(el.nextElementSibling,key);
   }

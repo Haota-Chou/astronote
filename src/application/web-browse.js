@@ -260,7 +260,7 @@ async function prepareBrowser(view, ticket, prompt, hooks) {
     if (!hasTools) { session.close(); return; }
     session.stopped = autoStopped;
     runCtx.browser = session;
-    if (runCtx.vendorId === "codex" && hasTools) {
+    if (runCtx.vendorId === "codex" && !view.nativeSessions && hasTools) {
       try { session.transport = await startBrowserTransport(session); }
       catch (_) {
         session.close();
@@ -282,7 +282,7 @@ async function prepareBrowser(view, ticket, prompt, hooks) {
   const browser = makeBrowser(view, link, hooks);
   runCtx.browser = browser;
   if (!browser.current()) throw new Error(stopped());
-  if (runCtx.vendorId === "codex") {
+  if (runCtx.vendorId === "codex" && !view.nativeSessions) {
     try { browser.transport = await startBrowserTransport(browser); }
     catch (_) {
       throw new Error(browser.current()

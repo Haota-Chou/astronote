@@ -120,4 +120,16 @@ function recordContext(run) {
   s.j.save();
 }
 
-module.exports = { captureFocus, collectEvidence, contextFor, recordContext, focusOf, observeFocus, allowedFile };
+// A native steer may reuse the existing focus, never silently substitute a
+// different selection, project, topic, exclusion, or pinned source.
+function sameFocus(before,after) {
+  const fingerprint=context=>{
+    const s=bound.get(context);
+    if (!s) return "";
+    return JSON.stringify([s.generation,s.today,s.chatId,s.id,s.focus,s.online,s.ignored,
+      s.taskId,s.taskPathVersion,s.pins,s.facts]);
+  };
+  return fingerprint(before)===fingerprint(after);
+}
+
+module.exports = { sameFocus, captureFocus, collectEvidence, contextFor, recordContext, focusOf, observeFocus, allowedFile };

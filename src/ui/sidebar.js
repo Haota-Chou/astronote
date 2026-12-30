@@ -11,6 +11,7 @@ const { resetWebAccess } = require("../application/web-link.js");
 const { ItemView } = require("obsidian");
 const { closeWindows } = require("./modal/window.js");
 const { SessionLibraryModal } = require("./modal/sessions.js");
+const { retireClient } = require("../infrastructure/cli/session.js");
 const { renderLiveText } = require("./chat/choice-reply.js");
 const { renderPlainChatText } = require("./chat/text.js");
 const { resetTranscript } = require("./chat/position.js");
@@ -226,6 +227,7 @@ class MultiAISidebarView extends ItemView {
 
   async onOpen() {
     this._closed = false;
+    this.nativeSessions = true;
     this.buildShell();
     this.setupAnimationLifecycle();
     this.registerEvent(
@@ -242,6 +244,7 @@ class MultiAISidebarView extends ItemView {
   async onClose() {
     flushAll(this,true);
     this._closed = true;
+    retireClient(this);
     closeNotePreview(this);
     this._questionDrafts = null;
     finishContextPress(this);

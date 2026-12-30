@@ -53,9 +53,11 @@ function installDiagnostics(view,run,s,files,active,attachmentText) {
   run.inspectRequest=observe((body,count,reduced)=>observeRequest(row,body,count,reduced));
   run.inspectResponse=observe((data,claude)=>observeResponse(row,data,claude));
   run.inspectCli=observe(ev=>observeCli(row,ev));
-  run.inspectProtocol=observe((chars,resume,info)=>{
+  run.inspectProtocol=observe((chars,resume,info,reused)=>{
+    if (reused?.reusedNote) row.cost.active=0;
+    if (reused?.reusedGuide) { row.cost.guide=0; row.guide=false; }
     row.cliInfo=info;
-    row.decisionProtocol=chars?"new":resume?"session":"unknown";
+    row.decisionProtocol=info?.protocol==="app-server"?"native":chars?"new":resume?"session":"unknown";
     row.cost.system=estimateTokensFromText(chars);
     row.requests++;
   });

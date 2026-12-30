@@ -37,16 +37,17 @@ function needsToolGuide(run) {
     prior.tools !== toolScope(run.browser);
 }
 
-function cliSessionPrompt(promptText, conv, run) {
+function cliSessionPrompt(promptText, conv, run, nativeQuestions = false) {
   const scope = conversationScope(run), tools = toolScope(run.browser);
   const prior = delivered.get(conv);
   const requested = conv.sessionId;
   const known = requested && prior?.session === requested && prior.scope === scope;
   return {
-    text: known ? promptText : maybeAppendCliQuestionProtocol(promptText, true),
+    text: nativeQuestions || known && !prior.nativeQuestions ? promptText : maybeAppendCliQuestionProtocol(promptText, true),
+    invalidate() { delivered.delete(conv); },
     accepted() {
       if (!conv.sessionId || requested && requested !== conv.sessionId || run.userAborted || run.runToken === -1) return;
-      delivered.set(conv, { session: conv.sessionId, scope, tools });
+      delivered.set(conv, { session: conv.sessionId, scope, tools, nativeQuestions });
     }
   };
 }

@@ -146,4 +146,4 @@ function buildCodexArgs({
   return args;
 }
 
-module.exports = { buildAgyArgs, buildCodexArgs, buildKimiArgs, mapAgyCliModelId, mapKimiCliModelId };
+module.exports = { permissionToCodexSandbox, buildAgyArgs, buildCodexArgs, buildKimiArgs, mapAgyCliModelId, mapKimiCliModelId };
