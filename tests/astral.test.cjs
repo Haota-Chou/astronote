@@ -43,6 +43,7 @@ require("./cases/note-mentions.cjs");
 require("./cases/note-drop.cjs");
 require("./cases/composer-drafts.cjs");
 require("./cases/selection-ask.cjs");
+require("./cases/selection-windows.cjs");
 require("./cases/commands.cjs");
 require("./cases/build-contract.cjs");
 require("./cases/enhanced-actions.cjs");

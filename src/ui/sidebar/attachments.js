@@ -25,7 +25,7 @@ function imageAttachment(dataUrl, name, source) {
   };
 }
 
-function quoteAttachment({ text, sourcePath, lineInfo, source, vaultNote, sectionTitle }) {
+function quoteAttachment({ text, sourcePath, lineInfo, source, vaultNote, sectionTitle, web, truncated }) {
   const clean = String(text || "").trim();
   if (!clean) return;
   return {
@@ -33,7 +33,8 @@ function quoteAttachment({ text, sourcePath, lineInfo, source, vaultNote, sectio
     kind: "quote",
     ...(vaultNote && { vaultNote: true }),
     ...(vaultNote && sectionTitle && { sectionTitle }),
-    ...(clean.length > 6000 && { truncated: true }),
+    ...(web?.selection && { web: { host:web.host, title:"", selection:true } }),
+    ...((clean.length > 6000 || truncated) && { truncated: true }),
     source,
     sourcePath: sourcePath || "",
     lineInfo: lineInfo || (source?.page ? "p. " + source.page : source?.line ? "L" + source.line : ""),

@@ -232,10 +232,10 @@ const sidebarComposerMethods = {
     if (this.inputEl) this.inputEl.focus();
   },
 
-  async askWithQuote({ text, sourcePath, lineInfo, source, prompt }) {
+  async askWithQuote({ text, sourcePath, lineInfo, source, prompt, web, truncated }) {
     // The question sent from the selection toolbar is self-contained. Never
     // replace the sidebar draft or silently include its other attachments.
-    const quote = quoteAttachment({ text, sourcePath, lineInfo, source });
+    const quote = quoteAttachment({ text, sourcePath, lineInfo, source, web, truncated });
     const rawPrompt = prompt?.trim() || tr("Please explain the quoted passage.", "请解释或分析上述引用内容。");
     const conv = this.getCurrentConversation();
     if (this._closed || !conv) return;

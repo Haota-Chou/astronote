@@ -258,3 +258,80 @@ test("navigation, abort or a detached guest invalidates a scoped read",async()=>
     assert.equal(getEventListeners(guest,"did-start-navigation").length,0);
   }
 });
+
+const {toolbarRect,watchPageSelection}=require("../../src/infrastructure/web-selection.js");
+
+test("viewer selection geometry scales normalized coordinates and rejects invalid or hidden rectangles",()=>{
+  const bounds={left:50,top:180,width:460,height:400};
+  const guest={getBoundingClientRect:()=>bounds};
+  const valid={left:.25,top:.125,right:.5,bottom:.75};
+  assert.deepEqual(toolbarRect(guest,valid),{left:165,top:230,right:280,bottom:480});
+  for(const bad of [{left:-.01},{top:Infinity},{bottom:1.1},{left:.5},{right:.01},{bottom:NaN},{top:.9}])
+    assert.equal(toolbarRect(guest,{...valid,...bad}),null);
+  bounds.height=0;
+  assert.equal(toolbarRect(guest,valid),null);
+});
+
+test("a mismatched viewer selection marker never runs the extraction program or reads the document",async()=>{
+  const {view,guest}=tab(),page=currentPage(view);
+  const id="f536c09c-535d-47c4-8632-a9e346a22983";
+  let calls=0,matched=0,reads=0;
+  const frame={window:{[Symbol.for("astronote.selection")]:{id,matches:rev=>{matched++;return rev===3;}}},
+    get document(){reads++;throw Error("Do not inspect a stale selection");}};
+  guest.executeJavaScript=(source,userGesture)=>{
+    calls++;
+    assert.equal(userGesture,false);
+    return require("node:vm").runInNewContext(source,frame);
+  };
+  const fetchPart=(mark,kind="selection")=>readWebFragment(view,page,null,kind,()=>page,mark);
+  for (const mark of [{id:"bad id",rev:3},{id,rev:0},{id,rev:1.1},{id,rev:"3"},{id,rev:NaN}]) {
+    assert.ok((await fetchPart(mark)).error);
+  }
+  assert.ok((await fetchPart({id,rev:3},"title")).error);
+  assert.equal(calls,0);
+  assert.ok((await fetchPart({id:"0".repeat(36),rev:3})).error);
+  assert.equal(matched,0);
+  assert.ok((await fetchPart({id,rev:4})).error);
+  assert.equal(matched,1);
+  assert.equal(reads,0);
+  assert.equal(calls,2);
+});
+
+test("a passive viewer offers geometry only and an expired quote cannot inspect a new page",async()=>{
+  const {view,guest}=tab();
+  guest.getURL=()=>"https://example.org/read";
+  guest.getBoundingClientRect=()=>({left:5,top:20,width:660,height:480});
+  const page=currentPage(view);
+  let active=page,issued,reads=0,stops=0,done;
+  guest.executeJavaScript=(code,gesture)=>{
+    assert.equal(gesture,false);
+    if(code.includes("?s.next()"))return new Promise(resolve=>{done=resolve;});
+    if(code.includes("?s.stop()")){stops++;done(null);return;}
+    if(code.includes("s.matches(")){reads++;return "Only this selection";}
+    return {left:.3,right:.5,top:.1,bottom:.2,revision:5,text:"never copy this",html:"untrusted"};
+  };
+  const stop=watchPageSelection(view,page,()=>active,value=>{issued=value;});
+  await new Promise(setImmediate);
+  assert.equal(reads,0);
+  assert.equal(issued.revision,5);
+  assert.equal(issued.text,undefined);assert.equal(issued.html,undefined);
+  const quoted=await issued.read();
+  assert.equal(quoted.text,"Only this selection");
+  assert.deepEqual(quoted.web,{host:"example.org",title:"",selection:true});
+  active={...page,url:"https://example.org/next"};
+  assert.equal(await issued.read(),undefined);
+  active=page;
+  stop();stop();
+  assert.equal(await issued.read(),undefined);
+  assert.equal(reads,1);assert.equal(stops,1);
+});
+
+test("no passive listeners attach on a login page, token link or a private form origin",()=>{
+  let listeners=0;
+  for(const url of ["https://example.org/login","https://example.org/course?access_token=hidden","https://accounts.example.org/"]){
+    const guest={executeJavaScript(){listeners++;}};
+    const page={url,guest};
+    assert.equal(watchPageSelection({},page,()=>page,()=>{}),undefined);
+  }
+  assert.equal(listeners,0);
+});

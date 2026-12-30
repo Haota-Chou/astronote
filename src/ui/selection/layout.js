@@ -1,6 +1,7 @@
 "use strict";
 
 const { tr } = require("../../i18n/index.js");
+const { selectionDocument } = require("./windows.js");
 const { regionSource } = require("../sources/selection.js");
 
 // offsetWidth and offsetHeight are independent of the opening transition.
@@ -9,7 +10,7 @@ function fitSelectionPopup(el, bounds) {
   el.style.maxWidth = Math.max(0, bounds.right - bounds.left) + "px";
   const input = el.querySelector(".mais-sel-ask-input");
   if (input) {
-    input.placeholder = bounds.right - bounds.left < 260 ? tr("Ask…", "提问…") : input.getAttribute("aria-label");
+    input.placeholder = bounds.right - bounds.left < 260 ? tr("Ask…", "提问…") : tr("Ask about this selection…", "针对选文提问…");
   }
   if (el.classList.contains("mais-sel-bar")) {
     el.classList.remove("is-compact");
@@ -32,18 +33,18 @@ const selectionLayoutMethods = {
     return Boolean(el.closest(".mais-msg-body, .mais-reasoning-body, .mais-trace-content"));
   },
 
-  captureCurrentSelectionContext() {
-    const sel = window.getSelection();
+  captureCurrentSelectionContext(doc = activeDocument) {
+    const sel = doc.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
     const text = sel.toString().trim();
-    if (!text || text.length < 2) return null;
+    if (!text) return null;
 
     const anchorNode = sel.anchorNode;
     const anchorEl =
       anchorNode && anchorNode.nodeType === Node.ELEMENT_NODE
         ? anchorNode
         : anchorNode && anchorNode.parentElement;
-    if (!anchorEl) return null;
+    if (!anchorEl || anchorEl.ownerDocument !== doc) return null;
 
     const focusNode = sel.focusNode;
     const focusEl =
@@ -52,6 +53,9 @@ const selectionLayoutMethods = {
         : focusNode && focusNode.parentElement;
 
     if (
+      !focusEl || focusEl.ownerDocument !== doc ||
+      anchorEl.closest("input, textarea, select, [data-private], [data-sensitive], [data-redact]") ||
+      focusEl.closest("input, textarea, select, [data-private], [data-sensitive], [data-redact]") ||
       anchorEl.closest(".mais-popover") ||
       anchorEl.closest(".mais-sel-bar") ||
       anchorEl.closest(".mais-sel-ask-box") ||
@@ -65,6 +69,7 @@ const selectionLayoutMethods = {
 
     const astralRoot = anchorEl.closest(".mais-root");
     if (astralRoot) {
+      if (!astralRoot.contains(focusEl)) return null;
       if (
         anchorEl.closest(
           "button, input, textarea, select, summary, .mais-header, .mais-composer, .mais-composer-card, .mais-msg-actions, .mais-question-card"
@@ -92,7 +97,8 @@ const selectionLayoutMethods = {
       };
     }
 
-    if (!anchorEl.closest(".workspace-split.mod-root")) return null;
+    const pane = anchorEl.closest(".workspace-leaf-content");
+    if (!pane || !pane.contains(focusEl) || !anchorEl.closest(".workspace-split.mod-root, .workspace-window.mod-root")) return null;
 
     const range = sel.getRangeAt(0);
     const rect = range.getBoundingClientRect();
@@ -104,7 +110,7 @@ const selectionLayoutMethods = {
       source,
       sourcePath: source?.path || "",
       inAstral: false,
-      containerEl: anchorEl.closest(".workspace-leaf-content"),
+      containerEl: pane,
       rect: {
         left: rect.left,
         top: rect.top,
@@ -115,8 +121,9 @@ const selectionLayoutMethods = {
   },
 
   getMainPaneBounds() {
-    const vw = window.innerWidth;
-    const root = activeDocument.querySelector(".workspace-split.mod-root");
+    const doc = selectionDocument(this), win = doc?.defaultView || window;
+    const vw = win.innerWidth;
+    const root = doc.querySelector(".workspace-split.mod-root");
     if (root) {
       const rect = root.getBoundingClientRect();
       if (rect && rect.width > 120) {
@@ -139,9 +146,10 @@ const selectionLayoutMethods = {
   },
 
   getActiveSelectionRect() {
-    if (typeof window !== "undefined" && typeof window.getSelection === "function") {
-      const sel = window.getSelection();
-      if (sel && !sel.isCollapsed && sel.rangeCount > 0 && !sel.toString().trim() === false) {
+    const doc = selectionDocument(this), win = doc?.defaultView || window;
+    if (typeof win.getSelection === "function") {
+      const sel = win.getSelection();
+      if (sel && !sel.isCollapsed && sel.rangeCount > 0 && sel.toString().trim()) {
         const anchorNode = sel.anchorNode;
         const anchorEl =
           anchorNode && anchorNode.nodeType === Node.ELEMENT_NODE
@@ -175,20 +183,21 @@ const selectionLayoutMethods = {
   },
 
   getContentColumnBounds(paneBounds, selRect) {
+    const doc = selectionDocument(this), win = doc?.defaultView || window;
     const scope =
       (this.selPayload?.containerEl?.isConnected && this.selPayload.containerEl) ||
-      activeDocument.querySelector(".workspace-leaf.mod-active") ||
-      activeDocument.querySelector(".workspace-split.mod-root");
+      doc.querySelector(".workspace-leaf.mod-active") ||
+      doc.querySelector(".workspace-split.mod-root");
     if (!scope) return null;
 
     let colRect = null;
     const pdfPages = scope.querySelectorAll ? scope.querySelectorAll(".pdf-viewer .page") : [];
     if (pdfPages && pdfPages.length > 0) {
-      const targetY = selRect ? (selRect.top + selRect.bottom) / 2 : window.innerHeight / 2;
+      const targetY = selRect ? (selRect.top + selRect.bottom) / 2 : win.innerHeight / 2;
       let bestDist = Infinity;
       for (const page of pdfPages) {
         if (!page || !page.isConnected) continue;
-        const pcs = window.getComputedStyle(page);
+        const pcs = win.getComputedStyle(page);
         if (pcs.display === "none" || pcs.visibility === "hidden") continue;
         const pr = page.getBoundingClientRect();
         if (!pr || pr.width <= 120 || pr.height <= 0) continue;
@@ -216,10 +225,10 @@ const selectionLayoutMethods = {
           ? node.closest(".markdown-source-view, .markdown-reading-view")
           : null;
         if (parentView) {
-          const pvStyle = window.getComputedStyle(parentView);
+          const pvStyle = win.getComputedStyle(parentView);
           if (pvStyle.display === "none" || pvStyle.visibility === "hidden") continue;
         }
-        const cs = window.getComputedStyle(node);
+        const cs = win.getComputedStyle(node);
         if (cs.display === "none" || cs.visibility === "hidden") continue;
         const r = node.getBoundingClientRect();
         if (r && r.width > 120) {
@@ -246,11 +255,12 @@ const selectionLayoutMethods = {
   },
 
   reconcileEditingToolbar() {
+    const doc = selectionDocument(this), win = doc?.defaultView || window;
     if (this._reconcilingEditingToolbar) return;
     const selRect = this.getActiveSelectionRect();
     if (!selRect) return;
 
-    const nodes = activeDocument.querySelectorAll(
+    const nodes = doc.querySelectorAll(
       '.editingToolbarModalBar[data-toolbar-style="following"], #editingToolbarModalBar[data-toolbar-style="following"]'
     );
     if (!nodes || nodes.length === 0) return;
@@ -259,7 +269,7 @@ const selectionLayoutMethods = {
     try {
       for (const tb of nodes) {
         if (!tb || !tb.isConnected) continue;
-        const cs = window.getComputedStyle(tb);
+        const cs = win.getComputedStyle(tb);
         if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) <= 0.05) {
           continue;
         }
@@ -286,13 +296,14 @@ const selectionLayoutMethods = {
   },
 
   getVisibleEditingToolbars(excludeEl) {
+    const doc = selectionDocument(this), win = doc?.defaultView || window;
     const rects = [];
-    const nodes = activeDocument.querySelectorAll(
+    const nodes = doc.querySelectorAll(
       "#editingToolbarModalBar, .editingToolbarModalBar, #editingToolbarPopoverBar, .editingToolbarPopoverBar"
     );
     for (const node of nodes) {
       if (!node || !node.isConnected || node === excludeEl) continue;
-      const cs = window.getComputedStyle(node);
+      const cs = win.getComputedStyle(node);
       if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) <= 0.05) {
         continue;
       }
@@ -305,12 +316,13 @@ const selectionLayoutMethods = {
   },
 
   positionFloatingNode(el, rect) {
+    const doc = el.ownerDocument || selectionDocument(this), win = doc?.defaultView || window;
     const isAstral = Boolean(this.selPayload && this.selPayload.inAstral);
     if (isAstral) {
       const container =
         this.selPayload && this.selPayload.containerEl && this.selPayload.containerEl.isConnected
           ? this.selPayload.containerEl
-          : activeDocument.querySelector(".mais-root");
+          : doc.querySelector(".mais-root");
       const rootRect =
         container && typeof container.getBoundingClientRect === "function"
           ? container.getBoundingClientRect()
@@ -319,12 +331,12 @@ const selectionLayoutMethods = {
         rootRect && rootRect.width > 120
           ? {
               left: Math.max(8, Math.round(rootRect.left) + 8),
-              right: Math.min(window.innerWidth - 8, Math.round(rootRect.right) - 8)
+              right: Math.min(win.innerWidth - 8, Math.round(rootRect.right) - 8)
             }
-          : { left: 12, right: window.innerWidth - 12 };
+          : { left: 12, right: win.innerWidth - 12 };
 
       const elRect = fitSelectionPopup(el, bounds);
-      const vh = window.innerHeight;
+      const vh = win.innerHeight;
       const elW = elRect.width || 180;
       const elH = elRect.height || 36;
       const selCenterX = (rect.left + rect.right) / 2;
@@ -336,10 +348,12 @@ const selectionLayoutMethods = {
       );
       let top = rect.top - elH - 10;
       const minTop = rootRect ? Math.max(12, Math.round(rootRect.top) + 52) : 12;
+      const maxTop = Math.min(vh - 12, (rootRect?.bottom ?? vh) - 8) - elH;
       if (top < minTop) {
         placement = "bottom";
-        top = Math.min(Math.max(12, vh - elH - 12), rect.bottom + 10);
+        top = rect.bottom + 10;
       }
+      top = Math.max(minTop, Math.min(maxTop, top));
 
       el.style.left = `${Math.round(left)}px`;
       el.style.top = `${Math.round(top)}px`;
@@ -353,17 +367,22 @@ const selectionLayoutMethods = {
 
     const bounds = this.getMainPaneBounds();
     const pane = this.selPayload?.containerEl;
+    let minTop = 12, maxBottom = win.innerHeight - 12;
     if (pane?.isConnected) {
       const r = pane.getBoundingClientRect();
+      if (r.height > 100) {
+        minTop = Math.max(minTop, Math.ceil(r.top) + 8);
+        maxBottom = Math.min(maxBottom, Math.floor(r.bottom) - 8);
+      }
       if (r.width > 100) {
         bounds.left = Math.max(bounds.left, Math.round(r.left) + 8);
         bounds.right = Math.min(bounds.right, Math.round(r.right) - 8);
       }
     }
     const elRect = fitSelectionPopup(el, bounds);
-    const vh = window.innerHeight;
     const elW = elRect.width || 180;
     const elH = elRect.height || 36;
+    const fitTop = y => Math.max(minTop, Math.min(y, maxBottom - elH));
     const col = this.getContentColumnBounds(bounds, rect);
     const rightSpace = col ? bounds.right - col.right - 14 : 0;
     const leftSpace = col ? col.left - bounds.left - 14 : 0;
@@ -376,11 +395,11 @@ const selectionLayoutMethods = {
     if (col && rightSpace >= Math.min(elW, 200) && rightSpace >= elW) {
       placement = "side-right";
       left = col.right + 14;
-      top = Math.max(12, Math.min(rect.top, vh - elH - 12));
+      top = fitTop(rect.top);
     } else if (col && leftSpace >= Math.min(elW, 200) && leftSpace >= elW) {
       placement = "side-left";
       left = col.left - elW - 14;
-      top = Math.max(12, Math.min(rect.top, vh - elH - 12));
+      top = fitTop(rect.top);
     } else {
       left = Math.max(bounds.left, Math.min(left, Math.max(bounds.left, bounds.right - elW)));
     }
@@ -392,29 +411,30 @@ const selectionLayoutMethods = {
       if (placement === "side-right" || placement === "side-left") {
         const belowTb = tb.bottom + 8;
         const aboveTb = tb.top - elH - 8;
-        if (belowTb + elH <= vh - 12) {
+        if (belowTb + elH <= maxBottom) {
           top = belowTb;
-        } else if (aboveTb >= 12) {
+        } else if (aboveTb >= minTop) {
           top = aboveTb;
         }
-      } else if (tb.top - elH - 8 >= 12) {
+      } else if (tb.top - elH - 8 >= minTop) {
         top = tb.top - elH - 8;
       } else if (tb.right + 8 + elW <= bounds.right) {
         left = tb.right + 8;
-        top = Math.max(12, tb.top);
+        top = fitTop(tb.top);
       } else if (tb.left - 8 - elW >= bounds.left) {
         left = tb.left - 8 - elW;
-        top = Math.max(12, tb.top);
+        top = fitTop(tb.top);
       } else {
         placement = "bottom";
         top = rect.bottom + 10;
       }
     }
 
-    if (placement === "top" && top < 12) {
+    if (placement === "top" && top < minTop) {
       placement = "bottom";
-      top = Math.min(Math.max(12, vh - elH - 12), rect.bottom + 10);
+      top = rect.bottom + 10;
     }
+    top = fitTop(top);
 
     el.style.left = `${Math.round(left)}px`;
     el.style.top = `${Math.round(top)}px`;

@@ -225,6 +225,10 @@ The following manual options also work with automatic browsing off.
 - A manual connection is limited to that site. It cannot visit arbitrary URLs. Neither manual nor basic automatic browsing enables form operations. Enhanced tools do not offer arbitrary scripts or automatic login. Only give access to sites you trust. CLI processes may have their own file and command permissions.
 - If the site requires verification, complete it in Web viewer yourself and ask again. Keep verification codes out of the chat. If a page changes during a read, edit any unsent draft in the paused queue before retrying.
 
+**Ask about a passage.** Select text in a note, a PDF with a text layer or a chat reply. Choose **Ask AI**, type a question and press Enter. Escape cancels. Your sidebar draft and its attachments stay in place. Choose **Quote** to add the passage to that draft. This works in both note views and in detached note windows.
+
+In the main window's foreground Web Viewer, **Ask AI** and **Quote** read just the selected passage, up to 6,000 characters, after you click. Reselect the passage if the page or selection changes. This shortcut excludes login pages, private fields and nested frames. Web excerpts are external material. Quoting leaves browsing permissions unchanged.
+
 **Quote once.** Select text, then choose **Quote current page**. With no selection, the plugin extracts readable page text. Check the attachment and use × to remove it. A manual quote includes up to 6,000 characters and is saved in the conversation. Pause automatic tools first to share only the excerpt.
 
 ### Composer shortcuts

@@ -1,19 +1,24 @@
 "use strict";
 
+const { mainDocument, selectionDocument } = require("./windows.js");
+
 
 const selectionTranslationMethods = {
   reconcileTranslatorPopup(popupEl) {
     if (this._reconcilingTranslatorPopup) return;
-    const popup = popupEl || activeDocument.querySelector(".pdf-ollama-translator-popup");
+    const doc = selectionDocument(this);
+    if (popupEl && popupEl.ownerDocument !== doc) return;
+    const win = doc.defaultView || window;
+    const popup = popupEl || doc.querySelector(".pdf-ollama-translator-popup");
     if (!popup || !popup.isConnected) return;
-    const pStyle = window.getComputedStyle(popup);
+    const pStyle = win.getComputedStyle(popup);
     if (pStyle.display === "none") return;
 
     let pRect = popup.getBoundingClientRect();
     if (!pRect || pRect.width <= 0 || pRect.height <= 0) return;
 
     const bounds = this.getMainPaneBounds();
-    const vh = window.innerHeight;
+    const vh = win.innerHeight;
     const paneWidth = Math.max(210, bounds.right - bounds.left);
     const selRect = this.getActiveSelectionRect();
     const col = this.getContentColumnBounds(bounds, selRect);
@@ -66,11 +71,11 @@ const selectionTranslationMethods = {
       }
       nextLeft = Math.max(bounds.left, Math.min(nextLeft, Math.max(bounds.left, bounds.right - pRect.width)));
 
-      const rawObstacles = [this.selBarEl, this.selAskBoxEl, ...activeDocument.querySelectorAll(".mais-popover")];
+      const rawObstacles = [this.selBarEl, this.selAskBoxEl, ...doc.querySelectorAll(".mais-popover")];
       const obstacleRects = [];
       for (const obs of rawObstacles) {
         if (!obs || !obs.isConnected || obs.classList.contains("is-closing")) continue;
-        const ocs = window.getComputedStyle(obs);
+        const ocs = win.getComputedStyle(obs);
         if (ocs.display === "none" || ocs.visibility === "hidden") continue;
         const or = obs.getBoundingClientRect();
         if (or && or.width > 0 && or.height > 0) {
@@ -118,6 +123,7 @@ const selectionTranslationMethods = {
   },
 
   setupTranslatorOverlapGuard() {
+    const doc = mainDocument(this);
     const TOOLBAR_SELECTOR =
       "#editingToolbarModalBar, .editingToolbarModalBar, #editingToolbarPopoverBar, .editingToolbarPopoverBar";
     const observedToolbars = new WeakSet();
@@ -158,8 +164,8 @@ const selectionTranslationMethods = {
 
     const attachToolbarHostObserver = () => {
       const host =
-        activeDocument.querySelector(".mod-vertical.mod-root") ||
-        activeDocument.querySelector(".workspace-split.mod-root");
+        doc.querySelector(".mod-vertical.mod-root") ||
+        doc.querySelector(".workspace-split.mod-root");
       if (!host) return;
       if (this.toolbarHostObserver) {
         try {
@@ -193,11 +199,11 @@ const selectionTranslationMethods = {
       this.reconcileTranslatorPopup(popup);
     };
 
-    const existing = activeDocument.querySelector(".pdf-ollama-translator-popup");
+    const existing = doc.querySelector(".pdf-ollama-translator-popup");
     if (existing) {
       attachPopupObserver(existing);
     }
-    observeToolbars(activeDocument);
+    observeToolbars(doc);
     attachToolbarHostObserver();
 
     if (this.translatorBodyObserver) {
@@ -222,10 +228,10 @@ const selectionTranslationMethods = {
         }
       }
     });
-    this.translatorBodyObserver.observe(activeDocument.body, { childList: true });
+    this.translatorBodyObserver.observe(doc.body, { childList: true });
 
     this.app.workspace.onLayoutReady(() => {
-      observeToolbars(activeDocument);
+      observeToolbars(doc);
       attachToolbarHostObserver();
       this.repositionActiveSelectionUi();
       this.reconcileTranslatorPopup();

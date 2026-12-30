@@ -35,11 +35,11 @@ function openQuestion(t) {
     box.events.keydown({key,target:input,isTrusted:true,...extra,preventDefault(){result.prevented=true;},stopPropagation(){result.stopped=true;}});
     return result;
   };
-  return {p,box,input,send,key,sent,editor,focused:()=>focused};
+  return {p,box,input,send,key,sent,editor,nodes,focused:()=>focused};
 }
 
 test("inline prompts leave Enter and Escape to the IME, ignore repeats and prevent double submission",async t=>{
-  const {p,box,input,key,send,sent}=openQuestion(t);
+  const {p,box,input,key,send,sent,nodes}=openQuestion(t);
   input.value="  What does this mean?  ";
   for(const k of ["Enter","Escape"]){
     for (const state of [{isComposing:true},{keyCode:229}]) {
@@ -50,7 +50,12 @@ test("inline prompts leave Enter and Escape to the IME, ignore repeats and preve
   key("Enter",{repeat:true});
   assert.equal(p.selAskBoxEl,box);
   assert.equal(sent.length,0);
-  assert.ok(send.attrs["aria-label"]&&input.attrs["aria-label"]);
+  assert.ok(send.attrs["aria-label"]);
+  const label=nodes.find(n=>n.id&&n.id===input.attrs["aria-labelledby"]);
+  assert.ok(label?.textContent&&input.placeholder);
+  assert.equal(label.textContent,input.placeholder);
+  const excerpt=nodes.find(n=>n.id&&n.id===box.attrs["aria-labelledby"]);
+  assert.equal(excerpt.textContent,"the selected passage");
   assert.deepEqual(key("Enter"),{prevented:true,stopped:true});
   await send.events.click({isTrusted:true});
   assert.equal(sent.length,1);

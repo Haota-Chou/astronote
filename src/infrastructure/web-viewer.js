@@ -147,10 +147,17 @@ async function guardedRead(view, page, signal, read, timeout = 3500, resolvePage
 const titleScript = viewerSource(extractVisibleText) + '("title")';
 const selectedScript = viewerSource(extractVisibleText) + '("selection")';
 
-async function readWebFragment(view,page,signal,part,resolvePage) {
+async function readWebFragment(view,page,signal,part,resolvePage,mark=null) {
   const failure = {error:"Requested title or selection unavailable. Do not read other content."};
   if (!page || part !== "title" && part !== "selection") return failure;
-  const source = part === "title" ? titleScript : selectedScript;
+  let source = part === "title" ? titleScript : selectedScript;
+  if (mark) {
+    if (part !== "selection" || !/^[a-f0-9-]{36}$/.test(mark.id) || !Number.isSafeInteger(mark.rev) || mark.rev<1) return failure;
+    // Check the original range and read it in one invocation. A new selection
+    // or an expired watcher must never become a whole-page quote.
+    source='(()=>{const s=window[Symbol.for("astronote.selection")];return s?.id==='+
+      JSON.stringify(mark.id)+' && s.matches('+mark.rev+') ? '+selectedScript+': null;})()';
+  }
   const {result} = await guardedRead(view,page,signal,guest => isolated(guest,source),3500,resolvePage);
   if (typeof result !== "string" || privateText(result) || result.length > (part === "title" ? 140 : 6001)) return failure;
   if (part === "title") {

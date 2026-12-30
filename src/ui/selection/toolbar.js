@@ -1,10 +1,14 @@
 "use strict";
 
+const { bindSelectionWindows, selectionDocument } = require("./windows.js");
 const { selectionActions } = require("./actions.js");
 const { dismissSurface, moveSurface, selectionPath, stopMotion } = require("../shared/motion.js");
 const { ASTRAL_ICON } = require("../../constants.js");
-const { setIcon } = require("obsidian");
+const { setIcon, Notice } = require("obsidian");
+const { bindViewerSelection } = require("./web.js");
 const { tr } = require("../../i18n/index.js");
+
+let questionId = 0;
 
 const selectionToolbarMethods = {
   hideSelectionUi(opts = {}) {
@@ -49,55 +53,74 @@ const selectionToolbarMethods = {
   showSelectionToolbar(ctx) {
     this.hideSelectionUi({ immediate: true });
     this.trackSelectionPane(ctx);
-    const returnTo = activeDocument.activeElement;
+    const doc = selectionDocument(this,ctx);
+    const returnTo = doc.activeElement;
 
-    const bar = activeDocument.createElement("div");
+    const bar = doc.createElement("div");
     bar.className = "mais-sel-bar";
 
-    const askBtn = activeDocument.createElement("button");
+    // The guest signals a rectangle only. An explicit trusted click may now
+    // retrieve that exact selection. Failed reads cannot use the whole page.
+    let reading = false;
+    const choose = async (ev, ask) => {
+      ev.stopPropagation();
+      if (!ev.isTrusted || this.selBarEl !== bar || reading || this._unloading) return;
+      let quote = ctx;
+      if (ctx.read) {
+        reading = true;
+        bar.setAttribute("aria-busy","true");
+        let result;
+        try { result = await ctx.read(); } catch (_) { /* Page closed. */ }
+        if (this.selBarEl !== bar || this._unloading) return;
+        if (!result) {
+          this.hideSelectionUi();
+          new Notice(tr("No readable page text. Select text and copy it, or capture a region.", "未能读取网页正文。可以选中文字复制粘贴，或框选区域截图。"));
+          return;
+        }
+        quote = {...result,rect:ctx.rect,containerEl:ctx.containerEl};
+      }
+      if (ask) return this.showInlineAskBox(quote, returnTo);
+      this.hideSelectionUi();
+      const view = await this.activateView();
+      if (view && !this._unloading) view.addQuoteAttachment(quote);
+    };
+
+    const askBtn = doc.createElement("button");
     askBtn.type = "button";
     askBtn.className = "mais-sel-bar-btn";
-    const askIcon = activeDocument.createElement("span");
+    const askIcon = doc.createElement("span");
     askIcon.className = "mais-sel-bar-icon";
     setIcon(askIcon, ASTRAL_ICON);
-    const askText = activeDocument.createElement("span");
+    const askText = doc.createElement("span");
     askText.textContent = tr("Ask AI", "询问 AI");
 
     askBtn.setAttribute("aria-label", askText.textContent);
     askBtn.title = askText.textContent;
     askBtn.append(askIcon, askText);
     askBtn.addEventListener("mousedown", (ev) => ev.preventDefault());
-    askBtn.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      this.showInlineAskBox(ctx, returnTo);
-    });
+    askBtn.addEventListener("click", ev => choose(ev,true));
 
-    const sep = activeDocument.createElement("span");
+    const sep = doc.createElement("span");
     sep.className = "mais-sel-bar-sep";
 
-    const quoteBtn = activeDocument.createElement("button");
+    const quoteBtn = doc.createElement("button");
     quoteBtn.type = "button";
     quoteBtn.className = "mais-sel-bar-btn";
-    const quoteIcon = activeDocument.createElement("span");
+    const quoteIcon = doc.createElement("span");
     quoteIcon.className = "mais-sel-bar-icon";
     setIcon(quoteIcon, "quote");
-    const quoteText = activeDocument.createElement("span");
+    const quoteText = doc.createElement("span");
     quoteText.textContent = tr("Quote", "引用");
 
     quoteBtn.setAttribute("aria-label", quoteText.textContent);
     quoteBtn.title = quoteText.textContent;
     quoteBtn.append(quoteIcon, quoteText);
     quoteBtn.addEventListener("mousedown", (ev) => ev.preventDefault());
-    quoteBtn.addEventListener("click", async (ev) => {
-      ev.stopPropagation();
-      this.hideSelectionUi();
-      const view = await this.activateView();
-      if (view) view.addQuoteAttachment(ctx);
-    });
+    quoteBtn.addEventListener("click", ev => choose(ev,false));
 
     bar.append(askBtn, sep, quoteBtn);
-    selectionActions(this,bar,ctx,returnTo);
-    activeDocument.body.appendChild(bar);
+    if (!ctx.read) selectionActions(this,bar,ctx,returnTo);
+    doc.body.appendChild(bar);
     this.selBarEl = bar;
     this.positionFloatingNode(bar, ctx.rect);
     bar.classList.add("is-open");
@@ -105,41 +128,51 @@ const selectionToolbarMethods = {
     this.scheduleSelectionReposition();
   },
 
-  showInlineAskBox(ctx, returnTo = activeDocument.activeElement, preset="") {
+  showInlineAskBox(ctx, returnTo, preset="") {
+    const doc = selectionDocument(this,ctx);
+    if (returnTo === undefined) returnTo = doc.activeElement;
     this.hideSelectionUi({ immediate: true });
     this.trackSelectionPane(ctx);
 
-    const box = activeDocument.createElement("div");
+    const box = doc.createElement("div");
     box.className = "mais-sel-ask-box";
     box.setAttribute("role", "group");
-    box.setAttribute("aria-label", tr("Ask AI", "询问 AI"));
+    const id = "mais-question-" + (++questionId);
+    box.setAttribute("aria-labelledby", id + "-excerpt");
     const cancel = () => {
       if (this.selAskBoxEl !== box) return;
       this.hideSelectionUi();
       if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
     };
 
-    const snippet = activeDocument.createElement("div");
+    const snippet = doc.createElement("div");
     snippet.className = "mais-sel-ask-snippet";
-    const qIcon = activeDocument.createElement("span");
+    const qIcon = doc.createElement("span");
     qIcon.className = "mais-sel-bar-icon";
     setIcon(qIcon, "quote");
-    const qText = activeDocument.createElement("span");
+    const qText = doc.createElement("span");
     qText.className = "mais-sel-ask-text";
+    qText.id = id + "-excerpt";
     qText.textContent = ctx.text.replace(/\s+/g, " ").slice(0, 64);
     snippet.append(qIcon, qText);
 
-    const input = activeDocument.createElement("input");
+    const input = doc.createElement("input");
     input.type = "text";
     if(preset)input.value=preset;
     input.className = "mais-sel-ask-input";
     input.placeholder = tr("Ask about this selection…", "针对选文提问…");
 
-    input.setAttribute("aria-label", input.placeholder);
-    const footer = activeDocument.createElement("div");
+    // Obsidian renders aria-label as a floating tip over the selected text.
+    // Keep an explicit, stable accessible name even in compact mode.
+    const label = doc.createElement("span");
+    label.id = id + "-prompt";
+    label.hidden = true;
+    label.textContent = input.placeholder;
+    input.setAttribute("aria-labelledby", label.id);
+    const footer = doc.createElement("div");
     footer.className = "mais-sel-ask-footer";
 
-    const cancelBtn = activeDocument.createElement("button");
+    const cancelBtn = doc.createElement("button");
     cancelBtn.type = "button";
     cancelBtn.className = "mais-sel-ask-cancel";
     cancelBtn.title = tr("Cancel", "取消");
@@ -147,7 +180,7 @@ const selectionToolbarMethods = {
     setIcon(cancelBtn, "x");
     cancelBtn.addEventListener("click", cancel);
 
-    const sendBtn = activeDocument.createElement("button");
+    const sendBtn = doc.createElement("button");
     sendBtn.type = "button";
     sendBtn.className = "mais-sel-ask-send";
     sendBtn.title = tr("Send question", "发送询问");
@@ -165,6 +198,7 @@ const selectionToolbarMethods = {
           source: ctx.source,
           sourcePath: ctx.sourcePath,
           lineInfo: ctx.lineInfo,
+          ...(ctx.web && {web:ctx.web,truncated:ctx.truncated}),
           prompt
         });
       }
@@ -188,9 +222,9 @@ const selectionToolbarMethods = {
     });
 
     snippet.append(cancelBtn);
-    footer.append(input, sendBtn);
+    footer.append(label, input, sendBtn);
     box.append(snippet, footer);
-    activeDocument.body.appendChild(box);
+    doc.body.appendChild(box);
     this.selAskBoxEl = box;
     this.positionFloatingNode(box, ctx.rect);
     box.classList.add("is-open");
@@ -204,51 +238,54 @@ const selectionToolbarMethods = {
   },
 
   setupSelectionToolbar() {
-    const scheduleCheck = () => {
-      if (this.selTimer) window.clearTimeout(this.selTimer);
-      this.selTimer = window.setTimeout(() => {
-        if (this.selAskBoxEl) return;
-        const ctx = this.captureCurrentSelectionContext();
-        if (ctx) {
-          this.showSelectionToolbar(ctx);
-        } else {
-          this.hideSelectionUi();
+    bindViewerSelection(this);
+    bindSelectionWindows(this, doc => {
+      const inside = e => this.selBarEl?.contains(e.target) || this.selAskBoxEl?.contains(e.target);
+      let timer;
+      const cancel = () => {
+        if (timer) window.clearTimeout(timer);
+        if (this.selTimer === timer) this.selTimer = null;
+        timer = null;
+      };
+      const scheduleCheck = () => {
+        if (this.selTimer) window.clearTimeout(this.selTimer);
+        this.selTimer = timer = window.setTimeout(() => {
+          cancel();
+          if (this._unloading || doc.defaultView?.closed || this.selAskBoxEl) return;
+          // In a detached note activeDocument can still point at the workspace.
+          if (doc !== activeDocument && (!doc.hasFocus() ||
+              this.app.workspace.activeLeaf?.view?.containerEl?.ownerDocument !== doc)) return;
+          const ctx = this.captureCurrentSelectionContext(doc);
+          if (ctx) this.showSelectionToolbar(ctx);
+          else this.hideSelectionUi();
+        }, 90);
+      };
+      const events = {
+        mouseup: e => {
+          if (e.button === 0 && !inside(e)) scheduleCheck();
+        },
+        keyup: e => {
+          if (e.isComposing || e.keyCode === 229 || this.selAskBoxEl?.contains(e.target)) return;
+          if (e.key === "Escape") this.hideSelectionUi();
+          else if (e.shiftKey || e.key === "Shift" || ((e.ctrlKey || e.metaKey) && e.key === "a")) scheduleCheck();
+        },
+        mousedown: e => {
+          if (!inside(e)) this.hideSelectionUi();
+        },
+        scroll: e => {
+          const pane = this.selPayload?.containerEl;
+          if (this.selBarEl?.ownerDocument === doc &&
+              (!pane || e.target === doc || pane.contains(e.target) || e.target.contains?.(pane))) this.hideSelectionUi();
         }
-      }, 90);
-    };
-
-    this.registerDomEvent(activeDocument, "mouseup", (ev) => {
-      if (
-        (this.selBarEl && this.selBarEl.contains(ev.target)) ||
-        (this.selAskBoxEl && this.selAskBoxEl.contains(ev.target))
-      ) {
-        return;
-      }
-      scheduleCheck();
+      };
+      // Capture mouseup before an editor or a PDF extension consumes it.
+      const capture = { capture: true };
+      for (const [name, handler] of Object.entries(events)) doc.addEventListener(name, handler, capture);
+      return () => {
+        cancel();
+        for (const [name, handler] of Object.entries(events)) doc.removeEventListener(name, handler, capture);
+      };
     });
-
-    this.registerDomEvent(activeDocument, "keyup", (ev) => {
-      if (ev.isComposing || ev.keyCode === 229 || this.selAskBoxEl?.contains(ev.target)) return;
-      if (ev.key === "Escape") {
-        this.hideSelectionUi();
-        return;
-      }
-      if (ev.shiftKey) scheduleCheck();
-    });
-
-    this.registerDomEvent(activeDocument, "mousedown", (ev) => {
-      if (
-        (this.selBarEl && this.selBarEl.contains(ev.target)) ||
-        (this.selAskBoxEl && this.selAskBoxEl.contains(ev.target))
-      ) {
-        return;
-      }
-      this.hideSelectionUi();
-    });
-
-    this.registerDomEvent(activeDocument, "scroll", () => {
-      if (this.selBarEl) this.hideSelectionUi();
-    }, true);
   }
 };
 
