@@ -5,61 +5,16 @@ const { entryUrl } = require("../../core/web-entry.js");
 const { guardedRead } = require("../web-viewer.js");
 const { runGuest } = require("../viewer-guest.js");
 const { signature } = require("./text.js");
+const { publicAddress, readPublic } = require("../net-public.js");
 
-// Resolve once per connection. Pass the checked address directly to TLS,
-// retaining the original public hostname for certificate verification.
-function publicAddress(ip) {
-  if (typeof ip !== "string" || !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip) || /(?:^|\.)0\d/.test(ip)) return false;
-  const parts = ip.split(".").map(Number);
-  const [a,b,c] = parts;
-  return parts.every(n => n <= 255) && a > 0 && a < 224 && a !== 10 && a !== 127 &&
-    !(a === 100 && b >= 64 && b <= 127) && !(a === 169 && b === 254) &&
-    !(a === 172 && b >= 16 && b <= 31) && !(a === 192 && (b === 168 || b === 0 || b === 88 && c === 99)) &&
-    !(a === 198 && (b === 18 || b === 19 || b === 51 && c === 100)) && !(a === 203 && b === 0 && c === 113);
-}
-
-function publicBytes(url, signal, current) {
-  // This separate, cookie-free client cannot borrow a guest's signed URL.
-  if (!entryUrl(url,false,true) || !current() || [...new URL(url).searchParams.keys()].some(k=>/^(?:token|auth|session|password)$/i.test(k))) return null;
-  const https = require("https");
-  const dns = require("dns");
-  return new Promise(resolve => {
-    const chunks = [];
-    let received = 0, done = false, request;
-    const stop = () => finish(null);
-    const timer = setTimeout(stop,14000);
-    function finish(result) {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      signal.removeEventListener("abort",stop);
-      request?.destroy();
-      resolve(result);
-    }
-    signal.addEventListener("abort",stop,{once:true});
-    request = https.get(url, { agent:false, family:4, autoSelectFamily:false, rejectUnauthorized:true,
-      headers:{"Accept-Encoding":"identity"},
-      lookup(host, _, callback) {
-        dns.lookup(host,{family:4},(err,ip) => {
-          if (err || done || !current() || !publicAddress(ip)) return callback(new Error("Unavailable"));
-          callback(null,ip,4);
-        });
-      }
-    }, res => {
-      res.on("error",stop);
-      if (res.statusCode !== 200 || /html|javascript|json|^(?:application|text)\/xml/i.test(res.headers["content-type"] || "") ||
-          Number(res.headers["content-length"]) > documentLimit) return stop();
-      res.on("data",chunk => {
-        if (done || !current() || (received += chunk.length) > documentLimit) return stop();
-        chunks.push(chunk);
-      });
-      res.on("end",() => {
-        const length = res.headers["content-length"];
-        finish(res.complete && current() && (!length || received === Number(length)) ? Buffer.concat(chunks) : null);
-      });
-    });
-    request.on("error",stop);
+// A public download never borrows the viewer session or follows redirects.
+async function publicBytes(url,signal,current) {
+  const result=await readPublic(url,{signal,current,limit:documentLimit,
+    validate:target=>!!entryUrl(target.href,false,true) &&
+      ![...target.searchParams.keys()].some(k=>/^(?:token|auth|session|password)$/i.test(k)),
+    accept:(status,mime)=>status===200 && !/html|javascript|json|^(?:application|text)\/xml/i.test(mime) ? "" : "restricted"
   });
+  return result.bytes || null;
 }
 
 // A viewer may name its file as an explicit URL parameter. Match that file

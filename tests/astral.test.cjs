@@ -104,3 +104,5 @@ require("./cases/choice-history.cjs");
 require("./cases/native-session.cjs");
 require("./cases/preview-layout.cjs");
 require("./cases/reply-feedback.cjs");
+
+require("./cases/network-global.cjs");
