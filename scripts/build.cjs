@@ -53,6 +53,16 @@ function exportedNames(code, id) {
   return new Set(keys(end[1]));
 }
 
+function distributionNotice(file, required, mitCopies) {
+  const text = fs.readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n").trim();
+  const normalized = text.replace(/\s+/g, " ");
+  const valid = !text.includes("*/") && required.every(part => normalized.includes(part));
+  const grants = normalized.split("Permission is hereby granted, free of charge").length - 1;
+  const disclaimers = normalized.split("OTHER DEALINGS IN THE SOFTWARE.").length - 1;
+  assert(valid && grants === mitCopies && disclaimers === mitCopies, "Invalid distribution notice: " + file);
+  return text;
+}
+
 function compile() {
   const manifest = require("../manifest.json");
   const pkg = require("../package.json");
@@ -112,9 +122,15 @@ function compile() {
     chunks.push("define(" + JSON.stringify(id) + ", " + JSON.stringify(imports) + ", function (module, require) {", code, "});");
   }
   chunks.push('module.exports = loaded["main.js"];', "})(require);", "");
-  const notices = fs.readFileSync(path.join(root,"THIRD_PARTY_NOTICES.md"),"utf8").replace(/\r\n/g,"\n").trim();
-  assert(notices.includes("Apache License") && !notices.includes("*/"),"Invalid third-party notices");
-  chunks.push("/*",notices,"*/","");
+  // Obsidian installs just the JS, CSS and manifest. Keep the notices in
+  // the entry itself and include them in the build identity below.
+  const license = distributionNotice("LICENSE", ["MIT License", "Haota-Chou"], 1);
+  const notices = distributionNotice("THIRD_PARTY_NOTICES.md", [
+    "Apache License", "END OF TERMS AND CONDITIONS", "Copyright 2026 Google LLC",
+    "OpenAI Codex Copyright 2025 OpenAI", "Copyright (c) 2023 LobeHub",
+    "Copyright (c) 2016-2022 Florian Dehau", "Copyright (c) 2023-2025 The Ratatui Developers"
+  ], 2);
+  chunks.push("/*", license, "", notices, "*/", "");
   const js = chunks.join("\n");
   new Script(js, { filename: "main.js" });
   const order = JSON.parse(read("styles/order.json")).map(name => "styles/" + name);

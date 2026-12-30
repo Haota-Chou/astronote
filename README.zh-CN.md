@@ -356,4 +356,4 @@ npm test
 
 Astronote 按 [MIT 许可证](LICENSE) 发布。服务名称和标识归各自权利人所有。本项目独立开发，与 Obsidian 和各模型服务商无隶属关系。
 
-Codex 与 Antigravity SDK 改编部分的来源和适用条款见[第三方许可与声明](THIRD_PARTY_NOTICES.md)。
+Codex 和 Antigravity SDK 改编部分、服务图标及相关许可见[第三方声明](THIRD_PARTY_NOTICES.md)。安装文件 `main.js` 也包含项目许可和第三方声明。

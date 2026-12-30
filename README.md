@@ -356,4 +356,4 @@ npm test
 
 Released under the [MIT license](LICENSE). Provider names and logos belong to their respective owners. Astronote is an independent project unaffiliated with Obsidian or any model provider.
 
-For the adapted parts of Codex and the Antigravity SDK, see [third-party licenses and notices](THIRD_PARTY_NOTICES.md).
+See [third-party licenses and notices](THIRD_PARTY_NOTICES.md) for the Codex and Antigravity SDK adaptations and provider icons. The installed `main.js` also includes the project license and these notices.
