@@ -2,6 +2,7 @@
 
 const { mapAgyCliModelId, mapKimiCliModelId } = require("../arguments.js");
 const { resolveAgyBinary, resolveKimiBinary } = require("../../infrastructure/cli/launch.js");
+const { unsafeTransmission } = require("../../core/private-text.js");
 const { tr } = require("../../i18n/index.js");
 
 const restricted = mode => mode === "read-only" || mode === "workspace-ask";
@@ -27,12 +28,17 @@ function nativeOptions(vendor,{cfg,profile,permissionMode}) {
 }
 
 function available(list) {
-  return (list || []).flatMap(item=>item.options ? available(item.options) : [item.value ?? item.id]);
+  if (!Array.isArray(list)) return [];
+  return list.flatMap(item=>item?.options ? available(item.options) :
+    [typeof item==="string" ? item : item?.value ?? item?.modelId ?? item?.id])
+    .filter(value=>typeof value==="string" && value.length);
 }
 function idMatch(values, targets) {
   const key = value => String(value).replace(/[-_ ]/g,"").toLowerCase();
   for (const name of targets) {
-    const id = values.find(value=>key(value)===key(name));
+    if (values.includes(name)) return name;
+    const matches = values.filter(value=>key(value)===key(name));
+    const id = matches.length === 1 ? matches[0] : undefined;
     if (id) return id;
   }
 }
@@ -40,23 +46,45 @@ function idMatch(values, targets) {
 // Only use modes offered by the authenticated client. Never turn on automatic
 // shell approval to obtain editing support. A stale writable session must be
 // explicitly put back into a restricted mode before any user input is sent.
-async function configure(send, sessionId, session, opts) {
+async function configure(send, sessionId, session, opts, status = () => {}) {
   let list = session.configOptions || [];
   const get = (...names) => list.find(o=>names.includes(o.id) || names.includes(o.category));
-  async function set(item, value) {
-    if (item.currentValue === value) return;
+  async function set(item, value, soft = false) {
+    if (item.currentValue === value) return true;
     const result = await send("session/set_config_option",{sessionId,configId:item.id,value});
     if (result?.configOptions) {
       list = result.configOptions;
-      if (list.find(o=>o.id===item.id)?.currentValue !== value) throw Error("ACP option not applied: "+item.id);
+      if (list.find(o=>o.id===item.id)?.currentValue !== value) {
+        if (soft) return false;
+        throw Error("ACP option not applied: "+item.id);
+      }
     }
+    return true;
   }
   const model = get("model");
   if (opts.model) {
-    const id = opts.model;
-    if (model) await set(model,id);
-    else if (session.models?.currentModelId !== id) {
-      await send("session/set_model",{sessionId,modelId:id});
+    const values = available(model?.options);
+    const id = idMatch(values.length ? values : available(session.models?.availableModels), [opts.model]);
+    const current = () => get("model")?.currentValue || session.models?.currentModelId;
+    let applied = !!idMatch([current()].filter(Boolean), [opts.model]);
+    if (id && current() !== id) {
+      try {
+        if (model) applied = await set(model, id, true);
+        else {
+          const result=await send("session/set_model",{sessionId,modelId:id});
+          applied = !result?.currentModelId || result.currentModelId===id;
+        }
+      } catch (error) {
+        // An enum can change between session/new and selection. No second
+        // request on auth, transport, cancellation or permission failures.
+        if (![-32601,-32602].includes(error.rpcCode)) throw error;
+        applied=false;
+      }
+    }
+    if (!applied) {
+      const value=current();
+      const name=typeof value==="string" && !unsafeTransmission(value) && /^[a-z\d./:_ -]{1,100}$/i.test(value) ? value : tr("current","当前模型");
+      status(tr("The saved model is unavailable. Using the CLI selection ({0}).","保存的模型不在可选列表中，沿用 CLI 当前模型（{0}）。", name));
     }
   }
   const level = get("thought_level","thinking","effort","reasoning_effort");

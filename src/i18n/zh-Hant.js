@@ -1,9 +1,11 @@
 "use strict";
 
+const { nativeLabels } = require("./native.js");
 const { composerLabels } = require("./composer.js");
 
 const dictionaryzhHant = {
   ...composerLabels["zh-Hant"],
+  ...nativeLabels("zh-Hant"),
   "有新回复": "有新回覆",
   "在会话库中搜索正文": "在對話庫中搜尋內文",
   "已复制": "已複製",

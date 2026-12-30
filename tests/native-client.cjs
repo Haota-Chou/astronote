@@ -9,7 +9,7 @@ function client(t, vendorId, options={}) {
   const secret="guard-test-credential";
   let count=0, replies=0, running=true;
   const methods=[], inputs=[];
-  const view=getView(), conv={id:"conversation",sessionId:options.prior};
+  const view=getView(), conv={id:"conversation",sessionId:options.prior,cliProtocol:options.prior?"acp":undefined};
   const context={workspacePath:"X:\\First",permissionMode:options.mode || "workspace-ask",
     cfg:{mode:"cli",model:"new/custom-2029",cliPath:"X:\\"+vendorId+".exe"},
     profile:{modelId:"new/custom-2029",effectiveEffort:"high"}};
@@ -25,7 +25,7 @@ function client(t, vendorId, options={}) {
   const hooks={runCtx:run,isCurrent:()=>running && !run.userAborted,startStep:noop,finishStep:noop};
   const settings=[
     {id:"mode",category:"mode",currentValue:"default",options:[{value:"default"},{value:"plan"},{value:"acceptEdits"}]},
-    {id:"model",category:"model",currentValue:"old"},
+    {id:"model",category:"model",currentValue:"old",options:[{value:"old"},{value:"new/custom-2029"}]},
     {id:"effort",category:"thought_level",currentValue:"low",options:[{value:"high"},{value:"low"}]}
   ];
   const caps={loadSession:true,promptCapabilities:{image:true},mcpCapabilities:{http:true},sessionCapabilities:{resume:{}}};

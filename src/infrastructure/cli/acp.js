@@ -103,6 +103,7 @@ function acpClient(child, { current, signal, update, permission, form, redact, d
       const error = Error(code === -32000 ? tr("Sign in to the local CLI first.", "请先在本机 CLI 登录。") :
         "ACP "+req.method+" ("+code+")");
       // Only a missing protocol, never auth, refusal, or a failed prompt.
+      error.rpcCode = code;
       if (req.method === "initialize" && code === -32601) error.unsupported = true;
       req.reject(error);
     } else if ("result" in frame) req.resolve(frame.result);
@@ -117,7 +118,10 @@ function acpClient(child, { current, signal, update, permission, form, redact, d
       const lines = buffer.split("\n");
       buffer = lines.pop();
       if (buffer.length > 32*1024*1024) throw Error("Oversized ACP frame.");
-      for (const text of lines) if (text.trim()) line(text);
+      for (const text of lines) {
+        if (text.length > 32*1024*1024) throw Error("Oversized ACP frame.");
+        if (text.trim()) line(text);
+      }
     } catch (err) { finish(err); }
   });
   child.stderr.on("data", chunk => { if (errors.length<4096) errors += chunk.slice(0,4096-errors.length); });

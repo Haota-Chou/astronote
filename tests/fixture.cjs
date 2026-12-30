@@ -73,13 +73,32 @@ const mockObs = {
   normalizePath: (s) => s,
   requestUrl: (opts) => state.request(opts),
 };
+// Generic CLI fixtures model pre-ACP installations. A bare initialize is
+// all these clients may receive before dispatch uses their legacy argv.
+function legacyHandshake(bin,args) {
+  assert.equal(args[0],"acp");
+  const {PassThrough}=require("node:stream");
+  const {EventEmitter}=require("node:events");
+  const child=Object.assign(new EventEmitter(),{
+    stdin:new PassThrough(), stdout:new PassThrough(), stderr:new PassThrough(),
+    kill(){this.killed=true;return true;}
+  });
+  child.stdin.on("data",chunk=>{
+    const message=JSON.parse(chunk);
+    assert.equal(message.method,"initialize");
+    queueMicrotask(()=>child.stdout.write(JSON.stringify({
+      jsonrpc:"2.0",id:message.id,error:{code:-32601,message:"Unsupported"}
+    })+"\n"));
+  });
+  return child;
+}
 const mocks = {
   obsidian: mockObs,
   electron: { shell: { trashItem: async () => {} } },
   fs: mockFs,
   path,
   os: { tmpdir: () => "X:\\Temp", homedir: () => "X:\\FakeHome" },
-  child_process: {}, http: {}, crypto: { createHash: require("node:crypto").createHash },
+  child_process: {spawn:legacyHandshake}, http: {}, crypto: { createHash: require("node:crypto").createHash },
   string_decoder: require("node:string_decoder"),
 };
 const ctx = {

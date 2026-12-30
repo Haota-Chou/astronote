@@ -14,6 +14,7 @@ require("./cases/recovery-boundaries.cjs");
 require("./cases/unconfirmed.cjs");
 require("./cases/sessions.cjs");
 require("./cases/native-clients.cjs");
+require("./cases/acp-continuity.cjs");
 require("./cases/context-budget.cjs");
 require("./cases/language.cjs");
 require("./cases/review.cjs");

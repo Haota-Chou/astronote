@@ -66,6 +66,10 @@ function reconcileMessagesFromSnapshot(view, conv, snapshotMessages) {
     const previous = prevMsgs[offset + i];
     if (!previous) return { ...sm };
     const copy = { ...previous, ...sm };
+    if (previous.toolTrace?.length && (conv.cliProtocol==="acp" || !sm.toolTrace?.length)) {
+      copy.toolTrace = previous.toolTrace;
+      if (previous.webSteps) copy.webSteps = previous.webSteps;
+    }
     if (previous.sources?.length && !sm.sources?.length) copy.sources = previous.sources;
     if (previous.attachments?.length && !sm.attachments?.length) copy.attachments = previous.attachments;
     if (previous.questionAnswered && previous.questionSpec?.question === copy.questionSpec?.question) {

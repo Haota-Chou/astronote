@@ -1,9 +1,11 @@
 "use strict";
 
+const { nativeLabels } = require("./native.js");
 const { composerLabels } = require("./composer.js");
 
 const dictionaryfr = {
   ...composerLabels["fr"],
+  ...nativeLabels("fr"),
   "New reply": "Nouvelle réponse",
   "Search saved messages in the library": "Rechercher dans les messages enregistrés",
   "Copied": "Copié",

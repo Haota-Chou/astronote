@@ -1,9 +1,11 @@
 "use strict";
 
+const { nativeLabels } = require("./native.js");
 const { composerLabels } = require("./composer.js");
 
 const dictionaryko = {
   ...composerLabels["ko"],
+  ...nativeLabels("ko"),
   "New reply": "새 답변",
   "Search saved messages in the library": "보관함에서 저장된 메시지 검색",
   "Copied": "복사됨",

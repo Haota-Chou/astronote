@@ -47,14 +47,19 @@ async function dispatchTurn(view, {
       mimeType:a.mediaType || "image/png",data:a.base64
     }));
     if (vendorId==="claude") return view.runClaudeTurn(native,prompt,setLiveStatus,onStreamDelta,liveHooks,images);
+    const audio=attachmentsToSend.filter(a=>a.kind==="audio" && a.base64).map(a=>({
+      type:"audio", mimeType:a.mediaType, data:a.base64, start:a.start, end:a.end
+    }));
     const run=liveHooks?.runCtx;
-    if (vendorId!=="codex" && shouldUseAcp(native,run,prompt,images)) {
-      const reply=await runAcpTurn(view,native,prompt,images,liveHooks,onStreamDelta);
+    if (vendorId!=="codex" && shouldUseAcp(native,run)) {
+      const reply=await runAcpTurn(view,native,prompt,images,liveHooks,onStreamDelta,audio,runWithWeb);
       if (reply) return reply;
       if (!liveHooks.isCurrent() || run.userAborted || run.browser && !run.browser.current()) throw Error("Stopped.");
     }
+    if (audio.length) throw Error("This CLI has no negotiated audio input. Configure a transcription endpoint.");
     for (const image of images) saveImage(image);
     if (vendorId==="codex") return view.runCodexTurn(native,prompt,tempImageFiles,setLiveStatus,onStreamDelta,turnStartMs,liveHooks);
+    if (native) native.cliProtocol="legacy";
     const invoke=(text,paths,stream)=>vendorId==="antigravity"
       ? view.runAgyTurn(native,text,paths,setLiveStatus,stream,turnStartMs,liveHooks)
       : view.runKimiTurn(native,text,paths,setLiveStatus,stream,turnStartMs,liveHooks);

@@ -71,14 +71,15 @@ for (const failAt of ["initialize","session/new","session/set_config_option","se
  });
 }
 
-test("an old client without HTTP MCP capability can fall back before user data is handed over",async t=>{
+test("an ACP client without HTTP MCP keeps its own session for the text bridge",async t=>{
  const f=client(t,"kimi",{onMessage:({caps})=>{delete caps.mcpCapabilities;}});
  const rep=await f.invoke();
- assert.deepEqual(f.methods,["initialize"]);
- assert.equal(rep.content,"legacy");
- assert.equal(f.legacy(),1);
- assert.equal(f.dispatched(),0);
- assert.match(rep.args[1],/\[web-[a-f0-9]{12}\]/);
+ assert.deepEqual(f.methods.slice(0,2),["initialize","session/new"]);
+ assert.equal(rep.content,"任务完成");
+ assert.equal(f.legacy(),0);
+ assert.equal(f.dispatched(),1);
+ assert.match(f.inputs[0][0].text,/\[web-[a-f0-9]{12}\]/);
+ assert.deepEqual(f.frames[1].params.mcpServers,[]);
 });
 
 test("a refusal, unknown session, or stale unrestricted mode never starts a new inference",async t=>{
