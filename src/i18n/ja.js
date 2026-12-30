@@ -1083,7 +1083,11 @@ const dictionaryja = {
   "Only key points from long messages are shown. Edit the summary to add anything missing.": "長いメッセージは要点のみ表示されます。不足があれば要約を編集してください。",
   "Previous versions": "以前の記録",
   "Previous version · text returned": "旧版で読み込んだ本文のページ",
-  "Model label · unverified": "モデルの分類は未確認"
+  "Model label · unverified": "モデルの分類は未確認",
+  "Choose again": "選び直す",
+  "Use reply": "回答を挿入",
+  "Edit before sending": "送信前に編集できます",
+  "Click to fill reply": "選ぶと入力欄に挿入"
 };
 
 module.exports = { dictionaryja };

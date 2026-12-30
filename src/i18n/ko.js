@@ -1083,7 +1083,11 @@ const dictionaryko = {
   "Only key points from long messages are shown. Edit the summary to add anything missing.": "긴 메시지는 핵심만 표시돼요. 빠진 내용은 요약을 편집해 추가하세요.",
   "Previous versions": "이전 버전 기록",
   "Previous version · text returned": "이전 버전에서 가져온 본문 페이지",
-  "Model label · unverified": "모델 분류 미확인"
+  "Model label · unverified": "모델 분류 미확인",
+  "Choose again": "다시 선택",
+  "Use reply": "답변 넣기",
+  "Edit before sending": "보내기 전에 수정 가능",
+  "Click to fill reply": "선택하면 입력란에 삽입"
 };
 
 module.exports = { dictionaryko };

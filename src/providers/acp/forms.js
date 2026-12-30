@@ -37,13 +37,14 @@ async function askForm(view, hooks, params, current) {
     if (answer.skipped) continue;
     const selected=answer.selected.filter(x=>index.has(x)).map(x=>index.get(x));
     if (selected.length) content[key]=multi ? selected : selected[0];
+    if (!options.length && field.type==="string" && answer.selected[0]) content[key]=answer.selected[0];
     const note=answer.note?.trim();
     if (note) {
       const other=key+"_other";
       if (fields[other]?.type==="string") {
         content[other]=note;
         if (!multi) delete content[key];
-      } else if (!options.length && field.type==="string") content[key]=note;
+      } else if (!options.length && field.type==="string") content[key]=[answer.selected[0],note].filter(Boolean).join(" · ");
       else if (["integer","number"].includes(field.type) && Number.isFinite(Number(note)) &&
           (field.type!=="integer" || Number.isSafeInteger(Number(note)))) content[key]=Number(note);
       else if (!selected.length) return {action:"decline"};

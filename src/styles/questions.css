@@ -383,6 +383,42 @@
   white-space: pre-wrap;
 }
 
+/* Past answers reopen locally. The original decision stays in the transcript. */
+.mais-choice-reply { min-width: 0; flex: none; }
+.mais-choice-history > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 7px 8px;
+  border-radius: 11px;
+  gap: 7px;
+  line-height: 1.5;
+}
+.mais-choice-history > summary:is(:hover, :focus-visible) {
+  background: var(--background-modifier-hover);
+}
+.mais-choice-history .mais-q-done-body {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+.mais-choice-history .mais-q-done-q {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.mais-choice-edit { color: var(--mais-tint); flex: none; }
+.mais-choice-expand { --icon-size: 14px; align-self: flex-start; display: flex; margin-top: 2px; }
+.mais-choice-history[open] .mais-choice-expand { transform: rotate(180deg); }
+.mais-q-done-icon { flex: none; }
+.mais-choice-history[open] > summary .mais-q-done-q { display: none; }
+.mais-root .mais-question-card.is-draft-choice .mais-q-opt[aria-pressed=false]:hover .mais-q-num {
+  background: var(--mais-tint-bg);
+  color: var(--mais-tint);
+}
+.mais-root .mais-question-card.is-draft-choice .mais-q-btn[hidden],
+.mais-root .mais-msg-body[hidden] { display: none; }
+.mais-root .mais-live-stream.has-choices { padding: 0; background: transparent; border: 0; }
+
 @container mais-transcript (max-width: 258px) {
   .mais-question-card { padding: 8px; }
   .mais-q-head, .mais-q-head-left { gap: 4px; }

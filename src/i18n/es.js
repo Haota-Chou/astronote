@@ -1083,7 +1083,11 @@ const dictionaryes = {
   "Only key points from long messages are shown. Edit the summary to add anything missing.": "Solo se muestran los puntos clave de los mensajes largos. Edita el resumen para añadir lo que falte.",
   "Previous versions": "Versiones anteriores",
   "Previous version · text returned": "Páginas de texto recuperadas de la versión anterior",
-  "Model label · unverified": "Clasificación del modelo sin verificar"
+  "Model label · unverified": "Clasificación del modelo sin verificar",
+  "Choose again": "Cambiar",
+  "Use reply": "Insertar",
+  "Edit before sending": "Editable antes de enviar",
+  "Click to fill reply": "Elegir para insertar"
 };
 
 module.exports = { dictionaryes };

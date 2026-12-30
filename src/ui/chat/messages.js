@@ -1,6 +1,8 @@
 "use strict";
 
 const { replyToQuestion } = require("../../application/execution/present-question.js");
+const { offerChoice, replyText } = require("./choice-reply.js");
+const { listedQuestion, answerSummary } = require("../../core/choice-text.js");
 const { reportSaveFailure } = require("../../infrastructure/storage/settings.js");
 const { RUN_FAILED, tr } = require("../../i18n/index.js");
 const { quoteDocument, sourceLabel } = require("../../core/sources.js");
@@ -237,30 +239,35 @@ const chatMessagesMethods = {
       }
 
       const { cleanText, questionSpec: textQuestionSpec } = parseQuestionBlocksFromText(msg.content || "");
-      const questionSpec = msg.questionSpec || textQuestionSpec;
+      const structured = msg.questionSpec || textQuestionSpec;
+      const listed = !isError && !structured && listedQuestion(cleanText);
+      const questionSpec = structured || listed?.spec;
 
       const bodyEl = wrap.createDiv({ cls: "mais-msg-body" });
       const sourcePath = replyOrigin(this.app.vault, explicitAttachments, activePath, msg.sources);
       bindReplyLinks(this, bodyEl, sourcePath);
-      const asking = questionSpec && idx === total - 1 && !msg.questionAnswered && !convBusy;
-      // A valid question-only reply is already visible in its card. Don't
-      // repeat the wire format, or blank an old reply with no remaining card.
-      const hasCard = asking || (questionSpec && msg.questionAnswered && msg.questionAnswerSummary);
-      const visibleText = cleanText || (textQuestionSpec && hasCard ? "" : msg.content || "");
+      const asking = structured && idx === total - 1 && !msg.questionAnswered && !convBusy;
+      const placeholder = tr("Choose an option below.", "请在下方选项卡片中确认：");
+      const visibleText = listed ? listed.introduction :
+        structured && (cleanText === placeholder || cleanText === structured.question) ? "" : cleanText;
+      if (!visibleText && questionSpec) bodyEl.hidden = true;
       const markdown = normalizeChatMath(visibleText);
       pending.push(MarkdownRenderer.render(this.app, markdown, bodyEl, sourcePath || tr("Home.md", "主页.md"), owner)
         .then(() => prepareReadingBlocks(bodyEl), () => bodyEl.setText(visibleText)));
 
       let qCardEl = null;
+      const ownsMessage = () => this.isViewingConv(conv.id,vendorId) && conv.messages[idx] === msg;
+      if (Array.isArray(msg.choices)) {
+        for (const item of msg.choices) {
+          if (item?.spec?.question) offerChoice(this,wrap,conv,item,item.spec,{summary:item.summary,active:ownsMessage});
+        }
+      }
       if (asking) {
         qCardEl = this.renderQuestionCardElement(wrap, questionSpec, async (ans) => {
           if (this._closed || msg.questionAnswered || conv.messages.at(-1) !== msg ||
               !this.isViewingConv(conv.id, vendorId) || this.isConvBusy(conv.id)) return;
           msg.questionAnswered = true;
-          const isMultiQ = Array.isArray(questionSpec.questions) && questionSpec.questions.length > 1;
-          const answerText = isMultiQ
-            ? [ans.selected.join("；"), ans.note].filter(Boolean).join("；")
-            : [ans.selected.join("、"), ans.note].filter(Boolean).join(" · ");
+          const answerText = answerSummary(questionSpec,ans);
           msg.questionAnswerSummary = ans.skipped ? tr("Skipped", "已跳过") : answerText;
           if (ans.skipped || !this.inputEl) {
             try {
@@ -276,24 +283,14 @@ const chatMessagesMethods = {
             return;
           }
           // Reserve the answer synchronously. One save covers both the card and its reply.
-          const followUp = isMultiQ
-            ? tr("My answers to the {0} questions are\n{1}", "针对以上 {0} 个问题，我的选择如下：\n{1}", questionSpec.questions.length, answerText)
-            : tr("For “{0}”, my choice is {1}", "针对「{0}」，我的选择是：{1}", questionSpec.question, answerText);
+          const followUp = replyText(questionSpec,answerText);
           await replyToQuestion(this,conv,vendorId,msg,followUp);
           if (msg.questionAnswered) this._questionDrafts?.delete(msg);
         }, msg);
-      } else if (questionSpec && msg.questionAnswered && msg.questionAnswerSummary) {
-        const ansCard = wrap.createDiv({ cls: "mais-question-card is-answered" });
-        const doneRow = ansCard.createDiv({ cls: "mais-q-done" });
-        const dIcon = doneRow.createSpan({ cls: "mais-q-done-icon" });
-        setIcon(dIcon, "check-circle-2");
-        const doneBody = doneRow.createDiv({ cls: "mais-q-done-body" });
-        doneBody.createSpan({ cls: "mais-q-done-q", text: questionSpec.question || tr("Confirmed", "已确认") });
-        doneBody.createSpan({
-          cls: "mais-q-done-pill",
-          text: msg.questionAnswerSummary.replace(/^(?:已选择|已回答)：\s*/, "")
+      } else if (questionSpec) {
+        qCardEl = offerChoice(this,wrap,conv,msg,questionSpec, {
+          active:ownsMessage, summary:msg.questionAnswered && msg.questionAnswerSummary
         });
-        qCardEl = ansCard;
       }
 
       if (!isError) renderSources(this, wrap, msg.sources);

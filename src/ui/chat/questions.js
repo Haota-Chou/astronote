@@ -2,6 +2,8 @@
 
 const { setIcon } = require("obsidian");
 const { tr } = require("../../i18n/index.js");
+const { privateOutbound } = require("../../core/private-text.js");
+const { answerSummary, listedQuestion } = require("../../core/choice-text.js");
 const { bindChoiceList } = require("./choice-list.js");
 const chatQuestionsMethods = {
   createTraceBlock(container, iconName, summaryText, renderBodyFn) {
@@ -16,11 +18,11 @@ const chatQuestionsMethods = {
     renderBodyFn(body);
   },
 
-  renderQuestionCardElement(parentEl, spec, onSubmit, draftKey = null) {
+  renderQuestionCardElement(parentEl, spec, onSubmit, draftKey = null, mode = {}) {
     const drafts = this._questionDrafts ||= new WeakMap();
-    const source = draftKey?.questionSpec || draftKey?.content || spec;
+    const source = mode.draft ? JSON.stringify(spec) : draftKey?.questionSpec || draftKey?.content || spec;
     const saved = draftKey && drafts.get(draftKey);
-    const previous = saved?.source === source ? saved : null;
+    const previous = saved?.source === source && (!mode.draft || mode.initial || spec.multi_select || spec.questions) ? saved : null;
     const rawList = Array.isArray(spec && spec.questions) && spec.questions.length > 0 ? spec.questions : [spec];
     const questionList = rawList.filter((q) => q && typeof q.question === "string" && Array.isArray(q.options));
     const isMultiGroup = questionList.length > 1;
@@ -30,6 +32,8 @@ const chatQuestionsMethods = {
       cls: isMultiGroup ? "mais-question-card is-multi-group" : "mais-question-card",
       attr: { role: "group", tabindex: "-1", "aria-label": questionList[0]?.question || tr("Your reply", "你的回答") }
     });
+    const quick = mode.draft && !isMultiGroup && !singleMulti && !freeText;
+    if (mode.draft) card.addClass("is-draft-choice");
     const head = card.createDiv({ cls: "mais-q-head" });
     const headLeft = head.createDiv({ cls: "mais-q-head-left" });
     setIcon(headLeft.createSpan({ cls: "mais-q-icon-pill" }),
@@ -62,6 +66,10 @@ const chatQuestionsMethods = {
     const finishCard = (summaryText, payload) => {
       if (submitted) return;
       remember();
+      if (mode.draft) {
+        if (!payload.skipped) onSubmit?.(payload);
+        return;
+      }
       submitted = true;
       card.empty();
       card.addClass("is-answered");
@@ -81,13 +89,14 @@ const chatQuestionsMethods = {
 
     let submitBtn = null;
     const syncSubmitState = () => {
-      const note = (customInput.value || "").trim();
+      const note = (customInput?.value || "").trim();
       const count = isMultiGroup
         ? selectionsByGroup.filter(s => s.size > 0).length
         : selectionsByGroup[0]?.size || 0;
+      if (!submitBtn) return;
       submitBtn.disabled = !count && !note;
       submitBtn.classList.toggle("is-ready", !submitBtn.disabled);
-      const hint = freeText ? "" : isMultiGroup ? tr("Answered {0} / {1}", "已答 {0} / {1} 题", count, questionList.length)
+      const hint = mode.draft ? tr("Edit before sending","填入后可编辑") : freeText ? "" : isMultiGroup ? tr("Answered {0} / {1}", "已答 {0} / {1} 题", count, questionList.length)
         : singleMulti ? tr("Selected: {0}", "已选 {0} 项", count + " / " + questionList[0].options.length)
         : note ? tr("Click to send with note", "点选时一并提交补充") : tr("Click to submit", "点选即可提交");
       if (hintPill.textContent !== hint) hintPill.setText(hint);
@@ -114,7 +123,7 @@ const chatQuestionsMethods = {
       if (!options.length) return;
       const optsWrap = hostWrap.createDiv({ cls: "mais-q-opts", attr: { role: "group", "aria-label": qItem.question } });
       const groupButtons = [];
-      const toggle = multi || isMultiGroup;
+      const toggle = multi || isMultiGroup || quick;
       const mark = (button, selected) => {
         if (selected) button.addClass("is-selected");
         else button.removeClass("is-selected");
@@ -151,6 +160,7 @@ const chatQuestionsMethods = {
           if (!isMultiGroup && !multi) {
             selectedSet.clear();
             selectedSet.add(label);
+            if (quick) for (const sibling of groupButtons) mark(sibling, sibling===btn);
             doSubmit();
             return;
           }
@@ -171,6 +181,10 @@ const chatQuestionsMethods = {
     });
 
     const position = bindChoiceList(optionsPane, buttons, previous?.position);
+    if (quick) {
+      hintPill.setText(tr("Click to fill reply","点选填入回复"));
+      return card;
+    }
     const footer = card.createDiv({ cls: "mais-q-footer" });
     const inputWrap = footer.createDiv({ cls: "mais-q-input-wrap" });
     const editIcon = inputWrap.createSpan({ cls: "mais-q-input-icon" });
@@ -192,6 +206,7 @@ const chatQuestionsMethods = {
       attr: { type: "button" },
       text: tr("Skip", "跳过")
     });
+    if (mode.draft) skipBtn.hidden = true;
     skipBtn.addEventListener("click", () => {
       finishCard(tr("Skipped", "已跳过"), { skipped: true, selected: [], note: "" });
     });
@@ -199,10 +214,10 @@ const chatQuestionsMethods = {
     submitBtn = actions.createEl("button", {
       cls: "mais-q-btn mais-q-btn-primary",
       attr: { type: "button", disabled: "disabled" },
-      text: tr("Confirm", "确认提交")
+      text: mode.draft ? tr("Use reply","填入回复") : tr("Confirm", "确认提交")
     });
-    const doSubmit = () => {
-      const note = (customInput.value || "").trim();
+    function doSubmit() {
+      const note = (customInput?.value || "").trim();
       let chosen = [];
       let summary = "";
       if (isMultiGroup) {
@@ -219,8 +234,10 @@ const chatQuestionsMethods = {
         if (chosen.length === 0 && !note) return;
         summary = [chosen.length > 0 ? chosen.join("、") : "", note].filter(Boolean).join(" · ");
       }
-      finishCard(summary, { skipped: false, selected: chosen, note });
-    };
+      const answer = {skipped:false,selected:chosen,note};
+      if (mode.native) answer.groups = selectionsByGroup.map(selected=>Array.from(selected));
+      finishCard(summary,answer);
+    }
     submitBtn.addEventListener("click", doSubmit);
     customInput.addEventListener("input", () => {
       syncSubmitState();
@@ -238,7 +255,12 @@ const chatQuestionsMethods = {
     return card;
   },
 
-  promptUserQuestionCard(spec, setLiveStatus, runCtx = null) {
+  promptUserQuestionCard(spec, setLiveStatus, runCtx = null, mode = {}) {
+    // A form may encode its available answers in the field label.
+    if (!mode.native && !spec.questions && !spec.options?.length) {
+      const listed = listedQuestion(spec.question);
+      if (listed && !listed.introduction) spec = listed.spec;
+    }
     return new Promise((resolve, reject) => {
       if (setLiveStatus) setLiveStatus(tr("Waiting for your choice", "等待你的选择"));
       let settled = false;
@@ -280,9 +302,13 @@ const chatQuestionsMethods = {
           if (this._activeQuestionCardEl === cardEl) this._activeQuestionCardEl = null;
         }
         if (setLiveStatus) setLiveStatus(tr("Continuing with your selection…", "正在根据你的选择继续处理…"));
+        const summary = result.skipped ? tr("Skipped","已跳过") : answerSummary(spec,result);
+        if (runCtx && !mode.native && !privateOutbound(JSON.stringify([spec,summary]))) {
+          (runCtx.choices ||= []).push({spec,summary});
+        }
         try {runCtx?.onStudyDecision?.(spec,result);}catch (_) { /* Delivery of the actual decision takes priority. */ }
         resolve(result);
-      });
+      }, null, mode);
       cardEl.classList.add("is-live-question");
       if (runCtx) {
         runCtx.questionCardEl = cardEl;

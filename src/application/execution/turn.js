@@ -301,13 +301,15 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     if (!latestStreamText) return;
     // A streaming fence can still be followed by example text. Native tool
     // requests are handled immediately, text decisions only when complete.
-    const { cleanText } = parseQuestionBlocksFromText(latestStreamText);
-    if (!cleanText) {
+    const parsedStream = parseQuestionBlocksFromText(latestStreamText);
+    const { cleanText } = parsedStream;
+    if (!cleanText && !parsedStream.questionSpec) {
       liveStreamEl.classList.add("is-hidden");
       return;
     }
     liveStreamEl.classList.remove("is-hidden");
-    void renderStreamText(liveStreamBodyEl, cleanText);
+    if (view.renderLiveChoice) view.renderLiveChoice(runCtx,liveStreamBodyEl,cleanText,renderStreamText,parsedStream.questionSpec);
+    else void renderStreamText(liveStreamBodyEl, cleanText);
     if (liveStreamEl.isConnected) view.messageScroll?.refresh();
   };
 
@@ -471,6 +473,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
       sources: uniqueSources(runCtx.sources || []),
       ...webTraceFields(runCtx.browser, reply.toolTrace, tr("Page unavailable", "网页不可用")),
       telemetry: reply.telemetry,
+      ...(runCtx.choices?.length ? {choices:runCtx.choices} : {}),
       ...(finalQuestionSpec ? { questionSpec: finalQuestionSpec } : {}),
       ...(finalQuestionSpec && liveQuestionState.answered
         ? {

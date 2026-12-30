@@ -1083,7 +1083,11 @@ const dictionaryde = {
   "Only key points from long messages are shown. Edit the summary to add anything missing.": "Lange Nachrichten werden in Stichpunkten zusammengefasst. Fehlendes lässt sich in der Zusammenfassung ergänzen.",
   "Previous versions": "Frühere Versionen",
   "Previous version · text returned": "Zuvor abgerufene Textseiten",
-  "Model label · unverified": "Modellzuordnung ungeprüft"
+  "Model label · unverified": "Modellzuordnung ungeprüft",
+  "Choose again": "Neu wählen",
+  "Use reply": "Einfügen",
+  "Edit before sending": "Vor dem Senden bearbeitbar",
+  "Click to fill reply": "Zum Einfügen auswählen"
 };
 
 module.exports = { dictionaryde };

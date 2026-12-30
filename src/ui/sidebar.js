@@ -11,6 +11,7 @@ const { resetWebAccess } = require("../application/web-link.js");
 const { ItemView } = require("obsidian");
 const { closeWindows } = require("./modal/window.js");
 const { SessionLibraryModal } = require("./modal/sessions.js");
+const { renderLiveText } = require("./chat/choice-reply.js");
 const { renderPlainChatText } = require("./chat/text.js");
 const { resetTranscript } = require("./chat/position.js");
 const { ASTRAL_ICON, VIEW_TYPE_MULTI_AI } = require("../constants.js");
@@ -323,6 +324,7 @@ class MultiAISidebarView extends ItemView {
   prepareTurn(...args) { return prepareTurn(this, ...args); }
   getActiveNoteContext(...args) { return getActiveNoteContext(this, ...args); }
   formatAttachmentsAsText(...args) { return formatAttachmentsAsText(this, ...args); }
+  renderLiveChoice(...args) { return renderLiveText(this,...args); }
   executeTurnPayload(payload) { return executeTurnPayload(this, payload, renderPlainChatText); }
   spawnCliCommand(...args) { return spawnCliCommand(this, ...args); }
   runCodexTurn(...args) { return runCodexTurn(this, ...args); }

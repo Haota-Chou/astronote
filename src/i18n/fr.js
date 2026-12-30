@@ -1083,7 +1083,11 @@ const dictionaryfr = {
   "Only key points from long messages are shown. Edit the summary to add anything missing.": "Seuls les points clés des longs messages sont affichés. Modifiez le résumé pour ajouter les éléments manquants.",
   "Previous versions": "Anciennes versions",
   "Previous version · text returned": "Pages de texte lues dans la version précédente",
-  "Model label · unverified": "Classement du modèle à vérifier"
+  "Model label · unverified": "Classement du modèle à vérifier",
+  "Choose again": "Modifier",
+  "Use reply": "Insérer",
+  "Edit before sending": "Modifiable avant envoi",
+  "Click to fill reply": "Choisir pour insérer"
 };
 
 module.exports = { dictionaryfr };
