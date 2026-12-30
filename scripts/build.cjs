@@ -29,7 +29,9 @@ function declarations(code, id) {
   }
   // Optional host functionality stays lazy. No local require outside the header.
   let body = code.slice(offset);
-  const lazy = id === "infrastructure/documents/remote.js" ? ["https","dns"] : ["electron"];
+  const lazy = id === "infrastructure/documents/remote.js" ? ["https","dns"] :
+    id === "infrastructure/media-local-access.js" ? ["http","https","dns"] :
+    id === "infrastructure/media-request.js" ? ["http","https"] : ["electron"];
   for (const spec of lazy) {
     const call = 'require("' + spec + '")';
     if (body.includes(call)) entries.push([spec, spec]);

@@ -1,8 +1,5 @@
 "use strict";
 
-const http = require("http");
-const https = require("https");
-const dns = require("dns");
 const { randomBytes,timingSafeEqual } = require("crypto");
 const { webAddress,sideEffectUrl } = require("../core/web-address.js");
 const { unsafeTransmission } = require("../core/private-text.js");
@@ -68,6 +65,7 @@ function resourceURL(page,raw) {
 }
 
 function address(host,callback) {
+  const dns = require("dns");
   dns.lookup(host,{family:4},(error,ip)=>{
     if (error || !publicAddress(ip)) return callback(new Error("No public address"));
     callback(null,ip,4);
@@ -82,6 +80,7 @@ async function withRelay(page,signal,fn) {
   const key=randomBytes(32).toString("hex");
   const proof=Buffer.from("Basic "+Buffer.from("tool:"+key).toString("base64"));
   const peers=new Set();
+  const http = require("http");
   const agent=new http.Agent();
   let closed=false,issue,sent=0,received=0,count=0;
   const server=http.createServer({maxHeaderSize:4096},(req,res)=>res.writeHead(403).end());
@@ -176,6 +175,7 @@ function readResource(page,raw,signal,limit,caption=false) {
     }
     signal?.addEventListener("abort",cancel,{once:true});
     try {
+      const https = require("https");
       req=https.get(u,{agent:false,family:4,autoSelectFamily:false,rejectUnauthorized:true,
         headers:{"Accept-Encoding":"identity"},lookup(host,_,cb) {
           address(host,(err,ip,family)=>{

@@ -1,7 +1,5 @@
 "use strict";
 
-const http = require("http");
-const https = require("https");
 
 const responseLimit=8*1024*1024;
 function mediaEndpoint(raw) {
@@ -43,7 +41,7 @@ function postMedia({url,headers={},body,signal,timeout=120000}) {
     signal?.addEventListener("abort",stop,{once:true});
     timer=setTimeout(()=>fail("Media request timed out."),timeout);
     try {
-      const transport=target.protocol==="https:" ? https : http;
+      const transport=target.protocol==="https:" ? require("https") : require("http");
       request=transport.request(target,{
         method:"POST",agent:false,rejectUnauthorized:true,
         headers:{...headers,"Accept-Encoding":"identity","Content-Length":Buffer.byteLength(body)}

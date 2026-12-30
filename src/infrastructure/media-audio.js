@@ -76,8 +76,13 @@ async function audioSegment(video,a,signal,until,fresh) {
   const choose=e=>{if(e.isTrusted) manual=true;};
   const hide=()=>{hidden=doc.hidden;};
   const stop=()=>{
-    try {if (recorder?.state==="recording") recorder.stop();} catch (_) {}
-    for (const track of stream?.getTracks() || []) track.stop();
+    try {if (recorder?.state==="recording") recorder.stop();}
+    catch (_) {failed=true;}
+    // Do not return an unverified clip. Try every remaining track even
+    // when the recorder or an individual track has already gone away.
+    for (const track of stream?.getTracks() || []) {
+      try {track.stop();} catch (_) {failed=true;}
+    }
   };
   const events=["keydown","pointerdown","wheel","touchstart"];
   for (const k of events) win.addEventListener(k,choose,{capture:true,passive:true});
