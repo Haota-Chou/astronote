@@ -108,3 +108,47 @@ test("a stale manifest, changed fingerprint, oversized file or symlink cannot pa
     assert.equal(check().matches, false);
   }
 });
+
+test("build verification accepts one exact Obsidian community installer footer", () => {
+  const { check, files, buffers } = verifyTriplet();
+  const original = files["main.js"];
+  files["main.js"] = Buffer.concat([original, Buffer.from("\n/* nosourcemap */")]);
+  const installed = check();
+  assert.equal(installed.main, true);
+  assert.equal(installed.matches, true);
+  assert.deepEqual(buffers.sort(), ["main.js", "manifest.json", "styles.css"]);
+  files["main.js"] = original;
+  assert.equal(check().matches, true);
+});
+
+test("the community footer cannot hide byte changes, extra content or a mixed installation", () => {
+  const { check, files, manifest } = verifyTriplet();
+  const original = files["main.js"];
+  const footer = Buffer.from("\n/* nosourcemap */");
+  const shipped = Buffer.concat([original, footer]);
+  for (const bytes of [
+    Buffer.concat([shipped, footer]),
+    Buffer.concat([shipped, Buffer.from("\n")]),
+    Buffer.concat([shipped, Buffer.from("alert(1)")]),
+    Buffer.concat([original, Buffer.from("\r\n/* nosourcemap */")]),
+    Buffer.concat([original, Buffer.from("\n/* noSourcemap */")]),
+    Buffer.concat([original, Buffer.from(" "), footer]),
+    Buffer.concat([footer, original]),
+    shipped.subarray(0, -1)
+  ]) {
+    files["main.js"] = bytes;
+    assert.equal(check().main, false);
+  }
+  for (const position of [0, original.indexOf(Buffer.from(manifest.version + "|")), original.length - 1]) {
+    assert.ok(position >= 0);
+    files["main.js"] = Buffer.from(shipped);
+    files["main.js"][position] ^= 1;
+    assert.equal(check().matches, false);
+  }
+  files["main.js"] = shipped;
+  files["styles.css"] = Buffer.concat([files["styles.css"], footer]);
+  const changed = check();
+  assert.ok(changed.main && !changed.styles && !changed.matches);
+  manifest.version = "0.0.0";
+  assert.equal(check().manifest, false);
+});

@@ -12,6 +12,10 @@ const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
 // Only the ASCII fingerprint changes after bundling. Hash its byte ranges
 // without decoding and re-encoding the entire source on the UI thread.
 function canonicalHash(bytes) {
+  // Community installs append this exact comment. Remove it at most once,
+  // leaving every byte of the shipped bundle (including its final LF) intact.
+  const footer = Buffer.from("\n/* nosourcemap */");
+  if (bytes.subarray(-footer.length).equals(footer)) bytes = bytes.subarray(0, -footer.length);
   const start = bytes.indexOf(fingerprint);
   if (start < 0) return null;
   const marker = ["__ASTRONOTE", "EMBED_BUILD_1__"].join("_");
