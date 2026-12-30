@@ -132,15 +132,15 @@ test("native confirmation rejects spoofed text, requests outside the grant, and 
 
 
 function makeTurn(t) {
-  const sent=[],events=[],actions=[];
+  const sent=[],events=[],actions=[],plans=[];
   const c={id:"thread",rpc:{send:async(method,params)=>{sent.push({method,params});return {turnId:"current"};}}};
   const run={abortController:new AbortController(),inspectCli:e=>events.push(e)};
   const view={promptUserQuestionCard:async()=>answer,showAsyncChoice:(r,item,fn)=>actions.push({item,fn})};
-  const f=turnEvents(c,view,{runCtx:run},noop,noop,Date.now(),()=>!run.abortController.signal.aborted);
+  const f=turnEvents(c,view,{runCtx:run,setPlan:p=>plans.push(p)},noop,noop,Date.now(),()=>!run.abortController.signal.aborted);
   const common={threadId:c.id,turnId:"current"};
   const notify=(method,params)=>f.notify(method,{...common,...params});
   t.after(()=>run.abortController.abort());
-  return {sent,events,actions,c,f,run,view,notify,common};
+  return {sent,events,actions,plans,c,f,run,view,notify,common};
 }
 
 test("native protocol interleaves ID spaces, matches turn, deduplicates questions and meters tools",async t=>{
@@ -359,4 +359,67 @@ test("disk-only async requests stay draft-only after refresh and pick up a late 
   assert.equal(original.choices[0].summary,undefined);
   view.reconcileMessagesFromSnapshot(conv,[{role:"user",content:"Start"},original]);
   assert.equal(conv.messages.at(-1),answered,"polling a lagging log cannot resurrect a receipt");
+});
+
+test("current native plan is replaced, not accumulated as tool progress or injected into the reply",async t=>{
+  const {f,notify,plans,common,c}=makeTurn(t);
+  const plan=[{step:"  read   notes ",status:"completed"},{step:"compare",status:"pending"},{step:"sort",status:"inProgress"}];
+  f.bind("current");
+  f.notify("turn/plan/updated",{...common,turnId:"old",plan});
+  assert.equal(plans.length,0);
+  notify("turn/plan/updated",{plan});
+  assert.equal(plans[0].current,"sort");
+  assert.equal(plans[0].done,1);
+  assert.deepEqual(data(plans[0].rows.map(x=>x.text)),["read notes","compare","sort"]);
+  notify("turn/plan/updated",{plan:plan.slice(0,2)});
+  assert.equal(plans[1].current,"compare");
+  notify("turn/plan/updated",{plan:[{step:"Bearer sample-credential",status:"pending"}]});
+  notify("turn/plan/updated",{plan:[]});
+  assert.deepEqual(plans.slice(2),[null,null]);
+  notify("thread/compacted",{});
+  assert.equal(c.compacted,true);
+  notify("turn/completed",{turn:{id:"current",status:"completed"}});
+  await f.waiting;
+  notify("turn/plan/updated",{plan});
+  assert.equal(plans.length,4);
+  assert.equal(f.result().toolTrace.length,0);
+  assert.equal(f.result().content,"");
+});
+
+test("ACP accepts only its current session's replacement checklist and supports clearing it",async t=>{
+  const plans=[];
+  const f=client(t,"antigravity",{onMessage({frame,write}) {
+    if (frame.method!=="session/prompt") return;
+    const update=(entries,sessionId="session-one")=>write({method:"session/update",params:{sessionId,
+      update:{sessionUpdate:"plan",entries}}});
+    const a={content:"Gather sources",status:"completed",priority:"medium"};
+    update([a],"another");
+    update([a,{content:"Review",status:"in_progress",priority:"high"}]);
+    update([]);
+  }});
+  f.hooks.setPlan=p=>plans.push(p);
+  await f.invoke();
+  assert.equal(plans.length,2);
+  assert.equal(plans[0].done,1);
+  assert.equal(plans[0].current,"Review");
+  assert.equal(plans[1],null);
+});
+
+test("idle compaction invalidates omission and client errors never copy credentials",async t=>{
+  const child=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),
+    killed:false,exitCode:null,kill(){this.killed=true;}});
+  let closes=0;
+  const c={id:"thread",close:()=>closes++};
+  const rpc=appServer(c,child);
+  t.after(()=>rpc.close());
+  const send=frame=>child.stdout.write(JSON.stringify(frame)+"\n");
+  const waiting=rpc.send("thread/resume",{});
+  send({id:1,error:{message:"Authorization: Bearer TEST-EXAMPLE"}});
+  await assert.rejects(waiting,e=>e.message==="Codex thread/resume failed.");
+  send({method:"thread/compacted",params:{threadId:"thread"}});
+  assert.equal(c.compacted,true);
+  send({method:"thread/settings/updated",params:{threadId:"other"}});
+  assert.equal(closes,0);
+  send({method:"thread/settings/updated",params:{threadId:"thread"}});
+  assert.equal(closes,1);
 });

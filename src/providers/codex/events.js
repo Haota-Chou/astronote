@@ -6,6 +6,7 @@ const { askForm } = require("../acp/forms.js");
 const { privateOutbound } = require("../../core/private-text.js");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
 const { permissionPrompt } = require("../native-permission.js");
+const { nativePlan } = require("../native-plan.js");
 
 // Each turn has its own immutable request owner. Native answers are scoped
 // to both thread and turn. Historical questions only edit a future reply.
@@ -34,6 +35,12 @@ function turnEvents(client,view,hooks,status,stream,startMs,current) {
       if (!turn.id) { early.push([method,p]); return; }
       if ((p.turnId || p.turn?.id)!==turn.id) return;
       switch(method) {
+        case "turn/plan/updated":
+          hooks.setPlan?.(nativePlan(p.plan,"codex"));
+          break;
+        case "thread/compacted":
+          client.compacted=true;
+          break;
         case "thread/tokenUsage/updated":
           if (p.tokenUsage?.last) {
             usage=p.tokenUsage;

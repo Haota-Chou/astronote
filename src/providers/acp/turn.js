@@ -1,5 +1,7 @@
 "use strict";
 
+const { nativePlan } = require("../native-plan.js");
+
 const { getCurrentLanguage, tr } = require("../../i18n/index.js");
 const { cliSessionPrompt } = require("../../core/sessions/protocol.js");
 const { startChild } = require("../../infrastructure/cli/process.js");
@@ -71,6 +73,9 @@ async function runAcpTurn(view, conv, prompt, images, hooks, stream, audio=[], u
   function update(event) {
     const part = event?.content;
     switch(event?.sessionUpdate) {
+      case "plan":
+        hooks.setPlan?.(nativePlan(event.entries,"acp"));
+        break;
       case "agent_message_chunk":
         if (part?.type==="text") { text+=part.text; stream?.(text); }
         break;

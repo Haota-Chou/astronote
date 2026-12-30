@@ -25,6 +25,8 @@ const chatLiveMethods = {
 
     const bodyEl = panelEl.createDiv({ cls: "mais-live-exec-body" });
 
+    const planList = bodyEl.createDiv({cls:"mais-plan-list is-hidden",attr:{role:"list"}});
+    let plan = null;
     const thinkWrap = bodyEl.createDiv({ cls: "mais-live-think is-hidden" });
     const thinkHead = thinkWrap.createDiv({ cls: "mais-live-think-head" });
     const thinkIcon = thinkHead.createSpan({ cls: "mais-live-think-icon" });
@@ -43,12 +45,13 @@ const chatLiveMethods = {
       if (!headBtn.disabled) return;
       panelEl.classList.remove("is-summary");
       headBtn.disabled=false;
-      headBtn.setAttribute("aria-expanded","true");
+      headBtn.setAttribute("aria-expanded",String(panelEl.classList.contains("is-open")));
     };
     headBtn.addEventListener("click", () => {
       const nextOpen = !panelEl.classList.contains("is-open");
       panelEl.classList.toggle("is-open", nextOpen);
       headBtn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+      if (plan) syncHeading();
     });
 
     const stepMap = new Map();
@@ -59,7 +62,14 @@ const chatLiveMethods = {
     let stepSeq = 0;
     let pausedAt = 0;
 
+    const syncHeading = ()=>{
+      const compact = plan && !panelEl.classList.contains("is-open");
+      statusEl.setText(pausedAt ? tr("Paused","已暂停") : compact && plan.current ? plan.current : lastStatusText);
+      statusEl.title = statusEl.textContent;
+    };
+
     const syncMeta = (nowMs = Date.now()) => {
+      if (plan) return;
       const totalSec = Math.max(0, (nowMs - turnStartMs) / 1000).toFixed(1);
       const count = stepOrder.length;
       metaEl.setText(count > 0 ? tr("Steps: {0} · {1}s", "{0} 步 · {1}s", count, totalSec) : `${totalSec}s`);
@@ -216,13 +226,43 @@ const chatLiveMethods = {
           pausedAt = 0;
         }
         panelEl.classList.toggle("is-paused", paused);
-        statusEl.setText(paused ? tr("Paused", "已暂停") : lastStatusText);
+        syncHeading();
       },
       setStatus(text) {
         const clean = String(text || "").trim();
         if (!clean || clean === lastStatusText) return;
         lastStatusText = clean;
-        statusEl.setText(clean);
+        syncHeading();
+      },
+      setPlan:next=>{
+        if (!next && !plan) return;
+        plan = next;
+        planList.empty();
+        planList.classList.toggle("is-hidden",!plan);
+        panelEl.classList.toggle("has-plan",!!plan);
+        if (plan) {
+          if (headBtn.disabled) panelEl.classList.remove("is-open");
+          showTimeline();
+          const count=plan.done+" / "+plan.rows.length;
+          metaEl.setText(tr("Plan · {0}","计划 · {0}",count));
+          for (const item of plan.rows) {
+            const row=planList.createDiv({cls:"mais-plan-step",attr:{role:"listitem","data-status":item.status}});
+            const done=item.status==="completed", active=item.status==="running";
+            const icon=row.createSpan({attr:{role:"img","aria-label":done ? tr("Done","已完成")
+              : active ? tr("Running","运行中") : tr("Pending","待处理")}});
+            setIcon(icon,done ? "check" : active ? "circle-dot" : "circle");
+            row.createSpan({text:item.text});
+          }
+        } else {
+          if (!reasoningText && !stepOrder.length) {
+            panelEl.classList.add("is-open","is-summary");
+            headBtn.disabled=true;
+            headBtn.setAttribute("aria-expanded","false");
+          }
+          syncMeta();
+        }
+        syncHeading();
+        if (panelEl.isConnected) this.messageScroll?.refresh();
       },
       startStep(spec = {}) {
         return upsertStep({ ...spec, status: "running" });

@@ -13,6 +13,8 @@ Copyright (c) 2023-2025 The Ratatui Developers
 
 JavaScript adaptation in `src/providers/codex/answers.js`. The original answer mapping, message IDs and complete reply envelopes have been adapted for Obsidian controls, current-turn checks and private inputs. The protocol client connects to the installed app server over stdio.
 
+The compact plan summary in `src/providers/native-plan.js` adapts the completion count and active-first preview from [history_cell/plans.rs](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/tui/src/history_cell/plans.rs). Expanded steps use the original order.
+
 - [async_question_reply.rs](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/tui/src/async_question_reply.rs)
 - [bottom_pane/async_questions/state.rs](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/tui/src/bottom_pane/async_questions/state.rs)
 - [bottom_pane/request_user_input/mod.rs](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/tui/src/bottom_pane/request_user_input/mod.rs)

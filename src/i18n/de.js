@@ -1094,7 +1094,10 @@ const dictionaryde = {
   "New session": "Neue Sitzung",
   "Unchanged note omitted": "Unveränderte Notiz nicht erneut gesendet",
   "Could not confirm insertion. Check the paused queue before sending again.": "Einfügen nicht bestätigt. Vor erneutem Senden die pausierte Warteschlange prüfen.",
-  "Added to draft": "Zum Entwurf hinzugefügt"
+  "Added to draft": "Zum Entwurf hinzugefügt",
+  "Plan · {0}": "Plan · {0}",
+  "Done": "Erledigt",
+  "Pending": "Ausstehend"
 };
 
 module.exports = { dictionaryde };

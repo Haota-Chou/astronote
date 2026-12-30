@@ -2,6 +2,7 @@
 
 const { consumeLines, closeChild } = require("./stdio.js");
 const { tr } = require("../../i18n/index.js");
+const { privateOutbound } = require("../../core/private-text.js");
 
 // Codex App Server v2, stdio. Server request IDs and client request IDs are
 // independent spaces (both can be 1). A successful turn/start only accepts
@@ -46,6 +47,16 @@ function appServer(client, child, transport) {
     if (frame?.method) {
       const turn=client.turn;
       if (frame.id==null) {
+        const own=client.id && frame.params?.threadId===client.id;
+        // Compaction may also be reported after completion. An archived or
+        // externally reconfigured idle thread must be revalidated on resume.
+        if (own && frame.method==="thread/compacted") client.compacted=true;
+        if (!turn && client.id && (own && ["thread/closed","thread/archived","thread/deleted",
+            "thread/reverted","thread/settings/updated","turn/started"].includes(frame.method) ||
+            ["account/login/completed","account/updated"].includes(frame.method))) {
+          client.close();
+          return;
+        }
         turn?.notify(frame.method,frame.params || {});
         return;
       }
@@ -63,7 +74,8 @@ function appServer(client, child, transport) {
     pending.delete(frame.id);
     clearTimeout(item.timer);
     if (frame.error) {
-      const error=Error(String(frame.error.message || "Codex "+item.method+" failed.").slice(0,1024));
+      const msg=frame.error.message;
+      const error=Error(typeof msg==="string" && msg && !privateOutbound(msg) ? msg.slice(0,1024) : "Codex "+item.method+" failed.");
       if (item.method==="initialize" && frame.error.code===-32601) error.unsupported=true;
       item.reject(error);
     } else if (Object.hasOwn(frame,"result")) item.resolve(frame.result);

@@ -527,3 +527,39 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Live native checklist shares the existing disclosure and timer. */
+.mais-live-exec.has-plan .mais-live-exec-meta {
+  color: var(--mais-tint);
+  font: 500 11px/1.45 var(--mais-font-ui);
+  font-variant-numeric: tabular-nums;
+}
+.mais-plan-list.is-hidden { display: none; }
+.mais-plan-list:not(.is-hidden) {
+  display: grid;
+  gap: 5px;
+  max-block-size: max(80px, 32cqh);
+  overflow: auto;
+}
+.mais-plan-step {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  color: var(--mais-quiet);
+  font: 400 12.5px/1.55 var(--mais-font-ui);
+  overflow-wrap: anywhere;
+}
+.mais-plan-step > span:first-child {
+  display: inline-flex;
+  justify-content: center;
+  flex: none;
+  width: 14px;
+  align-self: flex-start;
+  margin-top: 3px;
+  color: var(--mais-tint);
+}
+.mais-plan-step svg { width: 13px; height: 13px; }
+.mais-plan-step[data-status="running"] { color: var(--mais-text); font-weight: 550; }
+.mais-plan-step[data-status="pending"] > span:first-child { color: var(--mais-quiet); opacity: .7; }
+.mais-plan-step[data-status="completed"] > span:first-child { color: var(--mais-ok); }

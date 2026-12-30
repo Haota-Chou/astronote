@@ -1094,7 +1094,10 @@ const dictionaryes = {
   "New session": "Sesión nueva",
   "Unchanged note omitted": "Nota sin cambios, no reenviada",
   "Could not confirm insertion. Check the paused queue before sending again.": "Inserción sin confirmar. Revisa la cola pausada antes de reenviar.",
-  "Added to draft": "Añadido al borrador"
+  "Added to draft": "Añadido al borrador",
+  "Plan · {0}": "Plan · {0}",
+  "Done": "Listo",
+  "Pending": "Pendiente"
 };
 
 module.exports = { dictionaryes };

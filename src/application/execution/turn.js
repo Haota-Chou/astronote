@@ -365,6 +365,7 @@ async function executeTurnPayload(view, payload, renderStreamText) {
     runCtx,
     isCurrent: isRunCurrent,
     setStatus: setLiveStatus,
+    setPlan: plan=>{ if (isRunCurrent()) liveController.setPlan(plan); },
     startStep: (spec) => {
       if (isRunCurrent()) liveController.startStep(spec);
     },

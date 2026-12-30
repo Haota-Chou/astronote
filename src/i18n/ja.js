@@ -1094,7 +1094,10 @@ const dictionaryja = {
   "New session": "新しいセッション",
   "Unchanged note omitted": "未変更のノートは再送していません",
   "Could not confirm insertion. Check the paused queue before sending again.": "挿入を確認できません。再送前に一時停止中のキューを確認してください。",
-  "Added to draft": "下書きに追加"
+  "Added to draft": "下書きに追加",
+  "Plan · {0}": "計画 · {0}",
+  "Done": "完了",
+  "Pending": "保留中"
 };
 
 module.exports = { dictionaryja };

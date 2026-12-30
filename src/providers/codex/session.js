@@ -20,7 +20,7 @@ const { tr, getCurrentLanguage } = require("../../i18n/index.js");
 // credentials. Changed local configuration invalidates the warm process.
 function runtimeIdentity(bin,cwd) {
   const home=process.env.CODEX_HOME || path.join(os.homedir(),".codex");
-  const files=[bin,path.join(home,"auth.json"),path.join(home,"config.toml")];
+  const files=[bin,...["auth.json","config.toml","AGENTS.md","AGENTS.override.md"].map(f=>path.join(home,f))];
   for (let p=cwd; path.isAbsolute(p) && !/^[\\/]{2}/.test(p);p=path.dirname(p)) {
     files.push(path.join(p,"AGENTS.md"),path.join(p,"AGENTS.override.md"),path.join(p,".codex","config.toml"));
     if (p===path.dirname(p)) break;

@@ -1094,7 +1094,10 @@ const dictionaryko = {
   "New session": "새 세션",
   "Unchanged note omitted": "변경되지 않은 노트를 다시 보내지 않음",
   "Could not confirm insertion. Check the paused queue before sending again.": "삽입을 확인할 수 없습니다. 다시 보내기 전에 일시 중지된 대기열을 확인하세요.",
-  "Added to draft": "초안에 추가됨"
+  "Added to draft": "초안에 추가됨",
+  "Plan · {0}": "계획 · {0}",
+  "Done": "완료",
+  "Pending": "대기 중"
 };
 
 module.exports = { dictionaryko };

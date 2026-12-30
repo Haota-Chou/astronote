@@ -1094,7 +1094,10 @@ const dictionaryfr = {
   "New session": "Nouvelle session",
   "Unchanged note omitted": "Note inchangée, non renvoyée",
   "Could not confirm insertion. Check the paused queue before sending again.": "Insertion non confirmée. Vérifiez la file en pause avant tout renvoi.",
-  "Added to draft": "Ajouté au brouillon"
+  "Added to draft": "Ajouté au brouillon",
+  "Plan · {0}": "Plan · {0}",
+  "Done": "Terminé",
+  "Pending": "En attente"
 };
 
 module.exports = { dictionaryfr };
