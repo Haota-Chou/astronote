@@ -19,10 +19,13 @@ async function directFile(video,a,signal,until,fresh,tree) {
   if (!a.allowed) return {code:"denied"};
   const limit=48*1024*1024;
   const response=await win.fetch(url,{credentials:"omit",mode:"same-origin",redirect:"error",referrerPolicy:"no-referrer",signal});
-  if (!response.ok || !/^(?:video|audio)\//i.test(response.headers.get("content-type") || "") || !response.body) {
-    await response.body?.cancel();
-    if ([401,403].includes(response.status)) return {code:"login_required"};
-    if (response.status===429 || response.headers.get("cf-mitigated")==="challenge") return {code:"captcha"};
+  const challenge=response.headers.get("cf-mitigated")==="challenge";
+  if (challenge || !response.ok || !/^(?:video|audio)\//i.test(response.headers.get("content-type") || "") || !response.body) {
+    try {await response.body?.cancel();} catch (_) { /* The barrier still applies. */ }
+    if (challenge) return {code:"captcha"};
+    if (response.status===401) return {code:"login_required"};
+    if (response.status===403) return {code:"restricted"};
+    if (response.status===429) return {code:"media_error"};
     return {code:"local_unsupported"};
   }
   if (+response.headers.get("content-length")>limit) {await response.body.cancel();return {code:"local_limit"};}
@@ -42,29 +45,79 @@ async function directFile(video,a,signal,until,fresh,tree) {
   return {bytes};
 }
 
-const stopCodes=new Set(["denied","restricted","protected","protected_media","stopped","stale_element",
-  "changed_tab","captcha","login_required","disabled","disconnected","unexpected_navigation"]);
+// A local extractor's 401/403, timeout or size limit says nothing about
+// the user's authorized player. Only downgrade after re-checking that
+// player, its frame and the current page's access barriers.
+const hardStops=new Set(["denied","protected","protected_media","stopped","stale_element",
+  "changed_tab","captcha","disabled","disconnected","unexpected_navigation","address","no_video"]);
+const misses=new WeakMap();
+
+function interrupted(ctx) {
+  const {signal,current,session,page,player}=ctx;
+  if (signal.aborted) return "stopped";
+  if (!current()) return "changed_tab";
+  if (player.protected) return "protected_media";
+  if (session.localMediaRefused || session.refused || session.navigation?.blocked(page.url)) return "denied";
+  return "";
+}
+
+async function barrier(ctx) {
+  try {
+    const block=interrupted(ctx);
+    if (block) return block;
+    const state=await ctx.run("probe");
+    return interrupted(ctx) || state?.code || (state?.player?.protected ? "protected_media" :
+      !state?.player || state.player.token && state.player.token!==ctx.player.token ? "stale_element":"");
+  } catch (_) {return ctx.signal.aborted ? "stopped":"stale_element";}
+}
 
 async function accelerate(ctx,a) {
-  const {session,view,run,player,page,current,signal}=ctx;
-  const manual=a.engine==="local";
-  const miss=code=>manual || stopCodes.has(code) ? {code}:null;
-  if (a.engine==="player" || !view.plugin || !current()) return null;
-  if (session.localMediaRefused || session.refused || session.navigation?.blocked(page.url)) return {code:"denied"};
+  if (a.engine==="player") return null;
+  const {session,view,player,page}=ctx;
+  const manual=a.engine==="local",block=interrupted(ctx);
+  if (block) return {code:block};
+  if (!view.plugin) return manual ? {code:"tools_unavailable"}:null;
+  if (!manual && (a.track || a.action==="video_frames" && a.interval!=null)) return null;
+  if (player.frameId!=="f0" || !webAddress(page.url,true,true)) return manual ? {code:"local_unsupported"}:null;
+
+  // Per turn and player instance only. A deliberate change of executable
+  // paths or a manual retry may use a newly available tool.
+  const config=view.plugin.settings?.media || {};
+  const key=JSON.stringify([config.ffmpeg,config.ffprobe,config.ytDlp]);
+  if (!misses.has(session)) misses.set(session,new Map());
+  const skipped=misses.get(session);
+  const prior=skipped.get(player.token);
+  const capability=a.action==="video_frames" || a.action==="video_audio_segment" ? "decode":"metadata";
+  if (!manual && prior?.key===key && (prior.all || prior[capability])) return null;
+  let result;
+  try {result=await attempt(ctx,a,config);}
+  catch (_) {result={code:"media_error"};}
+  const closed=interrupted(ctx);
+  if (closed || result.barrier || hardStops.has(result.code)) return {code:closed || result.code};
+  const after=await barrier(ctx);
+  if (after) return {code:after};
+  if (!result.code) return result;
+  if (manual) return {code:result.code};
+  // A missing subtitle/metadata tool before any request does not imply
+  // that a direct file cannot be decoded by an independently installed tool.
+  const next=prior?.key===key ? prior : {key};
+  next[ctx.localAttempted || result.code!=="tools_unavailable" ? "all":capability]=true;
+  skipped.set(player.token,next);
+  return null;
+}
+
+async function attempt(ctx,a,config) {
+  const {session,run,player,page,signal}=ctx;
   const visual=a.action==="video_frames",sound=a.action==="video_audio_segment",decode=visual || sound;
-  // An explicit interval requests regular samples, not scene detection.
-  if (!manual && visual && a.interval!=null) return null;
-  if (a.track && !manual || player.frameId!=="f0" || player.protected || !webAddress(page.url,true,true))
-    return miss("local_unsupported");
-  const config=view.plugin.settings.media || {};
   const found=await discoverMediaTools(config,signal);
-  if (!current()) return {code:"stopped"};
-  if (decode && !found.ffmpeg.available || !decode && !found.ytDlp.available) return miss("tools_unavailable");
+  const block=interrupted(ctx);
+  if (block) return {code:block};
+  if (decode && !found.ffmpeg.available || !decode && !found.ytDlp.available) return {code:"tools_unavailable"};
   const check=decode ? await run("file_check",{},directFile) : {};
-  if (check.code) return miss(check.code);
+  if (check.code) return {code:check.code,barrier:["login_required","restricted"].includes(check.code)};
   const direct=!!check.direct;
   const url=direct ? null : localMediaCandidate(page.url);
-  if (!direct && (!url || !found.ytDlp.available || ctx.count!==1)) return miss("local_unsupported");
+  if (!direct && (!url || !found.ytDlp.available || ctx.count!==1)) return {code:"local_unsupported"};
   const tools={};
   if (!direct) tools.ytDlp=found.ytDlp;
   if (decode) {
@@ -75,12 +128,17 @@ async function accelerate(ctx,a) {
     a.action==="video_playlist" ? tr("Video information","视频信息") : tr("Read captions","读取字幕");
   const disclosure=direct ?
     tr("Read this public file without credentials. The decoder uses memory only.","以匿名方式读取当前公开文件。解码仅在内存中进行。") :
-    tr("Use a temporary authenticated loopback relay for this public site and its media hosts. No browser login is shared.",
-       "通过临时的本机认证转发访问当前公开站点及其媒体服务器，不共享浏览器登录状态。");
+    tr("An authenticated local relay lets the extractor contact this site and third-party public media services without sharing your browser login.",
+       "提取工具将通过临时本机认证转发访问此站和第三方公开媒体服务，不共享浏览器登录状态。");
   const seconds=decode ? " · "+(a.start ?? 0)+"–"+(a.end ?? player.duration ?? "…")+" s":"";
-  const ok=await session.confirm({title:tr("Run local media tools?","运行本机媒体工具？"),
-    target:url || new URL(page.url).origin,detail:[purpose+seconds,disclosure,...Object.values(tools).map(t=>t.path)].join("\n"),
-    approve:tr("Allow once","允许一次")},page);
+  const checkPage=await barrier(ctx);
+  if (checkPage) return {code:checkPage,barrier:true};
+  let ok=false;
+  try {
+    ok=await session.confirm({title:tr("Run local media tools?","运行本机媒体工具？"),
+      target:url || new URL(page.url).origin,detail:[purpose+seconds,disclosure,...Object.values(tools).map(t=>t.path)].join("\n"),
+      approve:tr("Allow once","允许一次")},page);
+  } catch (_) { /* An interrupted permission dialog is not consent. */ }
   if (!ok) {
     session.localMediaRefused=true;
     session.refusedMedia ??= new Map();
@@ -89,43 +147,47 @@ async function accelerate(ctx,a) {
       a.action==="video_playlist" ? ["video_playlist"]:["video_subtitles","video_transcript"]);
     return {code:signal.aborted ? "stopped":"denied"};
   }
-  if (!current()) return {code:"changed_tab"};
-  const before=await run("probe");
-  if (!before.player) return {code:before.code || "stale_element"};
+  const before=await barrier(ctx);
+  if (before) return {code:before,barrier:true};
+  ctx.localAttempted=true;
+  return execute(ctx,a,tools,url,decode);
+}
+
+async function execute(ctx,a,tools,url,decode) {
+  const {signal,run}=ctx;
   const job=new AbortController();
   const stop=()=>job.abort();
   signal.addEventListener("abort",stop,{once:true});
-  let checking,issue;
+  let checking,issue,data,result;
+  const current=()=>!job.signal.aborted && !interrupted(ctx);
   const guard=setInterval(()=>{
-    if (!current()) {issue="changed_tab";stop();return;}
     if (checking || job.signal.aborted) return;
-    checking=run("probe").then(value=>{
-      if (!value?.player) {issue=value?.code || "stale_element";stop();}
-    }).catch(()=>{issue="stale_element";stop();}).finally(()=>{checking=null;});
+    checking=barrier(ctx).then(code=>{
+      if (code) {issue=code;stop();}
+    }).finally(()=>{checking=null;});
   },850);
-  let data;
   try {
-    if (signal.aborted || !current()) return {code:"stopped"};
     const verified=await probeMediaTools(tools,job.signal);
-    if (job.signal.aborted || !current()) return {code:issue || "stopped"};
-    if (decode && !verified.ffmpeg.available || !direct && !verified.ytDlp.available) return miss("tools_unavailable");
     const args={...a,tools:verified,signal:job.signal,current};
-    let result;
-    if (direct) {
+    if (!current()) result={code:"stopped"};
+    else if (decode && !verified.ffmpeg.available || url && !verified.ytDlp.available) result={code:"tools_unavailable"};
+    else if (url) result=await localMedia({...args,url});
+    else {
       data=await run("file_data",{allowed:true},directFile,24000);
-      if (!data.bytes) return miss(data.code || "media_error");
-      result=await decodeLocalMedia({...args,bytes:data.bytes});
-    } else result=await localMedia({...args,url});
-    if (job.signal.aborted || !current()) return {code:issue || "stopped"};
-    const after=await run("probe");
-    if (!after.player || !current()) return {code:after.code || "stale_element"};
-    if (result.code) return miss(result.code);
-    return {...result,method:direct ? "ffmpeg":decode ? "yt-dlp+ffmpeg":"yt-dlp",source:result.source || (direct ? "public_file":"public_page")};
-  } catch (_) {return {code:issue || (job.signal.aborted ? "stopped":"media_error")};}
+      if (!data.bytes) result={code:data.code || "media_error"};
+      else if (current()) result=await decodeLocalMedia({...args,bytes:data.bytes});
+    }
+  } catch (_) {result={code:"media_error"};}
   finally {
+    clearInterval(guard);
     signal.removeEventListener("abort",stop);
-    clearInterval(guard);stop();data?.bytes?.fill?.(0);
+    data?.bytes?.fill?.(0);
+    if (checking) await checking;
+    stop();
   }
+  if (issue) return {code:issue,barrier:true};
+  if (!result || result.code) return {code:result?.code || "media_error"};
+  return {...result,method:!url ? "ffmpeg":decode ? "yt-dlp+ffmpeg":"yt-dlp",source:result.source || (!url ? "public_file":"public_page")};
 }
 
 module.exports={accelerate};

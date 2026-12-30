@@ -108,3 +108,5 @@ require("./cases/reply-feedback.cjs");
 require("./cases/network-global.cjs");
 
 require("./cases/accelerator-global.cjs");
+
+require("./cases/captions-global.cjs");

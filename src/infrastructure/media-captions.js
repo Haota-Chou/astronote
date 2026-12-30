@@ -2,11 +2,12 @@
 
 const { parseCaptionResource } = require("../core/media-captions.js");
 const { loopbackOrigin, webAddress } = require("../core/web-address.js");
+const { captionResources } = require("./media-caption-sources.js");
 
 // Serialized as a single fixed program in the player's isolated world.
 // Only sanitized text and timestamps cross back. No resource addresses,
 // response metadata or page-provided functions are returned to the host.
-async function captionTask(video,a,signal,until,fresh,tree,row,parse) {
+async function captionTask(video,a,signal,until,fresh,tree,row,parse,discover) {
   const doc=video.ownerDocument, win=doc.defaultView;
   const chapters=a.action==="video_playlist", empty=chapters ? "no_chapters":"no_captions";
   const at=a.offset || 0, from=a.start ?? 0, to=a.end ?? Infinity;
@@ -16,20 +17,30 @@ async function captionTask(video,a,signal,until,fresh,tree,row,parse) {
   const validTime=t=>Number.isFinite(t) && t>=0 && t<=31536000;
   const safeLanguage=s=>typeof s==="string" && /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/i.test(s) ? s : "";
   const matches=s=>!!lang && safeLanguage(s).toLowerCase().split("-")[0]===lang.split("-")[0];
-  const unsafe=s=>tree.confidential(s) || /(?:[?&#]|\b)(?:signature|x-amz-signature|authkey|csrf|xsrf|sid|ticket|sig|auth_token|id_token)=\S+|https?:\/\/[^/\s]*@/i.test(s);
+  const unsafe=s=>tree.confidential(s) || /(?:[?&#]|\b)(?:signature|x-(?:amz|goog)-[\w-]+|auth_?key|csrf|xsrf|sid|ticket|sig|lsig|sparams|expires?|key-pair-id|policy|auth_token|id_token|hdnea|hdnts)\s*=\s*\S+|https?:\/\//i.test(s);
+  let withheld=[];
+  function concealed(s) {
+    for (let n=0;n<4;n++) {
+      if (unsafe(s) || withheld.some(value=>value.length>=4 ? s.includes(value) : s.trim()===value)) return true;
+      if (!/%[a-f\d]{2}/i.test(s)) return false;
+      try {s=decodeURIComponent(s.replace(/%(?![a-f\d]{2})/gi,"%25"));}
+      catch (_) {return true;}
+    }
+    return true;
+  }
   const safe=s=>{
     if (typeof s!=="string") return "";
     const text=s.replace(/<[^>\n]{1,120}>/g,"").replace(/&(lt|gt|amp|quot|nbsp|#39);/g,
       (_,k)=>({lt:"<",gt:">",amp:"&",quot:'"',nbsp:" ","#39":"'"}[k]));
-    return unsafe(text.normalize("NFKC").replace(/[\u200b-\u200f\ufeff]/g,"")) ? "[private]" : tree.clean(text,24001);
+    return concealed(text.normalize("NFKC").replace(/[\u200b-\u200f\ufeff]/g,"")) ? "[private]" : tree.clean(text,24001);
   };
   function timed(s) {
     const m=/^(?:(\d{1,5}):)?(\d{1,3}):([0-5]\d)(?:[.,](\d{1,3}))?$/.exec(s?.trim());
     return m ? +(m[1] || 0)*3600 + +m[2]*60 + +m[3] + +(m[4] || "0")/10**(m[4]?.length || 0) : NaN;
   }
-  function page(list,info,select=x=>x) {
+  function page(list,info,select=x=>x,offset=at) {
     const result=[],texts=[];
-    let chars=0,i=at;
+    let chars=0,i=offset;
     for (;i<list.length;i++) {
       const item=select(list[i]);
       if (!item) continue;
@@ -44,7 +55,8 @@ async function captionTask(video,a,signal,until,fresh,tree,row,parse) {
       result.push(chapters ? {title:text,...(validTime(start)?{start}:{})} : {start,end,text});
     }
     if (!result.length) return null;
-    if (unsafe(texts.join("\n"))) return {code:"protected"};
+    const combined=texts.join("");
+    if (concealed(texts.join("\n")) || withheld.some(value=>value.length>=4 && combined.includes(value))) return {code:"protected"};
     return {...info,[chapters ? "chapters":"cues"]:result,...(i<list.length ? {next:i,partial:true}:{})};
   }
 
@@ -57,9 +69,11 @@ async function captionTask(video,a,signal,until,fresh,tree,row,parse) {
     (t.mode==="showing" ? 4:t.mode==="hidden" ? 2:0);
   ranked.sort((x,y)=>score(y)-score(x));
   const trackElement=t=>els.find(el=>el.track===t);
-  function native() {
+  function native(prefer=true) {
     for (const t of ranked) {
       const element=trackElement(t),disabled=t.mode==="disabled";
+      if (element?.closest?.("[data-private],[data-sensitive],[data-redact],[data-confidential]")) continue;
+      if (prefer && !a.track && lang && t.language && !matches(t.language)) continue;
       // A disabled <track> might start a credentialed request if enabled.
       // Only expose an already loaded or programmatically installed track.
       if (disabled && element && element.readyState!==2) continue;
@@ -146,78 +160,25 @@ async function captionTask(video,a,signal,until,fresh,tree,row,parse) {
       {source:"visible_caption",kind:"subtitles",partial:true,approximate:true,observedAt:start});
   }
 
-  function eligible(entry) {
-    if (!entry?.name || entry.name.length>2048 || entry.responseStatus && entry.responseStatus!==200 ||
-        !["track","xmlhttprequest","fetch","video"].includes(entry.initiatorType)) return null;
+  const candidates=inlineOnly=>discover(video,a,ranked,single,unsafe,safeLanguage,matches,inlineOnly);
+  // Keep at most one short-lived sequence of sanitized continuation pages
+  // in this document. An expiring signed address never becomes a host-side
+  // cursor. Every page still needs a current descriptor and origin grant.
+  const timeline=Symbol.for("astronote.media.pages.18");
+  let pending;
+  async function sequence(item) {
     try {
-      const u=new URL(entry.name),host=u.hostname;
-      if (u.username || u.password || u.hash || !/^https?:$/.test(u.protocol)) return null;
-      const same=u.origin===win.location.origin;
-      if (!same && (u.protocol!=="https:" || u.port || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host) ||
-          /(?:^|\.)(?:local|lan|localhost|localdomain|home|internal|intranet|arpa|onion|invalid|nip\.io|sslip\.io)$/i.test(host) ||
-          /(?:^|\.)(?:login|signin|idp|passport|sso|accounts|wallet|bank)\./i.test(host))) return null;
-      const path=decodeURIComponent(u.pathname);
-      if (unsafe(path) || /[%?#;\\:\u0000-\u001f]/.test(path) ||
-          /(?:^|\/)(?:sso|log[-_]?(?:in|out|on|off)|sign[-_]?(?:in|out)|pay|buy|purchase|checkout|billing|payment|password|captcha|unsubscribe|destroy|unenroll|delete|remove|transfer|erase|转账|支付|删除|退订|退课|购买|登录|登入|登出|注销)(?:[./]|$)/i.test(path) ||
-          /(?:^|\/)(?:signature|token|key|session|jwt|apikey|ticket|secret|access[_-]?token)(?:\/|=)/i.test(path)) return null;
-      for (const [k,v] of u.searchParams) {
-        if (/^(?:lang|language|tlang)$/i.test(k) && safeLanguage(v)) continue;
-        if (/^(?:fmt|format)$/i.test(k) && /^(?:vtt|srt|json|json3)$/i.test(v)) continue;
-        return null;
-      }
-      const ext=/\.(vtt|srt|json)$/i.exec(path)?.[1]?.toLowerCase();
-      if (!ext) return null;
-      const element=els.find(el=>el.src===u.href), track=element?.track;
-      if (entry.responseStatus!==200 && !(entry.decodedBodySize>0) && element?.readyState!==2) return null;
-      if (element && !ranked.includes(track) || !element && (!single || a.track || chapters || entry.initiatorType==="track")) return null;
-      // A directory called "subtitles" also contains preferences and
-      // analytics. Match a subtitle filename or an ID within a subtitle
-      // namespace, never a generic JSON document or a JSON API response.
-      if (!element && ext==="json" &&
-          !/(?:^|[./_-])(?:subtitles?|captions?|transcripts?|timedtext)(?:[._-](?:[a-z]{2,3}(?:-[a-z]{2,8})?|\d+))?\.json$/i.test(path) &&
-          !/\/(?:subtitles?|captions?|transcripts?)\/(?:[a-z]{2,3}(?:-[a-z]{2,8})?|\d+|[0-9a-f]{20,64})\.json$/i.test(path)) return null;
-      const language=safeLanguage(track?.language || u.searchParams.get("lang") || /(?:^|[./_-])([a-z]{2}(?:-[a-z]{2})?)\.\w+$/i.exec(path)?.[1]);
-      if (!element && language && lang && !matches(language)) return null;
-      return {url:u.href,origin:u.origin,ext,track,language,same,path,started:entry.startTime};
-    } catch (_) { return null; }
-  }
-  function candidates() {
-    // Keep only already observed resources. Don't guess URLs or try one
-    // lesson after another. Prefer a track owned by this exact video.
-    const options=new Map();
-    const resources=win.performance.getEntriesByType("resource").slice(-2048);
-    for (const entry of resources) {
-      const item=eligible(entry);
-      if (item) options.set(item.url,item);
-    }
-    const rows=[...options.values()];
-    const linked=rows.filter(r=>r.track).sort((x,y)=>ranked.indexOf(x.track)-ranked.indexOf(y.track));
-    if (linked.length) return linked.slice(0,3);
-    // On an SPA, performance may still include subtitles for the previous
-    // player. A matching filename is stronger than a language hint. Generic
-    // captions can be used if they belong to the current load window.
-    const src=video.currentSrc;
-    const opaque=!!video.srcObject || /^(?:blob|data|mediastream):/i.test(src);
-    const current=opaque ? null:resources.findLast(entry=>entry.name===src);
-    const since=video[Symbol.for("astronote.media.load.17")];
-    if (opaque && !Number.isFinite(since)) return [];
-    const from=opaque ? since : current?.startTime;
-    const freshRows=rows.filter(r=>!Number.isFinite(from) || Number.isFinite(r.started) && r.started>=from);
-    let stem="";
-    if (/^https?:/.test(src)) {
-      try { stem=decodeURIComponent(new URL(src).pathname.split("/").pop()).replace(/\.[^.]+$/,"").toLowerCase(); }
-      catch (_) { return []; }
-    }
-    const expected=freshRows.filter(r=>stem && r.path.split("/").pop().toLowerCase().startsWith(stem+"."));
-    const relevant=expected.length ? expected : freshRows.filter(r=>{
-      if (!stem || !current) return true;
-      return /^(?:(?:subtitles?|captions?|transcripts?|timedtext)(?:[._-][a-z]{2,3}(?:-[a-z]{2,8})?)?|[a-z]{2,3}(?:-[a-z]{2,8})?)\.\w+$/i.test(r.path.split("/").pop());
-    });
-    const specific=relevant.filter(r=>matches(r.language));
-    if (specific.length===1) return specific;
-    return relevant.length===1 ? relevant : [];
+      if (!win.crypto?.subtle || typeof TextEncoder!=="function") return null;
+      const bytes=new TextEncoder().encode(item.url);
+      const hash=new Uint8Array(await win.crypto.subtle.digest("SHA-256",bytes));
+      return JSON.stringify([a.token,a.action,lang,from,to,item.language,item.ext,tracks.indexOf(item.track),...hash]);
+    } catch (_) {return null;}
   }
   async function resource(item) {
+    const cache=doc[timeline];
+    if (at && cache?.pages.has(at) && cache.expires>Date.now() && cache.key===await sequence(item))
+      return cache.pages.get(at);
+    if (issue()) return {code:issue()};
     // Reuse an available browser cache entry, otherwise permit only a
     // credential-free GET at exactly the observed address. Never follow
     // redirects, rehydrate a signed link or inspect request headers.
@@ -234,7 +195,7 @@ async function captionTask(video,a,signal,until,fresh,tree,row,parse) {
       return {code:"restricted"};
     }
     const size=4*1024*1024;
-    if (!/^(?:text\/(?:plain|vtt|srt)|application\/(?:x-subrip|octet-stream|json|vtt))$/i.test(type) ||
+    if (!/^(?:text\/(?:plain|xml|vtt|srt|json|ttml)|application\/(?:x-subrip|octet-stream|json|vtt|xml|(?:ttml|dfxp)\+xml|ttml|dfxp))$/i.test(type) ||
         Number(response.headers.get("content-length"))>size) { await response.body.cancel(); return null; }
     const reader=response.body.getReader(), decoder=new TextDecoder("utf-8",{fatal:true});
     let bytes=0,text="",done=false;
@@ -253,9 +214,26 @@ async function captionTask(video,a,signal,until,fresh,tree,row,parse) {
     if (issue()) return {code:issue()};
     if (/^\s*(?:<!DOCTYPE html|<html\b|<form\b)/i.test(text)) return {code:"restricted"};
     const rows=parse(text,item.ext);
-    return page(rows,{source:"resource_"+item.ext,association:item.track ? "player":"document",
+    withheld=item.sensitive;
+    const info={source:"resource_"+item.ext,association:item.track || item.script ? "player":"document",
       kind:item.track?.kind || "subtitles",language:item.language,
-      ...(item.track && !chapters ? {track:tracks.indexOf(item.track)+1}:{})});
+      ...(item.track && !chapters ? {track:tracks.indexOf(item.track)+1}:{})};
+    const first=page(rows,info);
+    if (first?.next!=null) {
+      const key=await sequence(item);
+      if (key) {
+        const pages=new Map();
+        let offset=first.next;
+        while (offset!=null) {
+          const result=page(rows,info,undefined,offset);
+          if (!result) break;
+          pages.set(offset,result);
+          offset=result.next;
+        }
+        pending={key,pages,expires:Date.now()+120000};
+      }
+    }
+    return first;
   }
 
   if (issue()) return {code:issue()};
@@ -272,10 +250,13 @@ async function captionTask(video,a,signal,until,fresh,tree,row,parse) {
   const resources=candidates();
   // Ask the host about origins only. Keep full addresses in this realm,
   // and compare the selected resource set again after the policy check.
-  const ticket=Symbol.for("astronote.media.captions.17");
-  const locations=resources.map(r=>r.url);
+  const ticket=Symbol.for("astronote.media.captions.18");
+  const same=items=>items.length===resources.length && items.every((v,i)=>{
+    const item=resources[i];
+    return v.url===item.url && v.element===item.element && v.script===item.script && v.language===item.language;
+  });
   if (!a.check && resources.length) {
-    const hold={id:a.op,locations};
+    const hold={id:a.op,resources};
     Object.defineProperty(video,ticket,{value:hold,configurable:true});
     win.setTimeout(()=>{ if (video[ticket]===hold) delete video[ticket]; },10000);
     return {check:a.op,origins:[...new Set(resources.map(r=>r.origin))]};
@@ -284,12 +265,21 @@ async function captionTask(video,a,signal,until,fresh,tree,row,parse) {
     const held=video[ticket];
     if (!held || held.id!==a.check) return {code:"stale_element"};
     delete video[ticket];
-    if (JSON.stringify(held.locations)!==JSON.stringify(locations)) return {code:"stale_element"};
+    if (!same(held.resources)) return {code:"stale_element"};
   }
   for (const item of resources) {
-    if (issue()) return {code:issue()};
+    const barrier=issue() || tree.challenge?.(doc);
+    if (barrier) return {code:barrier};
     try {
       const content=await resource(item);
+      if (issue()) return {code:issue()};
+      if (content?.code) return content;
+      if (!same(candidates(!!item.script))) return {code:"stale_element"};
+      if (pending) {
+        if (doc[timeline]) win.clearTimeout?.(doc[timeline].timer);
+        Object.defineProperty(doc,timeline,{value:pending,configurable:true});
+        pending.timer=win.setTimeout(()=>{ if (doc[timeline]===pending) delete doc[timeline]; },120000);
+      }
       if (content) return content;
     } catch (_) {
       // Fetch deliberately does not distinguish failed redirects from a
@@ -299,6 +289,10 @@ async function captionTask(video,a,signal,until,fresh,tree,row,parse) {
   }
   if (issue()) return {code:issue()};
   if (a.track) return {code:empty};
+  if (lang) {
+    const other=native(false);
+    if (other) return other;
+  }
   return (chapters ? chapterList() : transcript() || activeCaption()) || {code:empty};
 }
 
@@ -306,13 +300,14 @@ async function captionTask(video,a,signal,until,fresh,tree,row,parse) {
 // same pure parser used by the optional local tools. Both sources are
 // module-owned and immutable, no request parameter participates here.
 const program=Object.freeze({
-  toString:()=>"((...args)=>("+captionTask.toString()+")(...args,"+parseCaptionResource.toString()+"))"
+  toString:()=>"((...args)=>("+captionTask.toString()+")(...args,"+parseCaptionResource.toString()+","+captionResources.toString()+"))"
 });
 
 async function readCaptions(run,a,navigation) {
   const {action,track,start,end,offset,language}=a;
   const args={track,start,end,offset,language};
   let result=await run(action,args,program,7600);
+  const origins=result?.origins || [];
   // Reuse the current navigation grant. Loading a page does not grant
   // access to unrelated services even if the page embeds their URLs.
   if (result?.origins) {
@@ -330,6 +325,8 @@ async function readCaptions(run,a,navigation) {
   // An asynchronous track response must still refer to this media, frame
   // and document. Also re-evaluate privacy / CAPTCHA barriers before delivery.
   const check=await run("probe");
+  if (origins.some(origin=>navigation?.blocked(origin))) return {code:"denied"};
+  if (check?.player?.protected) return {code:"protected_media"};
   return check?.player ? result : {code:check?.code || "stale_element"};
 }
 

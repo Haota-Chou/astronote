@@ -117,11 +117,19 @@ function mediaController(view,session,report) {
     const ctx={doc:view.rootEl?.ownerDocument,page,signal,player,current:()=>current(page),run,view,session,count:players.length};
     if (["video_subtitles","video_transcript","video_playlist"].includes(a.action)) {
       let c=a.engine==="local" ? await accelerate(ctx,a):await readCaptions(run,a,session.navigation);
-      if (a.engine!=="local" && ["no_captions","no_chapters"].includes(c.code) && !a.track)
-        c=await accelerate(ctx,a) || c;
+      if (a.engine!=="local" && ["no_captions","no_chapters"].includes(c.code) && !a.track) {
+        const local=await accelerate(ctx,a);
+        // A private course can publish a player track while the anonymous
+        // extractor is running. Check once before considering any audio.
+        if (local) c=local;
+        else if (ctx.localAttempted) c=await readCaptions(run,a,session.navigation);
+      }
       if (!c.code) {
         const {next,...details}=c;
-        const more=next!=null ? {next:{...a,...(c.method==="yt-dlp" ? {engine:"local"}:{}),...(c.track ? {track:c.track}:{}),offset:next,videoId}}:{};
+        // Extractor track numbers are not DOM TextTrack indices. Preserve
+        // auto on continuation rather than silently pinning a local engine.
+        const pin=c.track && (c.method!=="yt-dlp" || a.engine==="local");
+        const more=next!=null ? {next:{...a,...(pin ? {track:c.track}:{}),offset:next,videoId}}:{};
         if (a.action==="video_playlist") {
           if (privateText(c.chapters.map(q=>q.title).join("\n"))) return problem("protected");
           return finish("chapters",{...details,...more});
