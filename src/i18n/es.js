@@ -1,9 +1,15 @@
 "use strict";
 
+const { catalog } = require("./catalog.js");
 const { nativeLabels } = require("./native.js");
 const { composerLabels } = require("./composer.js");
 
-const dictionaryes = {
+const dictionaryes = catalog({
+  "Untitled session ({0})": "Sesión sin título ({0})",
+  "New chat": "Nuevo chat",
+  "**Run failed**: {0}": "**Error de ejecución**: {0}",
+  "Antigravity status: {0}{1}{2}": "Estado de Antigravity: {0}{1}{2}"
+}, () => ({
   ...composerLabels["es"],
   ...nativeLabels("es"),
   "New reply": "Nueva respuesta",
@@ -163,7 +169,6 @@ const dictionaryes = {
   "Search term": "Término de búsqueda",
   "Relative path, e.g. Projects/New note.md": "Ruta relativa, p. ej. Projects/New note.md",
   "Complete file contents": "Contenido completo del archivo",
-  "Untitled session ({0})": "Sesión sin título ({0})",
   "Read file": "Leer archivo",
   "Edit file": "Editar archivo",
   "Write file": "Escribir archivo",
@@ -228,7 +233,6 @@ const dictionaryes = {
   "Switch provider": "Cambiar proveedor",
   "Find or switch conversations": "Buscar o cambiar de chat",
   "Sync with local agent sessions now": "Sincronizar sesiones locales del agente",
-  "New chat": "Nuevo chat",
   "Open settings": "Abrir ajustes",
   "Input processing speed": "Velocidad de procesamiento de entrada",
   "Output speed": "Velocidad de salida",
@@ -397,7 +401,6 @@ const dictionaryes = {
   "Waiting for your choice": "Esperando tu elección",
   "Waiting for your choice below…": "Esperando tu elección abajo…",
   "(No text output)": "(Sin texto de salida)",
-  "**Run failed**: {0}": "**Error de ejecución**: {0}",
   "Codex turn failed": "Falló el turno de Codex",
   "Codex session connected": "Sesión de Codex conectada",
   "Codex is planning…": "Codex está planificando…",
@@ -421,7 +424,6 @@ const dictionaryes = {
   "Gemini is reasoning…": "Gemini está razonando…",
   "{0} (failed{1})": "{0} (fallo{1})",
   "\nIf this session is running on the desktop, Astronote syncs its updates automatically. Start a new chat in the top right to ask independently.": "\nAstral sincroniza automáticamente las sesiones activas del escritorio. Para preguntar por separado, abre un chat arriba a la derecha.",
-  "Antigravity status: {0}{1}{2}": "Estado de Antigravity: {0}{1}{2}",
   "Antigravity CLI exited with code {0}. Run agy in a terminal to sign in if necessary.": "Antigravity CLI terminó con código {0}. Si es necesario, ejecuta agy en la terminal para iniciar sesión.",
   "(Antigravity returned no text)": "(Antigravity no devolvió texto)",
   "[Read-only or chat-only mode. Analyze only. Do not create, modify, or write workspace files.]\n\n{0}": "[Modo de solo lectura o solo chat. Limítate al análisis. No crees, modifiques ni escribas archivos en el espacio de trabajo.]\n\n{0}",
@@ -1098,6 +1100,6 @@ const dictionaryes = {
   "Plan · {0}": "Plan · {0}",
   "Done": "Listo",
   "Pending": "Pendiente"
-};
+}));
 
 module.exports = { dictionaryes };

@@ -1,9 +1,15 @@
 "use strict";
 
+const { catalog } = require("./catalog.js");
 const { nativeLabels } = require("./native.js");
 const { composerLabels } = require("./composer.js");
 
-const dictionaryde = {
+const dictionaryde = catalog({
+  "Untitled session ({0})": "Unbenannte Sitzung ({0})",
+  "New chat": "Neuer Chat",
+  "**Run failed**: {0}": "**Ausführung fehlgeschlagen**: {0}",
+  "Antigravity status: {0}{1}{2}": "Antigravity-Status: {0}{1}{2}"
+}, () => ({
   ...composerLabels["de"],
   ...nativeLabels("de"),
   "New reply": "Neue Antwort",
@@ -163,7 +169,6 @@ const dictionaryde = {
   "Search term": "Suchbegriff",
   "Relative path, e.g. Projects/New note.md": "Relativer Pfad, z. B. Projects/New note.md",
   "Complete file contents": "Vollständiger Dateiinhalt",
-  "Untitled session ({0})": "Unbenannte Sitzung ({0})",
   "Read file": "Datei lesen",
   "Edit file": "Datei bearbeiten",
   "Write file": "Datei schreiben",
@@ -228,7 +233,6 @@ const dictionaryde = {
   "Switch provider": "Anbieter wechseln",
   "Find or switch conversations": "Chats suchen oder wechseln",
   "Sync with local agent sessions now": "Lokale Agentensitzungen jetzt synchronisieren",
-  "New chat": "Neuer Chat",
   "Open settings": "Einstellungen öffnen",
   "Input processing speed": "Eingabeverarbeitung",
   "Output speed": "Ausgabegeschwindigkeit",
@@ -397,7 +401,6 @@ const dictionaryde = {
   "Waiting for your choice": "Warte auf Auswahl",
   "Waiting for your choice below…": "Warte auf Auswahl unten…",
   "(No text output)": "(Keine Textausgabe)",
-  "**Run failed**: {0}": "**Ausführung fehlgeschlagen**: {0}",
   "Codex turn failed": "Codex-Runde fehlgeschlagen",
   "Codex session connected": "Codex-Sitzung verbunden",
   "Codex is planning…": "Codex plant…",
@@ -421,7 +424,6 @@ const dictionaryde = {
   "Gemini is reasoning…": "Gemini denkt nach…",
   "{0} (failed{1})": "{0} (Fehler{1})",
   "\nIf this session is running on the desktop, Astronote syncs its updates automatically. Start a new chat in the top right to ask independently.": "\nAktive Desktop-Sitzungen werden automatisch synchronisiert. Für separate Fragen oben rechts einen neuen Chat starten.",
-  "Antigravity status: {0}{1}{2}": "Antigravity-Status: {0}{1}{2}",
   "Antigravity CLI exited with code {0}. Run agy in a terminal to sign in if necessary.": "Antigravity-CLI mit Code {0} beendet. Bei Bedarf agy im Terminal starten und anmelden.",
   "(Antigravity returned no text)": "(Antigravity hat keinen Text zurückgegeben)",
   "[Read-only or chat-only mode. Analyze only. Do not create, modify, or write workspace files.]\n\n{0}": "[Nur Lesen oder Chat. Ausschließlich analysieren. Keine Dateien im Arbeitsbereich erstellen, bearbeiten oder schreiben.]\n\n{0}",
@@ -1098,6 +1100,6 @@ const dictionaryde = {
   "Plan · {0}": "Plan · {0}",
   "Done": "Erledigt",
   "Pending": "Ausstehend"
-};
+}));
 
 module.exports = { dictionaryde };

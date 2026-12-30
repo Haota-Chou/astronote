@@ -1,9 +1,15 @@
 "use strict";
 
+const { catalog } = require("./catalog.js");
 const { nativeLabels } = require("./native.js");
 const { composerLabels } = require("./composer.js");
 
-const dictionaryko = {
+const dictionaryko = catalog({
+  "Untitled session ({0})": "제목 없는 세션 ({0})",
+  "New chat": "새 채팅",
+  "**Run failed**: {0}": "**실행 실패**: {0}",
+  "Antigravity status: {0}{1}{2}": "Antigravity 상태: {0}{1}{2}"
+}, () => ({
   ...composerLabels["ko"],
   ...nativeLabels("ko"),
   "New reply": "새 답변",
@@ -163,7 +169,6 @@ const dictionaryko = {
   "Search term": "검색어",
   "Relative path, e.g. Projects/New note.md": "상대 경로(예: Projects/New note.md)",
   "Complete file contents": "파일 전체 내용",
-  "Untitled session ({0})": "제목 없는 세션 ({0})",
   "Read file": "파일 읽기",
   "Edit file": "파일 편집",
   "Write file": "파일 쓰기",
@@ -228,7 +233,6 @@ const dictionaryko = {
   "Switch provider": "제공자 전환",
   "Find or switch conversations": "대화 검색 또는 전환",
   "Sync with local agent sessions now": "로컬 에이전트 세션과 지금 동기화",
-  "New chat": "새 채팅",
   "Open settings": "설정 열기",
   "Input processing speed": "입력 처리 속도",
   "Output speed": "출력 속도",
@@ -397,7 +401,6 @@ const dictionaryko = {
   "Waiting for your choice": "선택 대기 중",
   "Waiting for your choice below…": "아래에서 선택해 주세요…",
   "(No text output)": "(텍스트 출력 없음)",
-  "**Run failed**: {0}": "**실행 실패**: {0}",
   "Codex turn failed": "Codex 턴 실패",
   "Codex session connected": "Codex 세션 연결됨",
   "Codex is planning…": "Codex 계획 수립 중…",
@@ -421,7 +424,6 @@ const dictionaryko = {
   "Gemini is reasoning…": "Gemini 추론 중…",
   "{0} (failed{1})": "{0} (실패{1})",
   "\nIf this session is running on the desktop, Astronote syncs its updates automatically. Start a new chat in the top right to ask independently.": "\n데스크톱에서 실행 중인 세션은 자동 동기화됩니다. 별도 질문은 오른쪽 위에서 새 채팅을 시작하세요.",
-  "Antigravity status: {0}{1}{2}": "Antigravity 상태: {0}{1}{2}",
   "Antigravity CLI exited with code {0}. Run agy in a terminal to sign in if necessary.": "Antigravity CLI 종료 코드 {0}. 필요하면 터미널에서 agy를 실행해 로그인하세요.",
   "(Antigravity returned no text)": "(Antigravity가 텍스트를 반환하지 않음)",
   "[Read-only or chat-only mode. Analyze only. Do not create, modify, or write workspace files.]\n\n{0}": "[읽기 전용 또는 채팅 전용 모드입니다. 분석만 하고 작업 공간에서 파일을 생성, 수정 또는 기록하지 마세요.]\n\n{0}",
@@ -1098,6 +1100,6 @@ const dictionaryko = {
   "Plan · {0}": "계획 · {0}",
   "Done": "완료",
   "Pending": "대기 중"
-};
+}));
 
 module.exports = { dictionaryko };

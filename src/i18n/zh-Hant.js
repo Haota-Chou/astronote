@@ -1,9 +1,15 @@
 "use strict";
 
+const { catalog } = require("./catalog.js");
 const { nativeLabels } = require("./native.js");
 const { composerLabels } = require("./composer.js");
 
-const dictionaryzhHant = {
+const dictionaryzhHant = catalog({
+  "**执行失败**：{0}": "**執行失敗**：{0}",
+  "Antigravity 执行状态: {0}{1}{2}": "Antigravity 執行狀態: {0}{1}{2}",
+  "新对话": "新對話",
+  "未命名会话 ({0})": "未命名工作階段 ({0})"
+}, () => ({
   ...composerLabels["zh-Hant"],
   ...nativeLabels("zh-Hant"),
   "有新回复": "有新回覆",
@@ -62,7 +68,6 @@ const dictionaryzhHant = {
   "(Codex 未返回文本)": "(Codex 未返回文字)",
   "(Kimi 未返回文本)": "(Kimi 未返回文字)",
   "(无文本输出)": "(無文字輸出)",
-  "**执行失败**：{0}": "**執行失敗**：{0}",
   "*（本轮执行已由新插入的指令打断接管）*": "*（本輪執行已由新插入的指令打斷接管）*",
   "+{0} 附件": "+{0} 附件",
   "- 图片 {0}: {1}": "- 圖片 {0}: {1}",
@@ -88,7 +93,6 @@ const dictionaryzhHant = {
   "Agent 正在本机执行，已开启实时同步": "Agent 正在本機執行，已開啟即時同步",
   "Antigravity CLI 已连接": "Antigravity CLI 已連線",
   "Antigravity CLI 退出码 {0}（若未登录请先在终端运行 agy 完成登录）": "Antigravity CLI 退出碼 {0}（若未登入請先在終端執行 agy 完成登入）",
-  "Antigravity 执行状态: {0}{1}{2}": "Antigravity 執行狀態: {0}{1}{2}",
   "Astronote 设置": "Astronote 設定",
   "Claude API 错误 ({0}): {1}": "Claude API 錯誤 ({0}): {1}",
   "Codex 会话已连接": "Codex 工作階段已連線",
@@ -337,7 +341,6 @@ const dictionaryzhHant = {
   "文件不存在：{0}": "檔案不存在：{0}",
   "文件修改: {0}": "檔案修改: {0}",
   "文档": "文件",
-  "新对话": "新對話",
   "新对话 {0}": "新對話 {0}",
   "新建对话": "新建對話",
   "单选": "單選",
@@ -355,7 +358,6 @@ const dictionaryzhHant = {
   "更新状态": "更新狀態",
   "最近耗时: {0}s": "最近耗時: {0}s",
   "服务地址": "服務地址",
-  "未命名会话 ({0})": "未命名工作階段 ({0})",
   "未在本机 Ollama 发现已下载模型": "未在本機 Ollama 發現已下載模型",
   "未找到本机命令 \"{0}\" ({1})。请先安装官方 CLI，或在设置中切换为 API 模式。": "未找到本機命令 \"{0}\" ({1})。請先安裝官方 CLI，或在設定中切換為 API 模式。",
   "未检测到本机 CLI \"{0}\"。请安装官方 CLI，或在「设置 → Astronote」将 {1} 切换为 API 模式。": "未檢測到本機 CLI \"{0}\"。請安裝官方 CLI，或在「設定 → Astronote」將 {1} 切換為 API 模式。",
@@ -1095,6 +1097,6 @@ const dictionaryzhHant = {
   "计划 · {0}": "計畫 · {0}",
   "已完成": "已完成",
   "待处理": "待處理"
-};
+}));
 
 module.exports = { dictionaryzhHant };

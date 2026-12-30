@@ -1,9 +1,15 @@
 "use strict";
 
+const { catalog } = require("./catalog.js");
 const { nativeLabels } = require("./native.js");
 const { composerLabels } = require("./composer.js");
 
-const dictionaryja = {
+const dictionaryja = catalog({
+  "Untitled session ({0})": "無題のセッション ({0})",
+  "New chat": "新しいチャット",
+  "**Run failed**: {0}": "**実行失敗**: {0}",
+  "Antigravity status: {0}{1}{2}": "Antigravity の状態: {0}{1}{2}"
+}, () => ({
   ...composerLabels["ja"],
   ...nativeLabels("ja"),
   "New reply": "新しい返信",
@@ -163,7 +169,6 @@ const dictionaryja = {
   "Search term": "検索キーワード",
   "Relative path, e.g. Projects/New note.md": "相対パス（例 Projects/New note.md）",
   "Complete file contents": "ファイルの全内容",
-  "Untitled session ({0})": "無題のセッション ({0})",
   "Read file": "ファイルを読む",
   "Edit file": "ファイルを編集",
   "Write file": "ファイルに書き込む",
@@ -228,7 +233,6 @@ const dictionaryja = {
   "Switch provider": "プロバイダーを切り替える",
   "Find or switch conversations": "会話を検索・切り替え",
   "Sync with local agent sessions now": "ローカルのエージェントセッションと今すぐ同期",
-  "New chat": "新しいチャット",
   "Open settings": "設定を開く",
   "Input processing speed": "入力処理速度",
   "Output speed": "出力速度",
@@ -397,7 +401,6 @@ const dictionaryja = {
   "Waiting for your choice": "選択を待っています",
   "Waiting for your choice below…": "下から選択してください…",
   "(No text output)": "（テキスト出力なし）",
-  "**Run failed**: {0}": "**実行失敗**: {0}",
   "Codex turn failed": "Codex の実行に失敗しました",
   "Codex session connected": "Codex セッションに接続しました",
   "Codex is planning…": "Codex が計画中…",
@@ -421,7 +424,6 @@ const dictionaryja = {
   "Gemini is reasoning…": "Gemini が推論中…",
   "{0} (failed{1})": "{0}（失敗{1}）",
   "\nIf this session is running on the desktop, Astronote syncs its updates automatically. Start a new chat in the top right to ask independently.": "\nデスクトップで実行中のセッションは自動で同期されます。別の質問は右上から新しいチャットを開始してください。",
-  "Antigravity status: {0}{1}{2}": "Antigravity の状態: {0}{1}{2}",
   "Antigravity CLI exited with code {0}. Run agy in a terminal to sign in if necessary.": "Antigravity CLI がコード {0} で終了しました。必要なら端末で agy を実行してログインしてください。",
   "(Antigravity returned no text)": "（Antigravity からのテキストなし）",
   "[Read-only or chat-only mode. Analyze only. Do not create, modify, or write workspace files.]\n\n{0}": "[読み取り専用またはチャット専用です。分析のみ行い、ワークスペースにファイルを作成・変更・書き込みしないでください。]\n\n{0}",
@@ -1098,6 +1100,6 @@ const dictionaryja = {
   "Plan · {0}": "計画 · {0}",
   "Done": "完了",
   "Pending": "保留中"
-};
+}));
 
 module.exports = { dictionaryja };

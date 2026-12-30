@@ -9,6 +9,19 @@ const fs = require("fs");
 const fingerprint="__ASTRONOTE_EMBED_BUILD_1__";
 const [version,jsHash,cssHash]=fingerprint.split("|");
 const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
+// Only the ASCII fingerprint changes after bundling. Hash its byte ranges
+// without decoding and re-encoding the entire source on the UI thread.
+function canonicalHash(bytes) {
+  const start = bytes.indexOf(fingerprint);
+  if (start < 0) return null;
+  const marker = ["__ASTRONOTE", "EMBED_BUILD_1__"].join("_");
+  return createHash("sha256")
+    .update(bytes.subarray(0, start))
+    .update(marker)
+    .update(bytes.subarray(start + Buffer.byteLength(fingerprint)))
+    .digest("hex");
+}
+
 function runningBuild() {
   return jsHash?{version,id:jsHash.slice(0,12)}:{};
 }
@@ -24,13 +37,12 @@ function checkBuild(plugin) {
     const read=name=>{
       const file=path.join(folder,name),stat=fs.lstatSync(file);
       if(!stat.isFile() || stat.isSymbolicLink() || stat.size>16*1024*1024)throw Error("unavailable");
-      return fs.readFileSync(file,"utf8");
+      return fs.readFileSync(file);
     };
-    const manifest=JSON.parse(read("manifest.json"));
+    const manifest=JSON.parse(read("manifest.json").toString("utf8"));
     if(typeof manifest.version==="string" && /^[\w.-]{1,60}$/.test(manifest.version))state.disk=manifest.version;
     state.manifest=state.disk===version && state.host===version && manifest.id===plugin.manifest.id;
-    const source=read("main.js"), marker=["__ASTRONOTE","EMBED_BUILD_1__"].join("_");
-    state.main=source.includes(fingerprint) && sha(source.replace(fingerprint,marker))===jsHash;
+    state.main=canonicalHash(read("main.js"))===jsHash;
     state.styles=sha(read("styles.css"))===cssHash;
     state.matches=state.manifest && state.main && state.styles;
   }catch(_){state.matches=false;}

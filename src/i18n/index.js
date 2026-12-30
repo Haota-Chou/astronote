@@ -20,7 +20,7 @@ const UI_LANGUAGES = Object.freeze({
   de: "Deutsch"
 });
 
-const TRANSLATIONS = {
+const catalogs = {
   "ja": dictionaryja,
   "ko": dictionaryko,
   "es": dictionaryes,
@@ -28,6 +28,13 @@ const TRANSLATIONS = {
   "de": dictionaryde,
   "zh-Hant": dictionaryzhHant,
 };
+
+const TRANSLATIONS = {};
+const sessionLabels = {};
+for (const [language, entry] of Object.entries(catalogs)) {
+  sessionLabels[language] = entry.labels;
+  Object.defineProperty(TRANSLATIONS, language, { enumerable: true, get: entry.load });
+}
 
 function resolveLanguage(preference = "auto") {
   if (Object.hasOwn(UI_LANGUAGES, preference)) return preference;
@@ -45,12 +52,12 @@ function resolveLanguage(preference = "auto") {
 // Resolve on load so changing the preference never interrupts a turn or draft.
 let uiLanguage = resolveLanguage();
 
-function translatedText(language, en, zh) {
+function translatedText(language, en, zh, tables = TRANSLATIONS) {
   if (language === "en") return en;
   if (language === "zh") return zh;
   // Existing Chinese labels can differ for the same English text (e.g. long and short forms).
-  if (language === "zh-Hant") return TRANSLATIONS[language][zh] ?? zh;
-  return TRANSLATIONS[language]?.[en] ?? en;
+  if (language === "zh-Hant") return tables[language][zh] ?? zh;
+  return tables[language]?.[en] ?? en;
 }
 
 function tr(en, zh, ...values) {
@@ -61,7 +68,7 @@ function tr(en, zh, ...values) {
 
 // Recognize generated labels from older sessions even after a language switch.
 function labelPattern(en, zh, prefix = (text) => text) {
-  const labels = Object.keys(UI_LANGUAGES).map((lang) => prefix(translatedText(lang, en, zh)));
+  const labels = Object.keys(UI_LANGUAGES).map((lang) => prefix(translatedText(lang, en, zh, sessionLabels)));
   return [...new Set(labels)].map((label) => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
 }
 
