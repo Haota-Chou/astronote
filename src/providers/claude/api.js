@@ -6,19 +6,11 @@ const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { planRequest } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
-const { decisionRequest } = require("../../core/questions.js");
+const { apiTurnTools, isActionTool } = require("../api-tools.js");
 const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
-const { beginDelivery } = require("../../core/study/delivery.js");
-const { toolImages } = require("../../core/tool-images.js");
-const { toolFlow, reduceToolHistory } = require("../../core/tool-progress.js");
+const { reduceToolHistory } = require("../../core/tool-progress.js");
 const { requestUrl } = require("obsidian");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
-const {
-  formatToolArgsPreview,
-  formatToolResultPreview,
-  formatWorkspaceToolLabel,
-  inferLiveStepKind,
-} = require("../../core/tools/format.js");
 
 async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatus, turnStartMs = Date.now(), liveHooks = null) {
   const { cfg, profile, permissionMode: permMode } = liveHooks.runCtx.context;
@@ -66,38 +58,17 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     return { role: "user", content: blocks };
   });
 
-  const trace = [];
   const reasoningParts = [];
-  const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
-  const flow = toolFlow(runCtx?.browser || runCtx);
-  const delivery = runCtx?.collectEvidence ? beginDelivery(runCtx) : null;
-  const images = toolImages(runCtx?.browser,attachments);
-  const controller = new AbortController();
-  if (runCtx) {
-    runCtx.abortController = controller;
-  } else {
-    view.activeAbort = controller;
-  }
+  const { trace, runCtx, flow, delivery, images, controller, startRound, execute, checkActive } =
+    apiTurnTools(view, attachments, liveHooks, setLiveStatus);
 
   let textRound = -1;
   for (let round = 0; ; ) {
     const allowedTools = roundTools(anthropicTools, round, runCtx?.browser, flow);
     if (!allowedTools) break;
     if (runCtx?.task?.gate) await runCtx.task.wait();
-    if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
-    if (runCtx?.browser && (!runCtx.browser.auto || runCtx.browser.engaged) && !runCtx.browser.current()) {
-      throw new Error(runCtx.browser.stopped?.() || tr("Web access ended. Check the active tab, reconnect and resend.", "网页连接已断开。请确认当前标签，重新连接后发送。"));
-    }
     const roundStepId = `claude-round-${round}` + (round === textRound ? "-text" : "");
-    setLiveStatus(tr("Contacting {0}…", "正在请求 {0}…", profile.modelLabel || model));
-    if (liveHooks) {
-      liveHooks.startStep({
-        id: roundStepId,
-        kind: "plan",
-        title: tr("Request from {0}", "请求 {0}", profile.modelLabel || model),
-        detail: round > 0 ? tr("Tool round {0}", "第 {0} 轮工具推理", round + 1) : tr("Analyze instructions", "分析指令")
-      });
-    }
+    startRound(roundStepId, round, profile.modelLabel || model);
     const reduced = round > 0 && reduceToolHistory(apiMessages,toolChars,toolTokens);
     const body = {
       model,
@@ -132,7 +103,7 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
     const res = await request;
 
     if (runCtx?.task?.gate) await runCtx.task.wait();
-    if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
+    checkActive();
 
     if (res.status < 200 || res.status >= 300) {
       runCtx?.inspectHttp?.(res.status);
@@ -205,12 +176,12 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
 
     for (const tu of toolUses) {
       if (runCtx?.task?.gate) await runCtx.task.wait();
-      if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
+      checkActive();
       const stepId = `claude-tool-${round}-${tu.id || trace.length}`;
       if (!allowedTools.length) {
         throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
       }
-      if (tu.name === "read_attachment" || tu.name === "obsidian_browser" || tu.name === "obsidian_computer" || tu.name === "obsidian_vault") {
+      if (isActionTool(tu.name)) {
         const raw = await callActionTool(runCtx?.browser,tu.name,tu.input || {});
         const {body:result,pictures}=mediaBlocks(raw);
         runCtx?.task?.recordTool(tu.name,result);
@@ -227,57 +198,10 @@ async function runAnthropicTurn(view, conv, activeCtx, attachments, setLiveStatu
         toolResults.push(message);
         continue;
       }
-      if (tu.name === "ask_user_question") {
-        flow.interrupted();
-        const { spec, result } = decisionRequest(tu.input || {}, runCtx);
-        if (!spec) {
-          toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify(result) });
-          continue;
-        }
-        if (liveHooks) {
-          liveHooks.startStep({
-            id: stepId,
-            kind: "question",
-            title: tr("Ask user", "向用户确认"),
-            detail: spec.question
-          });
-        }
-        const answer = await view.promptUserQuestionCard(spec, setLiveStatus, runCtx);
-        if (liveHooks) liveHooks.finishStep(stepId, { status: "done" });
-        trace.push(tr("Ask user: {0}", "向用户询问：{0}", spec.question));
-        toolResults.push({
-          type: "tool_result",
-          tool_use_id: tu.id,
-          content: JSON.stringify(answer)
-        });
-      } else {
-        const toolLabel = formatWorkspaceToolLabel(tu.name);
-        const argsPreview = formatToolArgsPreview(tu.input || {});
-        setLiveStatus(tr("Using tool: {0}…", "调用工具：{0}…", toolLabel));
-        if (liveHooks) {
-          liveHooks.startStep({
-            id: stepId,
-            kind: inferLiveStepKind(tu.name),
-            title: toolLabel,
-            detail: argsPreview
-          });
-        }
-        const result = flow.blocked() || flow.record(tu.name, tu.input || {}, await view.executeWorkspaceTool(tu.name, tu.input || {}, runCtx));
-        runCtx?.task?.recordTool(tu.name,result);
-        if (liveHooks) {
-          liveHooks.finishStep(stepId, {
-            status: result && result.error ? "error" : "done",
-            outputPreview: formatToolResultPreview(result)
-          });
-        }
-        trace.push(`${tu.name}(${JSON.stringify(tu.input || {})})`);
-        toolResults.push({
-          type: "tool_result",
-          tool_use_id: tu.id,
-          content: JSON.stringify(result)
-        });
-        delivery?.bind(result,toolResults.at(-1));
-      }
+      const result = await execute(stepId, tu.name, tu.input || {});
+      const message = { type: "tool_result", tool_use_id: tu.id, content: JSON.stringify(result) };
+      toolResults.push(message);
+      if (tu.name !== "ask_user_question") delivery?.bind(result, message);
     }
 
     apiMessages.push({ role: "user", content: toolResults });

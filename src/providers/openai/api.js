@@ -10,19 +10,40 @@ const { restrictPermission } = require("../../core/permissions.js");
 const { getVendorKey } = require("../../infrastructure/credentials.js");
 const { planRequest } = require("../../core/request-history.js");
 const { tr } = require("../../i18n/index.js");
-const { decisionRequest } = require("../../core/questions.js");
+const { apiTurnTools, isActionTool } = require("../api-tools.js");
 const { apiInstructions, callActionTool, getAgentToolsForPermissionMode, roundTools } = require("../../core/tools.js");
-const { beginDelivery } = require("../../core/study/delivery.js");
-const { toolImages } = require("../../core/tool-images.js");
-const { toolFlow, reduceToolHistory, markImageGroup } = require("../../core/tool-progress.js");
+const { reduceToolHistory, markImageGroup } = require("../../core/tool-progress.js");
 const { requestUrl } = require("obsidian");
 const { buildTurnTelemetry } = require("../../core/telemetry.js");
-const {
-  formatToolArgsPreview,
-  formatToolResultPreview,
-  formatWorkspaceToolLabel,
-  inferLiveStepKind,
-} = require("../../core/tools/format.js");
+const { applyReasoning } = require("./reasoning.js");
+
+function compatibleMessages(historySlice, extraText, attachments, audioAttachments, unavailable) {
+  const apiMessages = [{ role: "system", content: "" }];
+  historySlice.forEach((m, idx) => {
+    const isLastUser = idx === historySlice.length - 1 && m.role === "user";
+    if (!isLastUser) {
+      apiMessages.push({ role: m.role, content: m.content });
+      return;
+    }
+    const promptText = (m.content || "") + extraText;
+    const imageAtts = (attachments || []).filter((a) => a.kind === "image" && a.dataUrl);
+    if (!imageAtts.length && !audioAttachments.length) {
+      apiMessages.push({ role: "user", content: promptText });
+      return;
+    }
+    const parts = [{ type: "text", text: promptText }];
+    for (const img of imageAtts) {
+      parts.push({ type: "image_url", image_url: { url: img.dataUrl } });
+    }
+    for (const attachment of audioAttachments) {
+      const audio=audioInput({...attachment,mimeType:attachment.mediaType,data:attachment.base64});
+      if (!audio) throw Error(unavailable());
+      parts.push(...audio);
+    }
+    apiMessages.push({ role: "user", content: parts });
+  });
+  return apiMessages;
+}
 
 async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachments, setLiveStatus, turnStartMs = Date.now(), liveHooks = null) {
   const vendorMeta = getVendorMeta(vendorId);
@@ -70,43 +91,11 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
   const {history:historySlice,toolChars,toolTokens} = planRequest(conv,liveHooks.runCtx,{
     model,system:systemText(0),extra:extraText,tools:tools,attachments
   });
-  const apiMessages = [{ role: "system", content: "" }];
-  historySlice.forEach((m, idx) => {
-    const isLastUser = idx === historySlice.length - 1 && m.role === "user";
-    if (!isLastUser) {
-      apiMessages.push({ role: m.role, content: m.content });
-      return;
-    }
-    const promptText = (m.content || "") + extraText;
-    const imageAtts = (attachments || []).filter((a) => a.kind === "image" && a.dataUrl);
-    if (!imageAtts.length && !audioAttachments.length) {
-      apiMessages.push({ role: "user", content: promptText });
-      return;
-    }
-    const parts = [{ type: "text", text: promptText }];
-    for (const img of imageAtts) {
-      parts.push({ type: "image_url", image_url: { url: img.dataUrl } });
-    }
-    for (const attachment of audioAttachments) {
-      const audio=audioInput({...attachment,mimeType:attachment.mediaType,data:attachment.base64});
-      if (!audio) throw Error(unavailable());
-      parts.push(...audio);
-    }
-    apiMessages.push({ role: "user", content: parts });
-  });
+  const apiMessages = compatibleMessages(historySlice, extraText, attachments, audioAttachments, unavailable);
 
-  const trace = [];
   const reasoningParts = [];
-  const runCtx = liveHooks && liveHooks.runCtx ? liveHooks.runCtx : null;
-  const flow = toolFlow(runCtx?.browser || runCtx);
-  const delivery = runCtx?.collectEvidence ? beginDelivery(runCtx) : null;
-  const images = toolImages(runCtx?.browser,attachments);
-  const controller = new AbortController();
-  if (runCtx) {
-    runCtx.abortController = controller;
-  } else {
-    view.activeAbort = controller;
-  }
+  const { trace, runCtx, flow, delivery, images, controller, startRound, execute, checkActive } =
+    apiTurnTools(view, attachments, liveHooks, setLiveStatus);
 
   let deniedWriteOnly = false;
   let textRound = -1;
@@ -114,20 +103,8 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     const allowedTools = roundTools(tools, round, runCtx?.browser, flow);
     if (!allowedTools) break;
     if (runCtx?.task?.gate) await runCtx.task.wait();
-    if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
-    if (runCtx?.browser && (!runCtx.browser.auto || runCtx.browser.engaged) && !runCtx.browser.current()) {
-      throw new Error(runCtx.browser.stopped?.() || tr("Web access ended. Check the active tab, reconnect and resend.", "网页连接已断开。请确认当前标签，重新连接后发送。"));
-    }
     const roundStepId = `oai-round-${round}` + (round === textRound ? "-text" : "");
-    setLiveStatus(tr("Contacting {0}…", "正在请求 {0}…", profile.modelLabel || model || vendorId));
-    if (liveHooks) {
-      liveHooks.startStep({
-        id: roundStepId,
-        kind: "plan",
-        title: tr("Request from {0}", "请求 {0}", profile.modelLabel || model || vendorId),
-        detail: round > 0 ? tr("Tool round {0}", "第 {0} 轮工具推理", round + 1) : tr("Analyze instructions", "分析指令")
-      });
-    }
+    startRound(roundStepId, round, profile.modelLabel || model || vendorId);
     const reduced = round > 0 && reduceToolHistory(apiMessages,toolChars,toolTokens);
     apiMessages[0].content = systemText(round);
     const body = {
@@ -138,65 +115,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       body.tools = allowedTools;
       body.tool_choice = "auto";
     }
-    if (vendorId === "antigravity" && profile.reasoningMode === "slider" && profile.effectiveEffort) {
-      body.reasoning_effort = profile.effectiveEffort;
-    } else if (vendorId === "deepseek") {
-      if (profile.reasoningMode === "slider") {
-        if (profile.effectiveEffort === "none") {
-          body.thinking = { type: "disabled" };
-        } else {
-          body.thinking = { type: "enabled" };
-          body.reasoning_effort = profile.effectiveEffort;
-        }
-      } else if (profile.reasoningMode === "toggle") {
-        body.thinking = { type: profile.thinkingEnabled ? "enabled" : "disabled" };
-      }
-    } else if (vendorId === "glm") {
-      if (profile.reasoningMode === "slider") {
-        body.thinking = { type: "enabled" };
-        body.reasoning_effort = profile.effectiveEffort;
-      } else if (profile.reasoningMode === "toggle") {
-        body.thinking = { type: profile.thinkingEnabled ? "enabled" : "disabled" };
-      }
-    } else if (vendorId === "kimi") {
-      if (profile.reasoningMode === "toggle") {
-        body.thinking = { type: profile.thinkingEnabled ? "enabled" : "disabled" };
-      }
-    } else if (vendorId === "minimax") {
-      if (profile.reasoningMode === "slider") {
-        if (profile.levels && profile.levels.includes("adaptive")) {
-          body.thinking = { type: profile.effectiveEffort === "none" ? "disabled" : profile.effectiveEffort };
-        } else if (profile.effectiveEffort === "none") {
-          body.thinking = { type: "disabled" };
-        } else {
-          body.thinking = { type: "enabled" };
-          body.reasoning_effort = profile.effectiveEffort;
-        }
-      } else if (profile.reasoningMode === "toggle") {
-        body.thinking = { type: profile.thinkingEnabled ? "enabled" : "disabled" };
-      }
-    } else if (vendorId === "qwen") {
-      if (profile.reasoningMode === "toggle") {
-        body.enable_thinking = Boolean(profile.thinkingEnabled);
-      }
-    } else if (vendorId === "doubao") {
-      if (profile.reasoningMode === "toggle") {
-        body.thinking = { type: profile.thinkingEnabled ? "enabled" : "disabled" };
-      }
-    } else if (vendorId === "grok") {
-      if (profile.reasoningMode === "slider" && profile.effectiveEffort) {
-        body.reasoning_effort = profile.effectiveEffort;
-      }
-    } else if (vendorId === "openrouter") {
-      if (profile.reasoningMode === "slider" && profile.effectiveEffort) {
-        body.reasoning =
-          profile.effectiveEffort === "none" ? { excluded: true } : { effort: profile.effectiveEffort };
-      }
-    } else if (vendorId === "ollama") {
-      if (profile.reasoningMode === "toggle" && !profile.thinkingEnabled) {
-        body.reasoning_effort = "none";
-      }
-    }
+    applyReasoning(body, vendorId, profile);
 
     const reqHeaders = {
       "Content-Type": "application/json"
@@ -249,12 +168,12 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     liveHooks.runCtx.markDispatched?.();
     let res;
     try { res=await request; } catch (error) {
-      if (controller.signal.aborted) throw Error(tr("Run canceled","已中止运行"));
+      checkActive();
       throw error;
     }
 
     if (runCtx?.task?.gate) await runCtx.task.wait();
-    if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
+    checkActive();
 
     if (res.status < 200 || res.status >= 300) {
       runCtx?.inspectHttp?.(res.status);
@@ -344,7 +263,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
     const screenshots = [], recordings=[];
     for (const [index,tc] of toolCalls.entries()) {
       if (runCtx?.task?.gate) await runCtx.task.wait();
-      if (controller.signal.aborted) throw new Error(tr("Run canceled", "已中止运行"));
+      checkActive();
       const fnName = tc.function && tc.function.name ? tc.function.name : "";
       let fnArgs = {};
       try {
@@ -354,7 +273,7 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
       if (!allowedTools.length) {
         throw new Error(tr("Tool round limit reached", "工具调用超过最大轮次上限"));
       }
-      if (fnName === "read_attachment" || fnName === "obsidian_browser" || fnName === "obsidian_computer" || fnName === "obsidian_vault") {
+      if (isActionTool(fnName)) {
         const raw = await callActionTool(runCtx?.browser,fnName,fnArgs);
         const {body:result,pictures,audio}=mediaBlocks(raw);
         if (audio) {
@@ -379,59 +298,14 @@ async function runOpenAICompatibleTurn(view, vendorId, conv, activeCtx, attachme
         apiMessages.push(message);
         continue;
       }
-      if (fnName === "ask_user_question") {
-        flow.interrupted();
-        const { spec, result } = decisionRequest(fnArgs, runCtx);
-        if (!spec) {
-          apiMessages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) });
-          continue;
-        }
-        if (liveHooks) {
-          liveHooks.startStep({
-            id: stepId,
-            kind: "question",
-            title: tr("Ask user", "向用户确认"),
-            detail: spec.question
-          });
-        }
-        const answer = await view.promptUserQuestionCard(spec, setLiveStatus, runCtx);
-        if (liveHooks) liveHooks.finishStep(stepId, { status: "done" });
-        trace.push(tr("Ask user: {0}", "向用户询问：{0}", spec.question));
-        apiMessages.push({
-          role: "tool",
-          tool_call_id: tc.id,
-          content: JSON.stringify(answer)
-        });
-      } else {
-        const toolLabel = formatWorkspaceToolLabel(fnName);
-        const argsPreview = formatToolArgsPreview(fnArgs);
-        setLiveStatus(tr("Using tool: {0}…", "调用工具：{0}…", toolLabel));
-        if (liveHooks) {
-          liveHooks.startStep({
-            id: stepId,
-            kind: inferLiveStepKind(fnName),
-            title: toolLabel,
-            detail: argsPreview
-          });
-        }
-        const result = flow.blocked() || flow.record(fnName, fnArgs, await view.executeWorkspaceTool(fnName, fnArgs, runCtx));
-        runCtx?.task?.recordTool(fnName,result);
+      const result = await execute(stepId, fnName, fnArgs);
+      if (fnName !== "ask_user_question") {
         deniedWriteOnly = round === 0 && fnName === "write_file" && Boolean(result.error) &&
           apiMessages.at(-1)?.tool_calls?.length === 1;
-        if (liveHooks) {
-          liveHooks.finishStep(stepId, {
-            status: result && result.error ? "error" : "done",
-            outputPreview: formatToolResultPreview(result)
-          });
-        }
-        trace.push(`${fnName}(${JSON.stringify(fnArgs)})`);
-        apiMessages.push({
-          role: "tool",
-          tool_call_id: tc.id,
-          content: JSON.stringify(result)
-        });
-        delivery?.bind(result,apiMessages.at(-1));
       }
+      const message = { role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) };
+      apiMessages.push(message);
+      if (fnName !== "ask_user_question") delivery?.bind(result, message);
     }
     if (recordings.length) apiMessages.push({role:"user",content:recordings});
     if (screenshots.length) {
