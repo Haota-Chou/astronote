@@ -157,6 +157,8 @@ Follow `[[Note#Section]]` or `[Diagram](Report.pdf#page=2)` in a reply to open t
 
 **Catch up** New replies keep your place while you read earlier messages. A dot on the ↓ above the composer marks a new reply. Press it to catch up without losing your draft. Your reading position survives a chat switch in the same sidebar until reload. Earlier replies use compact icon buttons. A check mark confirms a successful copy.
 
+**Reply from a list** When a choice offers to fill the composer, picking a different option replaces just the unedited text from the same question. Existing drafts stay in place. Choose again on past answers to prepare a new message. This cannot authorize an operation. A plain list after a question can also offer replies. Rich Markdown and links keep their original behavior.
+
 **Answer a question** Focus an option and navigate with the arrow keys, Home or End. A standalone single choice submits immediately when indicated. Confirm grouped questions and multiple choices when ready. You can switch chats and return to your unfinished answer. Review any separate approval request before allowing a change.
 
 **Copy a line reference.** A regular internal link uses a unique heading or block ID on that line when possible. Otherwise the line number appears beside the link, as in `[[Field notes]] · L42`. To reopen that line from an Astronote reply, choose **Copy line link for Astronote** when available. A conflicting heading such as `L42` takes precedence. Copying a link leaves the note unchanged. In Reading view, Astronote briefly outlines a linked table row when it can identify the row.
@@ -187,7 +189,11 @@ Compare open web tabs, check several results from the same search, locate a phra
 
 The model can find matching tabs, bookmarks, links in the current note and links on a page. It can search Bing, choose a result or visit a public HTTPS address. Searches go to Bing. Sites use your Web viewer session. Matching titles, snippets and readable text can reach the model. Chat-only mode excludes vault tools. Opening a page alone does not send its body.
 
-Compatible APIs get native tools. Codex and Claude Code can use temporary MCP connections. New Antigravity and Kimi CLI chats prefer ACP from the first text message and use the same session for supported images, audio and tools. Legacy conversations keep their protocol. Check the model notice if your saved option is missing from the server list. Actual availability depends on the installed client, model, authentication and local policies. A legacy text bridge is available for some older clients. Keep secrets out of prompts and searches. Stopping cannot recall sent data.
+Compatible APIs get native tools. Codex prefers the local app server for questions and tool events. Claude Code uses a temporary MCP connection. Tool permissions are checked each turn. New Antigravity and Kimi CLI chats prefer ACP from the first text message and use the same session for supported images, audio and tools. Legacy conversations keep their protocol. Check the model notice if your saved option is missing from the server list. Actual availability depends on the installed client, model, authentication and local policies. A legacy text bridge is available for some older clients. Keep secrets out of prompts and searches. Stopping cannot recall sent data.
+
+Each sidebar can keep one idle native client for up to five minutes. Matching conversations, workspaces, models and grants can reuse it. An unchanged automatic note already delivered to the same warm session can be omitted. Explicit references still go through. Stop, view closure, policy changes and some attachments require a new connection. A reconnect can resume a thread. History, cache usage and billing depend on the provider. Hover over usage below a reply to see whether the client started, resumed or reused a process.
+
+When a native client shares a plan, expand the activity row to see the current checklist. Without a plan, tool progress works as usual. The plugin respects the local plan tool setting and sends no extra model prompt for the checklist. [Native components and licenses](THIRD_PARTY_NOTICES.md)
 
 **Web and vault actions.** Choose **Web and vault actions** from the permission menu at the bottom right of the sidebar. Review the scope and choose **Enable**. The same option is available in settings. It starts off. Enabling it also enables automatic browsing and preserves file permissions. Pause both tools in the attachment menu for this chat. Disabling the extra tools leaves automatic browsing available. Turning off automatic browsing disables both.
 
@@ -205,7 +211,10 @@ Compatible APIs get native tools. Codex and Claude Code can use temporary MCP co
 
 - Keep the player visible. Ask for chapters, subtitles and time-stamped slides after minute four. The player samples up to 20 positions per call, filters near-duplicates and tries to restore playback. Live captions may show only the current sentence. Verification challenges, protected media and some custom players prevent automatic access.
 - To analyze speech, specify an interval. Clips cover up to 90 seconds each and can continue in segments. Check the times and destination before approving. Charges may apply. Audio-capable channels receive the clip directly. For other models, use **Configure media** in plugin settings to set up a compatible transcription service. Astronote explains when neither route is available.
-- Optionally enter absolute paths to trusted yt-dlp, ffmpeg and ffprobe programs. Empty fields use PATH. Click usage above the composer and expand **Audio and video** in the runtime panel to check discovery. Running the programs requires approval. The built-in player works without these tools, though some streams require real-time capture.
+- Optionally enter absolute paths to trusted yt-dlp, ffmpeg and ffprobe programs. Empty fields use PATH and common platform install locations. Click usage above the composer and expand **Audio and video** in the runtime panel to check discovery. Running the programs requires approval. The built-in player works without these tools, though some streams require real-time capture.
+- In automatic mode, unavailable tools, sign-in requirements from the extractor, timeouts and size limits can fall back to the same authorized visible player. Explicit local mode reports its failure. Refusal, stop, changed targets, verification challenges and protected media remain hard stops.
+- The player checks loaded tracks and public caption descriptors. Page through long timelines. Some sites withhold captions or require credentials. A timed sample may briefly hide the native progress bar of a single unattended player.
+- Public downloads and transcription requests use isolated sessions and preserve system proxy selection and certificate checks. They do not reuse the viewer's login cookies. Proxy sign-in, hostname-only tunnels and remote-only DNS can prevent a connection.
 
 The following manual options also work with automatic browsing off.
 
@@ -229,7 +238,7 @@ The following manual options also work with automatic browsing off.
 | Drop a note | Drag one Markdown note from the same window’s file explorer into the composer. Hold `Alt` on drop to insert just the link |
 | Send or add a line break | `Enter` or `Shift + Enter` |
 | Queue another message during a run | `Enter` |
-| Interrupt the current run and send a new instruction | `Ctrl / Cmd + Enter` |
+| Steer a compatible live Codex turn with plain text. Context or attachment changes can require interruption and a new turn | `Ctrl / Cmd + Enter` |
 | Move between choices | With an option focused, `↑` / `↓` move, and `Home` / `End` go to the ends. Moving does not submit a choice |
 
 The picker searches metadata. It reads the file only after you confirm. A section includes its heading and nested subsections up to the next heading of the same or higher level. The chip shows when a quote is limited to the first 6,000 characters of the selected range. Choosing a section of the active note skips automatic inclusion of that same file for this message. Your preference stays in place.
