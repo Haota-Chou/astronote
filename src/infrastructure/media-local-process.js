@@ -64,8 +64,11 @@ function packageDirs() {
     subdir(env.ProgramData,"chocolatey","bin"),"C:\\ProgramData\\chocolatey\\bin"
   ];
   const user=subdir(home,".local","bin");
-  return process.platform==="darwin" ? ["/opt/homebrew/bin","/usr/local/bin","/opt/local/bin",user] :
-    ["/usr/local/bin","/usr/bin","/snap/bin",user,"/home/linuxbrew/.linuxbrew/bin"];
+  const brew=subdir(env.HOMEBREW_PREFIX,"bin");
+  // Linuxbrew's system account is independent of the signed-in user's home.
+  const linuxbrew=path.join("/","home","linuxbrew",".linuxbrew","bin");
+  return process.platform==="darwin" ? [brew,"/opt/homebrew/bin","/usr/local/bin","/opt/local/bin",user] :
+    ["/usr/local/bin","/usr/bin","/snap/bin",user,brew,linuxbrew];
 }
 function subdir(dir,...names) {
   return localPath(dir) ? path.join(dir,...names):null;

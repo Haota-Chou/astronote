@@ -24,7 +24,7 @@ function load(name,deps,context={}) {
 // No child process, real home directory or developer PATH is used here.
 async function discover(platform,files,config={},env={},signal) {
   const win=platform==="win32",p=win ? path.win32:path.posix;
-  const home=win ? "C:\\User":"/home/user";
+  const home=win ? "C:\\User":"/fixture/account";
   const promises={
     async realpath(file) {if (!files.includes(file)) throw Error("missing");return file;},
     async stat() {return {isFile:()=>true,size:4096,mode:0o755};},
@@ -41,14 +41,19 @@ async function discover(platform,files,config={},env={},signal) {
 
 test("GUI applications without a shell PATH discover Homebrew, Linux user bins, WinGet, Scoop and Chocolatey",async()=>{
   for (const [platform,roots] of [
-    ["darwin",["/opt/homebrew/bin","/usr/local/bin","/opt/local/bin","/home/user/.local/bin"]],
-    ["linux",["/usr/local/bin","/usr/bin","/snap/bin","/home/user/.local/bin","/home/linuxbrew/.linuxbrew/bin"]],
+    ["darwin",["/opt/homebrew/bin","/usr/local/bin","/opt/local/bin","/fixture/account/.local/bin"]],
+    ["linux",["/usr/local/bin","/usr/bin","/snap/bin","/fixture/account/.local/bin",path.posix.resolve("/home","linuxbrew",".linuxbrew","bin")]],
     ["win32",["C:\\User\\Local\\Microsoft\\WinGet\\Links","C:\\User\\scoop\\shims","C:\\ProgramData\\chocolatey\\bin"]]
   ]) for (const root of roots) {
     const file=root+(platform==="win32" ? "\\yt-dlp.exe":"/yt-dlp");
     assert.equal((await discover(platform,[file])).ytDlp.path,file);
   }
   const files=["/usr/bin/ffmpeg","/opt/custom/ffmpeg"];
+  for (const os of ["linux","darwin"]) {
+    const alt="/fixture/portable-brew/bin/ffmpeg";
+    assert.equal((await discover(os,[alt],{},{HOMEBREW_PREFIX:path.posix.dirname(path.posix.dirname(alt))})).ffmpeg.path,alt);
+    assert.equal((await discover(os,[alt],{},{HOMEBREW_PREFIX:"../other"})).ffmpeg.available,false);
+  }
   assert.equal((await discover("linux",files,{}, {PATH:"/opt/custom"})).ffmpeg.path,files[1]);
   assert.equal((await discover("linux",files,{ffmpeg:"/missing/ffmpeg"})).ffmpeg.available,false);
   assert.equal((await discover("linux",files,{}, {},AbortSignal.abort())).ffmpeg.reason,"stopped");
