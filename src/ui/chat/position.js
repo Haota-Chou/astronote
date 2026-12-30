@@ -21,6 +21,7 @@ function resetTranscript(view) {
   clearSearch(view._readingPage);
   view._readingPage = null;
   view._readingPositions = null;
+  view._transcriptRows = null;
 }
 
 // A search and a saved location take priority over the default tail page.

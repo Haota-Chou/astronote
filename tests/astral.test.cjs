@@ -111,3 +111,4 @@ require("./cases/network-global.cjs");
 require("./cases/accelerator-global.cjs");
 
 require("./cases/captions-global.cjs");
+require("./cases/transcript-rows.cjs");

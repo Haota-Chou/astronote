@@ -51,7 +51,8 @@ test("a late Markdown render cannot retain old embeds or move the new transcript
   await render();
   assert.equal(owners[0].owner.unloaded, true);
   assert.equal(owners[0].embed.unloaded, true);
-  assert.equal(owners[1].owner, v._markdownOwner);
+  assert.deepEqual([...v._markdownOwner._children], [owners[1].owner]);
+  assert.deepEqual([...owners[1].owner._children], [owners[1].embed]);
   assert.equal(v._children.size, 1);
   finish();
   await first;
